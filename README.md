@@ -71,6 +71,10 @@ instead (Claude's `web_search` tool, OpenAI's `web_search` tool): the model sear
 needs and cites what it used; its sources appear in the same list. This is the default for those
 models; the choice is remembered. Native search is billed by the provider per search.
 
+With a **Claude subscription** model (Claude Code provider), native search uses Claude Code's
+WebSearch and WebFetch tools, so it counts against your Pro/Max plan instead of API billing. These two
+are the only Claude Code tools myllama ever enables; file, shell and MCP tools stay off.
+
 Settings → Search picks the provider: SearXNG (self-hosted, see `services/searxng/`), Brave or
 Tavily (API key, stored like provider keys), DuckDuckGo or Wikipedia. Auto mode tries them in that
 order and falls back on failure. DuckDuckGo often blocks scripted requests and Wikipedia isn't

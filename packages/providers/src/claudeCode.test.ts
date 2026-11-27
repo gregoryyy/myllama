@@ -144,3 +144,55 @@ describe("ClaudeCodeProvider", () => {
     expect(await p.status()).toMatchObject({ available: false, error: expect.stringMatching(/API key/) });
   });
 });
+
+describe("ClaudeCodeProvider web tools", () => {
+  const ev = (event: Record<string, unknown>): SDKMessage =>
+    ({ type: "stream_event", event, parent_tool_use_id: null, uuid: "u", session_id: "s" }) as unknown as SDKMessage;
+
+  it("enables only WebSearch/WebFetch with native search, reports queries and structured results", async () => {
+    const calls: Call[] = [];
+    const script = (): SDKMessage[] => [
+      ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: "WebSearch", input: {} } }),
+      ev({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"query":"ollama release"}' } }),
+      ev({ type: "content_block_stop", index: 0 }),
+      {
+        type: "user",
+        message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "…" }] },
+        parent_tool_use_id: null,
+        session_id: "s",
+        tool_use_result: { query: "ollama release", durationSeconds: 1, results: [{ tool_use_id: "t1", content: [{ title: "A", url: "https://a.test" }, { title: "B", url: "https://b.test", snippet: "b" }] }, "summary text"] },
+      } as unknown as SDKMessage,
+      ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t2", name: "WebFetch", input: {} } }),
+      ev({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"url":"https://c.test","prompt":"x"}' } }),
+      ev({ type: "content_block_stop", index: 0 }),
+      streamText("It is 1.0 [1]"),
+      result("s2"),
+    ];
+    const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(script, calls) });
+    const evs = await collect(p.chat({ model: "opus", messages: [{ role: "user", content: "latest?" }], nativeWebSearch: true }, new AbortController().signal));
+
+    const o = calls[0]!.options;
+    expect(o.tools).toEqual(["WebSearch", "WebFetch"]);
+    expect(o.maxTurns).toBeGreaterThan(1);
+    expect(String(o.systemPrompt)).toContain("WebSearch");
+    const allow = await o.canUseTool!("WebSearch", { query: "x" }, {} as never);
+    const deny = await o.canUseTool!("Bash", { command: "ls" }, {} as never);
+    expect(allow?.behavior).toBe("allow");
+    expect(deny?.behavior).toBe("deny");
+
+    expect(evs.filter((e) => e.type === "search")).toEqual([
+      { type: "search", status: "searching", query: "ollama release" },
+      { type: "search", status: "done", results: [{ title: "A", url: "https://a.test", snippet: "" }, { title: "B", url: "https://b.test", snippet: "b" }] },
+      { type: "search", status: "done", results: [{ title: "https://c.test", url: "https://c.test", snippet: "fetched" }] },
+    ]);
+    expect(text(evs)).toBe("It is 1.0 [1]");
+  });
+
+  it("keeps all tools off without native search", async () => {
+    const calls: Call[] = [];
+    const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamText("hi"), result("s")], calls) });
+    await collect(p.chat({ model: "opus", messages: [{ role: "user", content: "hi" }] }, new AbortController().signal));
+    expect(calls[0]!.options).toMatchObject({ tools: [], maxTurns: 1 });
+    expect((await calls[0]!.options.canUseTool!("WebSearch", {}, {} as never))?.behavior).toBe("deny");
+  });
+});

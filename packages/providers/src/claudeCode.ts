@@ -12,7 +12,7 @@
 import { mkdirSync } from "node:fs";
 import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import type { AccountInfo, ModelInfo as SdkModelInfo, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason } from "@myllama/core";
+import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
 
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }) => Query;
 
@@ -36,6 +36,17 @@ const DEFAULT_SYSTEM =
 const API_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"];
 
 const PROBE_TTL_MS = 10 * 60_000;
+
+/**
+ * The only Claude Code tools myllama ever enables: web search and page fetching, when the user turns on
+ * web search with "native" search. They read from the web and never touch files or run commands.
+ */
+const WEB_TOOLS = ["WebSearch", "WebFetch"];
+const WEB_PROMPT =
+  "You can search the web with WebSearch and read pages with WebFetch. Use them when the question needs current or " +
+  "specific information. Cite the pages you used as numbered markers like [1], in the order you first used them.";
+/** Turns allowed when web tools are on (each tool call is a turn). */
+const WEB_MAX_TURNS = 16;
 const OUR_LEVELS: Effort[] = ["low", "medium", "high", "max"];
 
 const ERROR_TEXT: Record<string, string> = {
@@ -99,16 +110,20 @@ export class ClaudeCodeProvider implements Provider {
     this.query = opts.query ?? (sdkQuery as QueryFn);
   }
 
-  private baseOptions(): Options {
+  private baseOptions(webTools = false): Options {
     mkdirSync(this.opts.cwd, { recursive: true });
     return {
       cwd: this.opts.cwd,
-      tools: [],
+      tools: webTools ? WEB_TOOLS : [],
       settingSources: [],
       mcpServers: {},
       strictMcpConfig: true,
       env: cleanEnv(),
-      canUseTool: async () => ({ behavior: "deny", message: "Tools are disabled in myllama chat mode." }),
+      // belt and braces: even if another tool slipped through, only the web tools are ever allowed
+      canUseTool: async (name, input) =>
+        webTools && WEB_TOOLS.includes(name)
+          ? { behavior: "allow", updatedInput: input }
+          : { behavior: "deny", message: "Only web search is enabled in myllama chat mode." },
       ...(this.opts.executable ? { pathToClaudeCodeExecutable: this.opts.executable } : {}),
     };
   }
@@ -172,6 +187,7 @@ export class ClaudeCodeProvider implements Provider {
           chat: true,
           vision: false, // attachments arrive with M8
           tools: false, // chat mode
+          nativeWebSearch: true, // WebSearch/WebFetch on the subscription
           thinking: m.supportsAdaptiveThinking !== false,
           embedding: false,
           effortLevels: levels,
@@ -215,14 +231,15 @@ export class ClaudeCodeProvider implements Provider {
     signal.addEventListener("abort", onAbort);
     const stderr: string[] = [];
 
+    const web = !!req.nativeWebSearch;
     const options: Options = {
-      ...this.baseOptions(),
+      ...this.baseOptions(web),
       abortController: ac,
       model: req.model,
-      systemPrompt: system ? `${DEFAULT_SYSTEM}\n\n${system}` : DEFAULT_SYSTEM,
+      systemPrompt: [DEFAULT_SYSTEM, web ? WEB_PROMPT : null, system || null].filter(Boolean).join("\n\n"),
       includePartialMessages: true,
       persistSession: true,
-      maxTurns: 1,
+      maxTurns: web ? WEB_MAX_TURNS : 1,
       thinking: { type: "adaptive", display: "summarized" },
       ...(req.effort && req.effort !== "off" ? { effort: req.effort } : {}),
       ...(resume ? { resume, forkSession: true } : {}),
@@ -239,6 +256,14 @@ export class ClaudeCodeProvider implements Provider {
     let newSession: string | undefined;
     let usage: { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined;
     let resultAt: number | undefined;
+    // web tools: tool inputs being streamed (by block index), sources found so far
+    const toolInput = new Map<number, { name: string; json: string }>();
+    const sources: WebSource[] = [];
+    const addSources = (list: WebSource[]): WebSource[] => {
+      const added = list.filter((r) => r.url && !sources.some((x) => x.url === r.url));
+      sources.push(...added);
+      return added;
+    };
 
     try {
       const q = this.query({ prompt, options });
@@ -246,7 +271,25 @@ export class ClaudeCodeProvider implements Provider {
         switch (msg.type) {
           case "stream_event": {
             const ev = msg.event;
-            if (ev.type === "content_block_delta") {
+            if (ev.type === "content_block_start" && ev.content_block.type === "tool_use" && WEB_TOOLS.includes(ev.content_block.name)) {
+              toolInput.set(ev.index, { name: ev.content_block.name, json: "" });
+            } else if (ev.type === "content_block_delta" && ev.delta.type === "input_json_delta" && toolInput.has(ev.index)) {
+              toolInput.get(ev.index)!.json += ev.delta.partial_json;
+            } else if (ev.type === "content_block_stop" && toolInput.has(ev.index)) {
+              const t = toolInput.get(ev.index)!;
+              toolInput.delete(ev.index);
+              let input: { query?: string; url?: string } = {};
+              try {
+                input = JSON.parse(t.json || "{}");
+              } catch {
+                /* partial */
+              }
+              if (t.name === "WebSearch") yield { type: "search", status: "searching", query: input.query ?? "" };
+              else if (input.url) {
+                const added = addSources([{ title: input.url, url: input.url, snippet: "fetched" }]);
+                if (added.length) yield { type: "search", status: "done", results: added };
+              }
+            } else if (ev.type === "content_block_delta") {
               if (ev.delta.type === "text_delta" && ev.delta.text) {
                 firstTokenAt ??= performance.now();
                 streamedText = true;
@@ -255,6 +298,21 @@ export class ClaudeCodeProvider implements Provider {
                 firstTokenAt ??= performance.now();
                 yield { type: "thinking_delta", text: ev.delta.thinking };
               }
+            }
+            break;
+          }
+          case "user": {
+            // structured WebSearch result: { query, results: [{ content: [{ title, url, snippet? }] } | string] }
+            const r = (msg as { tool_use_result?: unknown }).tool_use_result as
+              | { results?: Array<string | { content?: Array<{ title?: string; url?: string; snippet?: string }> }> }
+              | undefined;
+            if (r && Array.isArray(r.results)) {
+              const found: WebSource[] = [];
+              for (const entry of r.results)
+                if (typeof entry === "object" && entry && Array.isArray(entry.content))
+                  for (const c of entry.content) if (c.url) found.push({ title: c.title || c.url, url: c.url, snippet: c.snippet ?? "" });
+              const added = addSources(found);
+              if (added.length) yield { type: "search", status: "done", results: added };
             }
             break;
           }

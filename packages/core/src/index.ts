@@ -283,7 +283,11 @@ export interface EditBody {
 export type WebSearchMode = boolean | "native";
 
 /** Provider label stored on sources found by a native search tool. */
-export const NATIVE_SEARCH_LABEL: Record<string, string> = { anthropic: "Claude web search", openai: "OpenAI web search" };
+export const NATIVE_SEARCH_LABEL: Record<string, string> = {
+  anthropic: "Claude web search",
+  openai: "OpenAI web search",
+  "claude-code": "Claude web search (subscription)",
+};
 
 export interface BranchBody {
   conversationId: string;
