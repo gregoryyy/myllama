@@ -99,6 +99,23 @@ provider so it never falls back to API billing.
 - Turn it off in Settings → Providers. `providers.yaml` → `claude-code: { binary: /path/to/claude }`
   uses your installed `claude` instead of the SDK's bundled one.
 
+## Deep research
+
+Turn on **Research** in the composer for questions that need more than one search. The selected
+model plans 3–5 sub-questions, researches them in parallel, and writes a report with numbered
+citations; a card above the answer shows each step live, and Stop works at any point.
+
+- Research uses the engine chosen next to **Web**: with myllama search, myllama searches, reads the
+  top pages and the model takes notes from them (works with any model, including local ones); with a
+  model's own search (Claude API, OpenAI, Claude subscription), the model searches and reads itself.
+- Budget (config.yaml `research:`): `maxSubquestions` (5), `concurrency` (3), `budget.maxMinutes`
+  (10), `budget.maxSources` (40).
+- Notes and the source list of every run are saved to `~/.myllama/data/research/<answer-id>.md`.
+- Page fetching only reaches public web pages: no local or private network addresses, no
+  non-standard ports, redirects re-checked, size and time limits.
+- On a Claude subscription model with native search, a run makes several model calls with searches
+  and counts against your plan's usage limits.
+
 ## Thinking effort
 
 The composer shows a **Think** switch for models whose thinking is on/off (most Ollama models) and an
@@ -145,4 +162,5 @@ config.example      sample ~/.myllama files
 - Only one answer streams at a time.
 - Chat titles are the first line of the first message (model-generated titles come later).
 - Ollama's context length is whatever Ollama defaults to unless `numCtx` is set in `models.yaml`.
-- Inline `$…$` math is on; a price like "$5 and $10" can be read as math.
+- Inline `$…$` math is on; amounts like "$5 per month" are recognised as prices, but unusual
+  formats can still be read as math.

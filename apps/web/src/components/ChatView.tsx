@@ -14,6 +14,7 @@ import {
   type StopReason,
   type Usage,
   type WebSearchMode,
+  type ResearchState,
 } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -36,6 +37,7 @@ interface Live {
   error?: string;
   searching?: string;
   sources?: SourcesPart;
+  research?: ResearchState;
 }
 
 interface Props {
@@ -56,6 +58,7 @@ const THINK_KEY = "myllama.think";
 const EFFORT_KEY = "myllama.effort";
 const WEB_KEY = "myllama.web";
 const WEB_NATIVE_KEY = "myllama.webNative";
+const RESEARCH_KEY = "myllama.research";
 
 export function ChatView({
   conversationId,
@@ -99,6 +102,18 @@ export function ChatView({
   const choosePreferNative = (v: boolean) => {
     setPreferNative(v);
     storage.set(WEB_NATIVE_KEY, v ? "on" : "off");
+  };
+  const [researchOn, setResearchOn] = useState(() => storage.get(RESEARCH_KEY) === "on");
+  const chooseResearch = (v: boolean) => {
+    setResearchOn(v);
+    storage.set(RESEARCH_KEY, v ? "on" : "off");
+  };
+  /** Research request fields: research always searches, with the Web control's engine choice. */
+  const researchFor = (ref: string | null | undefined): { research?: boolean; webSearch?: WebSearchMode } => {
+    if (!researchOn) return {};
+    const native = !!chatModels.find((m) => m.ref === ref)?.capabilities.nativeWebSearch;
+    if (!native && !searchProvider) return {};
+    return { research: true, webSearch: native && (preferNative || !searchProvider) ? "native" : true };
   };
   /** How to search for a model: its own tool when it has one (and that's preferred or the only option). */
   const webSearchFor = (ref: string | null | undefined): WebSearchMode => {
@@ -234,6 +249,9 @@ export function ChatView({
             bufRef.current.thinking += ev.text;
             schedule();
             break;
+          case "research":
+            setLive((l) => (l ? { ...l, research: ev.state } : l));
+            break;
           case "search":
             setLive((l) =>
               l
@@ -284,14 +302,14 @@ export function ChatView({
     if (!text.trim() || !modelRef) return;
     setDraft("");
     void run(
-      { kind: "send", body: { conversationId: conversationId ?? undefined, text, modelRef, effort: effortFor(modelRef), webSearch: webSearchFor(modelRef) } },
+      { kind: "send", body: { conversationId: conversationId ?? undefined, text, modelRef, effort: effortFor(modelRef), webSearch: webSearchFor(modelRef), ...researchFor(modelRef) } },
       { optimisticText: text, restoreDraft: text },
     );
   };
 
   const edit = (node: MessageNode, text: string) => {
     if (!conversationId || !modelRef) return;
-    void run({ kind: "edit", nodeId: node.id, body: { conversationId, text, modelRef, effort: effortFor(modelRef), webSearch: webSearchFor(modelRef) } });
+    void run({ kind: "edit", nodeId: node.id, body: { conversationId, text, modelRef, effort: effortFor(modelRef), webSearch: webSearchFor(modelRef), ...researchFor(modelRef) } });
   };
 
   const retry = (node: MessageNode, withModel?: string) => {
@@ -400,6 +418,8 @@ export function ChatView({
       searchProvider={searchProvider}
       preferNativeSearch={preferNative}
       onPreferNativeSearchChange={choosePreferNative}
+      research={researchOn}
+      onResearchChange={chooseResearch}
       unavailable={unavailable}
       autoFocusKey={conversationId ?? "new"}
       notice={notice}
@@ -470,6 +490,7 @@ export function ChatView({
             return [
               <AssistantMessage
                 key={n.id}
+                research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
                 sources={l ? l.sources : nodeSources(n)}
                 searching={l?.searching}
                 text={l ? l.text : nodeText(n)}

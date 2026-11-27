@@ -22,10 +22,16 @@ import {
   type StopReason,
   type Usage,
   type WebSearchMode,
+  type ResearchState,
   NATIVE_SEARCH_LABEL,
 } from "@myllama/core";
 import { webSearch, type SearchSettings } from "@myllama/search";
-import { readGlobalAgentsMd } from "./config.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DATA_DIR, readGlobalAgentsMd } from "./config.ts";
+import { fetchPageText } from "./pages.ts";
+import { runResearch, type ResearchBudget } from "./research.ts";
+import { activeSearchProvider } from "./search.ts";
 import { queryFrom, sourcesBlock } from "./search.ts";
 import type { Store } from "./db.ts";
 import type { Providers } from "./providers.ts";
@@ -39,6 +45,7 @@ const SendBody = z.object({
   modelRef: z.string().min(3),
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
+  research: z.boolean().optional(),
 });
 const EditBody = z.object({
   conversationId: z.string(),
@@ -46,12 +53,14 @@ const EditBody = z.object({
   modelRef: z.string().min(3),
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
+  research: z.boolean().optional(),
 });
 const RetryBody = z.object({
   conversationId: z.string(),
   modelRef: z.string().min(3).optional(),
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
+  research: z.boolean().optional(),
 });
 
 export function titleFrom(text: string): string {
@@ -112,6 +121,8 @@ interface Ctx {
   providers: Providers;
   /** current web search settings (config + keys) */
   search: () => SearchSettings;
+  /** current deep research budget (config.yaml `research:`) */
+  researchBudget: () => ResearchBudget;
 }
 
 interface ResolvedModel {
@@ -184,7 +195,7 @@ function withErrors(fn: (c: Context, ctx: Ctx) => Promise<Response>) {
 async function userTurn(
   c: Context,
   ctx: Ctx,
-  args: { conversation: Conversation | null; parentId: string | null; text: string; modelRef: string; effort?: Effort; webSearch?: WebSearchMode },
+  args: { conversation: Conversation | null; parentId: string | null; text: string; modelRef: string; effort?: Effort; webSearch?: WebSearchMode; research?: boolean },
 ): Promise<Response> {
   const { store, providers } = ctx;
   const rm = await resolveModel(providers, args.modelRef);
@@ -202,6 +213,7 @@ async function userTurn(
     rm,
     effort: effortFor(providers, rm.model, args.effort),
     webSearch: args.webSearch ?? false,
+    research: !!args.research,
     emitUser: true,
   });
 }
@@ -214,7 +226,7 @@ export const handleSend = withErrors(async (c, ctx) => {
     parentId = body.parentId !== undefined ? body.parentId : conversation.activeLeafId;
     if (parentId) visibleNode(ctx.store, conversation, parentId);
   }
-  return userTurn(c, ctx, { conversation, parentId, text: body.text, modelRef: body.modelRef, effort: body.effort, webSearch: body.webSearch });
+  return userTurn(c, ctx, { conversation, parentId, text: body.text, modelRef: body.modelRef, effort: body.effort, webSearch: body.webSearch, research: body.research });
 });
 
 export const handleEdit = withErrors(async (c, ctx) => {
@@ -222,7 +234,7 @@ export const handleEdit = withErrors(async (c, ctx) => {
   const conversation = liveConversation(ctx.store, body.conversationId);
   const node = visibleNode(ctx.store, conversation, c.req.param("id")!);
   if (node.role !== "user") throw new HttpError(400, "only user messages can be edited");
-  return userTurn(c, ctx, { conversation, parentId: node.parentId, text: body.text, modelRef: body.modelRef, effort: body.effort, webSearch: body.webSearch });
+  return userTurn(c, ctx, { conversation, parentId: node.parentId, text: body.text, modelRef: body.modelRef, effort: body.effort, webSearch: body.webSearch, research: body.research });
 });
 
 export const handleRetry = withErrors(async (c, ctx) => {
@@ -238,14 +250,23 @@ export const handleRetry = withErrors(async (c, ctx) => {
   const prior = node.content.find((p): p is Extract<ContentPart, { type: "sources" }> => p.type === "sources");
   const priorMode: WebSearchMode = prior ? (Object.values(NATIVE_SEARCH_LABEL).includes(prior.provider ?? "") ? "native" : true) : false;
   const webSearchFlag = body.webSearch ?? priorMode;
-  return streamReply(c, ctx, { conversation, userNode, rm, effort, webSearch: webSearchFlag, emitUser: false });
+  const research = body.research ?? node.content.some((p) => p.type === "research");
+  return streamReply(c, ctx, { conversation, userNode, rm, effort, webSearch: webSearchFlag, research, emitUser: false });
 });
 
 /** Create an assistant node under `userNode`, make it the active leaf, and stream the reply into it. */
 function streamReply(
   c: Context,
-  { store, providers, search }: Ctx,
-  args: { conversation: Conversation; userNode: MessageNode; rm: ResolvedModel; effort?: Effort; webSearch: WebSearchMode; emitUser: boolean },
+  { store, providers, search, researchBudget }: Ctx,
+  args: {
+    conversation: Conversation;
+    userNode: MessageNode;
+    rm: ResolvedModel;
+    effort?: Effort;
+    webSearch: WebSearchMode;
+    research?: boolean;
+    emitUser: boolean;
+  },
 ): Response {
   const { userNode, rm, effort } = args;
   const assistantNode = store.insertNode({
@@ -282,6 +303,122 @@ function streamReply(
     await send({ type: "conversation", conversation });
     if (args.emitUser) await send({ type: "user_node", node: userNode });
     await send({ type: "assistant_node", node: assistantNode });
+
+    if (args.research) {
+      // ---- deep research: plan → gather → report, all on the chosen model (DESIGN.md §5.3)
+      const modelNative = !!rm.model.capabilities.nativeWebSearch;
+      const ourSearch = activeSearchProvider(search());
+      const mode: "native" | "myllama" | null =
+        args.webSearch === "native" && modelNative ? "native" : ourSearch ? "myllama" : modelNative ? "native" : null;
+      const sourcesLabel = mode === "native" ? (NATIVE_SEARCH_LABEL[providerType ?? ""] ?? "web search") : `research via ${ourSearch}`;
+      const system = messages[0]?.role === "system" ? messages[0].content : null;
+      const history = messages.filter((m) => m.role !== "system").slice(0, -1);
+      const question = nodeText(userNode);
+
+      let text = "";
+      let state: ResearchState | null = null;
+      let found: Extract<ContentPart, { type: "sources" }>["results"] = [];
+      const total: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
+      const started = performance.now();
+      let firstTextAt: number | undefined;
+      let stopReason: StopReason = "end";
+      let error: string | undefined;
+
+      if (!mode) {
+        stopReason = "error";
+        error = "Deep research needs web search: set up a provider in Settings → Search, or pick a model with its own search.";
+      } else {
+        const runs = runResearch(
+          { question, context: history, system, mode, effort, budget: researchBudget() },
+          {
+            llm: (req, signal) =>
+              rm.provider.chat(
+                {
+                  model: rm.modelId,
+                  messages: req.messages,
+                  effort: effortFor(providers, rm.model, req.effort ?? effort),
+                  nativeWebSearch: req.nativeWebSearch || undefined,
+                  keepAlive: override?.keepAlive,
+                  options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
+                },
+                signal,
+              ),
+            search: async (q, signal) => {
+              const r = await webSearch(q, search(), { limit: 8, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+              return { provider: r.provider, results: r.results };
+            },
+            fetchPage: (url, signal) => fetchPageText(url, { signal }),
+          },
+          abort.signal,
+        );
+        for await (const out of runs) {
+          if (out.type === "state") {
+            state = out.state;
+            await send({ type: "research", state: out.state });
+          } else if (out.type === "sources") {
+            found = out.sources;
+            await send({ type: "search", status: "done", query: question, provider: sourcesLabel, results: found });
+          } else if (out.type === "text") {
+            firstTextAt ??= performance.now();
+            text += out.text;
+            await send({ type: "text_delta", text: out.text });
+          } else if (out.type === "usage") {
+            total.inputTokens += out.usage.inputTokens;
+            total.outputTokens += out.usage.outputTokens;
+            total.cacheReadTokens = (total.cacheReadTokens ?? 0) + (out.usage.cacheReadTokens ?? 0);
+            store.insertUsage({
+              conversationId: conversation.id,
+              nodeId: assistantNode.id,
+              provider: rm.providerId,
+              modelRef: rm.ref,
+              kind: "research",
+              billing: providers.billingOf(rm.providerId),
+              inputTokens: out.usage.inputTokens,
+              outputTokens: out.usage.outputTokens,
+              reasoningTokens: out.usage.reasoningTokens,
+              cacheReadTokens: out.usage.cacheReadTokens,
+              cacheWriteTokens: out.usage.cacheWriteTokens,
+              contextWindow: rm.model.contextWindow,
+              contextUsedAtSend: out.usage.inputTokens,
+              ttftMs: out.usage.ttftMs,
+              durationMs: out.usage.durationMs,
+              outputTokensPerSec: out.usage.outputTokensPerSec,
+              estimated: out.usage.estimated ?? false,
+            });
+          } else if (out.type === "done") {
+            if (!out.ok) {
+              stopReason = out.error === "stopped" ? "aborted" : "error";
+              error = out.error === "stopped" ? undefined : out.error;
+            }
+            if (out.notes && state) {
+              try {
+                const dir = join(DATA_DIR, "research");
+                mkdirSync(dir, { recursive: true });
+                const file = join(dir, `${assistantNode.id}.md`);
+                writeFileSync(file, out.notes, "utf8");
+                const withNotes: ResearchState = { ...(state as ResearchState), notesPath: file };
+                state = withNotes;
+                await send({ type: "research", state: withNotes });
+              } catch {
+                /* notes are a convenience */
+              }
+            }
+          }
+        }
+        if (abort.signal.aborted) stopReason = "aborted";
+      }
+
+      total.durationMs = Math.round(performance.now() - started);
+      if (firstTextAt !== undefined) total.ttftMs = Math.round(firstTextAt - started);
+      const content: ContentPart[] = [];
+      if (state) content.push({ type: "research", state });
+      if (found.length) content.push({ type: "sources", query: question, provider: sourcesLabel, results: found });
+      if (text) content.push({ type: "text", text });
+      if (error) await send({ type: "done", stopReason, error });
+      const finished = store.finishNode(assistantNode.id, { content, usage: total.outputTokens ? total : undefined, stopReason, error });
+      await send({ type: "final", node: finished, conversation: store.getConversation(conversation.id) ?? conversation });
+      return;
+    }
 
     // "native": the model searches with its provider's own tool while answering (if it can);
     // otherwise myllama searches first, so every provider (tool-calling or not) can use the results.

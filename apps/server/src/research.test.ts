@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest";
+import type { ChatEvent, ChatMessage, WebSource } from "@myllama/core";
+import { checkUrl, htmlToText, isPrivateAddress, fetchPageText } from "./pages.ts";
+import { DEFAULT_BUDGET, parsePlan, renumber, researchBudgetFrom, runResearch, type ResearchDeps, type ResearchOut } from "./research.ts";
+
+async function* reply(text: string, extra: ChatEvent[] = []): AsyncGenerator<ChatEvent> {
+  for (const e of extra) yield e;
+  yield { type: "text_delta", text };
+  yield { type: "usage", usage: { inputTokens: 10, outputTokens: 5 } };
+  yield { type: "done", stopReason: "end" };
+}
+
+const isPlan = (m: ChatMessage[]) => m.at(-1)!.content.includes("Reply with JSON only");
+const isReport = (m: ChatMessage[]) => m.at(-1)!.content.includes("Research notes:");
+
+async function run(deps: ResearchDeps, mode: "native" | "myllama" = "myllama", signal = new AbortController().signal) {
+  const outs: ResearchOut[] = [];
+  for await (const o of runResearch({ question: "What changed in X?", context: [], system: null, mode, budget: DEFAULT_BUDGET }, deps, signal)) outs.push(o);
+  return outs;
+}
+
+describe("parsePlan", () => {
+  it("reads JSON in fences or prose, caps the count, and falls back to the question", () => {
+    expect(parsePlan('Sure!\n```json\n{"subquestions":[{"question":"A?","query":"a"},{"question":"B?"}]}\n```', "Q", 5)).toEqual([
+      { question: "A?", query: "a" },
+      { question: "B?", query: "B?" },
+    ]);
+    expect(parsePlan('["one","two","three"]', "Q", 2)).toEqual([
+      { question: "one", query: "one" },
+      { question: "two", query: "two" },
+    ]);
+    expect(parsePlan("no json here", "What is Q?", 5)).toEqual([{ question: "What is Q?", query: "What is Q?" }]);
+  });
+});
+
+describe("renumber", () => {
+  it("maps a step's local [k] markers to global numbers", () => {
+    const local: WebSource[] = [
+      { title: "a", url: "https://a", snippet: "" },
+      { title: "b", url: "https://b", snippet: "" },
+    ];
+    const global = ["https://b", "https://a"];
+    expect(renumber("x [1] y [2] z [9]", local, (u) => global.indexOf(u) + 1)).toBe("x [2] y [1] z [9]");
+  });
+});
+
+describe("researchBudgetFrom", () => {
+  it("reads and clamps config values", () => {
+    expect(researchBudgetFrom({ research: { concurrency: 4, maxSubquestions: 99, budget: { maxMinutes: 20, maxSources: 2 } } })).toMatchObject({
+      concurrency: 4,
+      maxSubquestions: 8,
+      maxMinutes: 20,
+      maxSources: 5,
+    });
+    expect(researchBudgetFrom({})).toEqual(DEFAULT_BUDGET);
+  });
+});
+
+describe("runResearch (myllama mode)", () => {
+  it("plans, searches, reads pages, writes notes and streams a report with global citations", async () => {
+    const calls: ChatMessage[][] = [];
+    const fetched: string[] = [];
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        calls.push(req.messages);
+        if (isPlan(req.messages)) return reply('{"subquestions":[{"question":"Q1","query":"q1"},{"question":"Q2","query":"q2"}]}');
+        if (isReport(req.messages)) return reply("Answer [1][3].");
+        return reply("- fact [1]\n- other [2]");
+      },
+      search: async (q) => ({
+        provider: "searxng",
+        results: [
+          { title: `${q}-a`, url: `https://${q}.test/a`, snippet: "s" },
+          { title: "shared", url: "https://shared.test", snippet: "s" },
+        ],
+      }),
+      fetchPage: async (url) => {
+        fetched.push(url);
+        return { url, title: "t", text: `body of ${url}` };
+      },
+    };
+    const outs = await run(deps);
+
+    const states = outs.filter((o) => o.type === "state").map((o) => (o as Extract<ResearchOut, { type: "state" }>).state);
+    expect(states[0]!.status).toBe("planning");
+    expect(states.at(-1)).toMatchObject({ status: "done", mode: "myllama", sources: 3 });
+    expect(states.at(-1)!.steps.map((s) => [s.question, s.status])).toEqual([
+      ["Q1", "done"],
+      ["Q2", "done"],
+    ]);
+    expect(fetched.sort()).toEqual(["https://q1.test/a", "https://q2.test/a", "https://shared.test", "https://shared.test"].sort());
+
+    // notes from each step were renumbered into the global list before the report
+    const report = calls.find(isReport)!.at(-1)!.content;
+    expect(report).toContain("## Q1\n- fact [1]\n- other [2]");
+    expect(report).toContain("## Q2\n- fact [3]\n- other [2]");
+    expect(report).toContain("[2] shared — https://shared.test");
+    // page text reached the note writer
+    expect(calls.some((m) => m[0]!.content.includes("body of https://q1.test/a"))).toBe(true);
+
+    expect(outs.filter((o) => o.type === "text").map((o) => (o as { text: string }).text).join("")).toBe("Answer [1][3].");
+    expect(outs.filter((o) => o.type === "usage")).toHaveLength(4); // plan + 2 steps + report
+    expect(outs.at(-1)).toMatchObject({ type: "done", ok: true });
+  });
+
+  it("falls back to one sub-question when the plan isn't JSON, and survives a failing step", async () => {
+    let n = 0;
+    const deps: ResearchDeps = {
+      llm: (req) => (isPlan(req.messages) ? reply("I would research these things…") : isReport(req.messages) ? reply("ok") : reply("- n [1]")),
+      search: async () => {
+        if (n++ === 0) return { provider: "x", results: [{ title: "a", url: "https://a.test", snippet: "" }] };
+        throw new Error("down");
+      },
+      fetchPage: async () => {
+        throw new Error("blocked");
+      },
+    };
+    const outs = await run(deps);
+    const last = outs.filter((o) => o.type === "state").at(-1) as Extract<ResearchOut, { type: "state" }>;
+    expect(last.state.steps).toHaveLength(1);
+    expect(last.state.status).toBe("done");
+  });
+});
+
+describe("runResearch (native mode)", () => {
+  it("lets the model search per step and collects its sources", async () => {
+    const native: boolean[] = [];
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        native.push(!!req.nativeWebSearch);
+        if (isPlan(req.messages)) return reply('{"subquestions":[{"question":"Q1","query":"q1"}]}');
+        if (isReport(req.messages)) return reply("Report [1].");
+        return reply("- fact (https://n.test)", [{ type: "search", status: "done", results: [{ title: "N", url: "https://n.test", snippet: "" }] }]);
+      },
+      search: async () => {
+        throw new Error("myllama search must not be used in native mode");
+      },
+      fetchPage: async () => {
+        throw new Error("no page fetching in native mode");
+      },
+    };
+    const outs = await run(deps, "native");
+    expect(native).toEqual([false, true, false]);
+    expect(outs.find((o) => o.type === "sources")).toMatchObject({ sources: [{ url: "https://n.test" }] });
+    expect(outs.at(-1)).toMatchObject({ type: "done", ok: true });
+  });
+
+  it("stops cleanly when aborted", async () => {
+    const ac = new AbortController();
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        if (isPlan(req.messages)) return reply('{"subquestions":[{"question":"Q1","query":"q1"}]}');
+        ac.abort();
+        return reply("");
+      },
+      search: async () => ({ provider: "x", results: [] }),
+      fetchPage: async () => ({ url: "", title: "", text: "" }),
+    };
+    const outs = await run(deps, "native", ac.signal);
+    expect(outs.at(-1)).toMatchObject({ type: "done", ok: false, error: "stopped" });
+  });
+});
+
+describe("page fetching safety", () => {
+  it("knows private addresses", () => {
+    for (const ip of ["127.0.0.1", "10.1.2.3", "192.168.1.5", "172.20.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "0.0.0.0"])
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    for (const ip of ["93.184.216.34", "1.1.1.1", "2606:4700::1111"]) expect(isPrivateAddress(ip), ip).toBe(false);
+  });
+
+  it("rejects unsafe URLs before fetching", async () => {
+    const pub = async () => ["93.184.216.34"];
+    await expect(checkUrl("file:///etc/passwd", pub)).rejects.toThrow(/http/);
+    await expect(checkUrl("http://localhost/x", pub)).rejects.toThrow(/local/);
+    await expect(checkUrl("http://user:pw@example.com/", pub)).rejects.toThrow(/credentials/);
+    await expect(checkUrl("http://example.com:8080/", pub)).rejects.toThrow(/port/);
+    await expect(checkUrl("http://192.168.1.1/", pub)).rejects.toThrow(/private/);
+    await expect(checkUrl("http://evil.test/", async () => ["127.0.0.1"])).rejects.toThrow(/private/); // DNS rebinding to loopback
+    await expect(checkUrl("https://example.com/a", pub)).resolves.toBeInstanceOf(URL);
+  });
+
+  it("re-checks redirects and reduces HTML to text", async () => {
+    const resolve = async (h: string) => (h === "inside.test" ? ["10.0.0.1"] : ["93.184.216.34"]);
+    const redirecting = (async () => new Response(null, { status: 302, headers: { location: "http://inside.test/admin" } })) as unknown as typeof fetch;
+    await expect(fetchPageText("https://ok.test/", { fetch: redirecting, resolve })).rejects.toThrow(/private/);
+
+    const page = (async () =>
+      new Response("<html><head><title>T &amp; U</title><script>evil()</script></head><body><nav>menu</nav><h1>Hello</h1><p>World &lt;3</p></body></html>", {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })) as unknown as typeof fetch;
+    const r = await fetchPageText("https://ok.test/", { fetch: page, resolve });
+    expect(r).toMatchObject({ title: "T & U", text: "Hello\nWorld <3" });
+    expect(htmlToText("<p>a</p><style>x{}</style><p>b</p>").text).toBe("a\nb");
+  });
+});

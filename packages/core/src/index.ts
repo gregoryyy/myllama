@@ -143,7 +143,36 @@ export type ContentPart =
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
   /** web search done before answering (DESIGN.md §5.2) */
-  | { type: "sources"; query: string; provider?: string; results: WebSource[]; error?: string };
+  | { type: "sources"; query: string; provider?: string; results: WebSource[]; error?: string }
+  /** deep research run that produced this answer (DESIGN.md §5.3) */
+  | { type: "research"; state: ResearchState };
+
+export type ResearchStepStatus = "pending" | "searching" | "reading" | "writing" | "done" | "error";
+
+export interface ResearchStep {
+  question: string;
+  query: string;
+  status: ResearchStepStatus;
+  /** sources this step found */
+  sources: number;
+  error?: string;
+}
+
+export interface ResearchState {
+  status: "planning" | "researching" | "writing" | "done" | "error" | "stopped";
+  /** "native": the model searches with its provider's tool; "myllama": myllama searches and reads pages */
+  mode: "native" | "myllama";
+  steps: ResearchStep[];
+  startedAt: string;
+  finishedAt?: string;
+  /** total distinct sources */
+  sources: number;
+  error?: string;
+  /** where the plan, notes and sources were saved */
+  notesPath?: string;
+  /** budget hit, e.g. "time limit (10 min)" */
+  limited?: string;
+}
 
 export type NodeRole = "user" | "assistant" | "system" | "summary";
 
@@ -238,6 +267,8 @@ export interface SendMessageBody {
   effort?: Effort;
   /** search the web first (true: myllama's search; "native": the provider's own search tool) */
   webSearch?: WebSearchMode;
+  /** run deep research instead of a single answer; searches with the webSearch engine choice */
+  research?: boolean;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -246,6 +277,7 @@ export type ServerChatEvent =
   | { type: "user_node"; node: MessageNode }
   | { type: "assistant_node"; node: MessageNode }
   | { type: "search"; status: "searching" | "done" | "error"; query: string; provider?: string; results?: WebSource[]; error?: string }
+  | { type: "research"; state: ResearchState }
   | Exclude<ChatEvent, { type: "search" | "provider_state" }>
   | { type: "final"; node: MessageNode; conversation: Conversation };
 
@@ -269,6 +301,8 @@ export interface RetryBody {
   effort?: Effort;
   /** defaults to how the retried answer searched */
   webSearch?: WebSearchMode;
+  /** defaults to whether the retried answer was a research run */
+  research?: boolean;
 }
 
 export interface EditBody {
@@ -277,6 +311,7 @@ export interface EditBody {
   modelRef: string;
   effort?: Effort;
   webSearch?: WebSearchMode;
+  research?: boolean;
 }
 
 /** false/undefined: no search; true: myllama's search before answering; "native": provider's tool. */

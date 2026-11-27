@@ -1,4 +1,4 @@
-import type { ContentPart, ModelInfo, StopReason, Usage } from "@myllama/core";
+import type { ContentPart, ModelInfo, ResearchState, StopReason, Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
@@ -15,6 +15,7 @@ import {
   IconRetry,
 } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { ResearchCard } from "./ResearchCard.tsx";
 
 const actionBtn =
   "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
@@ -239,6 +240,7 @@ function Sources({ sources, searching }: { sources?: SourcesPart; searching?: st
 }
 
 interface AssistantProps {
+  research?: ResearchState;
   sources?: SourcesPart;
   /** query while a web search is running */
   searching?: string;
@@ -295,12 +297,13 @@ function stats(modelRef: string | undefined, usage: Usage | undefined, stopReaso
 }
 
 export function AssistantMessage(p: AssistantProps) {
-  const waiting = p.streaming && !p.text && !p.thinking && !p.searching;
+  const waiting = p.streaming && !p.text && !p.thinking && !p.searching && !p.research;
   const thinkingActive = p.streaming && !p.text && !!p.thinking;
   const multi = !!p.siblings && p.siblings.total > 1;
   return (
     <div className="group">
-      <Sources sources={p.sources} searching={p.searching} />
+      {p.research && <ResearchCard state={p.research} />}
+      <Sources sources={p.sources} searching={p.research ? undefined : p.searching} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
       {waiting && (
         <div className="dots py-2 text-2xl leading-none text-neutral-400" aria-label="Waiting for the model">

@@ -1,7 +1,7 @@
 import { NATIVE_SEARCH_LABEL, type Effort, type ModelInfo, type ProviderStatus } from "@myllama/core";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { EffortControl } from "./EffortControl.tsx";
-import { IconSend, IconStop } from "./icons.tsx";
+import { IconFlask, IconSend, IconStop } from "./icons.tsx";
 import { WebSearchControl } from "./WebSearchControl.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 
@@ -27,6 +27,8 @@ interface Props {
   searchProvider: string | null;
   preferNativeSearch: boolean;
   onPreferNativeSearchChange: (v: boolean) => void;
+  research: boolean;
+  onResearchChange: (v: boolean) => void;
   /** providers that offer no models right now (no key, unreachable) */
   unavailable?: ProviderStatus[];
   autoFocusKey?: string | null;
@@ -102,6 +104,31 @@ export function Composer(p: Props) {
             preferNative={p.preferNativeSearch}
             onPreferNativeChange={p.onPreferNativeSearchChange}
           />
+          {(() => {
+            const usable = !!p.searchProvider || !!model?.capabilities.nativeWebSearch;
+            const active = p.research && usable;
+            return (
+              <button
+                type="button"
+                onClick={() => p.onResearchChange(!p.research)}
+                aria-pressed={active}
+                disabled={!usable}
+                title={
+                  usable
+                    ? active
+                      ? "Deep research on: plans sub-questions, searches and reads, then writes a cited report"
+                      : "Deep research: plan, search and read, then write a cited report"
+                    : "Deep research needs web search (Settings → Search)"
+                }
+                className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-sm disabled:opacity-40 ${
+                  active ? "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                }`}
+              >
+                <IconFlask size={14} />
+                Research
+              </button>
+            );
+          })()}
           <div className="flex-1" />
           {p.streaming ? (
             <button

@@ -11,6 +11,7 @@ import { Store } from "./db.ts";
 import { Providers } from "./providers.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
+import { researchBudgetFrom } from "./research.ts";
 import { activeSearchProvider, searchSettings } from "./search.ts";
 import { mountSettingsRoutes } from "./settingsRoutes.ts";
 
@@ -26,7 +27,12 @@ ensureDataDir();
 const secrets = await Secrets.create(HOME);
 const store = new Store();
 const providers = new Providers(settings.config, secrets);
-const ctx = { store, providers, search: () => searchSettings(settings, secrets) };
+const ctx = {
+  store,
+  providers,
+  search: () => searchSettings(settings, secrets),
+  researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
+};
 
 const app = new Hono();
 app.use("*", loopbackOnly);
