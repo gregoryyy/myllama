@@ -66,6 +66,11 @@ answers. The results go to the model as numbered sources it cites as [1], [2]…
 a collapsible source list. Because the search runs before the model, it works with every model,
 including small local ones without tool calling. Retrying an answer that used search searches again.
 
+With a Claude or OpenAI model selected, the ⌄ next to **Web** offers the provider's own search
+instead (Claude's `web_search` tool, OpenAI's `web_search` tool): the model searches as often as it
+needs and cites what it used; its sources appear in the same list. This is the default for those
+models; the choice is remembered. Native search is billed by the provider per search.
+
 Settings → Search picks the provider: SearXNG (self-hosted, see `services/searxng/`), Brave or
 Tavily (API key, stored like provider keys), DuckDuckGo or Wikipedia. Auto mode tries them in that
 order and falls back on failure. DuckDuckGo often blocks scripted requests and Wikipedia isn't

@@ -21,6 +21,8 @@ import {
   type ServerChatEvent,
   type StopReason,
   type Usage,
+  type WebSearchMode,
+  NATIVE_SEARCH_LABEL,
 } from "@myllama/core";
 import { webSearch, type SearchSettings } from "@myllama/search";
 import { readGlobalAgentsMd } from "./config.ts";
@@ -36,20 +38,20 @@ const SendBody = z.object({
   text: z.string().min(1).max(1_000_000),
   modelRef: z.string().min(3),
   effort: EffortField,
-  webSearch: z.boolean().optional(),
+  webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
 });
 const EditBody = z.object({
   conversationId: z.string(),
   text: z.string().min(1).max(1_000_000),
   modelRef: z.string().min(3),
   effort: EffortField,
-  webSearch: z.boolean().optional(),
+  webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
 });
 const RetryBody = z.object({
   conversationId: z.string(),
   modelRef: z.string().min(3).optional(),
   effort: EffortField,
-  webSearch: z.boolean().optional(),
+  webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
 });
 
 export function titleFrom(text: string): string {
@@ -182,7 +184,7 @@ function withErrors(fn: (c: Context, ctx: Ctx) => Promise<Response>) {
 async function userTurn(
   c: Context,
   ctx: Ctx,
-  args: { conversation: Conversation | null; parentId: string | null; text: string; modelRef: string; effort?: Effort; webSearch?: boolean },
+  args: { conversation: Conversation | null; parentId: string | null; text: string; modelRef: string; effort?: Effort; webSearch?: WebSearchMode },
 ): Promise<Response> {
   const { store, providers } = ctx;
   const rm = await resolveModel(providers, args.modelRef);
@@ -199,7 +201,7 @@ async function userTurn(
     userNode,
     rm,
     effort: effortFor(providers, rm.model, args.effort),
-    webSearch: !!args.webSearch,
+    webSearch: args.webSearch ?? false,
     emitUser: true,
   });
 }
@@ -233,7 +235,9 @@ export const handleRetry = withErrors(async (c, ctx) => {
   if (!modelRef) throw new HttpError(400, "no model given");
   const rm = await resolveModel(ctx.providers, modelRef);
   const effort = effortFor(ctx.providers, rm.model, body.effort ?? (modelRef === node.modelRef ? nodeEffort(node) : undefined));
-  const webSearchFlag = body.webSearch ?? node.content.some((p) => p.type === "sources");
+  const prior = node.content.find((p): p is Extract<ContentPart, { type: "sources" }> => p.type === "sources");
+  const priorMode: WebSearchMode = prior ? (Object.values(NATIVE_SEARCH_LABEL).includes(prior.provider ?? "") ? "native" : true) : false;
+  const webSearchFlag = body.webSearch ?? priorMode;
   return streamReply(c, ctx, { conversation, userNode, rm, effort, webSearch: webSearchFlag, emitUser: false });
 });
 
@@ -241,7 +245,7 @@ export const handleRetry = withErrors(async (c, ctx) => {
 function streamReply(
   c: Context,
   { store, providers, search }: Ctx,
-  args: { conversation: Conversation; userNode: MessageNode; rm: ResolvedModel; effort?: Effort; webSearch: boolean; emitUser: boolean },
+  args: { conversation: Conversation; userNode: MessageNode; rm: ResolvedModel; effort?: Effort; webSearch: WebSearchMode; emitUser: boolean },
 ): Response {
   const { userNode, rm, effort } = args;
   const assistantNode = store.insertNode({
@@ -279,9 +283,12 @@ function streamReply(
     if (args.emitUser) await send({ type: "user_node", node: userNode });
     await send({ type: "assistant_node", node: assistantNode });
 
-    // Web search first, so every provider (tool-calling or not) can use the results.
+    // "native": the model searches with its provider's own tool while answering (if it can);
+    // otherwise myllama searches first, so every provider (tool-calling or not) can use the results.
+    const native = args.webSearch === "native" && !!rm.model.capabilities.nativeWebSearch;
+    const nativeLabel = NATIVE_SEARCH_LABEL[providerType ?? ""] ?? "web search";
     let sources: Extract<ContentPart, { type: "sources" }> | null = null;
-    if (args.webSearch) {
+    if (args.webSearch && !native) {
       const query = queryFrom(nodeText(userNode));
       await send({ type: "search", status: "searching", query });
       try {
@@ -313,6 +320,7 @@ function streamReply(
           model: rm.modelId,
           messages,
           effort,
+          nativeWebSearch: native || undefined,
           keepAlive: override?.keepAlive,
           options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
           resume,
@@ -321,6 +329,20 @@ function streamReply(
       )) {
         if (ev.type === "provider_state") {
           providerState = ev.state; // server-side only
+          continue;
+        }
+        if (ev.type === "search") {
+          // native search progress: merge into one sources part and relay in the same shape as ours
+          sources ??= { type: "sources", query: "", provider: nativeLabel, results: [] };
+          if (ev.query) sources.query = sources.query ? `${sources.query}; ${ev.query}` : ev.query;
+          for (const r of ev.results ?? []) if (!sources.results.some((x) => x.url === r.url)) sources.results.push(r);
+          await send({
+            type: "search",
+            status: ev.status,
+            query: ev.query ?? sources.query,
+            provider: nativeLabel,
+            ...(ev.status === "done" ? { results: sources.results } : {}),
+          });
           continue;
         }
         if (ev.type === "text_delta") text += ev.text;

@@ -4,7 +4,7 @@
 // The models endpoint reports no context window or reasoning support, so those come from heuristics
 // here and can be overridden per model in models.yaml (contextWindow, effortLevels).
 import OpenAI from "openai";
-import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, Usage } from "@myllama/core";
+import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, Usage, WebSource } from "@myllama/core";
 
 export interface OpenAIOptions {
   id?: string;
@@ -18,6 +18,8 @@ export interface OpenAIOptions {
 const NON_CHAT = /(embedding|tts|whisper|dall-e|gpt-image|image|audio|realtime|transcribe|moderation|search|computer-use|babbage|davinci|sora)/i;
 const OFFICIAL_CHAT = /^(gpt-|o\d|chatgpt-)/i;
 const REASONING = /^(o\d|gpt-5)/i;
+/** Models that can use the Responses API web_search tool. */
+const WEB_SEARCH = /^(gpt-4o|gpt-4\.1|gpt-5|o3|o4)/i;
 
 const EFFORT_MAP: Record<Effort, OpenAI.ReasoningEffort> = {
   off: "none",
@@ -69,6 +71,8 @@ export class OpenAIProvider implements Provider {
           thinking: reasoning,
           embedding: false,
           effortLevels: reasoning ? ["low", "medium", "high"] : [],
+          // the web_search tool is a Responses API feature of api.openai.com
+          nativeWebSearch: this.official && this.api === "responses" && WEB_SEARCH.test(m.id),
         },
         details: { modifiedAt: m.created ? new Date(m.created * 1000).toISOString() : undefined },
       });
@@ -97,6 +101,7 @@ export class OpenAIProvider implements Provider {
       stream: true,
       store: false,
       ...(instructions ? { instructions } : {}),
+      ...(req.nativeWebSearch ? { tools: [{ type: "web_search" as const }] } : {}),
       ...(req.options?.maxOutputTokens ? { max_output_tokens: req.options.maxOutputTokens } : {}),
       ...(req.effort
         ? { reasoning: { effort: EFFORT_MAP[req.effort], ...(withSummary ? { summary: "auto" as const } : {}) } }
@@ -124,9 +129,29 @@ export class OpenAIProvider implements Provider {
     let usage: OpenAI.Responses.ResponseUsage | undefined;
     let stopReason: StopReason = "end";
     let error: string | undefined;
+    const sources: WebSource[] = [];
     try {
       for await (const ev of stream) {
         switch (ev.type) {
+          case "response.web_search_call.searching":
+            yield { type: "search", status: "searching" };
+            break;
+          case "response.output_item.done":
+            if (ev.item.type === "web_search_call") {
+              const action = (ev.item as { action?: { type?: string; query?: string; queries?: string[] } }).action;
+              const query = action?.query ?? action?.queries?.join("; ");
+              if (query) yield { type: "search", status: "searching", query };
+            }
+            break;
+          case "response.output_text.annotation.added": {
+            const a = ev.annotation as { type?: string; url?: string; title?: string };
+            if (a.type === "url_citation" && a.url && !sources.some((x) => x.url === a.url)) {
+              const src = { title: a.title || a.url, url: a.url, snippet: "" };
+              sources.push(src);
+              yield { type: "search", status: "done", results: [src] };
+            }
+            break;
+          }
           case "response.output_text.delta":
             firstTokenAt ??= performance.now();
             yield { type: "text_delta", text: ev.delta };

@@ -36,6 +36,8 @@ export interface ModelCapabilities {
   thinking: boolean;
   embedding: boolean;
   effortLevels: Effort[];
+  /** the provider's own web search tool (Claude web_search, OpenAI web_search) */
+  nativeWebSearch?: boolean;
 }
 
 export interface ModelInfo {
@@ -78,6 +80,8 @@ export interface ChatRequest {
   messages: ChatMessage[];
   /** already clamped to the model's levels; each adapter maps it (DESIGN.md §3.6) */
   effort?: Effort;
+  /** let the model use the provider's own web search tool */
+  nativeWebSearch?: boolean;
   options?: { numCtx?: number; temperature?: number; maxOutputTokens?: number };
   keepAlive?: string;
   /**
@@ -108,6 +112,8 @@ export type ChatEvent =
   | { type: "text_delta"; text: string }
   | { type: "thinking_delta"; text: string }
   | { type: "usage"; usage: Usage }
+  /** provider-side web search (native tools): a search started, or results arrived */
+  | { type: "search"; status: "searching" | "done"; query?: string; results?: WebSource[] }
   /** state to store with this answer and hand back as `resume` on the next turn */
   | { type: "provider_state"; state: Record<string, unknown> }
   | { type: "done"; stopReason: StopReason; error?: string };
@@ -230,8 +236,8 @@ export interface SendMessageBody {
   text: string;
   modelRef: string;
   effort?: Effort;
-  /** search the web with the message first and give the results to the model */
-  webSearch?: boolean;
+  /** search the web first (true: myllama's search; "native": the provider's own search tool) */
+  webSearch?: WebSearchMode;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -240,7 +246,7 @@ export type ServerChatEvent =
   | { type: "user_node"; node: MessageNode }
   | { type: "assistant_node"; node: MessageNode }
   | { type: "search"; status: "searching" | "done" | "error"; query: string; provider?: string; results?: WebSource[]; error?: string }
-  | ChatEvent
+  | Exclude<ChatEvent, { type: "search" | "provider_state" }>
   | { type: "final"; node: MessageNode; conversation: Conversation };
 
 export interface ConversationDetail {
@@ -261,8 +267,8 @@ export interface RetryBody {
   modelRef?: string;
   /** defaults to the effort of the node being retried */
   effort?: Effort;
-  /** defaults to whether the retried answer used web search */
-  webSearch?: boolean;
+  /** defaults to how the retried answer searched */
+  webSearch?: WebSearchMode;
 }
 
 export interface EditBody {
@@ -270,8 +276,14 @@ export interface EditBody {
   text: string;
   modelRef: string;
   effort?: Effort;
-  webSearch?: boolean;
+  webSearch?: WebSearchMode;
 }
+
+/** false/undefined: no search; true: myllama's search before answering; "native": provider's tool. */
+export type WebSearchMode = boolean | "native";
+
+/** Provider label stored on sources found by a native search tool. */
+export const NATIVE_SEARCH_LABEL: Record<string, string> = { anthropic: "Claude web search", openai: "OpenAI web search" };
 
 export interface BranchBody {
   conversationId: string;

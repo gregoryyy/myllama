@@ -184,7 +184,9 @@ function Sources({ sources, searching }: { sources?: SourcesPart; searching?: st
     return (
       <div className="mb-3 flex items-center gap-1.5 text-sm text-neutral-500">
         <IconGlobe size={14} />
-        <span className="animate-pulse">Searching the web for “{searching.length > 60 ? `${searching.slice(0, 57)}…` : searching}”</span>
+        <span className="animate-pulse">
+          {searching ? `Searching the web for “${searching.length > 60 ? `${searching.slice(0, 57)}…` : searching}”` : "Searching the web…"}
+        </span>
       </div>
     );
   }

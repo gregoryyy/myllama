@@ -1,7 +1,8 @@
-import type { Effort, ModelInfo, ProviderStatus } from "@myllama/core";
+import { NATIVE_SEARCH_LABEL, type Effort, type ModelInfo, type ProviderStatus } from "@myllama/core";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { EffortControl } from "./EffortControl.tsx";
-import { IconGlobe, IconSend, IconStop } from "./icons.tsx";
+import { IconSend, IconStop } from "./icons.tsx";
+import { WebSearchControl } from "./WebSearchControl.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 
 interface Props {
@@ -24,6 +25,8 @@ interface Props {
   onWebSearchChange: (v: boolean) => void;
   /** search provider that would be used, or null when none is set up */
   searchProvider: string | null;
+  preferNativeSearch: boolean;
+  onPreferNativeSearchChange: (v: boolean) => void;
   /** providers that offer no models right now (no key, unreachable) */
   unavailable?: ProviderStatus[];
   autoFocusKey?: string | null;
@@ -91,21 +94,14 @@ export function Composer(p: Props) {
             thinkOn={p.think}
             onThinkChange={p.onThinkChange}
           />
-          <button
-            type="button"
-            onClick={() => p.onWebSearchChange(!p.webSearch)}
-            aria-pressed={p.webSearch && !!p.searchProvider}
-            disabled={!p.searchProvider}
-            title={p.searchProvider ? (p.webSearch ? `Web search on (${p.searchProvider})` : "Search the web before answering") : "No web search provider is set up (Settings → Search)"}
-            className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-sm disabled:opacity-40 ${
-              p.webSearch && p.searchProvider
-                ? "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
-                : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            }`}
-          >
-            <IconGlobe size={14} />
-            Web
-          </button>
+          <WebSearchControl
+            on={p.webSearch}
+            onChange={p.onWebSearchChange}
+            searchProvider={p.searchProvider}
+            nativeLabel={model?.capabilities.nativeWebSearch ? (NATIVE_SEARCH_LABEL[model.provider] ?? `${model.provider} web search`) : null}
+            preferNative={p.preferNativeSearch}
+            onPreferNativeChange={p.onPreferNativeSearchChange}
+          />
           <div className="flex-1" />
           {p.streaming ? (
             <button

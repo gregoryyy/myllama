@@ -13,6 +13,7 @@ import {
   type ProviderStatus,
   type StopReason,
   type Usage,
+  type WebSearchMode,
 } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -54,6 +55,7 @@ const MODEL_KEY = "myllama.model";
 const THINK_KEY = "myllama.think";
 const EFFORT_KEY = "myllama.effort";
 const WEB_KEY = "myllama.web";
+const WEB_NATIVE_KEY = "myllama.webNative";
 
 export function ChatView({
   conversationId,
@@ -93,7 +95,18 @@ export function ChatView({
     setWebSearchOn(v);
     storage.set(WEB_KEY, v ? "on" : "off");
   };
-  const webSearch = webSearchOn && !!searchProvider;
+  const [preferNative, setPreferNative] = useState(() => storage.get(WEB_NATIVE_KEY) !== "off");
+  const choosePreferNative = (v: boolean) => {
+    setPreferNative(v);
+    storage.set(WEB_NATIVE_KEY, v ? "on" : "off");
+  };
+  /** How to search for a model: its own tool when it has one (and that's preferred or the only option). */
+  const webSearchFor = (ref: string | null | undefined): WebSearchMode => {
+    if (!webSearchOn) return false;
+    const native = !!chatModels.find((m) => m.ref === ref)?.capabilities.nativeWebSearch;
+    if (native && (preferNative || !searchProvider)) return "native";
+    return searchProvider ? true : false;
+  };
 
   const nodes = detail.data?.nodes;
   const path = useMemo(
@@ -271,14 +284,14 @@ export function ChatView({
     if (!text.trim() || !modelRef) return;
     setDraft("");
     void run(
-      { kind: "send", body: { conversationId: conversationId ?? undefined, text, modelRef, effort: effortFor(modelRef), webSearch } },
+      { kind: "send", body: { conversationId: conversationId ?? undefined, text, modelRef, effort: effortFor(modelRef), webSearch: webSearchFor(modelRef) } },
       { optimisticText: text, restoreDraft: text },
     );
   };
 
   const edit = (node: MessageNode, text: string) => {
     if (!conversationId || !modelRef) return;
-    void run({ kind: "edit", nodeId: node.id, body: { conversationId, text, modelRef, effort: effortFor(modelRef), webSearch } });
+    void run({ kind: "edit", nodeId: node.id, body: { conversationId, text, modelRef, effort: effortFor(modelRef), webSearch: webSearchFor(modelRef) } });
   };
 
   const retry = (node: MessageNode, withModel?: string) => {
@@ -385,6 +398,8 @@ export function ChatView({
       webSearch={webSearchOn}
       onWebSearchChange={chooseWebSearch}
       searchProvider={searchProvider}
+      preferNativeSearch={preferNative}
+      onPreferNativeSearchChange={choosePreferNative}
       unavailable={unavailable}
       autoFocusKey={conversationId ?? "new"}
       notice={notice}
