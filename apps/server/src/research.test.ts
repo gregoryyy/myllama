@@ -41,6 +41,7 @@ describe("renumber", () => {
     ];
     const global = ["https://b", "https://a"];
     expect(renumber("x [1] y [2] z [9]", local, (u) => global.indexOf(u) + 1)).toBe("x [2] y [1] z [9]");
+    expect(renumber("r [1–2] l [1, 2] d [2-1]", local, (u) => global.indexOf(u) + 1)).toBe("r [2][1] l [2][1] d [2-1]");
   });
 });
 
@@ -143,6 +144,27 @@ describe("runResearch (native mode)", () => {
     expect(native).toEqual([false, true, false]);
     expect(outs.find((o) => o.type === "sources")).toMatchObject({ sources: [{ url: "https://n.test" }] });
     expect(outs.at(-1)).toMatchObject({ type: "done", ok: true });
+  });
+
+  it("lists every source the notes cite, even past the source cap", async () => {
+    const many = Array.from({ length: 50 }, (_, k) => ({ title: `T${k}`, url: `https://s${k}.test`, snippet: "" }));
+    let report = "";
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        if (isPlan(req.messages)) return reply('{"subquestions":[{"question":"Q1","query":"q1"}]}');
+        if (isReport(req.messages)) {
+          report = req.messages.at(-1)!.content;
+          return reply("ok");
+        }
+        return reply("- fact (https://s45.test)", [{ type: "search", status: "done", results: many }]);
+      },
+      search: async () => ({ provider: "x", results: [] }),
+      fetchPage: async () => ({ url: "", title: "", text: "" }),
+    };
+    const outs = await run(deps, "native");
+    expect(report).toContain("[41] T45 — https://s45.test");
+    const last = outs.filter((o) => o.type === "state").at(-1) as Extract<ResearchOut, { type: "state" }>;
+    expect(last.state.limited).toBeUndefined();
   });
 
   it("stops cleanly when aborted", async () => {

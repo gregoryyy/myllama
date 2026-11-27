@@ -134,9 +134,18 @@ export function parsePlan(reply: string, question: string, max: number): Array<{
 
 /** Rewrite a step's local [k] markers to global source numbers. */
 export function renumber(notes: string, local: WebSource[], globalIndex: (url: string) => number): string {
-  return notes.replace(/\[(\d+)\]/g, (m, k: string) => {
-    const src = local[Number(k) - 1];
-    return src ? `[${globalIndex(src.url)}]` : m;
+  // [3], and lists or ranges models also write: [1, 4], [1–3], [2-5]
+  return notes.replace(/\[(\d+(?:\s*[,–-]\s*\d+)*)\]/g, (m, inner: string) => {
+    const nums: number[] = [];
+    for (const part of inner.split(/\s*,\s*/)) {
+      const [a, b] = part.split(/\s*[–-]\s*/).map(Number) as [number, number | undefined];
+      if (b === undefined) nums.push(a);
+      else if (b >= a && b - a < 20) for (let k = a; k <= b; k++) nums.push(k);
+      else return m;
+    }
+    const mapped = nums.map((k) => local[k - 1]);
+    if (mapped.some((src) => !src)) return m;
+    return [...new Set(mapped.map((src) => globalIndex(src!.url)))].map((g) => `[${g}]`).join("");
   });
 }
 
@@ -161,15 +170,20 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
   const signal = AbortSignal.any([outerSignal, timeLimit]);
   const state: ResearchState = { status: "planning", mode: input.mode, steps: [], startedAt: now().toISOString(), sources: 0 };
   const sources: WebSource[] = [];
+  /** every source any step found, so a cited one keeps its title even past the cap */
+  const seen = new Map<string, WebSource>();
+  /** Number of a source in the report's list; a source that notes cite always gets one (no cap). */
   const globalIndex = (url: string) => {
     let i = sources.findIndex((s) => s.url === url);
-    if (i < 0 && sources.length < b.maxSources) {
-      sources.push({ title: url, url, snippet: "" });
+    if (i < 0) {
+      sources.push(seen.get(url) ?? { title: url, url, snippet: "" });
       i = sources.length - 1;
+      state.sources = sources.length;
     }
     return i + 1;
   };
   const addSources = (list: WebSource[]) => {
+    for (const s of list) if (!seen.has(s.url)) seen.set(s.url, s);
     for (const s of list) if (!sources.some((x) => x.url === s.url) && sources.length < b.maxSources) sources.push(s);
     state.sources = sources.length;
   };
@@ -327,7 +341,6 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
     return yield { type: "done", ok: false, error: why, notes: "" };
   }
   if (timeLimit.aborted) state.limited = `time limit (${b.maxMinutes} min)`;
-  else if (sources.length >= b.maxSources) state.limited = `source limit (${b.maxSources})`;
 
   // ---- 3. synthesize (with its own short grace period if the time budget ran out while gathering)
   state.status = "writing";
@@ -338,6 +351,8 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
       return `## ${step.question}\n${body.trim()}`;
     })
     .join("\n\n");
+  // native notes name URLs; make sure every cited URL is in the list, even past the source cap
+  if (input.mode === "native") for (const url of notes.match(/https?:\/\/[^\s)\]>"']+/g) ?? []) globalIndex(url.replace(/[.,;:]+$/, ""));
   const sourceList = sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join("\n");
   const reportSignal = timeLimit.aborted ? AbortSignal.any([outerSignal, AbortSignal.timeout(3 * 60_000)]) : signal;
   const reportMessages: ChatMessage[] = [
