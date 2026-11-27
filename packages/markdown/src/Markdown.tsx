@@ -2,12 +2,13 @@
 // Raw HTML in the source is never rendered: react-markdown escapes it unless rehype-raw is added, and it isn't.
 import "katex/dist/katex.min.css";
 import { isValidElement, memo, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { Mermaid } from "./Mermaid.tsx";
+import { DOT_LANGS, DotBlock, MATH_LANGS, MathBlock, SVG_LANGS, SvgBlock } from "./RichBlocks.tsx";
 import { CitationChip, CitationContext, citationHref, linkCitations, type CitationSource } from "./citations.tsx";
 import { normalizeMath, repairPartial, splitBlocks } from "./prepare.ts";
 
@@ -31,7 +32,8 @@ function codeText(children: ReactNode): string {
 }
 
 function isLocalImage(src: string): boolean {
-  return src.startsWith("data:image/") || src.startsWith("/api/files/");
+  // inline images of the common raster/vector types; data: SVG in <img> can't run scripts
+  return /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i.test(src) || src.startsWith("/api/files/");
 }
 
 function RemoteImage({ src, alt }: { src: string; alt?: string }) {
@@ -58,6 +60,9 @@ function makeComponents(complete: boolean, diagrams: boolean): Components {
         const lang = /language-([\w+#.-]+)/.exec(child.props.className ?? "")?.[1]?.toLowerCase() ?? "";
         const code = codeText(child.props.children).replace(/\n$/, "");
         if (lang === "mermaid" && diagrams) return <Mermaid code={code} complete={complete} />;
+        if (SVG_LANGS.has(lang) && diagrams) return <SvgBlock code={code} complete={complete} />;
+        if (DOT_LANGS.has(lang) && diagrams) return <DotBlock code={code} lang={lang} complete={complete} />;
+        if (MATH_LANGS.has(lang)) return <MathBlock code={code} lang={lang} complete={complete} />;
         return <CodeBlock code={code} lang={lang} complete={complete} />;
       }
       return <pre>{children}</pre>;
@@ -92,6 +97,11 @@ const COMPONENTS = {
   partialNoDiagrams: makeComponents(false, false),
 };
 
+/** Keep inline data: images (checked again by isLocalImage); everything else gets the default filter. */
+function urlTransform(url: string, key: string): string {
+  return key === "src" && /^data:image\//i.test(url) ? url : defaultUrlTransform(url);
+}
+
 const REMARK_MATH = [remarkGfm, remarkMath];
 const REMARK_PLAIN = [remarkGfm];
 const REHYPE_MATH = [[rehypeKatex, { throwOnError: false, strict: "ignore" }]] as never[];
@@ -120,6 +130,7 @@ const Block = memo(function Block({
       remarkPlugins={math ? REMARK_MATH : REMARK_PLAIN}
       rehypePlugins={math ? REHYPE_MATH : REHYPE_PLAIN}
       components={components}
+      urlTransform={urlTransform}
     >
       {raw}
     </ReactMarkdown>

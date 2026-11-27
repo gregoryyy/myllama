@@ -211,3 +211,7 @@
 .mdl-cite-verdict.mdl-cite-partial { color: #b45309; }
 .mdl-cite-verdict.mdl-cite-unsupported { color: var(--mdl-error); }
 .mdl-cite-verdict.mdl-cite-unclear { color: var(--mdl-muted); }
+
+/* Rendered blocks (RichBlocks.tsx) */
+.mdl-svg-img { max-width: 100%; height: auto; background: #fff; border-radius: 6px; }
+.mdl-math { overflow-x: auto; width: 100%; }

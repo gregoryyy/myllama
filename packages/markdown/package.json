@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@myllama/core": "workspace:*",
+    "@viz-js/viz": "^3.31.0",
     "katex": "^0.19.1",
     "marked": "^18.3.0",
     "mermaid": "^12.3.0",
