@@ -1,0 +1,128 @@
+/* Styles for @myllama/markdown. Imported by the web app's CSS. Colors follow --mdl-* tokens. */
+:root {
+  --mdl-code-bg: #f6f8fa;
+  --mdl-code-header: #eef0f3;
+  --mdl-border: #e2e4e8;
+  --mdl-muted: #6b7280;
+  --mdl-error: #b42318;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mdl-code-bg: #16181d;
+    --mdl-code-header: #1f2228;
+    --mdl-border: #2c3038;
+    --mdl-muted: #9aa1ad;
+    --mdl-error: #f97066;
+  }
+}
+
+.mdl-code,
+.mdl-diagram {
+  margin: 1em 0;
+  border: 1px solid var(--mdl-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--mdl-code-bg);
+}
+.mdl-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 4px 12px;
+  background: var(--mdl-code-header);
+  font-size: 12px;
+  color: var(--mdl-muted);
+}
+.mdl-code-lang {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.mdl-code-actions {
+  display: flex;
+  gap: 4px;
+}
+.mdl-btn {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--mdl-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+.mdl-btn:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.mdl-btn-inline {
+  margin-bottom: 4px;
+}
+.mdl-code-body {
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.mdl-code-body pre {
+  margin: 0;
+  padding: 12px 14px;
+  background: transparent !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.mdl-code-body.mdl-wrap pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mdl-linenos code {
+  counter-reset: mdl-line;
+}
+.mdl-linenos .line::before {
+  counter-increment: mdl-line;
+  content: counter(mdl-line);
+  display: inline-block;
+  width: 2.5em;
+  margin-right: 1em;
+  text-align: right;
+  color: var(--mdl-muted);
+  opacity: 0.6;
+  user-select: none;
+}
+/* Shiki dual themes (defaultColor: false) */
+.mdl-code-body .shiki,
+.mdl-code-body .shiki span {
+  color: var(--shiki-light);
+}
+@media (prefers-color-scheme: dark) {
+  .mdl-code-body .shiki,
+  .mdl-code-body .shiki span {
+    color: var(--shiki-dark);
+  }
+}
+.mdl-diagram-body {
+  padding: 12px;
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  background: var(--mdl-code-bg);
+}
+.mdl-diagram-body svg {
+  max-width: 100%;
+  height: auto;
+}
+.mdl-note {
+  font-size: 12px;
+  color: var(--mdl-muted);
+  margin: 0.5em 0 -0.5em;
+}
+.mdl-note-error {
+  color: var(--mdl-error);
+}
+.mdl-table-wrap {
+  overflow-x: auto;
+}
+.mdl-image-placeholder {
+  border: 1px dashed var(--mdl-border);
+  padding: 8px 12px;
+}
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}

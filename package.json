@@ -1,0 +1,17 @@
+{
+  "name": "myllama",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @myllama/server --filter @myllama/web run dev",
+    "build": "pnpm --filter @myllama/web run build",
+    "start": "pnpm run build && pnpm --filter @myllama/server run start",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

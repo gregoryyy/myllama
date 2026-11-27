@@ -1,0 +1,226 @@
+// Ollama adapter over the native HTTP API (not the OpenAI shim). DESIGN.md §3.2.
+import type {
+  ChatEvent,
+  ChatRequest,
+  Effort,
+  ModelInfo,
+  Provider,
+  ProviderStatus,
+  StopReason,
+} from "@myllama/core";
+import { parseNdjson } from "./ndjson.ts";
+
+interface TagsResponse {
+  models: Array<{
+    name: string;
+    model: string;
+    size: number;
+    modified_at: string;
+    capabilities?: string[];
+    details?: { family?: string; parameter_size?: string; quantization_level?: string };
+  }>;
+}
+
+interface ShowResponse {
+  model_info?: Record<string, unknown>;
+  capabilities?: string[];
+}
+
+interface ChatChunk {
+  message?: { role: string; content?: string; thinking?: string };
+  done: boolean;
+  done_reason?: string;
+  error?: string;
+  total_duration?: number; // ns
+  load_duration?: number;
+  prompt_eval_count?: number;
+  prompt_eval_cached_count?: number;
+  prompt_eval_duration?: number;
+  eval_count?: number;
+  eval_duration?: number;
+}
+
+export interface OllamaOptions {
+  baseUrl: string;
+  /** injectable for tests */
+  fetch?: typeof fetch;
+}
+
+/** Ollama capability strings that mean the model can chat. */
+const CHAT_CAPS = new Set(["completion"]);
+
+export class OllamaProvider implements Provider {
+  readonly id = "ollama";
+  private readonly baseUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  /** context_length per model digest-less name; /api/show is slow-ish, so cache it */
+  private readonly showCache = new Map<string, { modifiedAt: string; contextWindow?: number }>();
+
+  constructor(opts: OllamaOptions) {
+    this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
+    this.fetchImpl = opts.fetch ?? fetch;
+  }
+
+  async status(): Promise<ProviderStatus> {
+    try {
+      const res = await this.fetchImpl(`${this.baseUrl}/api/version`, { signal: AbortSignal.timeout(3000) });
+      if (!res.ok) return { id: this.id, available: false, error: `HTTP ${res.status}` };
+      const { version } = (await res.json()) as { version: string };
+      return { id: this.id, available: true, version };
+    } catch (err) {
+      return { id: this.id, available: false, error: `cannot reach Ollama at ${this.baseUrl}: ${errMessage(err)}` };
+    }
+  }
+
+  async listModels(): Promise<ModelInfo[]> {
+    const res = await this.fetchImpl(`${this.baseUrl}/api/tags`, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error(`Ollama /api/tags: HTTP ${res.status}`);
+    const tags = (await res.json()) as TagsResponse;
+
+    return Promise.all(
+      tags.models.map(async (m): Promise<ModelInfo> => {
+        const caps = new Set(m.capabilities ?? []);
+        const contextWindow = await this.contextWindow(m.name, m.modified_at);
+        const thinking = caps.has("thinking");
+        const effortLevels: Effort[] = thinking ? ["off", "high"] : [];
+        return {
+          ref: `ollama:${m.name}`,
+          provider: this.id,
+          model: m.name,
+          displayName: m.name.replace(/:latest$/, ""),
+          contextWindow,
+          capabilities: {
+            chat: [...caps].some((c) => CHAT_CAPS.has(c)),
+            vision: caps.has("vision"),
+            tools: caps.has("tools"),
+            thinking,
+            embedding: caps.has("embedding"),
+            effortLevels,
+          },
+          details: {
+            family: m.details?.family || undefined,
+            parameterSize: m.details?.parameter_size || undefined,
+            quantization: m.details?.quantization_level || undefined,
+            sizeBytes: m.size,
+            modifiedAt: m.modified_at,
+          },
+        };
+      }),
+    );
+  }
+
+  private async contextWindow(name: string, modifiedAt: string): Promise<number | undefined> {
+    const cached = this.showCache.get(name);
+    if (cached && cached.modifiedAt === modifiedAt) return cached.contextWindow;
+    try {
+      const res = await this.fetchImpl(`${this.baseUrl}/api/show`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: name }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return undefined;
+      const show = (await res.json()) as ShowResponse;
+      const entry = Object.entries(show.model_info ?? {}).find(([k]) => k.endsWith(".context_length"));
+      const contextWindow = typeof entry?.[1] === "number" ? entry[1] : undefined;
+      this.showCache.set(name, { modifiedAt, contextWindow });
+      return contextWindow;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+    const started = performance.now();
+    let firstTokenAt: number | undefined;
+
+    const body: Record<string, unknown> = {
+      model: req.model,
+      stream: true,
+      messages: req.messages.map((m) => ({
+        role: m.role,
+        content: m.content,
+        ...(m.thinking ? { thinking: m.thinking } : {}),
+      })),
+    };
+    if (req.think !== undefined) body.think = req.think;
+    if (req.keepAlive) body.keep_alive = req.keepAlive;
+    const options: Record<string, unknown> = {};
+    if (req.options?.numCtx) options.num_ctx = req.options.numCtx;
+    if (req.options?.temperature !== undefined) options.temperature = req.options.temperature;
+    if (req.options?.maxOutputTokens) options.num_predict = req.options.maxOutputTokens;
+    if (Object.keys(options).length) body.options = options;
+
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (err) {
+      if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
+      return yield { type: "done", stopReason: "error", error: `cannot reach Ollama: ${errMessage(err)}` };
+    }
+    if (!res.ok || !res.body) {
+      const text = await res.text().catch(() => "");
+      let error = `Ollama HTTP ${res.status}`;
+      try {
+        error = (JSON.parse(text) as { error?: string }).error ?? error;
+      } catch {
+        if (text) error += `: ${text.slice(0, 200)}`;
+      }
+      return yield { type: "done", stopReason: "error", error };
+    }
+
+    try {
+      for await (const chunk of parseNdjson<ChatChunk>(res.body)) {
+        if (chunk.error) return yield { type: "done", stopReason: "error", error: chunk.error };
+        const thinking = chunk.message?.thinking;
+        const content = chunk.message?.content;
+        if ((thinking || content) && firstTokenAt === undefined) firstTokenAt = performance.now();
+        if (thinking) yield { type: "thinking_delta", text: thinking };
+        if (content) yield { type: "text_delta", text: content };
+        if (chunk.done) {
+          const outputTokens = chunk.eval_count ?? 0;
+          const evalSec = (chunk.eval_duration ?? 0) / 1e9;
+          yield {
+            type: "usage",
+            usage: {
+              inputTokens: chunk.prompt_eval_count ?? 0,
+              outputTokens,
+              cacheReadTokens: chunk.prompt_eval_cached_count,
+              ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
+              durationMs: chunk.total_duration ? Math.round(chunk.total_duration / 1e6) : Math.round(performance.now() - started),
+              outputTokensPerSec: evalSec > 0 ? Math.round((outputTokens / evalSec) * 10) / 10 : undefined,
+            },
+          };
+          return yield { type: "done", stopReason: mapDoneReason(chunk.done_reason) };
+        }
+      }
+      // stream ended without done:true
+      yield { type: "done", stopReason: signal.aborted ? "aborted" : "error", error: signal.aborted ? undefined : "stream ended unexpectedly" };
+    } catch (err) {
+      if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
+      yield { type: "done", stopReason: "error", error: errMessage(err) };
+    }
+  }
+}
+
+function mapDoneReason(reason: string | undefined): StopReason {
+  switch (reason) {
+    case "length":
+      return "max_tokens";
+    case "stop":
+    case undefined:
+      return "end";
+    default:
+      return "end";
+  }
+}
+
+function errMessage(err: unknown): string {
+  if (err instanceof Error) return (err.cause instanceof Error ? `${err.message} (${err.cause.message})` : err.message);
+  return String(err);
+}

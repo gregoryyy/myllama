@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). Nothing is implemented yet.
+project documents, token statistics). M1 is implemented (see README.md); M2 onward is not.
 
 ---
 
@@ -85,13 +85,13 @@ flowchart LR
 | Layer | Choice | Why |
 |---|---|---|
 | Monorepo | pnpm workspaces + Turborepo | shared types between UI and server |
-| UI | React 19, Vite, Tailwind, shadcn/ui, TanStack Query, Zustand | fast, conventional |
+| UI | React 19, Vite, Tailwind v4 (+ typography), TanStack Query; hand-written components (shadcn/ui and a state library only if needed later) | fast, conventional |
 | Markdown rendering | `react-markdown` + remark-gfm + remark-math/rehype-katex + Shiki + Mermaid, `rehype-sanitize` | code, math, tables, diagrams; safe by default (§4.6) |
 | Markdown editor | CodeMirror 6 (`@codemirror/lang-markdown`, YAML frontmatter, search, optional vim keys) + live preview with the shared renderer | light, fast, plain-text source of truth (§7.1) |
 | Charts (stats) | Recharts | token/cost charts (§6.6) |
 | Document export | Pandoc (if installed) for DOCX/PDF; built-in HTML and Markdown export | §7.2 |
-| Server | Node 22 + Hono (or Fastify), zod for all I/O | small, typed, SSE-friendly |
-| DB | SQLite via `better-sqlite3` + Drizzle ORM; FTS5 for keyword search; `sqlite-vec` for vectors | one file, no daemon, hybrid search in one query |
+| Server | Node 24+ + Hono, run with `tsx`; zod for all I/O | small, typed, SSE-friendly |
+| DB | SQLite via Node's built-in `node:sqlite` (no native build), plain SQL with `PRAGMA user_version` migrations; FTS5 for keyword search; `sqlite-vec` (loaded as an extension) for vectors | one file, no daemon, hybrid search in one query |
 | Python worker | FastAPI on a Unix socket, managed by the server; `uv` for env | best document extraction libs are Python |
 | Extraction libs | `docling` (PDF/Office layout + tables), `pymupdf` (fast PDF text), `markitdown` (Office/HTML fallback), `trafilatura` (web pages), Tesseract/`ocrmac` for OCR | quality first, fast fallback second |
 | Embeddings | Ollama `/api/embed` (e.g. `embeddinggemma`, `nomic-embed-text`) by default; OpenAI embeddings optional | offline by default |

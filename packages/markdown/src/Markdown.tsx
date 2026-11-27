@@ -1,0 +1,138 @@
+// Shared streaming-safe markdown renderer (chat now; canvas and editor preview later). DESIGN.md §4.6.
+// Raw HTML in the source is never rendered: react-markdown escapes it unless rehype-raw is added, and it isn't.
+import "katex/dist/katex.min.css";
+import { isValidElement, memo, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeKatex from "rehype-katex";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import { CodeBlock } from "./CodeBlock.tsx";
+import { Mermaid } from "./Mermaid.tsx";
+import { normalizeMath, repairPartial, splitBlocks } from "./prepare.ts";
+
+export interface MarkdownProps {
+  text: string;
+  /** true while the text is still growing */
+  streaming?: boolean;
+  className?: string;
+  options?: { math?: boolean; diagrams?: boolean };
+}
+
+function codeText(children: ReactNode): string {
+  if (typeof children === "string") return children;
+  if (Array.isArray(children)) return children.map(codeText).join("");
+  if (isValidElement<{ children?: ReactNode }>(children)) return codeText(children.props.children);
+  return children == null ? "" : String(children);
+}
+
+function isLocalImage(src: string): boolean {
+  return src.startsWith("data:image/") || src.startsWith("/api/files/");
+}
+
+function RemoteImage({ src, alt }: { src: string; alt?: string }) {
+  const [load, setLoad] = useState(false);
+  if (load) return <img src={src} alt={alt ?? ""} referrerPolicy="no-referrer" loading="lazy" />;
+  let host = src;
+  try {
+    host = new URL(src).host;
+  } catch {
+    /* relative or invalid */
+  }
+  return (
+    <button type="button" className="mdl-btn mdl-image-placeholder" onClick={() => setLoad(true)}>
+      Load image{alt ? ` “${alt}”` : ""} from {host}
+    </button>
+  );
+}
+
+function makeComponents(complete: boolean, diagrams: boolean): Components {
+  return {
+    pre({ children }) {
+      const child = Array.isArray(children) ? children[0] : children;
+      if (isValidElement<{ className?: string; children?: ReactNode }>(child)) {
+        const lang = /language-([\w+#.-]+)/.exec(child.props.className ?? "")?.[1]?.toLowerCase() ?? "";
+        const code = codeText(child.props.children).replace(/\n$/, "");
+        if (lang === "mermaid" && diagrams) return <Mermaid code={code} complete={complete} />;
+        return <CodeBlock code={code} lang={lang} complete={complete} />;
+      }
+      return <pre>{children}</pre>;
+    },
+    a({ href, children }) {
+      return (
+        <a href={href} target="_blank" rel="noopener noreferrer">
+          {children}
+        </a>
+      );
+    },
+    img({ src, alt }) {
+      if (typeof src !== "string" || !src) return null;
+      return isLocalImage(src) ? <img src={src} alt={alt ?? ""} /> : <RemoteImage src={src} alt={alt} />;
+    },
+    table({ children }) {
+      return (
+        <div className="mdl-table-wrap">
+          <table>{children}</table>
+        </div>
+      );
+    },
+  };
+}
+
+const COMPONENTS = {
+  completeDiagrams: makeComponents(true, true),
+  partialDiagrams: makeComponents(false, true),
+  completeNoDiagrams: makeComponents(true, false),
+  partialNoDiagrams: makeComponents(false, false),
+};
+
+const REMARK_MATH = [remarkGfm, remarkMath];
+const REMARK_PLAIN = [remarkGfm];
+const REHYPE_MATH = [[rehypeKatex, { throwOnError: false, strict: "ignore" }]] as never[];
+const REHYPE_PLAIN: never[] = [];
+
+const Block = memo(function Block({
+  raw,
+  complete,
+  math,
+  diagrams,
+}: {
+  raw: string;
+  complete: boolean;
+  math: boolean;
+  diagrams: boolean;
+}): ReactElement {
+  const components = diagrams
+    ? complete
+      ? COMPONENTS.completeDiagrams
+      : COMPONENTS.partialDiagrams
+    : complete
+      ? COMPONENTS.completeNoDiagrams
+      : COMPONENTS.partialNoDiagrams;
+  return (
+    <ReactMarkdown
+      remarkPlugins={math ? REMARK_MATH : REMARK_PLAIN}
+      rehypePlugins={math ? REHYPE_MATH : REHYPE_PLAIN}
+      components={components}
+    >
+      {raw}
+    </ReactMarkdown>
+  );
+});
+
+export function Markdown({ text, streaming = false, className, options }: MarkdownProps) {
+  const math = options?.math ?? true;
+  const diagrams = options?.diagrams ?? true;
+  const blocks = useMemo(() => {
+    let t = math ? normalizeMath(text) : text;
+    if (streaming) t = repairPartial(t);
+    return splitBlocks(t);
+  }, [text, streaming, math]);
+
+  return (
+    <div className={className}>
+      {blocks.map((raw, i) => (
+        <Block key={i} raw={raw} complete={!streaming || i < blocks.length - 1} math={math} diagrams={diagrams} />
+      ))}
+    </div>
+  );
+}

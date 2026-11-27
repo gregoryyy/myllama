@@ -1,0 +1,94 @@
+import type { Conversation } from "@myllama/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { api } from "../api.ts";
+import { navigate } from "../router.ts";
+import { dateBucket, type DateBucket } from "../util.ts";
+import { IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
+
+const ORDER: DateBucket[] = ["Today", "Yesterday", "Previous 7 days", "Previous 30 days", "Older"];
+
+export function Sidebar({ activeId, onClose }: { activeId: string | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { data: conversations = [] } = useQuery({ queryKey: ["conversations"], queryFn: api.conversations });
+  const del = useMutation({
+    mutationFn: api.deleteConversation,
+    onSuccess: (_v, id) => {
+      qc.setQueryData<Conversation[]>(["conversations"], (list) => list?.filter((c) => c.id !== id));
+      qc.removeQueries({ queryKey: ["conversation", id] });
+      if (id === activeId) navigate("/");
+    },
+  });
+
+  const groups = useMemo(() => {
+    const m = new Map<DateBucket, Conversation[]>();
+    for (const c of conversations) {
+      const b = dateBucket(c.updatedAt);
+      m.set(b, [...(m.get(b) ?? []), c]);
+    }
+    return ORDER.filter((b) => m.has(b)).map((b) => [b, m.get(b)!] as const);
+  }, [conversations]);
+
+  return (
+    <nav className="flex h-full w-64 flex-col bg-neutral-50 dark:bg-neutral-950">
+      <div className="flex items-center justify-between p-2">
+        <button
+          type="button"
+          onClick={onClose}
+          title="Hide sidebar"
+          className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
+        >
+          <IconSidebar size={18} />
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate("/")}
+          title="New chat"
+          className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
+        >
+          <IconPlus size={18} />
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto px-2 pb-4">
+        {conversations.length === 0 && <div className="px-2 py-4 text-sm text-neutral-500">No chats yet</div>}
+        {groups.map(([bucket, items]) => (
+          <div key={bucket} className="mb-3">
+            <div className="px-2 pb-1 pt-2 text-xs font-medium text-neutral-500">{bucket}</div>
+            {items.map((c) => (
+              <div
+                key={c.id}
+                className={`group flex items-center rounded-lg ${
+                  c.id === activeId ? "bg-neutral-200/80 dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-900"
+                }`}
+              >
+                <a
+                  href={`/c/${c.id}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey) return;
+                    e.preventDefault();
+                    navigate(`/c/${c.id}`);
+                  }}
+                  className="min-w-0 flex-1 truncate px-2 py-1.5 text-sm"
+                  title={c.title}
+                >
+                  {c.title}
+                </a>
+                <button
+                  type="button"
+                  title="Delete chat"
+                  aria-label={`Delete ${c.title}`}
+                  onClick={() => {
+                    if (confirm(`Delete “${c.title}”? This can't be undone.`)) del.mutate(c.id);
+                  }}
+                  className="mr-1 hidden rounded p-1 text-neutral-500 hover:text-red-600 group-hover:block"
+                >
+                  <IconTrash size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </nav>
+  );
+}
