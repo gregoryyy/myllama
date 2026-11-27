@@ -42,12 +42,18 @@ function outsideInlineCode(text: string, fn: (s: string) => string): string {
 }
 
 /**
+ * A `$` directly followed by an amount and then a space, unit or punctuation is currency ("$5 per
+ * month", "$1,000.", "$5k"), not the start of inline math; escape it so "$5 … $10" isn't typeset.
+ */
+const CURRENCY = /(^|[\s([{"'“])\$(?=\d[\d,]*(?:\.\d+)?(?:[kKmMbB]n?|\s|[.,;:!?)\]}"'”/%-]|$))/gm;
+
+/**
  * Models emit \( \) and \[ \] as well as $ and $$; remark-math only understands dollars.
  * They also write display math on one line (`$$x$$`), which remark-math reads as inline math,
  * so a line holding only `$$…$$` becomes a display block.
  */
 export function normalizeMath(text: string): string {
-  if (!text.includes("\\(") && !text.includes("\\[") && !text.includes("$$")) return text;
+  if (!text.includes("\\(") && !text.includes("\\[") && !text.includes("$")) return text;
   return segmentsByFence(text)
     .map((seg) =>
       seg.code
@@ -56,7 +62,8 @@ export function normalizeMath(text: string): string {
             s
               .replace(/\\\[([\s\S]*?)\\\]/g, (_m, body: string) => `$$${body}$$`)
               .replace(/\\\(([\s\S]*?)\\\)/g, (_m, body: string) => `$${body.trim()}$`)
-              .replace(/^([ \t]*)\$\$([^\n$]+?)\$\$[ \t]*$/gm, (_m, indent: string, body: string) => `${indent}$$\n${indent}${body.trim()}\n${indent}$$`),
+              .replace(/^([ \t]*)\$\$([^\n$]+?)\$\$[ \t]*$/gm, (_m, indent: string, body: string) => `${indent}$$\n${indent}${body.trim()}\n${indent}$$`)
+              .replace(CURRENCY, (_m, pre: string) => `${pre}\\$`),
           ),
     )
     .join("");

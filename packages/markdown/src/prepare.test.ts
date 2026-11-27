@@ -8,6 +8,13 @@ describe("normalizeMath", () => {
     expect(normalizeMath("`\\(x\\)` and \\(y\\)")).toBe("`\\(x\\)` and $y$");
     expect(normalizeMath("```\n\\(x\\)\n```\n\\(y\\)")).toBe("```\n\\(x\\)\n```\n$y$");
   });
+  it("escapes currency so prices aren't typeset as math", () => {
+    expect(normalizeMath("a $5 monthly credit, then $5 per 1,000")).toBe("a \\$5 monthly credit, then \\$5 per 1,000");
+    expect(normalizeMath("costs $1,250.50.")).toBe("costs \\$1,250.50.");
+    expect(normalizeMath("($5k budget)")).toBe("(\\$5k budget)");
+    expect(normalizeMath("solve $2x+1=3$ now")).toBe("solve $2x+1=3$ now");
+    expect(normalizeMath("$x = 5$ and `$5 code`")).toBe("$x = 5$ and `$5 code`");
+  });
   it("turns a line holding only $$…$$ into a display block", () => {
     expect(normalizeMath("a\n\n$$x = 1$$\n\nb")).toBe("a\n\n$$\nx = 1\n$$\n\nb");
     expect(normalizeMath("inline $$x$$ stays")).toBe("inline $$x$$ stays");
