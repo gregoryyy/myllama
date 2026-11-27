@@ -6,13 +6,15 @@ import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import {
+  EFFORTS,
   activePath,
+  clampEffort,
   nodeText,
   parseModelRef,
   type ChatMessage,
-  type ChatRequest,
   type ContentPart,
   type Conversation,
+  type Effort,
   type MessageNode,
   type ModelInfo,
   type Provider,
@@ -20,29 +22,34 @@ import {
   type StopReason,
   type Usage,
 } from "@myllama/core";
+import { webSearch, type SearchSettings } from "@myllama/search";
 import { readGlobalAgentsMd } from "./config.ts";
+import { queryFrom, sourcesBlock } from "./search.ts";
 import type { Store } from "./db.ts";
 import type { Providers } from "./providers.ts";
 
-const Think = z.union([z.boolean(), z.enum(["low", "medium", "high"])]).optional();
+const EffortField = z.enum(EFFORTS).optional();
 
 const SendBody = z.object({
   conversationId: z.string().optional(),
   parentId: z.string().nullable().optional(),
   text: z.string().min(1).max(1_000_000),
   modelRef: z.string().min(3),
-  think: Think,
+  effort: EffortField,
+  webSearch: z.boolean().optional(),
 });
 const EditBody = z.object({
   conversationId: z.string(),
   text: z.string().min(1).max(1_000_000),
   modelRef: z.string().min(3),
-  think: Think,
+  effort: EffortField,
+  webSearch: z.boolean().optional(),
 });
 const RetryBody = z.object({
   conversationId: z.string(),
   modelRef: z.string().min(3).optional(),
-  think: Think,
+  effort: EffortField,
+  webSearch: z.boolean().optional(),
 });
 
 export function titleFrom(text: string): string {
@@ -51,10 +58,34 @@ export function titleFrom(text: string): string {
   return clean.length > 60 ? `${clean.slice(0, 57).trimEnd()}…` : clean || "New chat";
 }
 
+/**
+ * When earlier answers in the history came from other models, tell the current model so it doesn't
+ * adopt their identity ("I'm Flint…") from the transcript.
+ */
+export function modelSwitchNote(path: MessageNode[], currentModelRef: string): string | null {
+  const others = [
+    ...new Set(
+      path
+        .filter((n) => n.role === "assistant" && n.modelRef && n.modelRef !== currentModelRef && nodeText(n))
+        .map((n) => n.modelRef!.replace(/^[^:]+:/, "")),
+    ),
+  ];
+  if (!others.length) return null;
+  const current = currentModelRef.replace(/^[^:]+:/, "");
+  return (
+    `Note: this conversation switched models. Earlier assistant replies were written by a different model ` +
+    `(${others.join(", ")}). You are ${current}, now answering. If asked who or what you are, answer as ` +
+    `yourself and do not adopt the identity claimed in earlier replies.`
+  );
+}
+
 /** Flatten the active path into provider messages. Assistant turns with no text (errors) are skipped. */
-export function toChatMessages(path: MessageNode[], system: string | null): ChatMessage[] {
+export function toChatMessages(path: MessageNode[], system: string | null, currentModelRef?: string): ChatMessage[] {
   const out: ChatMessage[] = [];
-  if (system) out.push({ role: "system", content: system });
+  const note = currentModelRef ? modelSwitchNote(path, currentModelRef) : null;
+  // one system message: some local chat templates handle only a single leading system turn
+  const systemText = [system, note].filter(Boolean).join("\n\n");
+  if (systemText) out.push({ role: "system", content: systemText });
   for (const n of path) {
     if (n.role === "user") out.push({ role: "user", content: nodeText(n) });
     else if (n.role === "assistant") {
@@ -77,6 +108,8 @@ class HttpError extends Error {
 interface Ctx {
   store: Store;
   providers: Providers;
+  /** current web search settings (config + keys) */
+  search: () => SearchSettings;
 }
 
 interface ResolvedModel {
@@ -103,10 +136,17 @@ async function resolveModel(providers: Providers, ref: string): Promise<Resolved
   return { provider, providerId, modelId, model, ref };
 }
 
-/** Thinking only for models that support it; default on. */
-function thinkFor(model: ModelInfo, requested: ChatRequest["think"] | undefined): ChatRequest["think"] | undefined {
-  if (!model.capabilities.thinking) return undefined;
-  return requested ?? true;
+/** Snap the requested (or default) effort to the model's levels; undefined if it has none. */
+function effortFor(providers: Providers, model: ModelInfo, requested: Effort | undefined): Effort | undefined {
+  return clampEffort(model.capabilities.effortLevels, requested ?? providers.config.defaultEffort);
+}
+
+/** Effort recorded on a node; M1–M2 rows stored a think flag instead. */
+function nodeEffort(node: MessageNode): Effort | undefined {
+  if (node.effort) return node.effort;
+  if (node.think === false) return "off";
+  if (node.think !== undefined && node.think !== null) return "high";
+  return undefined;
 }
 
 async function parse<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
@@ -141,9 +181,10 @@ function withErrors(fn: (c: Context, ctx: Ctx) => Promise<Response>) {
 /** Insert a user node under `parentId` and stream a reply to it. */
 async function userTurn(
   c: Context,
-  { store, providers }: Ctx,
-  args: { conversation: Conversation | null; parentId: string | null; text: string; modelRef: string; think?: ChatRequest["think"] },
+  ctx: Ctx,
+  args: { conversation: Conversation | null; parentId: string | null; text: string; modelRef: string; effort?: Effort; webSearch?: boolean },
 ): Promise<Response> {
+  const { store, providers } = ctx;
   const rm = await resolveModel(providers, args.modelRef);
   let conversation = args.conversation ?? store.createConversation(titleFrom(args.text));
   const userNode = store.insertNode({
@@ -153,7 +194,14 @@ async function userTurn(
     content: [{ type: "text", text: args.text }],
   });
   if (!conversation.rootId) conversation = store.updateConversation(conversation.id, { rootId: userNode.id })!;
-  return streamReply(c, { store, providers }, { conversation, userNode, rm, think: thinkFor(rm.model, args.think), emitUser: true });
+  return streamReply(c, ctx, {
+    conversation,
+    userNode,
+    rm,
+    effort: effortFor(providers, rm.model, args.effort),
+    webSearch: !!args.webSearch,
+    emitUser: true,
+  });
 }
 
 export const handleSend = withErrors(async (c, ctx) => {
@@ -164,7 +212,7 @@ export const handleSend = withErrors(async (c, ctx) => {
     parentId = body.parentId !== undefined ? body.parentId : conversation.activeLeafId;
     if (parentId) visibleNode(ctx.store, conversation, parentId);
   }
-  return userTurn(c, ctx, { conversation, parentId, text: body.text, modelRef: body.modelRef, think: body.think });
+  return userTurn(c, ctx, { conversation, parentId, text: body.text, modelRef: body.modelRef, effort: body.effort, webSearch: body.webSearch });
 });
 
 export const handleEdit = withErrors(async (c, ctx) => {
@@ -172,7 +220,7 @@ export const handleEdit = withErrors(async (c, ctx) => {
   const conversation = liveConversation(ctx.store, body.conversationId);
   const node = visibleNode(ctx.store, conversation, c.req.param("id")!);
   if (node.role !== "user") throw new HttpError(400, "only user messages can be edited");
-  return userTurn(c, ctx, { conversation, parentId: node.parentId, text: body.text, modelRef: body.modelRef, think: body.think });
+  return userTurn(c, ctx, { conversation, parentId: node.parentId, text: body.text, modelRef: body.modelRef, effort: body.effort, webSearch: body.webSearch });
 });
 
 export const handleRetry = withErrors(async (c, ctx) => {
@@ -184,28 +232,32 @@ export const handleRetry = withErrors(async (c, ctx) => {
   const modelRef = body.modelRef ?? node.modelRef;
   if (!modelRef) throw new HttpError(400, "no model given");
   const rm = await resolveModel(ctx.providers, modelRef);
-  const think = thinkFor(rm.model, body.think ?? (modelRef === node.modelRef ? node.think : undefined));
-  return streamReply(c, ctx, { conversation, userNode, rm, think, emitUser: false });
+  const effort = effortFor(ctx.providers, rm.model, body.effort ?? (modelRef === node.modelRef ? nodeEffort(node) : undefined));
+  const webSearchFlag = body.webSearch ?? node.content.some((p) => p.type === "sources");
+  return streamReply(c, ctx, { conversation, userNode, rm, effort, webSearch: webSearchFlag, emitUser: false });
 });
 
 /** Create an assistant node under `userNode`, make it the active leaf, and stream the reply into it. */
 function streamReply(
   c: Context,
-  { store, providers }: Ctx,
-  args: { conversation: Conversation; userNode: MessageNode; rm: ResolvedModel; think?: ChatRequest["think"]; emitUser: boolean },
+  { store, providers, search }: Ctx,
+  args: { conversation: Conversation; userNode: MessageNode; rm: ResolvedModel; effort?: Effort; webSearch: boolean; emitUser: boolean },
 ): Response {
-  const { userNode, rm, think } = args;
+  const { userNode, rm, effort } = args;
   const assistantNode = store.insertNode({
     conversationId: args.conversation.id,
     parentId: userNode.id,
     role: "assistant",
     content: [],
     modelRef: rm.ref,
-    think,
+    effort,
   });
   const conversation = store.updateConversation(args.conversation.id, { activeLeafId: assistantNode.id })!;
-  const messages = toChatMessages(activePath(store.visibleNodes(conversation), userNode.id), readGlobalAgentsMd());
-  const override = providers.config.modelOverrides[rm.ref];
+  const messages = toChatMessages(activePath(store.visibleNodes(conversation), userNode.id), readGlobalAgentsMd(), rm.ref);
+  const override = providers.override(rm.ref);
+  const providerType = providers.typeOf(rm.providerId);
+  // Anthropic requires max_tokens; others use their own default unless overridden
+  const maxOutputTokens = override?.maxOutputTokens ?? (providerType === "anthropic" ? providers.config.maxOutputTokens : undefined);
 
   return streamSSE(c, async (stream) => {
     const abort = new AbortController();
@@ -223,6 +275,27 @@ function streamReply(
     if (args.emitUser) await send({ type: "user_node", node: userNode });
     await send({ type: "assistant_node", node: assistantNode });
 
+    // Web search first, so every provider (tool-calling or not) can use the results.
+    let sources: Extract<ContentPart, { type: "sources" }> | null = null;
+    if (args.webSearch) {
+      const query = queryFrom(nodeText(userNode));
+      await send({ type: "search", status: "searching", query });
+      try {
+        const r = await webSearch(query, search(), { limit: 6, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]) });
+        sources = { type: "sources", query, provider: r.provider, results: r.results };
+        await send({ type: "search", status: "done", query, provider: r.provider, results: r.results });
+        if (r.results.length) {
+          const block = sourcesBlock(query, r.results);
+          if (messages[0]?.role === "system") messages[0] = { ...messages[0], content: `${messages[0].content}\n\n${block}` };
+          else messages.unshift({ role: "system", content: block });
+        }
+      } catch (err) {
+        const error = abort.signal.aborted ? "stopped" : (err as Error).message;
+        sources = { type: "sources", query, results: [], error };
+        await send({ type: "search", status: "error", query, error });
+      }
+    }
+
     let text = "";
     let thinking = "";
     let usage: Usage | undefined;
@@ -234,9 +307,9 @@ function streamReply(
         {
           model: rm.modelId,
           messages,
-          think,
+          effort,
           keepAlive: override?.keepAlive,
-          options: { numCtx: override?.numCtx, temperature: override?.temperature },
+          options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
         },
         abort.signal,
       )) {
@@ -256,6 +329,7 @@ function streamReply(
     if (abort.signal.aborted && stopReason !== "end") stopReason = "aborted";
 
     const content: ContentPart[] = [];
+    if (sources) content.push(sources);
     if (thinking) content.push({ type: "thinking", text: thinking });
     if (text) content.push({ type: "text", text });
     const finished = store.finishNode(assistantNode.id, { content, usage, stopReason, error });
@@ -267,11 +341,13 @@ function streamReply(
         provider: rm.providerId,
         modelRef: rm.ref,
         kind: "chat",
-        billing: "local",
+        billing: providers.billingOf(rm.providerId),
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
+        reasoningTokens: usage.reasoningTokens,
         cacheReadTokens: usage.cacheReadTokens,
-        contextWindow: override?.numCtx ?? rm.model.contextWindow,
+        cacheWriteTokens: usage.cacheWriteTokens,
+        contextWindow: rm.model.contextWindow,
         contextUsedAtSend: usage.inputTokens,
         ttftMs: usage.ttftMs,
         durationMs: usage.durationMs,

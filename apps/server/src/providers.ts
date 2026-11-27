@@ -1,42 +1,146 @@
-// Provider registry with a short-lived model list cache. M1 has only Ollama; M3 adds Anthropic/OpenAI.
+// Provider registry. Built from settings (providers.yaml + built-ins) and rebuilt when they change.
+// Model lists are cached per provider (Ollama briefly, remote APIs longer) and merged with
+// models.yaml overrides (context window, effort levels).
 import type { ModelInfo, Provider, ProviderStatus } from "@myllama/core";
-import { OllamaProvider } from "@myllama/providers";
-import type { AppConfig } from "./config.ts";
+import { AnthropicProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
+import type { AppConfig, ModelOverride, ProviderConfig } from "./config.ts";
+import type { Secrets } from "./secrets.ts";
 
-const MODEL_TTL_MS = 15_000;
+const TTL_MS: Record<string, number> = { ollama: 15_000 };
+const REMOTE_TTL_MS = 10 * 60_000;
+const SUPPORTED_TYPES = new Set(["ollama", "anthropic", "openai"]);
+
+interface Entry {
+  config: ProviderConfig;
+  provider: Provider | null;
+  /** why there is no provider instance (disabled, no key, unsupported type) */
+  unavailable?: string;
+  cache?: { at: number; models: ModelInfo[]; error?: string };
+  status?: { at: number; value: ProviderStatus };
+}
 
 export class Providers {
-  private readonly byId = new Map<string, Provider>();
-  private cache: { at: number; models: ModelInfo[]; statuses: ProviderStatus[] } | null = null;
+  private entries = new Map<string, Entry>();
+  config!: AppConfig;
 
-  constructor(readonly config: AppConfig) {
-    const ollama = new OllamaProvider({ baseUrl: config.ollamaBaseUrl });
-    this.byId.set(ollama.id, ollama);
+  constructor(
+    config: AppConfig,
+    private readonly secrets: Secrets,
+  ) {
+    this.rebuild(config);
+  }
+
+  /** Recreate provider instances from config (keeps nothing: keys or URLs may have changed). */
+  rebuild(config: AppConfig): void {
+    this.config = config;
+    this.entries = new Map(config.providers.map((pc) => [pc.id, this.create(pc)]));
+  }
+
+  private create(pc: ProviderConfig): Entry {
+    if (!SUPPORTED_TYPES.has(pc.type)) return { config: pc, provider: null, unavailable: `provider type "${pc.type}" is not supported yet` };
+    if (!pc.enabled) return { config: pc, provider: null, unavailable: "disabled" };
+    if (pc.type === "ollama") return { config: pc, provider: new OllamaProvider({ baseUrl: pc.baseUrl ?? "http://127.0.0.1:11434" }) };
+
+    const key = this.secrets.resolve(pc.apiKey);
+    if (pc.type === "anthropic") {
+      if (!key.value) return { config: pc, provider: null, unavailable: "no API key" };
+      return {
+        config: pc,
+        provider: new AnthropicProvider({
+          id: pc.id,
+          apiKey: key.value,
+          baseUrl: pc.baseUrl,
+          refusalFallbacks: pc.refusalFallbacks !== "off",
+          promptCaching: pc.promptCaching !== false,
+        }),
+      };
+    }
+    // openai: a key is required for api.openai.com; local compatible servers often need none
+    if (!key.value && !pc.baseUrl) return { config: pc, provider: null, unavailable: "no API key" };
+    return { config: pc, provider: new OpenAIProvider({ id: pc.id, apiKey: key.value ?? "", baseUrl: pc.baseUrl, api: pc.api }) };
   }
 
   get(id: string): Provider | undefined {
-    return this.byId.get(id);
+    return this.entries.get(id)?.provider ?? undefined;
+  }
+
+  typeOf(id: string): string | undefined {
+    return this.entries.get(id)?.config.type;
+  }
+
+  /** "local" for Ollama and for servers on this machine; "api" for paid remote APIs. */
+  billingOf(id: string): "local" | "api" {
+    const c = this.entries.get(id)?.config;
+    if (!c || c.type === "ollama") return "local";
+    try {
+      const host = c.baseUrl ? new URL(c.baseUrl).hostname : "";
+      if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) return "local";
+    } catch {
+      /* invalid URL: treat as remote */
+    }
+    return "api";
+  }
+
+  ids(): string[] {
+    return [...this.entries.keys()];
+  }
+
+  /** Provider reachability, cached briefly (remote checks cost a network round trip). */
+  async status(id: string): Promise<ProviderStatus> {
+    const e = this.entries.get(id);
+    if (!e) return { id, available: false, error: "unknown provider" };
+    if (!e.provider) return { id, available: false, error: e.unavailable };
+    if (e.status && Date.now() - e.status.at < 15_000) return e.status.value;
+    const value = await e.provider.status();
+    e.status = { at: Date.now(), value };
+    return value;
+  }
+
+  forgetStatus(id: string): void {
+    const e = this.entries.get(id);
+    if (e) {
+      e.status = undefined;
+      e.cache = undefined;
+    }
   }
 
   async statuses(): Promise<ProviderStatus[]> {
-    return Promise.all([...this.byId.values()].map((p) => p.status()));
+    return Promise.all(this.ids().map((id) => this.status(id)));
   }
 
-  /** All models from all reachable providers. Unreachable providers contribute none. */
+  override(ref: string): ModelOverride | undefined {
+    return this.config.modelOverrides[ref];
+  }
+
+  private applyOverrides(m: ModelInfo): ModelInfo {
+    const o = this.config.modelOverrides[m.ref];
+    if (!o) return m;
+    const effortLevels = o.effortLevels ?? m.capabilities.effortLevels;
+    return {
+      ...m,
+      contextWindow: o.numCtx ?? o.contextWindow ?? m.contextWindow,
+      maxOutput: o.maxOutputTokens ?? m.maxOutput,
+      capabilities: { ...m.capabilities, effortLevels, thinking: m.capabilities.thinking || effortLevels.length > 0 },
+    };
+  }
+
+  private async modelsOf(e: Entry, force: boolean): Promise<ModelInfo[]> {
+    if (!e.provider) return [];
+    const ttl = TTL_MS[e.config.type] ?? REMOTE_TTL_MS;
+    if (!force && e.cache && Date.now() - e.cache.at < (e.cache.error ? 15_000 : ttl)) return e.cache.models;
+    try {
+      const models = await e.provider.listModels();
+      e.cache = { at: Date.now(), models };
+    } catch (err) {
+      e.cache = { at: Date.now(), models: e.cache?.models ?? [], error: (err as Error).message };
+    }
+    return e.cache.models;
+  }
+
+  /** All models from all reachable providers, with overrides applied. Provider order is kept. */
   async models(force = false): Promise<ModelInfo[]> {
-    if (!force && this.cache && Date.now() - this.cache.at < MODEL_TTL_MS) return this.cache.models;
-    const results = await Promise.all(
-      [...this.byId.values()].map(async (p) => {
-        try {
-          return await p.listModels();
-        } catch {
-          return [];
-        }
-      }),
-    );
-    const models = results.flat().sort((a, b) => a.ref.localeCompare(b.ref));
-    this.cache = { at: Date.now(), models, statuses: [] };
-    return models;
+    const lists = await Promise.all([...this.entries.values()].map((e) => this.modelsOf(e, force)));
+    return lists.flatMap((list) => list.map((m) => this.applyOverrides(m)).sort((a, b) => a.displayName.localeCompare(b.displayName)));
   }
 
   async model(ref: string): Promise<ModelInfo | undefined> {

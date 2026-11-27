@@ -1,67 +1,118 @@
-// Minimal M1 config loader. Reads ~/.myllama/{config,providers,models}.yaml if they exist; never writes them.
-// The full schema and Settings UI arrive in M3 (DESIGN.md §8).
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+// Settings service (DESIGN.md §8): ~/.myllama/{config,providers,models}.yaml.
+// - One zod schema per file; objects are loose so keys from later milestones (search, library…) survive.
+// - The Settings page writes through apply(): edits the YAML document in place (comments kept),
+//   validates the result, then writes atomically. Invalid files never take effect: the last good
+//   config stays in use and the error is reported.
+// - A directory watcher reloads on external edits and emits "change".
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parse } from "yaml";
+import { parseDocument } from "yaml";
 import { z } from "zod";
+import { EFFORTS, type ConfigFileName, type Effort, type SettingsOp } from "@myllama/core";
 
 export const HOME = process.env.MYLLAMA_HOME ?? join(homedir(), ".myllama");
 export const DATA_DIR = join(HOME, "data");
 
-const ConfigFile = z
-  .object({
-    server: z.object({ host: z.string().optional(), port: z.number().int().optional() }).partial().optional(),
-    defaults: z.object({ model: z.string().optional() }).partial().optional(),
-  })
-  .passthrough();
+// ---------- schemas ----------
 
-const ProvidersFile = z
-  .object({
-    providers: z
-      .record(z.string(), z.object({ type: z.string().optional(), enabled: z.boolean().optional(), baseUrl: z.string().optional() }).passthrough())
-      .optional(),
-  })
-  .passthrough();
+export const ConfigSchema = z.looseObject({
+  server: z
+    .looseObject({
+      port: z.number().int().min(1024).max(65535).default(7331).meta({ title: "Port", description: "Takes effect after a restart." }),
+    })
+    .prefault({})
+    .meta({ title: "Server" }),
+  defaults: z
+    .looseObject({
+      model: z.string().optional().meta({ title: "Default model", description: "Used for new chats.", widget: "model" }),
+      effort: z.enum(EFFORTS).default("medium").meta({ title: "Default effort", description: "Snapped to what each model supports." }),
+      maxOutputTokens: z
+        .number()
+        .int()
+        .min(256)
+        .max(128_000)
+        .default(64_000)
+        .meta({ title: "Max output tokens", description: "Upper limit per answer for API models (capped at each model's own limit)." }),
+    })
+    .prefault({})
+    .meta({ title: "Defaults" }),
+});
 
-const ModelOverride = z
-  .object({ numCtx: z.number().int().optional(), keepAlive: z.string().optional(), temperature: z.number().optional() })
-  .passthrough();
-const ModelsFile = z.object({ overrides: z.record(z.string(), ModelOverride).optional() }).passthrough();
+const BUILT_IN_IDS = new Set(["ollama", "anthropic", "openai"]);
 
-export type ModelOverride = z.infer<typeof ModelOverride>;
+const ProviderEntry = z.looseObject({
+  /** required for added providers; built-ins (ollama, anthropic, openai) may override just some fields */
+  type: z.string().min(1).optional(),
+  enabled: z.boolean().optional(),
+  baseUrl: z.string().url().optional(),
+  apiKey: z.string().optional(),
+  api: z.enum(["responses", "chat"]).optional(),
+  refusalFallbacks: z.enum(["default", "off"]).optional(),
+  promptCaching: z.boolean().optional(),
+});
+export const ProvidersSchema = z.looseObject({
+  providers: z
+    .record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/, "provider ids are lowercase letters, digits and dashes"), ProviderEntry)
+    .prefault({})
+    .superRefine((providers, ctx) => {
+      for (const [id, p] of Object.entries(providers)) {
+        if (!BUILT_IN_IDS.has(id) && !p.type) ctx.addIssue({ code: "custom", path: [id, "type"], message: "type is required (ollama, anthropic or openai)" });
+      }
+    }),
+});
+
+export const ModelOverrideSchema = z.looseObject({
+  numCtx: z.number().int().positive().optional(),
+  keepAlive: z.string().optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  contextWindow: z.number().int().positive().optional(),
+  maxOutputTokens: z.number().int().positive().optional(),
+  effortLevels: z.array(z.enum(EFFORTS)).optional(),
+  pricing: z.object({ inputPerMTok: z.number().nonnegative(), outputPerMTok: z.number().nonnegative() }).optional(),
+});
+export type ModelOverride = z.infer<typeof ModelOverrideSchema>;
+export const ModelsSchema = z.looseObject({
+  favorites: z.array(z.string()).prefault([]),
+  aliases: z.record(z.string(), z.string()).prefault({}),
+  overrides: z.record(z.string(), ModelOverrideSchema).prefault({}),
+});
+
+const SCHEMAS = { config: ConfigSchema, providers: ProvidersSchema, models: ModelsSchema } as const;
+export const FILE_NAMES: ConfigFileName[] = ["config", "providers", "models"];
+
+// ---------- derived config ----------
+
+export interface ProviderConfig {
+  id: string;
+  type: string;
+  enabled: boolean;
+  baseUrl?: string;
+  apiKey?: string;
+  api?: "responses" | "chat";
+  refusalFallbacks?: "default" | "off";
+  promptCaching?: boolean;
+  builtIn: boolean;
+  options: Record<string, unknown>;
+}
 
 export interface AppConfig {
   host: string;
   port: number;
   defaultModel: string | null;
-  ollamaBaseUrl: string;
+  defaultEffort: Effort;
+  maxOutputTokens: number;
+  providers: ProviderConfig[];
   modelOverrides: Record<string, ModelOverride>;
-  warnings: string[];
 }
 
-/** Resolve ${env:NAME} and ${env:NAME:-default}. Keychain refs come with M3. */
-export function resolveRefs(value: string): string {
-  return value.replace(/\$\{env:([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, name: string, def?: string) => {
-    const v = process.env[name];
-    return v !== undefined && v !== "" ? v : (def ?? "");
-  });
-}
-
-function readYaml<T>(file: string, schema: z.ZodType<T>, warnings: string[]): T | undefined {
-  const path = join(HOME, file);
-  if (!existsSync(path)) return undefined;
-  try {
-    const result = schema.safeParse(parse(readFileSync(path, "utf8")) ?? {});
-    if (!result.success) {
-      warnings.push(`${path}: ${result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-      return undefined;
-    }
-    return result.data;
-  } catch (err) {
-    warnings.push(`${path}: ${(err as Error).message}`);
-    return undefined;
-  }
+function builtInProviders(): Record<string, z.infer<typeof ProviderEntry>> {
+  return {
+    ollama: { type: "ollama", enabled: true, baseUrl: normalizeOllamaHost(process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434") },
+    anthropic: { type: "anthropic", enabled: true, apiKey: "${keychain:anthropic}", refusalFallbacks: "default", promptCaching: true },
+    openai: { type: "openai", enabled: true, apiKey: "${keychain:openai}", api: "responses" },
+  };
 }
 
 function normalizeOllamaHost(raw: string): string {
@@ -71,30 +122,186 @@ function normalizeOllamaHost(raw: string): string {
   return url.replace("://0.0.0.0", "://127.0.0.1");
 }
 
-export function loadConfig(): AppConfig {
-  const warnings: string[] = [];
-  const cfg = readYaml("config.yaml", ConfigFile, warnings);
-  const providers = readYaml("providers.yaml", ProvidersFile, warnings);
-  const models = readYaml("models.yaml", ModelsFile, warnings);
+function resolveEnvRefs(value: string): string {
+  return value.replace(/\$\{env:([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, n: string, d?: string) => process.env[n] || d || "");
+}
 
-  const ollamaRaw = providers?.providers?.ollama?.baseUrl;
-  const ollamaBaseUrl = normalizeOllamaHost(
-    ollamaRaw ? resolveRefs(ollamaRaw) : (process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434"),
-  );
-
-  const host = cfg?.server?.host ?? "127.0.0.1";
-  if (!["127.0.0.1", "localhost", "::1"].includes(host)) {
-    warnings.push(`server.host "${host}" ignored: myllama only listens on loopback`);
-  }
-
+function derive(
+  cfg: z.infer<typeof ConfigSchema>,
+  prov: z.infer<typeof ProvidersSchema>,
+  models: z.infer<typeof ModelsSchema>,
+): AppConfig {
+  const builtIn = builtInProviders();
+  const ids = [...new Set([...Object.keys(builtIn), ...Object.keys(prov.providers)])];
+  const providers = ids.map((id): ProviderConfig => {
+    const merged = { ...builtIn[id], ...prov.providers[id] } as z.infer<typeof ProviderEntry>;
+    const { type = "unknown", enabled, baseUrl, apiKey, api, refusalFallbacks, promptCaching, ...options } = merged;
+    return {
+      id,
+      type,
+      enabled: enabled ?? true,
+      baseUrl: baseUrl ? (type === "ollama" ? normalizeOllamaHost(resolveEnvRefs(baseUrl)) : resolveEnvRefs(baseUrl)) : undefined,
+      apiKey,
+      api,
+      refusalFallbacks,
+      promptCaching,
+      builtIn: id in builtIn,
+      options,
+    };
+  });
   return {
     host: "127.0.0.1",
-    port: Number(process.env.MYLLAMA_PORT) || cfg?.server?.port || 7331,
-    defaultModel: cfg?.defaults?.model ?? null,
-    ollamaBaseUrl,
-    modelOverrides: models?.overrides ?? {},
-    warnings,
+    port: Number(process.env.MYLLAMA_PORT) || cfg.server.port,
+    defaultModel: cfg.defaults.model ?? null,
+    defaultEffort: cfg.defaults.effort,
+    maxOutputTokens: cfg.defaults.maxOutputTokens,
+    providers,
+    modelOverrides: models.overrides,
   };
+}
+
+// ---------- settings service ----------
+
+interface FileState {
+  exists: boolean;
+  text: string;
+  error: string | null;
+  /** last valid parsed value */
+  data: unknown;
+}
+
+const HEADERS: Record<ConfigFileName, string> = {
+  config: "# myllama general settings. Edited by the Settings page too; comments are kept.\n",
+  providers: "# myllama providers. API keys are references like ${keychain:anthropic}, never literal keys.\n",
+  models: "# myllama model overrides, favorites and aliases.\n",
+};
+
+function formatIssues(err: z.ZodError): string {
+  return err.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+}
+
+export class Settings extends EventEmitter {
+  private files: Record<ConfigFileName, FileState>;
+  config: AppConfig;
+  private watcher: FSWatcher | null = null;
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor() {
+    super();
+    mkdirSync(HOME, { recursive: true });
+    this.files = {
+      config: { exists: false, text: "", error: null, data: ConfigSchema.parse({}) },
+      providers: { exists: false, text: "", error: null, data: ProvidersSchema.parse({}) },
+      models: { exists: false, text: "", error: null, data: ModelsSchema.parse({}) },
+    };
+    for (const n of FILE_NAMES) this.loadFile(n);
+    this.config = this.derive();
+  }
+
+  path(name: ConfigFileName): string {
+    return join(HOME, `${name}.yaml`);
+  }
+
+  fileState(name: ConfigFileName): Readonly<FileState> {
+    return this.files[name];
+  }
+
+  data<N extends ConfigFileName>(name: N): z.infer<(typeof SCHEMAS)[N]> {
+    return this.files[name].data as z.infer<(typeof SCHEMAS)[N]>;
+  }
+
+  private derive(): AppConfig {
+    return derive(this.data("config"), this.data("providers"), this.data("models"));
+  }
+
+  /** Returns true when the file's text changed. */
+  private loadFile(name: ConfigFileName): boolean {
+    const p = this.path(name);
+    const exists = existsSync(p);
+    const text = exists ? readFileSync(p, "utf8") : "";
+    const st = this.files[name];
+    if (exists === st.exists && text === st.text) return false;
+    st.exists = exists;
+    st.text = text;
+    const result = this.validate(name, text);
+    if (result.ok) {
+      st.data = result.data;
+      st.error = null;
+    } else st.error = result.error; // keep last good data
+    return true;
+  }
+
+  private validate(name: ConfigFileName, text: string): { ok: true; data: unknown } | { ok: false; error: string } {
+    const doc = parseDocument(text);
+    if (doc.errors.length) return { ok: false, error: doc.errors.map((e) => e.message).join("; ") };
+    const parsed = SCHEMAS[name].safeParse(doc.toJS() ?? {});
+    return parsed.success ? { ok: true, data: parsed.data } : { ok: false, error: formatIssues(parsed.error) };
+  }
+
+  /** Re-read all files; emit "change" if anything differs. */
+  reload(): void {
+    let changed = false;
+    for (const n of FILE_NAMES) changed = this.loadFile(n) || changed;
+    if (changed) {
+      this.config = this.derive();
+      this.emit("change");
+    }
+  }
+
+  watch(): void {
+    if (this.watcher) return;
+    try {
+      this.watcher = watch(HOME, { persistent: false }, (_ev, filename) => {
+        if (!filename || !FILE_NAMES.some((n) => filename === `${n}.yaml`)) return;
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.reload(), 150);
+      });
+    } catch {
+      /* watching is a convenience; Settings writes reload directly */
+    }
+  }
+
+  close(): void {
+    this.watcher?.close();
+  }
+
+  private writeAtomic(name: ConfigFileName, text: string): void {
+    const p = this.path(name);
+    const tmp = join(HOME, `.${name}.yaml.tmp-${process.pid}`);
+    writeFileSync(tmp, text, "utf8");
+    renameSync(tmp, p);
+    this.reload();
+  }
+
+  /** Apply set/delete operations to a file, keeping its comments and layout. Throws on invalid results. */
+  apply(name: ConfigFileName, ops: SettingsOp[]): void {
+    const st = this.files[name];
+    if (st.exists && st.error) throw new Error(`${name}.yaml has errors; fix them first (${st.error})`);
+    const doc = parseDocument(st.exists ? st.text : HEADERS[name]);
+    for (const op of ops) {
+      if ("delete" in op) doc.deleteIn(op.path);
+      else doc.setIn(op.path, op.value);
+    }
+    const text = String(doc);
+    const result = this.validate(name, text);
+    if (!result.ok) throw new Error(result.error);
+    this.writeAtomic(name, text);
+  }
+
+  readRaw(name: ConfigFileName): string {
+    return this.files[name].exists ? this.files[name].text : HEADERS[name];
+  }
+
+  /** Replace a file's text; rejected (and nothing written) when invalid. */
+  writeRaw(name: ConfigFileName, text: string): void {
+    const result = this.validate(name, text);
+    if (!result.ok) throw new Error(result.error);
+    this.writeAtomic(name, text);
+  }
+
+  configJsonSchema(): unknown {
+    return z.toJSONSchema(ConfigSchema, { io: "input", unrepresentable: "any" });
+  }
 }
 
 export function ensureDataDir(): void {

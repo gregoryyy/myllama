@@ -1,18 +1,21 @@
 # myllama
 
-A local chat app for Ollama (and, in later milestones, Anthropic, OpenAI, Claude Code and Codex).
-See [DESIGN.md](DESIGN.md) for the full design and milestones.
+A local chat app for Ollama, Anthropic, OpenAI and OpenAI-compatible servers (Claude Code and Codex
+subscriptions come later). See [DESIGN.md](DESIGN.md) for the full design and milestones.
 
-**Status: milestones M1–M2.** You can chat with local Ollama models, with streamed markdown (code,
-math, tables, mermaid), thinking output, a model picker, saved chat history and per-call token usage.
-Every message can be copied; your messages can be edited, answers retried (with the same or another
-model) or branched into a new chat, and ‹ 1/3 › arrows switch between versions.
+**Status: milestones M1–M3.** Chat with local Ollama models, Claude and OpenAI models through their
+APIs, or any OpenAI-compatible server — and switch between them mid-chat. Answers stream as markdown
+(code, math, tables, mermaid) with visible thinking, a model picker grouped by provider, a thinking
+effort control, saved chat history and per-call token usage. Messages can be copied, edited, retried
+(with the same or another model) or branched, and ‹ 1/3 › arrows switch between versions. A Settings
+page edits API keys, providers, model overrides and the config files.
 
 ## Requirements
 
 - Node 24 or newer (uses the built-in `node:sqlite`)
 - pnpm
-- Ollama running locally (`ollama serve` or the Ollama app), with at least one chat model pulled
+- At least one of: Ollama running locally with a chat model pulled, an Anthropic API key, an OpenAI
+  API key, or an OpenAI-compatible server (LM Studio, vLLM, llama.cpp…)
 
 ## Run
 
@@ -35,21 +38,46 @@ Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 
 - `data/myllama.db` — chats (as a message tree) and usage events. Created on first start.
 - `AGENTS.md` — optional global system prompt, sent with every chat.
-- `config.yaml` (`server.port`, `defaults.model`), `providers.yaml` (`providers.ollama.baseUrl`),
-  `models.yaml` (`overrides.<ref>.numCtx / keepAlive / temperature`) — all optional. M1 reads only
-  these keys; see `config.example/` for the full planned layout.
+- `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`.
+- `providers.yaml` — per provider: `type` (ollama | anthropic | openai), `enabled`, `baseUrl`,
+  `apiKey` (a reference such as `${keychain:anthropic}` or `${env:MY_KEY}`), `api` (responses | chat),
+  `refusalFallbacks`, `promptCaching`. Ollama, Anthropic and OpenAI are built in; entries here
+  override them or add OpenAI-compatible servers.
+- `models.yaml` — `overrides.<provider:model>`: `numCtx`, `keepAlive`, `contextWindow`,
+  `maxOutputTokens`, `temperature`, `effortLevels`, `pricing`.
 
-Environment: `OLLAMA_HOST` (default `http://127.0.0.1:11434`), `MYLLAMA_PORT`, `MYLLAMA_WEB_PORT`.
+All three files are optional and can be edited in **Settings** or by hand; either way the other side
+updates live. Settings keeps your comments and any sections it doesn't know (e.g. `search:`). A file
+with an error is not applied — the last valid version stays in use and Settings shows the error.
+See `config.example/` for the full planned layout.
+
+**API keys** go in Settings → Providers. They are stored in the macOS Keychain (service `myllama`)
+and `providers.yaml` only holds the reference; keys are never sent to the browser.
+`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` work as a fallback. Without a usable keychain — or with
+`MYLLAMA_SECRETS=file` — keys go to `~/.myllama/secrets.env` (mode 600) instead.
+
+Environment: `OLLAMA_HOST` (default `http://127.0.0.1:11434`), `MYLLAMA_PORT`, `MYLLAMA_WEB_PORT`,
+`MYLLAMA_HOME`, `MYLLAMA_SECRETS=file`.
+
+## Thinking effort
+
+The composer shows a **Think** switch for models whose thinking is on/off (most Ollama models) and an
+**effort** menu (Low … Max) for models with levels (Claude, OpenAI reasoning models). Levels a model
+doesn't support are greyed out and requests are snapped to the nearest supported level. Current
+Claude models always think; their lowest setting is Low, not Off. Per-model levels can be changed in
+Settings → Models.
 
 The server listens on `127.0.0.1` only and rejects requests whose `Host` or `Origin` isn't loopback.
 
 ## Layout
 
 ```
-apps/server         Hono server: SQLite store, SSE chat endpoint, usage events
-apps/web            React UI: sidebar, chat, composer, model picker (⌘K)
-packages/core       shared types (provider interface, chat events, conversation tree, usage)
-packages/providers  provider adapters (Ollama so far)
+apps/server         Hono server: SQLite store, SSE chat endpoints, settings service, secrets, usage events
+apps/web            React UI: sidebar, chat, composer, model picker (⌘K), settings
+packages/core       shared types (provider interface, chat events, conversation tree, usage, settings)
+packages/providers  provider adapters: Ollama (native API), Anthropic (Messages API), OpenAI (Responses /
+                    Chat Completions)
+packages/search     web search providers (work in progress, not wired in yet)
 packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)
 config.example      sample ~/.myllama files
 ```
@@ -66,6 +94,13 @@ config.example      sample ~/.myllama files
 
 ## Known limits
 
+- Anthropic and OpenAI adapters are covered by tests against recorded API stream formats; the
+  OpenAI adapter was also run live against Ollama's OpenAI-compatible endpoint. Neither was run
+  against the real Anthropic or OpenAI APIs while building M3.
+- Earlier thinking isn't replayed to Claude: history is sent as text, which keeps model switching
+  simple but drops the model's previous reasoning.
+- The OpenAI models endpoint reports no context window; set `contextWindow` in Settings → Models if
+  you need it.
 - Only one answer streams at a time.
 - Chat titles are the first line of the first message (model-generated titles come later).
 - Ollama's context length is whatever Ollama defaults to unless `numCtx` is set in `models.yaml`.

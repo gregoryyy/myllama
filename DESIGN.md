@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1 and M2 are implemented (see README.md); M3 onward is not.
+project documents, token statistics). M1–M3 are implemented (see README.md); M4 onward is not.
 
 ---
 

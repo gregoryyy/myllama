@@ -1,12 +1,16 @@
 import {
   activePath,
+  isToggleEffort,
   latestLeaf,
+  nodeSources,
   nodeText,
   siblingsOf,
   type Conversation,
   type ConversationDetail,
+  type Effort,
   type MessageNode,
   type ModelInfo,
+  type ProviderStatus,
   type StopReason,
   type Usage,
 } from "@myllama/core";
@@ -17,7 +21,7 @@ import { navigate } from "../router.ts";
 import { storage } from "../util.ts";
 import { Composer } from "./Composer.tsx";
 import { IconBranch } from "./icons.tsx";
-import { AssistantMessage, UserMessage, type SiblingNav } from "./Message.tsx";
+import { AssistantMessage, UserMessage, type SiblingNav, type SourcesPart } from "./Message.tsx";
 
 interface Live {
   conversationId: string;
@@ -29,6 +33,8 @@ interface Live {
   usage?: Usage;
   stopReason?: StopReason;
   error?: string;
+  searching?: string;
+  sources?: SourcesPart;
 }
 
 interface Props {
@@ -37,13 +43,29 @@ interface Props {
   modelsLoading: boolean;
   onRefreshModels: () => void;
   defaultModel: string | null;
+  defaultEffort: Effort;
   ollamaError?: string;
+  /** providers that offer no models right now */
+  unavailable: ProviderStatus[];
+  searchProvider: string | null;
 }
 
 const MODEL_KEY = "myllama.model";
 const THINK_KEY = "myllama.think";
+const EFFORT_KEY = "myllama.effort";
+const WEB_KEY = "myllama.web";
 
-export function ChatView({ conversationId, models, modelsLoading, onRefreshModels, defaultModel, ollamaError }: Props) {
+export function ChatView({
+  conversationId,
+  models,
+  modelsLoading,
+  onRefreshModels,
+  defaultModel,
+  defaultEffort,
+  ollamaError,
+  unavailable,
+  searchProvider,
+}: Props) {
   const qc = useQueryClient();
   const detail = useQuery({
     queryKey: ["conversation", conversationId],
@@ -64,6 +86,14 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
   const chatModels = useMemo(() => models.filter((m) => m.capabilities.chat), [models]);
   const [modelRef, setModelRef] = useState<string | null>(() => storage.get(MODEL_KEY));
   const [think, setThink] = useState(() => storage.get(THINK_KEY) !== "off");
+  const [storedEffort, setStoredEffort] = useState<Effort | null>(() => storage.get(EFFORT_KEY) as Effort | null);
+  const effort = storedEffort ?? defaultEffort;
+  const [webSearchOn, setWebSearchOn] = useState(() => storage.get(WEB_KEY) === "on");
+  const chooseWebSearch = (v: boolean) => {
+    setWebSearchOn(v);
+    storage.set(WEB_KEY, v ? "on" : "off");
+  };
+  const webSearch = webSearchOn && !!searchProvider;
 
   const nodes = detail.data?.nodes;
   const path = useMemo(
@@ -99,8 +129,17 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
     setThink(v);
     storage.set(THINK_KEY, v ? "on" : "off");
   };
-  const thinkFor = (ref: string | null | undefined) =>
-    chatModels.find((m) => m.ref === ref)?.capabilities.thinking ? think : undefined;
+  const chooseEffort = (e: Effort) => {
+    setStoredEffort(e);
+    storage.set(EFFORT_KEY, e);
+  };
+  /** What to request for a model: the Think switch for on/off models, the effort level otherwise. */
+  const effortFor = (ref: string | null | undefined): Effort | undefined => {
+    const levels = chatModels.find((m) => m.ref === ref)?.capabilities.effortLevels ?? [];
+    if (!levels.length) return undefined;
+    if (isToggleEffort(levels)) return think ? (effort === "off" ? "high" : effort) : "off";
+    return effort;
+  };
 
   // ----- cache helpers -----
   const patchDetail = useCallback(
@@ -182,6 +221,19 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
             bufRef.current.thinking += ev.text;
             schedule();
             break;
+          case "search":
+            setLive((l) =>
+              l
+                ? ev.status === "searching"
+                  ? { ...l, searching: ev.query }
+                  : {
+                      ...l,
+                      searching: undefined,
+                      sources: { type: "sources", query: ev.query, provider: ev.provider, results: ev.results ?? [], error: ev.error },
+                    }
+                : l,
+            );
+            break;
           case "usage":
             setLive((l) => (l ? { ...l, usage: ev.usage } : l));
             break;
@@ -219,14 +271,14 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
     if (!text.trim() || !modelRef) return;
     setDraft("");
     void run(
-      { kind: "send", body: { conversationId: conversationId ?? undefined, text, modelRef, think: thinkFor(modelRef) } },
+      { kind: "send", body: { conversationId: conversationId ?? undefined, text, modelRef, effort: effortFor(modelRef), webSearch } },
       { optimisticText: text, restoreDraft: text },
     );
   };
 
   const edit = (node: MessageNode, text: string) => {
     if (!conversationId || !modelRef) return;
-    void run({ kind: "edit", nodeId: node.id, body: { conversationId, text, modelRef, think: thinkFor(modelRef) } });
+    void run({ kind: "edit", nodeId: node.id, body: { conversationId, text, modelRef, effort: effortFor(modelRef), webSearch } });
   };
 
   const retry = (node: MessageNode, withModel?: string) => {
@@ -235,7 +287,7 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
       kind: "retry",
       nodeId: node.id,
       // same model: the server reuses the node's thinking setting; another model: use the composer's
-      body: { conversationId, modelRef: withModel, think: withModel ? thinkFor(withModel) : undefined },
+      body: { conversationId, modelRef: withModel, effort: withModel ? effortFor(withModel) : undefined },
     });
   };
 
@@ -326,8 +378,14 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
       onModelChange={chooseModel}
       onRefreshModels={onRefreshModels}
       modelsLoading={modelsLoading}
+      effort={effort}
+      onEffortChange={chooseEffort}
       think={think}
       onThinkChange={chooseThink}
+      webSearch={webSearchOn}
+      onWebSearchChange={chooseWebSearch}
+      searchProvider={searchProvider}
+      unavailable={unavailable}
       autoFocusKey={conversationId ?? "new"}
       notice={notice}
     />
@@ -397,6 +455,8 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
             return [
               <AssistantMessage
                 key={n.id}
+                sources={l ? l.sources : nodeSources(n)}
+                searching={l?.searching}
                 text={l ? l.text : nodeText(n)}
                 thinking={l ? l.thinking : nodeText(n, "thinking")}
                 streaming={!!l && l.stopReason === undefined}

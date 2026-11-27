@@ -17,7 +17,16 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-export function useConversationId(): string | null {
+export type Route = { page: "chat"; conversationId: string | null } | { page: "settings"; tab: string | null };
+
+export function useRoute(): Route {
   const path = useSyncExternalStore(subscribe, () => location.pathname);
-  return /^\/c\/([\w-]+)/.exec(path)?.[1] ?? null;
+  const settings = /^\/settings(?:\/([\w-]+))?/.exec(path);
+  if (settings) return { page: "settings", tab: settings[1] ?? null };
+  return { page: "chat", conversationId: /^\/c\/([\w-]+)/.exec(path)?.[1] ?? null };
+}
+
+export function useConversationId(): string | null {
+  const r = useRoute();
+  return r.page === "chat" ? r.conversationId : null;
 }

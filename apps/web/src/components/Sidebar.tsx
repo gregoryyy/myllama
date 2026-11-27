@@ -4,11 +4,11 @@ import { useMemo } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { dateBucket, type DateBucket } from "../util.ts";
-import { IconBranch, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
+import { IconBranch, IconGear, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
 
 const ORDER: DateBucket[] = ["Today", "Yesterday", "Previous 7 days", "Previous 30 days", "Older"];
 
-export function Sidebar({ activeId, onClose }: { activeId: string | null; onClose: () => void }) {
+export function Sidebar({ activeId, settingsActive, onClose }: { activeId: string | null; settingsActive?: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const { data: conversations = [] } = useQuery({ queryKey: ["conversations"], queryFn: api.conversations });
   const del = useMutation({
@@ -89,6 +89,21 @@ export function Sidebar({ activeId, onClose }: { activeId: string | null; onClos
             ))}
           </div>
         ))}
+      </div>
+      <div className="border-t border-neutral-200 p-2 dark:border-neutral-800">
+        <a
+          href="/settings"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("/settings");
+          }}
+          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
+            settingsActive ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
+          }`}
+        >
+          <IconGear size={16} />
+          Settings
+        </a>
       </div>
     </nav>
   );

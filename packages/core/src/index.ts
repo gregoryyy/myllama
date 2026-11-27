@@ -4,6 +4,30 @@
 // ---------- models & providers ----------
 
 export type Effort = "off" | "low" | "medium" | "high" | "max";
+export const EFFORTS: readonly Effort[] = ["off", "low", "medium", "high", "max"];
+
+/**
+ * Snap a requested effort to what the model supports. "off" stays off where possible; any other
+ * request picks the highest "on" level not above it, else the lowest "on" level — so on an on/off
+ * model (["off", "high"]) every non-off request turns thinking on. Undefined when the model has no
+ * effort control.
+ */
+export function clampEffort(levels: readonly Effort[], requested: Effort | undefined): Effort | undefined {
+  if (!levels.length) return undefined;
+  const sorted = [...levels].sort((a, b) => EFFORTS.indexOf(a) - EFFORTS.indexOf(b));
+  const on = sorted.filter((l) => l !== "off");
+  const want = requested ?? "medium";
+  if (want === "off") return sorted.includes("off") ? "off" : sorted[0];
+  if (!on.length) return sorted[0];
+  if (on.includes(want)) return want;
+  const r = EFFORTS.indexOf(want);
+  return on.filter((l) => EFFORTS.indexOf(l) <= r).at(-1) ?? on[0];
+}
+
+/** Levels that form a plain on/off switch rather than a scale. */
+export function isToggleEffort(levels: readonly Effort[]): boolean {
+  return levels.length === 2 && levels.includes("off");
+}
 
 export interface ModelCapabilities {
   chat: boolean;
@@ -52,8 +76,8 @@ export interface ChatMessage {
 export interface ChatRequest {
   model: string;
   messages: ChatMessage[];
-  /** thinking on/off or a level; providers map it (DESIGN.md §3.6) */
-  think?: boolean | "low" | "medium" | "high";
+  /** already clamped to the model's levels; each adapter maps it (DESIGN.md §3.6) */
+  effort?: Effort;
   options?: { numCtx?: number; temperature?: number; maxOutputTokens?: number };
   keepAlive?: string;
 }
@@ -95,9 +119,17 @@ export function parseModelRef(ref: string): { provider: string; model: string } 
 
 // ---------- conversation tree ----------
 
+export interface WebSource {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
 export type ContentPart =
   | { type: "text"; text: string }
-  | { type: "thinking"; text: string };
+  | { type: "thinking"; text: string }
+  /** web search done before answering (DESIGN.md §5.2) */
+  | { type: "sources"; query: string; provider?: string; results: WebSource[]; error?: string };
 
 export type NodeRole = "user" | "assistant" | "system" | "summary";
 
@@ -108,7 +140,9 @@ export interface MessageNode {
   role: NodeRole;
   content: ContentPart[];
   modelRef?: string;
-  think?: ChatRequest["think"];
+  effort?: Effort;
+  /** M1–M2 rows only (before effort existed) */
+  think?: boolean | string;
   usage?: Usage;
   stopReason?: StopReason;
   error?: string;
@@ -126,11 +160,15 @@ export interface Conversation {
   updatedAt: string;
 }
 
-export function nodeText(node: Pick<MessageNode, "content">, type: ContentPart["type"] = "text"): string {
+export function nodeText(node: Pick<MessageNode, "content">, type: "text" | "thinking" = "text"): string {
   return node.content
-    .filter((p) => p.type === type)
+    .filter((p): p is Extract<ContentPart, { type: "text" | "thinking" }> => p.type === type)
     .map((p) => p.text)
     .join("");
+}
+
+export function nodeSources(node: Pick<MessageNode, "content">): Extract<ContentPart, { type: "sources" }> | undefined {
+  return node.content.find((p): p is Extract<ContentPart, { type: "sources" }> => p.type === "sources");
 }
 
 // ---------- usage events (DESIGN.md §6.6) ----------
@@ -181,7 +219,9 @@ export interface SendMessageBody {
   parentId?: string | null;
   text: string;
   modelRef: string;
-  think?: ChatRequest["think"];
+  effort?: Effort;
+  /** search the web with the message first and give the results to the model */
+  webSearch?: boolean;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -189,6 +229,7 @@ export type ServerChatEvent =
   | { type: "conversation"; conversation: Conversation }
   | { type: "user_node"; node: MessageNode }
   | { type: "assistant_node"; node: MessageNode }
+  | { type: "search"; status: "searching" | "done" | "error"; query: string; provider?: string; results?: WebSource[]; error?: string }
   | ChatEvent
   | { type: "final"; node: MessageNode; conversation: Conversation };
 
@@ -208,14 +249,18 @@ export interface RetryBody {
   conversationId: string;
   /** defaults to the model of the node being retried */
   modelRef?: string;
-  think?: ChatRequest["think"];
+  /** defaults to the effort of the node being retried */
+  effort?: Effort;
+  /** defaults to whether the retried answer used web search */
+  webSearch?: boolean;
 }
 
 export interface EditBody {
   conversationId: string;
   text: string;
   modelRef: string;
-  think?: ChatRequest["think"];
+  effort?: Effort;
+  webSearch?: boolean;
 }
 
 export interface BranchBody {
@@ -226,7 +271,10 @@ export interface AppInfo {
   version: string;
   home: string;
   defaultModel: string | null;
+  defaultEffort: Effort;
   providers: ProviderStatus[];
+  /** web search provider that would be used now, or null if none is usable */
+  search: { provider: string | null };
 }
 
 /** Nodes sharing this node's parent (including itself), oldest first. */
@@ -272,3 +320,66 @@ export function activePath(nodes: MessageNode[], leafId: string | null): Message
   }
   return path.reverse();
 }
+
+// ---------- settings (DESIGN.md §8) ----------
+
+export type ConfigFileName = "config" | "providers" | "models";
+
+export type SecretSource = "keychain" | "file" | "env" | "literal";
+
+export interface SecretStatus {
+  name: string;
+  set: boolean;
+  source: SecretSource | null;
+}
+
+export interface ProviderSettingsView {
+  id: string;
+  type: "ollama" | "anthropic" | "openai";
+  enabled: boolean;
+  baseUrl?: string;
+  /** "responses" | "chat" for openai-type providers */
+  api?: string;
+  /** reference as written in providers.yaml, e.g. "${keychain:anthropic}"; literal keys are never returned */
+  apiKeyRef?: string;
+  /** secret name this provider's key is stored under */
+  secretName?: string;
+  key: SecretStatus | null;
+  status: ProviderStatus;
+  builtIn: boolean;
+  options: Record<string, unknown>;
+}
+
+export interface SettingsFileView {
+  name: ConfigFileName;
+  path: string;
+  exists: boolean;
+  /** validation or parse error; the last good config stays in use */
+  error: string | null;
+}
+
+export interface SettingsView {
+  home: string;
+  files: SettingsFileView[];
+  /** parsed config.yaml values (after defaults) */
+  config: Record<string, unknown>;
+  /** JSON Schema of config.yaml, used to render the General form */
+  configSchema: unknown;
+  providers: ProviderSettingsView[];
+  modelOverrides: Record<string, Record<string, unknown>>;
+  secretsBackend: "keychain" | "file";
+  search: SearchSettingsView;
+}
+
+export interface SearchSettingsView {
+  /** configured choice: "auto" or a provider id */
+  provider: string;
+  /** provider auto mode (or the explicit choice) would use now */
+  active: string | null;
+  searxngUrl: string | null;
+  providers: Array<{ id: string; name: string; cost: string; needsKey: boolean; needsUrl: boolean; description: string; available: boolean; reason?: string }>;
+  keys: { brave: SecretStatus; tavily: SecretStatus };
+}
+
+/** A change to one YAML file: set or delete the value at a key path. */
+export type SettingsOp = { path: (string | number)[]; value: unknown } | { path: (string | number)[]; delete: true };

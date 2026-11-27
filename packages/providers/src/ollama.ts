@@ -82,6 +82,7 @@ export class OllamaProvider implements Provider {
         const caps = new Set(m.capabilities ?? []);
         const contextWindow = await this.contextWindow(m.name, m.modified_at);
         const thinking = caps.has("thinking");
+        // Ollama's think flag is on/off for most models: a toggle, not levels (DESIGN.md §3.6)
         const effortLevels: Effort[] = thinking ? ["off", "high"] : [];
         return {
           ref: `ollama:${m.name}`,
@@ -143,7 +144,7 @@ export class OllamaProvider implements Provider {
         ...(m.thinking ? { thinking: m.thinking } : {}),
       })),
     };
-    if (req.think !== undefined) body.think = req.think;
+    if (req.effort !== undefined) body.think = req.effort !== "off";
     if (req.keepAlive) body.keep_alive = req.keepAlive;
     const options: Record<string, unknown> = {};
     if (req.options?.numCtx) options.num_ctx = req.options.numCtx;

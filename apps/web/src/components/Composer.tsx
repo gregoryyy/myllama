@@ -1,6 +1,7 @@
-import type { ModelInfo } from "@myllama/core";
+import type { Effort, ModelInfo, ProviderStatus } from "@myllama/core";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { IconBrain, IconSend, IconStop } from "./icons.tsx";
+import { EffortControl } from "./EffortControl.tsx";
+import { IconGlobe, IconSend, IconStop } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 
 interface Props {
@@ -15,8 +16,16 @@ interface Props {
   onModelChange: (ref: string) => void;
   onRefreshModels: () => void;
   modelsLoading: boolean;
+  effort: Effort;
+  onEffortChange: (e: Effort) => void;
   think: boolean;
   onThinkChange: (v: boolean) => void;
+  webSearch: boolean;
+  onWebSearchChange: (v: boolean) => void;
+  /** search provider that would be used, or null when none is set up */
+  searchProvider: string | null;
+  /** providers that offer no models right now (no key, unreachable) */
+  unavailable?: ProviderStatus[];
   autoFocusKey?: string | null;
   notice?: ReactNode;
 }
@@ -72,24 +81,31 @@ export function Composer(p: Props) {
             onChange={p.onModelChange}
             onRefresh={p.onRefreshModels}
             loading={p.modelsLoading}
+            unavailable={p.unavailable}
             shortcut
           />
-          {model?.capabilities.thinking && (
-            <button
-              type="button"
-              onClick={() => p.onThinkChange(!p.think)}
-              aria-pressed={p.think}
-              title={p.think ? "Thinking on" : "Thinking off"}
-              className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-sm ${
-                p.think
-                  ? "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
-                  : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              }`}
-            >
-              <IconBrain size={14} />
-              Think
-            </button>
-          )}
+          <EffortControl
+            levels={model?.capabilities.effortLevels ?? []}
+            effort={p.effort}
+            onEffortChange={p.onEffortChange}
+            thinkOn={p.think}
+            onThinkChange={p.onThinkChange}
+          />
+          <button
+            type="button"
+            onClick={() => p.onWebSearchChange(!p.webSearch)}
+            aria-pressed={p.webSearch && !!p.searchProvider}
+            disabled={!p.searchProvider}
+            title={p.searchProvider ? (p.webSearch ? `Web search on (${p.searchProvider})` : "Search the web before answering") : "No web search provider is set up (Settings → Search)"}
+            className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-sm disabled:opacity-40 ${
+              p.webSearch && p.searchProvider
+                ? "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
+                : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            }`}
+          >
+            <IconGlobe size={14} />
+            Web
+          </button>
           <div className="flex-1" />
           {p.streaming ? (
             <button

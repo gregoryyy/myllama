@@ -1,7 +1,7 @@
-import type { ModelInfo, StopReason, Usage } from "@myllama/core";
+import type { ContentPart, ModelInfo, StopReason, Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { formatMs, formatTokens, modelLabel } from "../util.ts";
+import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
 import {
   IconAlert,
   IconBranch,
@@ -10,6 +10,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconCopy,
+  IconGlobe,
   IconPencil,
   IconRetry,
 } from "./icons.tsx";
@@ -174,7 +175,71 @@ export function UserMessage({ text, pending, siblings, onEdit, busy }: UserProps
 
 // ---------- assistant ----------
 
+export type SourcesPart = Extract<ContentPart, { type: "sources" }>;
+
+/** Web search shown above an answer: live status, then the numbered sources the model may cite. */
+function Sources({ sources, searching }: { sources?: SourcesPart; searching?: string }) {
+  const [open, setOpen] = useState(false);
+  if (searching) {
+    return (
+      <div className="mb-3 flex items-center gap-1.5 text-sm text-neutral-500">
+        <IconGlobe size={14} />
+        <span className="animate-pulse">Searching the web for “{searching.length > 60 ? `${searching.slice(0, 57)}…` : searching}”</span>
+      </div>
+    );
+  }
+  if (!sources) return null;
+  if (sources.error) {
+    return (
+      <div className="mb-3 flex items-center gap-1.5 text-sm text-neutral-500" title={sources.error}>
+        <IconGlobe size={14} />
+        Web search failed; answered without it.
+      </div>
+    );
+  }
+  const n = sources.results.length;
+  return (
+    <div className="mb-3">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+      >
+        <IconChevronRight size={14} className={`transition-transform ${open ? "rotate-90" : ""}`} />
+        <IconGlobe size={14} />
+        {n ? `${n} web source${n === 1 ? "" : "s"}` : "No web results"}
+        {sources.provider && <span className="text-neutral-400">· {sources.provider}</span>}
+      </button>
+      {open && n > 0 && (
+        <ol className="mt-2 space-y-1.5 border-l-2 border-neutral-200 pl-4 text-sm dark:border-neutral-700">
+          {sources.results.map((r, i) => {
+            let host = r.url;
+            try {
+              host = new URL(r.url).host.replace(/^www\./, "");
+            } catch {
+              /* keep raw */
+            }
+            return (
+              <li key={r.url + i} className="min-w-0">
+                <span className="mr-1 text-neutral-400">[{i + 1}]</span>
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline dark:text-blue-400">
+                  {r.title || host}
+                </a>
+                <span className="ml-1 text-xs text-neutral-400">{host}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 interface AssistantProps {
+  sources?: SourcesPart;
+  /** query while a web search is running */
+  searching?: string;
   text: string;
   thinking: string;
   streaming: boolean;
@@ -212,7 +277,11 @@ function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: nu
 
 function stats(modelRef: string | undefined, usage: Usage | undefined, stopReason: StopReason | undefined): string {
   const parts: string[] = [];
-  if (modelRef) parts.push(modelLabel(modelRef));
+  if (modelRef) {
+    const provider = modelRef.slice(0, modelRef.indexOf(":"));
+    // name the provider unless it's local Ollama, so the same model via two providers is distinguishable
+    parts.push(provider && provider !== "ollama" ? `${providerLabel(provider)} · ${modelLabel(modelRef)}` : modelLabel(modelRef));
+  }
   if (usage) {
     parts.push(`${formatTokens(usage.inputTokens)} in · ${formatTokens(usage.outputTokens)} out`);
     if (usage.outputTokensPerSec) parts.push(`${usage.outputTokensPerSec} tok/s`);
@@ -224,11 +293,12 @@ function stats(modelRef: string | undefined, usage: Usage | undefined, stopReaso
 }
 
 export function AssistantMessage(p: AssistantProps) {
-  const waiting = p.streaming && !p.text && !p.thinking;
+  const waiting = p.streaming && !p.text && !p.thinking && !p.searching;
   const thinkingActive = p.streaming && !p.text && !!p.thinking;
   const multi = !!p.siblings && p.siblings.total > 1;
   return (
     <div className="group">
+      <Sources sources={p.sources} searching={p.searching} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
       {waiting && (
         <div className="dots py-2 text-2xl leading-none text-neutral-400" aria-label="Waiting for the model">

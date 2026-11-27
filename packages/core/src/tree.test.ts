@@ -42,3 +42,27 @@ describe("tree helpers", () => {
     expect(latestLeaf(nodes, "u1b")).toBe("a4");
   });
 });
+
+import { clampEffort, isToggleEffort } from "./index.ts";
+
+describe("clampEffort", () => {
+  it("passes supported levels through", () => {
+    expect(clampEffort(["low", "medium", "high", "max"], "high")).toBe("high");
+  });
+  it("snaps down to the nearest on-level, or up to the lowest", () => {
+    expect(clampEffort(["low", "medium", "high"], "max")).toBe("high");
+    expect(clampEffort(["medium", "high"], "low")).toBe("medium");
+  });
+  it("treats an on/off model as a switch", () => {
+    expect(clampEffort(["off", "high"], "medium")).toBe("high");
+    expect(clampEffort(["off", "high"], "off")).toBe("off");
+    expect(isToggleEffort(["off", "high"])).toBe(true);
+  });
+  it("can't turn off a model without an off level", () => {
+    expect(clampEffort(["low", "medium", "high"], "off")).toBe("low");
+  });
+  it("defaults to medium and is undefined without levels", () => {
+    expect(clampEffort(["low", "medium", "high"], undefined)).toBe("medium");
+    expect(clampEffort([], "high")).toBeUndefined();
+  });
+});

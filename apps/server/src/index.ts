@@ -6,27 +6,44 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import type { AppInfo, ConversationDetail } from "@myllama/core";
 import { handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend } from "./chat.ts";
-import { HOME, ensureDataDir, loadConfig } from "./config.ts";
+import { FILE_NAMES, HOME, Settings, ensureDataDir } from "./config.ts";
 import { Store } from "./db.ts";
 import { Providers } from "./providers.ts";
+import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
+import { activeSearchProvider, searchSettings } from "./search.ts";
+import { mountSettingsRoutes } from "./settingsRoutes.ts";
 
 const VERSION = "0.1.0";
 
-const config = loadConfig();
-for (const w of config.warnings) console.warn(`[config] ${w}`);
+const settings = new Settings();
+for (const n of FILE_NAMES) {
+  const err = settings.fileState(n).error;
+  if (err) console.warn(`[config] ${settings.path(n)}: ${err} (using defaults/last good values)`);
+}
+settings.watch();
 ensureDataDir();
+const secrets = await Secrets.create(HOME);
 const store = new Store();
-const providers = new Providers(config);
-const ctx = { store, providers };
+const providers = new Providers(settings.config, secrets);
+const ctx = { store, providers, search: () => searchSettings(settings, secrets) };
 
 const app = new Hono();
 app.use("*", loopbackOnly);
 
 app.get("/api/info", async (c) => {
-  const info: AppInfo = { version: VERSION, home: HOME, defaultModel: config.defaultModel, providers: await providers.statuses() };
+  const info: AppInfo = {
+    version: VERSION,
+    home: HOME,
+    defaultModel: settings.config.defaultModel,
+    defaultEffort: settings.config.defaultEffort,
+    providers: await providers.statuses(),
+    search: { provider: activeSearchProvider(ctx.search()) },
+  };
   return c.json(info);
 });
+
+mountSettingsRoutes(app, settings, secrets, providers);
 
 app.get("/api/models", async (c) => c.json(await providers.models(c.req.query("refresh") === "1")));
 
@@ -70,6 +87,7 @@ if (process.env.NODE_ENV === "production" && existsSync(webDist)) {
   app.get("*", serveStatic({ root, path: "index.html" }));
 }
 
-serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (addr) => {
-  console.log(`myllama ${VERSION} listening on http://${config.host}:${addr.port}  (home: ${HOME}, ollama: ${config.ollamaBaseUrl})`);
+const { host, port } = settings.config;
+serve({ fetch: app.fetch, hostname: host, port }, (addr) => {
+  console.log(`myllama ${VERSION} listening on http://${host}:${addr.port}  (home: ${HOME}, secrets: ${secrets.backend})`);
 });

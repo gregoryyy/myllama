@@ -8,13 +8,6 @@
     "build": "vite build",
     "typecheck": "tsc -p ."
   },
-  "dependencies": {
-    "@myllama/core": "workspace:*",
-    "@myllama/markdown": "workspace:*",
-    "@tanstack/react-query": "^5.108.4",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
@@ -23,5 +16,12 @@
     "@vitejs/plugin-react": "^6.3.0",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/markdown": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

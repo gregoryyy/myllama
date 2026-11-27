@@ -1,6 +1,7 @@
-import type { ModelInfo } from "@myllama/core";
+import type { ModelInfo, ProviderStatus } from "@myllama/core";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { formatBytes, formatTokens, modelLabel } from "../util.ts";
+import { navigate } from "../router.ts";
+import { formatBytes, formatTokens, modelLabel, providerLabel } from "../util.ts";
 import { IconBrain, IconChevronDown, IconEye, IconRefresh, IconSearch, IconTool } from "./icons.tsx";
 
 interface Props {
@@ -16,6 +17,8 @@ interface Props {
   /** custom trigger; default is the model name with a chevron */
   renderTrigger?: (p: { toggle: () => void; open: boolean }) => ReactNode;
   heading?: string;
+  /** shown at the bottom: providers without models and why */
+  unavailable?: ProviderStatus[];
 }
 
 export function ModelPicker({
@@ -29,6 +32,7 @@ export function ModelPicker({
   align = "left",
   renderTrigger,
   heading,
+  unavailable,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -139,13 +143,15 @@ export function ModelPicker({
           <div className="max-h-80 overflow-y-auto py-1">
             {filtered.length === 0 && (
               <div className="px-3 py-6 text-center text-sm text-neutral-500">
-                {chatModels.length === 0 ? "No chat models found. Pull one with `ollama pull llama3.2`." : "No match"}
+                {chatModels.length === 0 ? "No chat models yet. Pull one with `ollama pull llama3.2`, or add an API key in Settings." : "No match"}
               </div>
             )}
-            {filtered.length > 0 && <div className="px-3 pb-1 pt-2 text-xs font-medium text-neutral-500">Ollama</div>}
             {filtered.map((m, i) => (
+              <div key={m.ref}>
+              {(i === 0 || filtered[i - 1]!.provider !== m.provider) && (
+                <div className="px-3 pb-1 pt-2 text-xs font-medium text-neutral-500">{providerLabel(m.provider)}</div>
+              )}
               <button
-                key={m.ref}
                 type="button"
                 onMouseEnter={() => setCursor(i)}
                 onClick={() => choose(m.ref)}
@@ -167,8 +173,30 @@ export function ModelPicker({
                   {m.capabilities.thinking && <IconBrain size={14} aria-label="thinking" />}
                 </div>
               </button>
+              </div>
             ))}
           </div>
+          {unavailable && unavailable.length > 0 && (
+            <div className="border-t border-neutral-200 px-3 py-2 text-xs text-neutral-500 dark:border-neutral-700">
+              {unavailable.map((s) => (
+                <div key={s.id} className="flex items-center justify-between gap-2 py-0.5">
+                  <span className="truncate">
+                    {providerLabel(s.id)}: {s.error ?? "unavailable"}
+                  </span>
+                  <button
+                    type="button"
+                    className="shrink-0 underline hover:text-neutral-800 dark:hover:text-neutral-200"
+                    onClick={() => {
+                      setOpen(false);
+                      navigate("/settings/providers");
+                    }}
+                  >
+                    Settings
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

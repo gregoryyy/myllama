@@ -4,29 +4,69 @@ import { useEffect, useState } from "react";
 import { api } from "./api.ts";
 import { ChatView } from "./components/ChatView.tsx";
 import { IconSidebar } from "./components/icons.tsx";
+import { SettingsPage } from "./components/Settings.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
-import { useConversationId } from "./router.ts";
+import { useRoute } from "./router.ts";
 import { storage } from "./util.ts";
 
 const SIDEBAR_KEY = "myllama.sidebar";
 
+/** Refresh settings, models and provider status when config files or keys change (DESIGN.md §8.2). */
+function useLiveConfig() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    let es: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const connect = () => {
+      es = new EventSource("/api/events");
+      es.onmessage = (m) => {
+        try {
+          const ev = JSON.parse(m.data) as { type: string };
+          if (ev.type === "config_changed") {
+            void qc.invalidateQueries({ queryKey: ["settings"] });
+            void qc.invalidateQueries({ queryKey: ["models"] });
+            void qc.invalidateQueries({ queryKey: ["info"] });
+          }
+        } catch {
+          /* ignore malformed events */
+        }
+      };
+      es.onerror = () => {
+        es?.close();
+        retry = setTimeout(connect, 3000);
+      };
+    };
+    connect();
+    return () => {
+      clearTimeout(retry);
+      es?.close();
+    };
+  }, [qc]);
+}
+
 export function App() {
-  const conversationId = useConversationId();
+  const route = useRoute();
+  const conversationId = route.page === "chat" ? route.conversationId : null;
   const qc = useQueryClient();
   const [sidebarOpen, setSidebarOpen] = useState(() => storage.get(SIDEBAR_KEY) !== "closed" && window.innerWidth >= 768);
+  useLiveConfig();
 
   const info = useQuery({ queryKey: ["info"], queryFn: api.info, refetchInterval: 30_000 });
   const models = useQuery({ queryKey: ["models"], queryFn: () => api.models(), refetchInterval: 60_000 });
+  const chatModelCount = (models.data ?? []).filter((m) => m.capabilities.chat).length;
 
-  const ollama = info.data?.providers.find((p) => p.id === "ollama");
+  const providers = info.data?.providers ?? [];
+  const ollama = providers.find((p) => p.id === "ollama");
+  const unavailable = providers.filter((p) => !p.available && p.error !== "disabled");
+  // Only nag about Ollama when nothing else can answer either.
   const ollamaError = info.isError
     ? "Can't reach the myllama server."
-    : ollama && !ollama.available
-      ? `Ollama is not reachable (${ollama.error ?? "unknown error"}). Start it with \`ollama serve\` or the Ollama app.`
+    : ollama && !ollama.available && ollama.error !== "disabled" && models.isSuccess && chatModelCount === 0
+      ? `Ollama is not reachable (${ollama.error ?? "unknown error"}). Start it with \`ollama serve\`, or add an API key in Settings.`
       : undefined;
 
   const { data: conversations } = useQuery<Conversation[]>({ queryKey: ["conversations"], queryFn: api.conversations });
-  const title = conversations?.find((c) => c.id === conversationId)?.title;
+  const title = route.page === "settings" ? "Settings" : conversations?.find((c) => c.id === conversationId)?.title;
   useEffect(() => {
     document.title = title ? `${title} · myllama` : "myllama";
   }, [title]);
@@ -42,7 +82,7 @@ export function App() {
         <>
           <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
-            <Sidebar activeId={conversationId} onClose={() => toggleSidebar(false)} />
+            <Sidebar activeId={conversationId} settingsActive={route.page === "settings"} onClose={() => toggleSidebar(false)} />
           </div>
         </>
       )}
@@ -61,16 +101,23 @@ export function App() {
           <div className="truncate text-sm font-medium text-neutral-600 dark:text-neutral-300">{title ?? ""}</div>
         </header>
         <div className="min-h-0 flex-1">
-          <ChatView
-            conversationId={conversationId}
-            models={models.data ?? []}
-            modelsLoading={models.isFetching}
-            onRefreshModels={async () => {
-              qc.setQueryData(["models"], await api.models(true));
-            }}
-            defaultModel={info.data?.defaultModel ?? null}
-            ollamaError={ollamaError}
-          />
+          {route.page === "settings" ? (
+            <SettingsPage tab={route.tab} models={models.data ?? []} />
+          ) : (
+            <ChatView
+              conversationId={conversationId}
+              models={models.data ?? []}
+              modelsLoading={models.isFetching}
+              onRefreshModels={async () => {
+                qc.setQueryData(["models"], await api.models(true));
+              }}
+              defaultModel={info.data?.defaultModel ?? null}
+              defaultEffort={info.data?.defaultEffort ?? "medium"}
+              ollamaError={ollamaError}
+              unavailable={unavailable}
+              searchProvider={info.data?.search?.provider ?? null}
+            />
+          )}
         </div>
       </main>
     </div>

@@ -69,6 +69,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE conversations ADD COLUMN deleted_at TEXT;
   CREATE INDEX conversations_branched_from ON conversations(branched_from);
   `,
+  // v3: one effort level per answer replaces the think flag (old rows keep theirs)
+  `
+  ALTER TABLE nodes ADD COLUMN effort TEXT;
+  `,
 ];
 
 export function newId(): string {
@@ -106,6 +110,7 @@ function toNode(r: Row): MessageNode {
     role: r.role as MessageNode["role"],
     content: json<ContentPart[]>(r.content) ?? [],
     modelRef: (r.model_ref as string | null) ?? undefined,
+    effort: (r.effort as MessageNode["effort"] | null) ?? undefined,
     think: json(r.think),
     usage: json(r.usage),
     stopReason: (r.stop_reason as MessageNode["stopReason"] | null) ?? undefined,
@@ -289,8 +294,8 @@ export class Store {
     const id = newId();
     this.db
       .prepare(
-        `INSERT INTO nodes (id, conversation_id, parent_id, role, content, model_ref, think, usage, stop_reason, error, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO nodes (id, conversation_id, parent_id, role, content, model_ref, effort, think, usage, stop_reason, error, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -299,6 +304,7 @@ export class Store {
         n.role,
         JSON.stringify(n.content),
         n.modelRef ?? null,
+        n.effort ?? null,
         n.think === undefined ? null : JSON.stringify(n.think),
         n.usage ? JSON.stringify(n.usage) : null,
         n.stopReason ?? null,

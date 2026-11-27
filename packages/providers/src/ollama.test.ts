@@ -48,7 +48,7 @@ describe("OllamaProvider.chat", () => {
     const p = new OllamaProvider({ baseUrl: "http://x", fetch: fakeFetch });
     const events: ChatEvent[] = [];
     for await (const e of p.chat(
-      { model: "m", messages: [{ role: "user", content: "hello" }], think: true, options: { numCtx: 8192 } },
+      { model: "m", messages: [{ role: "user", content: "hello" }], effort: "high", options: { numCtx: 8192 } },
       new AbortController().signal,
     ))
       events.push(e);

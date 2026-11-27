@@ -52,3 +52,9 @@ export function dateBucket(iso: string, now = new Date()): DateBucket {
   if (t >= startOfToday - 30 * day) return "Previous 30 days";
   return "Older";
 }
+
+const PROVIDER_LABELS: Record<string, string> = { ollama: "Ollama", anthropic: "Anthropic", openai: "OpenAI" };
+
+export function providerLabel(id: string): string {
+  return PROVIDER_LABELS[id] ?? id;
+}

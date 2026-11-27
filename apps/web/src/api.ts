@@ -6,8 +6,12 @@ import type {
   EditBody,
   ModelInfo,
   RetryBody,
+  ConfigFileName,
+  ProviderStatus,
   SendMessageBody,
   ServerChatEvent,
+  SettingsOp,
+  SettingsView,
 } from "@myllama/core";
 
 export class ApiError extends Error {
@@ -28,6 +32,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
 export const api = {
   info: () => request<AppInfo>("/api/info"),
   models: (refresh = false) => request<ModelInfo[]>(`/api/models${refresh ? "?refresh=1" : ""}`),
@@ -46,6 +56,21 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }),
+
+  settings: () => request<SettingsView>("/api/settings"),
+  patchSettings: (file: ConfigFileName, ops: SettingsOp[]) => request<SettingsView>(`/api/settings/${file}`, json("PATCH", { ops })),
+  rawSettings: (file: ConfigFileName) => request<{ path: string; text: string }>(`/api/settings/${file}/raw`),
+  putRawSettings: (file: ConfigFileName, text: string) => request<SettingsView>(`/api/settings/${file}/raw`, json("PUT", { text })),
+  setProviderKey: (id: string, value: string) => request<SettingsView>(`/api/providers/${id}/key`, json("PUT", { value })),
+  deleteProviderKey: (id: string) => request<SettingsView>(`/api/providers/${id}/key`, { method: "DELETE" }),
+  setSearchKey: (name: "brave" | "tavily", value: string) => request<SettingsView>(`/api/search/keys/${name}`, json("PUT", { value })),
+  deleteSearchKey: (name: "brave" | "tavily") => request<SettingsView>(`/api/search/keys/${name}`, { method: "DELETE" }),
+  testSearch: (query: string) =>
+    request<{ ok: boolean; provider?: string; results?: Array<{ title: string; url: string; snippet: string }>; error?: string }>(
+      "/api/search/test",
+      json("POST", { query }),
+    ),
+  testProvider: (id: string) => request<{ status: ProviderStatus; models: number }>(`/api/providers/${id}/test`, { method: "POST" }),
 };
 
 export type StreamRequest =
