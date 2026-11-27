@@ -8,6 +8,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { Mermaid } from "./Mermaid.tsx";
+import { CitationChip, CitationContext, citationHref, linkCitations, type CitationSource } from "./citations.tsx";
 import { normalizeMath, repairPartial, splitBlocks } from "./prepare.ts";
 
 export interface MarkdownProps {
@@ -16,6 +17,10 @@ export interface MarkdownProps {
   streaming?: boolean;
   className?: string;
   options?: { math?: boolean; diagrams?: boolean };
+  /** the answer's numbered sources: [n] markers become chips linked to them */
+  citations?: CitationSource[];
+  /** link markers only before this offset (where the answer's own reference list starts) */
+  citationsEnd?: number | null;
 }
 
 function codeText(children: ReactNode): string {
@@ -58,6 +63,8 @@ function makeComponents(complete: boolean, diagrams: boolean): Components {
       return <pre>{children}</pre>;
     },
     a({ href, children }) {
+      const cite = citationHref(href);
+      if (cite) return <CitationChip n={cite.n} valid={cite.valid} />;
       return (
         <a href={href} target="_blank" rel="noopener noreferrer">
           {children}
@@ -119,20 +126,25 @@ const Block = memo(function Block({
   );
 });
 
-export function Markdown({ text, streaming = false, className, options }: MarkdownProps) {
+export function Markdown({ text, streaming = false, className, options, citations, citationsEnd }: MarkdownProps) {
   const math = options?.math ?? true;
   const diagrams = options?.diagrams ?? true;
+  const sourceCount = citations?.length ?? 0;
   const blocks = useMemo(() => {
-    let t = math ? normalizeMath(text) : text;
+    const end = citationsEnd ?? text.length;
+    let t = sourceCount ? linkCitations(text.slice(0, end), sourceCount) + text.slice(end) : text;
+    if (math) t = normalizeMath(t);
     if (streaming) t = repairPartial(t);
     return splitBlocks(t);
-  }, [text, streaming, math]);
+  }, [text, streaming, math, sourceCount, citationsEnd]);
 
   return (
-    <div className={className}>
-      {blocks.map((raw, i) => (
-        <Block key={i} raw={raw} complete={!streaming || i < blocks.length - 1} math={math} diagrams={diagrams} />
-      ))}
-    </div>
+    <CitationContext.Provider value={citations ?? null}>
+      <div className={className}>
+        {blocks.map((raw, i) => (
+          <Block key={i} raw={raw} complete={!streaming || i < blocks.length - 1} math={math} diagrams={diagrams} />
+        ))}
+      </div>
+    </CitationContext.Provider>
   );
 }

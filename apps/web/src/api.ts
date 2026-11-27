@@ -4,6 +4,7 @@ import type {
   Conversation,
   ConversationDetail,
   EditBody,
+  MessageNode,
   ModelInfo,
   RetryBody,
   ConfigFileName,
@@ -50,6 +51,12 @@ export const api = {
       body: JSON.stringify(patch),
     }),
   deleteConversation: (id: string) => request<void>(`/api/conversations/${id}`, { method: "DELETE" }),
+  checkCitations: (nodeId: string, body: { conversationId: string; modelRef?: string }) =>
+    request<{ node: MessageNode }>(`/api/nodes/${nodeId}/check-citations`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   branch: (nodeId: string, body: BranchBody) =>
     request<Conversation>(`/api/nodes/${nodeId}/branch`, {
       method: "POST",

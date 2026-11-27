@@ -40,8 +40,15 @@ describe("renumber", () => {
       { title: "b", url: "https://b", snippet: "" },
     ];
     const global = ["https://b", "https://a"];
-    expect(renumber("x [1] y [2] z [9]", local, (u) => global.indexOf(u) + 1)).toBe("x [2] y [1] z [9]");
+    expect(renumber("x [1] y [2] z", local, (u) => global.indexOf(u) + 1)).toBe("x [2] y [1] z");
     expect(renumber("r [1–2] l [1, 2] d [2-1]", local, (u) => global.indexOf(u) + 1)).toBe("r [2][1] l [2][1] d [2-1]");
+  });
+  it("drops numbers with no local source instead of letting them point at another global source", () => {
+    const local: WebSource[] = [{ title: "a", url: "https://a", snippet: "" }];
+    const idx = () => 7;
+    expect(renumber("fact [1][4]. other [5]. both [1, 6].", local, idx)).toBe("fact [7]. other. both [7].");
+    // code and links are left alone
+    expect(renumber("`a[1]` and [x](http://y)", local, idx)).toBe("`a[1]` and [x](http://y)");
   });
 });
 

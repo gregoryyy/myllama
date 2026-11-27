@@ -126,3 +126,88 @@
   overflow-y: hidden;
   padding: 2px 0;
 }
+
+/* Citation chips (citations.tsx) */
+.mdl-cite-wrap {
+  position: relative;
+  display: inline-block;
+}
+.mdl-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35em;
+  height: 1.35em;
+  padding: 0 0.3em;
+  margin: 0 0.1em;
+  vertical-align: 0.35em;
+  font-size: 0.68em;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 999px;
+  border: 1px solid var(--mdl-border);
+  background: var(--mdl-code-bg);
+  color: var(--mdl-muted);
+  cursor: pointer;
+}
+.mdl-cite:hover,
+.mdl-cite[aria-expanded="true"] {
+  color: inherit;
+  border-color: var(--mdl-muted);
+}
+.mdl-cite-invalid {
+  cursor: help;
+  color: var(--mdl-error);
+  border-style: dashed;
+  border-color: var(--mdl-error);
+  background: transparent;
+}
+.mdl-cite.mdl-cite-supported { border-color: #16a34a; color: #15803d; }
+.mdl-cite.mdl-cite-partial { border-color: #d97706; color: #b45309; }
+.mdl-cite.mdl-cite-unsupported { border-color: var(--mdl-error); color: var(--mdl-error); }
+.mdl-cite.mdl-cite-unclear { border-style: dashed; }
+@media (prefers-color-scheme: dark) {
+  .mdl-cite.mdl-cite-supported { border-color: #22c55e; color: #4ade80; }
+  .mdl-cite.mdl-cite-partial { border-color: #f59e0b; color: #fbbf24; }
+}
+.mdl-cite-pop {
+  position: absolute;
+  z-index: 40;
+  bottom: calc(100% + 6px);
+  left: -0.5em;
+  width: min(20rem, calc(100vw - 2rem));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--mdl-border);
+  border-radius: 10px;
+  background: var(--mdl-pop-bg, #fff);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+@media (prefers-color-scheme: dark) {
+  .mdl-cite-pop { --mdl-pop-bg: #1f2228; }
+}
+.mdl-cite-title {
+  font-weight: 600;
+  text-decoration: none;
+}
+.mdl-cite-title:hover { text-decoration: underline; }
+.mdl-cite-host { font-size: 12px; color: var(--mdl-muted); }
+.mdl-cite-snippet {
+  color: var(--mdl-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mdl-cite-verdict { margin-top: 2px; font-size: 12px; font-weight: 500; }
+.mdl-cite-verdict.mdl-cite-supported { color: #15803d; }
+.mdl-cite-verdict.mdl-cite-partial { color: #b45309; }
+.mdl-cite-verdict.mdl-cite-unsupported { color: var(--mdl-error); }
+.mdl-cite-verdict.mdl-cite-unclear { color: var(--mdl-muted); }

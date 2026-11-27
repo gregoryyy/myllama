@@ -1,6 +1,6 @@
-import type { ContentPart, ModelInfo, ResearchState, StopReason, Usage } from "@myllama/core";
+import { checkCitations, citationBasis, type CitationCheckResult, type ContentPart, type ModelInfo, type ResearchState, type StopReason, type Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
 import {
   IconAlert,
@@ -10,10 +10,12 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconCopy,
+  IconDownload,
   IconGlobe,
   IconPencil,
   IconRetry,
 } from "./icons.tsx";
+import { CitationPanel, VerdictBadge, citationSources, worstBySource } from "./Citations.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ResearchCard } from "./ResearchCard.tsx";
 
@@ -43,6 +45,18 @@ function CopyIcon({ text, title = "Copy" }: { text: string; title?: string }) {
       {ok ? <IconCheck size={15} /> : <IconCopy size={15} />}
     </ActionButton>
   );
+}
+
+/** Save text as a .md file, named after its first heading or line. */
+export function downloadMarkdown(text: string, name?: string) {
+  const first = name ?? text.split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "") ?? "answer";
+  const base = first.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "answer";
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${base}.md` });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export interface SiblingNav {
@@ -179,7 +193,7 @@ export function UserMessage({ text, pending, siblings, onEdit, busy }: UserProps
 export type SourcesPart = Extract<ContentPart, { type: "sources" }>;
 
 /** Web search shown above an answer: live status, then the numbered sources the model may cite. */
-function Sources({ sources, searching }: { sources?: SourcesPart; searching?: string }) {
+function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; searching?: string; cited?: Set<number>; check?: CitationCheckResult }) {
   const [open, setOpen] = useState(false);
   if (searching) {
     return (
@@ -201,6 +215,7 @@ function Sources({ sources, searching }: { sources?: SourcesPart; searching?: st
     );
   }
   const n = sources.results.length;
+  const worst = worstBySource(check);
   return (
     <div className="mb-3">
       <button
@@ -230,6 +245,13 @@ function Sources({ sources, searching }: { sources?: SourcesPart; searching?: st
                   {r.title || host}
                 </a>
                 <span className="ml-1 text-xs text-neutral-400">{host}</span>
+                {worst.get(i + 1) ? (
+                  <span className="ml-2">
+                    <VerdictBadge verdict={worst.get(i + 1)!} />
+                  </span>
+                ) : cited && cited.size > 0 && !cited.has(i + 1) ? (
+                  <span className="ml-2 text-xs text-neutral-400">not cited</span>
+                ) : null}
               </li>
             );
           })}
@@ -258,6 +280,9 @@ interface AssistantProps {
   onRetry?: (modelRef?: string) => void;
   onBranch?: () => void;
   busy?: boolean;
+  citationCheck?: CitationCheckResult;
+  onCheckCitations?: () => void;
+  checkingCitations?: boolean;
 }
 
 function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: number }) {
@@ -300,10 +325,18 @@ export function AssistantMessage(p: AssistantProps) {
   const waiting = p.streaming && !p.text && !p.thinking && !p.searching && !p.research;
   const thinkingActive = p.streaming && !p.text && !!p.thinking;
   const multi = !!p.siblings && p.siblings.total > 1;
+  const results = useMemo(() => (p.sources && !p.sources.error ? p.sources.results : []), [p.sources]);
+  // [n] may refer to the stored search results or to a reference list the answer wrote itself
+  const basis = useMemo(() => citationBasis(p.text, results), [p.text, results]);
+  const chipSources = useMemo(() => (basis.sources.length ? citationSources(basis.sources, p.citationCheck) : undefined), [basis, p.citationCheck]);
+  const cited = useMemo(
+    () => (results.length && !p.streaming && !basis.fromAnswer ? new Set(checkCitations(basis.body, results.length).cited) : undefined),
+    [basis, results.length, p.streaming],
+  );
   return (
     <div className="group">
       {p.research && <ResearchCard state={p.research} />}
-      <Sources sources={p.sources} searching={p.research ? undefined : p.searching} />
+      <Sources sources={p.sources} searching={p.research ? undefined : p.searching} cited={cited} check={basis.fromAnswer ? undefined : p.citationCheck} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
       {waiting && (
         <div className="dots py-2 text-2xl leading-none text-neutral-400" aria-label="Waiting for the model">
@@ -312,7 +345,17 @@ export function AssistantMessage(p: AssistantProps) {
           <span>•</span>
         </div>
       )}
-      {p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" />}
+      {p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" citations={chipSources} citationsEnd={basis.listStart} />}
+      {p.text && !p.streaming && basis.sources.length > 0 && (
+        <CitationPanel
+          text={basis.body}
+          sources={basis.sources}
+          fromAnswer={basis.fromAnswer}
+          check={p.citationCheck}
+          onCheck={p.onCheckCitations}
+          checking={p.checkingCitations}
+        />
+      )}
       {p.error && (
         <div className="mt-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           <IconAlert size={16} className="mt-0.5 shrink-0" />
@@ -323,6 +366,11 @@ export function AssistantMessage(p: AssistantProps) {
         <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
           <Siblings nav={p.siblings} />
           {p.text && <CopyIcon text={p.text} />}
+          {p.text && (
+            <ActionButton title="Download as Markdown" onClick={() => downloadMarkdown(p.text!)}>
+              <IconDownload size={15} />
+            </ActionButton>
+          )}
           {p.onRetry && (
             <span className="flex items-center">
               <ActionButton title="Retry" onClick={() => p.onRetry!()} disabled={p.busy}>

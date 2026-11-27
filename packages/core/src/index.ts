@@ -1,3 +1,5 @@
+import type { CitationCheckResult } from "./citations.ts";
+export * from "./citations.ts";
 // Shared types for myllama: provider interface, normalized chat events, conversation tree, usage.
 // See DESIGN.md §3.1 (providers), §4.5 (conversation tree), §6.6 (usage events).
 
@@ -145,7 +147,9 @@ export type ContentPart =
   /** web search done before answering (DESIGN.md §5.2) */
   | { type: "sources"; query: string; provider?: string; results: WebSource[]; error?: string }
   /** deep research run that produced this answer (DESIGN.md §5.3) */
-  | { type: "research"; state: ResearchState };
+  | { type: "research"; state: ResearchState }
+  /** claim check of this answer's citations against its sources (citations.ts) */
+  | { type: "citation_check"; result: CitationCheckResult };
 
 export type ResearchStepStatus = "pending" | "searching" | "reading" | "writing" | "done" | "error";
 
@@ -226,7 +230,8 @@ export type UsageKind =
   | "research"
   | "editor"
   | "embedding"
-  | "rerank";
+  | "rerank"
+  | "citation_check";
 
 export type Billing = "api" | "subscription" | "local";
 
@@ -444,3 +449,4 @@ export interface SearchSettingsView {
 
 /** A change to one YAML file: set or delete the value at a key path. */
 export type SettingsOp = { path: (string | number)[]; value: unknown } | { path: (string | number)[]; delete: true };
+

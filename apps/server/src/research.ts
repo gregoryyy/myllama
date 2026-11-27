@@ -4,6 +4,7 @@
 // - mode "native":  the model searches/reads with its provider's own tools (Claude API, OpenAI, Claude Code).
 // Dependencies are injected so the runner can be tested without network or models.
 import type { ChatEvent, ChatMessage, Effort, ResearchState, ResearchStep, Usage, WebSource } from "@myllama/core";
+import { findCitations } from "@myllama/core";
 
 export interface ResearchBudget {
   maxSubquestions: number;
@@ -132,21 +133,22 @@ export function parsePlan(reply: string, question: string, max: number): Array<{
   return [{ question, query: question.slice(0, 200) }];
 }
 
-/** Rewrite a step's local [k] markers to global source numbers. */
+/**
+ * Rewrite a step's local [k] markers ([3], [1, 4], [1–3]…) to global source numbers. A number with no
+ * local source is dropped: kept as-is it would point at an unrelated source in the global list.
+ */
 export function renumber(notes: string, local: WebSource[], globalIndex: (url: string) => number): string {
-  // [3], and lists or ranges models also write: [1, 4], [1–3], [2-5]
-  return notes.replace(/\[(\d+(?:\s*[,–-]\s*\d+)*)\]/g, (m, inner: string) => {
-    const nums: number[] = [];
-    for (const part of inner.split(/\s*,\s*/)) {
-      const [a, b] = part.split(/\s*[–-]\s*/).map(Number) as [number, number | undefined];
-      if (b === undefined) nums.push(a);
-      else if (b >= a && b - a < 20) for (let k = a; k <= b; k++) nums.push(k);
-      else return m;
-    }
-    const mapped = nums.map((k) => local[k - 1]);
-    if (mapped.some((src) => !src)) return m;
-    return [...new Set(mapped.map((src) => globalIndex(src!.url)))].map((g) => `[${g}]`).join("");
-  });
+  let out = "";
+  let pos = 0;
+  for (const m of findCitations(notes)) {
+    const valid = m.numbers.map((k) => local[k - 1]).filter((s): s is WebSource => !!s);
+    const repl = [...new Set(valid.map((s) => globalIndex(s.url)))].map((g) => `[${g}]`).join("");
+    out += notes.slice(pos, m.start);
+    if (!repl) out = out.replace(/[ \t]+$/, ""); // "x [9] y" → "x y"
+    out += repl;
+    pos = m.end;
+  }
+  return out + notes.slice(pos);
 }
 
 async function pool<T>(items: T[], limit: number, fn: (item: T, i: number) => Promise<void>): Promise<void> {

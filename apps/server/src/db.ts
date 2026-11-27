@@ -319,6 +319,12 @@ export class Store {
     return this.getNode(id)!;
   }
 
+  /** Replace a node's content parts (e.g. to attach a citation check); everything else stays. */
+  setNodeContent(id: string, content: ContentPart[]): MessageNode | undefined {
+    this.db.prepare("UPDATE nodes SET content = ? WHERE id = ?").run(JSON.stringify(content), id);
+    return this.getNode(id);
+  }
+
   finishNode(id: string, patch: Pick<MessageNode, "content" | "usage" | "stopReason" | "error" | "providerState">): MessageNode {
     this.db
       .prepare("UPDATE nodes SET content = ?, usage = ?, stop_reason = ?, error = ?, provider_state = ? WHERE id = ?")

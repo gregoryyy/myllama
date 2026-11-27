@@ -116,6 +116,24 @@ citations; a card above the answer shows each step live, and Stop works at any p
 - On a Claude subscription model with native search, a run makes several model calls with searches
   and counts against your plan's usage limits.
 
+## Citations
+
+Answers with sources (web search, native search, deep research) get their `[n]` markers checked:
+
+- **Linked markers:** each `[n]` becomes a small chip. Hover for the source's title, site and snippet;
+  click to pin the card. If an answer ends with its own numbered reference list (common when a model
+  searches with its own tool), its numbers are read against that list instead of the search results.
+- **Deterministic checks**, always on: markers that point at no source are flagged ("Cites [9], but the
+  list has 6"), and the panel under the answer says how many sources it cites and how many go unused.
+  Deep research drops a step's out-of-range markers instead of letting them point at an unrelated source.
+- **Check citations** (button under the answer): reads each cited page and asks a model whether it
+  supports each sentence citing it — supported, partly supported, not supported, or couldn't verify —
+  with the source's own words as evidence. A "supported" verdict whose quote isn't actually in the page
+  is downgraded to "couldn't verify", so the checker can't vouch with invented evidence. Chips are
+  colored by the result, which is saved with the answer. It uses the answer's model at low effort and
+  counts as `citation_check` usage. Pages that block automated fetching (HTTP 403) can only be checked
+  against their title and snippet, which usually ends as "couldn't verify".
+
 ## Thinking effort
 
 The composer shows a **Think** switch for models whose thinking is on/off (most Ollama models) and an

@@ -322,6 +322,21 @@ export function ChatView({
     });
   };
 
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const checkCitations = async (node: MessageNode) => {
+    if (!conversationId) return;
+    setCheckingId(node.id);
+    setActionError(null);
+    try {
+      const { node: updated } = await api.checkCitations(node.id, { conversationId });
+      upsertNode(conversationId, updated);
+    } catch (err) {
+      setActionError(`Couldn't check citations: ${(err as Error).message}`);
+    } finally {
+      setCheckingId(null);
+    }
+  };
+
   const branch = async (node: MessageNode) => {
     if (!conversationId) return;
     try {
@@ -506,6 +521,9 @@ export function ChatView({
                 onRetry={(ref) => retry(n, ref)}
                 onBranch={() => void branch(n)}
                 busy={busy}
+                citationCheck={n.content.find((p): p is Extract<typeof p, { type: "citation_check" }> => p.type === "citation_check")?.result}
+                onCheckCitations={() => void checkCitations(n)}
+                checkingCitations={checkingId === n.id}
               />,
               divider,
             ];
