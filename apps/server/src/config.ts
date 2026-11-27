@@ -40,7 +40,7 @@ export const ConfigSchema = z.looseObject({
     .meta({ title: "Defaults" }),
 });
 
-const BUILT_IN_IDS = new Set(["ollama", "anthropic", "openai"]);
+const BUILT_IN_IDS = new Set(["ollama", "anthropic", "openai", "claude-code"]);
 
 const ProviderEntry = z.looseObject({
   /** required for added providers; built-ins (ollama, anthropic, openai) may override just some fields */
@@ -112,6 +112,8 @@ function builtInProviders(): Record<string, z.infer<typeof ProviderEntry>> {
     ollama: { type: "ollama", enabled: true, baseUrl: normalizeOllamaHost(process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434") },
     anthropic: { type: "anthropic", enabled: true, apiKey: "${keychain:anthropic}", refusalFallbacks: "default", promptCaching: true },
     openai: { type: "openai", enabled: true, apiKey: "${keychain:openai}", api: "responses" },
+    // Claude through the local Claude Code login (claude.ai subscription); chat mode only
+    "claude-code": { type: "claude-code", enabled: true },
   };
 }
 

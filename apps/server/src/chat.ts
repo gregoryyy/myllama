@@ -253,7 +253,11 @@ function streamReply(
     effort,
   });
   const conversation = store.updateConversation(args.conversation.id, { activeLeafId: assistantNode.id })!;
-  const messages = toChatMessages(activePath(store.visibleNodes(conversation), userNode.id), readGlobalAgentsMd(), rm.ref);
+  const path = activePath(store.visibleNodes(conversation), userNode.id);
+  const messages = toChatMessages(path, readGlobalAgentsMd(), rm.ref);
+  // Provider state of the answer this turn continues (same model only), e.g. a Claude Code session to fork.
+  const prev = path.at(-2);
+  const resume = prev?.role === "assistant" && prev.modelRef === rm.ref && prev.providerState ? prev.providerState : undefined;
   const override = providers.override(rm.ref);
   const providerType = providers.typeOf(rm.providerId);
   // Anthropic requires max_tokens; others use their own default unless overridden
@@ -301,6 +305,7 @@ function streamReply(
     let usage: Usage | undefined;
     let stopReason: StopReason = "error";
     let error: string | undefined;
+    let providerState: Record<string, unknown> | undefined;
 
     try {
       for await (const ev of rm.provider.chat(
@@ -310,9 +315,14 @@ function streamReply(
           effort,
           keepAlive: override?.keepAlive,
           options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
+          resume,
         },
         abort.signal,
       )) {
+        if (ev.type === "provider_state") {
+          providerState = ev.state; // server-side only
+          continue;
+        }
         if (ev.type === "text_delta") text += ev.text;
         else if (ev.type === "thinking_delta") thinking += ev.text;
         else if (ev.type === "usage") usage = ev.usage;
@@ -332,7 +342,7 @@ function streamReply(
     if (sources) content.push(sources);
     if (thinking) content.push({ type: "thinking", text: thinking });
     if (text) content.push({ type: "text", text });
-    const finished = store.finishNode(assistantNode.id, { content, usage, stopReason, error });
+    const finished = store.finishNode(assistantNode.id, { content, usage, stopReason, error, providerState });
 
     if (usage) {
       store.insertUsage({

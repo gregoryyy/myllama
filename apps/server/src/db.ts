@@ -73,6 +73,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE nodes ADD COLUMN effort TEXT;
   `,
+  // v4: opaque provider state per answer (e.g. the Claude Code session to resume from)
+  `
+  ALTER TABLE nodes ADD COLUMN provider_state TEXT;
+  `,
 ];
 
 export function newId(): string {
@@ -111,6 +115,7 @@ function toNode(r: Row): MessageNode {
     content: json<ContentPart[]>(r.content) ?? [],
     modelRef: (r.model_ref as string | null) ?? undefined,
     effort: (r.effort as MessageNode["effort"] | null) ?? undefined,
+    providerState: json(r.provider_state),
     think: json(r.think),
     usage: json(r.usage),
     stopReason: (r.stop_reason as MessageNode["stopReason"] | null) ?? undefined,
@@ -314,14 +319,15 @@ export class Store {
     return this.getNode(id)!;
   }
 
-  finishNode(id: string, patch: Pick<MessageNode, "content" | "usage" | "stopReason" | "error">): MessageNode {
+  finishNode(id: string, patch: Pick<MessageNode, "content" | "usage" | "stopReason" | "error" | "providerState">): MessageNode {
     this.db
-      .prepare("UPDATE nodes SET content = ?, usage = ?, stop_reason = ?, error = ? WHERE id = ?")
+      .prepare("UPDATE nodes SET content = ?, usage = ?, stop_reason = ?, error = ?, provider_state = ? WHERE id = ?")
       .run(
         JSON.stringify(patch.content),
         patch.usage ? JSON.stringify(patch.usage) : null,
         patch.stopReason ?? null,
         patch.error ?? null,
+        patch.providerState ? JSON.stringify(patch.providerState) : null,
         id,
       );
     return this.getNode(id)!;

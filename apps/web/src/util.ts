@@ -53,7 +53,12 @@ export function dateBucket(iso: string, now = new Date()): DateBucket {
   return "Older";
 }
 
-const PROVIDER_LABELS: Record<string, string> = { ollama: "Ollama", anthropic: "Anthropic", openai: "OpenAI" };
+const PROVIDER_LABELS: Record<string, string> = {
+  ollama: "Ollama",
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  "claude-code": "Claude (subscription)",
+};
 
 export function providerLabel(id: string): string {
   return PROVIDER_LABELS[id] ?? id;

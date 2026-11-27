@@ -251,7 +251,7 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
     run(() => api.patchSettings("providers", [value === undefined ? { path: ["providers", p.id, ...path], delete: true } : { path: ["providers", p.id, ...path], value }]));
   const keyStatus = keyStatusText(p, backend);
   const showBaseUrl = p.type === "ollama" || p.type === "openai" || !!p.baseUrl;
-  const supported = ["ollama", "anthropic", "openai"].includes(p.type);
+  const supported = ["ollama", "anthropic", "openai", "claude-code"].includes(p.type);
 
   const runTest = async () => {
     setTesting(true);
@@ -338,6 +338,14 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
             </Field>
           )}
 
+          {p.type === "claude-code" && (
+            <p className="text-sm text-neutral-500">
+              Uses your Claude Code login (claude.ai Pro or Max), not an API key, so answers count toward your plan's usage limits. Chat mode: Claude Code's tools,
+              MCP servers, skills and settings are switched off. Sessions are kept in <code className="break-all">~/.myllama/claude-code</code>. If it says
+              you're not logged in, run <code>claude</code> in a terminal and log in. For personal use: Anthropic's terms don't allow offering claude.ai login
+              in a product for others.
+            </p>
+          )}
           {p.type === "anthropic" && (
             <>
               <Field label="Refusal fallbacks" description="If a model declines, retry on a fallback model in the same request (supported models only).">

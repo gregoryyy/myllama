@@ -2,13 +2,14 @@
 // Model lists are cached per provider (Ollama briefly, remote APIs longer) and merged with
 // models.yaml overrides (context window, effort levels).
 import type { ModelInfo, Provider, ProviderStatus } from "@myllama/core";
-import { AnthropicProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
-import type { AppConfig, ModelOverride, ProviderConfig } from "./config.ts";
+import { join } from "node:path";
+import { AnthropicProvider, ClaudeCodeProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
+import { HOME, type AppConfig, type ModelOverride, type ProviderConfig } from "./config.ts";
 import type { Secrets } from "./secrets.ts";
 
 const TTL_MS: Record<string, number> = { ollama: 15_000 };
 const REMOTE_TTL_MS = 10 * 60_000;
-const SUPPORTED_TYPES = new Set(["ollama", "anthropic", "openai"]);
+const SUPPORTED_TYPES = new Set(["ollama", "anthropic", "openai", "claude-code"]);
 
 interface Entry {
   config: ProviderConfig;
@@ -40,6 +41,11 @@ export class Providers {
     if (!SUPPORTED_TYPES.has(pc.type)) return { config: pc, provider: null, unavailable: `provider type "${pc.type}" is not supported yet` };
     if (!pc.enabled) return { config: pc, provider: null, unavailable: "disabled" };
     if (pc.type === "ollama") return { config: pc, provider: new OllamaProvider({ baseUrl: pc.baseUrl ?? "http://127.0.0.1:11434" }) };
+    if (pc.type === "claude-code") {
+      const binary = typeof pc.options.binary === "string" && pc.options.binary ? pc.options.binary : undefined;
+      // sessions live in their own working folder, apart from real Claude Code projects
+      return { config: pc, provider: new ClaudeCodeProvider({ id: pc.id, cwd: join(HOME, "claude-code"), executable: binary }) };
+    }
 
     const key = this.secrets.resolve(pc.apiKey);
     if (pc.type === "anthropic") {
@@ -68,10 +74,11 @@ export class Providers {
     return this.entries.get(id)?.config.type;
   }
 
-  /** "local" for Ollama and for servers on this machine; "api" for paid remote APIs. */
-  billingOf(id: string): "local" | "api" {
+  /** "local" for Ollama and servers on this machine, "subscription" for Claude Code, "api" for paid APIs. */
+  billingOf(id: string): "local" | "api" | "subscription" {
     const c = this.entries.get(id)?.config;
     if (!c || c.type === "ollama") return "local";
+    if (c.type === "claude-code") return "subscription";
     try {
       const host = c.baseUrl ? new URL(c.baseUrl).hostname : "";
       if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) return "local";

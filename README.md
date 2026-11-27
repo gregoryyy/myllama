@@ -1,7 +1,7 @@
 # myllama
 
-A local chat app for Ollama, Anthropic, OpenAI and OpenAI-compatible servers (Claude Code and Codex
-subscriptions come later). See [DESIGN.md](DESIGN.md) for the full design and milestones.
+A local chat app for Ollama, your Claude subscription (through Claude Code), Anthropic, OpenAI and
+OpenAI-compatible servers (Codex comes later). See [DESIGN.md](DESIGN.md) for the full design and milestones.
 
 **Status: milestones M1–M3.** Chat with local Ollama models, Claude and OpenAI models through their
 APIs, or any OpenAI-compatible server — and switch between them mid-chat. Answers stream as markdown
@@ -59,6 +59,25 @@ and `providers.yaml` only holds the reference; keys are never sent to the browse
 Environment: `OLLAMA_HOST` (default `http://127.0.0.1:11434`), `MYLLAMA_PORT`, `MYLLAMA_WEB_PORT`,
 `MYLLAMA_HOME`, `MYLLAMA_SECRETS=file`.
 
+## Claude subscription
+
+Pick a model under **Claude (subscription)** in the model picker to chat with Claude on your claude.ai
+Pro or Max plan instead of an API key. It runs through the Claude Agent SDK and uses your Claude Code
+login, so log in once with `claude` in a terminal. Answers count toward your plan's usage limits; usage
+is recorded as "subscription" with no dollar cost. API-key environment variables are removed for this
+provider so it never falls back to API billing.
+
+- **Chat mode only:** Claude Code's tools, MCP servers, skills and your settings/CLAUDE.md are switched
+  off, and myllama's system prompt replaces Claude Code's.
+- **History:** each answer is a Claude Code session forked from the previous answer's, so follow-ups,
+  edits, retries and branches resume exactly the right history and keep Claude's earlier reasoning.
+  When the previous answer came from another model, the history is sent as a transcript instead.
+- Sessions are stored by Claude Code under `~/.claude/projects/` in a folder for `~/.myllama/claude-code`,
+  separate from your own projects.
+- Personal use only: Anthropic's terms don't allow offering claude.ai login in a product for others.
+- Turn it off in Settings → Providers. `providers.yaml` → `claude-code: { binary: /path/to/claude }`
+  uses your installed `claude` instead of the SDK's bundled one.
+
 ## Thinking effort
 
 The composer shows a **Think** switch for models whose thinking is on/off (most Ollama models) and an
@@ -75,7 +94,8 @@ The server listens on `127.0.0.1` only and rejects requests whose `Host` or `Ori
 apps/server         Hono server: SQLite store, SSE chat endpoints, settings service, secrets, usage events
 apps/web            React UI: sidebar, chat, composer, model picker (⌘K), settings
 packages/core       shared types (provider interface, chat events, conversation tree, usage, settings)
-packages/providers  provider adapters: Ollama (native API), Anthropic (Messages API), OpenAI (Responses /
+packages/providers  provider adapters: Ollama (native API), Claude subscription (Agent SDK), Anthropic
+                    (Messages API), OpenAI (Responses /
                     Chat Completions)
 packages/search     web search providers (work in progress, not wired in yet)
 packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)

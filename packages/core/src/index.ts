@@ -80,6 +80,12 @@ export interface ChatRequest {
   effort?: Effort;
   options?: { numCtx?: number; temperature?: number; maxOutputTokens?: number };
   keepAlive?: string;
+  /**
+   * Provider state saved with the previous answer on this path (same provider and model), e.g. a
+   * Claude Code session to resume. When given, `messages` still holds the full history so the
+   * adapter can fall back to it.
+   */
+  resume?: Record<string, unknown>;
 }
 
 export type StopReason = "end" | "max_tokens" | "tool_use" | "refusal" | "aborted" | "error";
@@ -102,6 +108,8 @@ export type ChatEvent =
   | { type: "text_delta"; text: string }
   | { type: "thinking_delta"; text: string }
   | { type: "usage"; usage: Usage }
+  /** state to store with this answer and hand back as `resume` on the next turn */
+  | { type: "provider_state"; state: Record<string, unknown> }
   | { type: "done"; stopReason: StopReason; error?: string };
 
 export interface Provider {
@@ -146,6 +154,8 @@ export interface MessageNode {
   usage?: Usage;
   stopReason?: StopReason;
   error?: string;
+  /** opaque per-provider state, e.g. the Claude Code session this answer lives in */
+  providerState?: Record<string, unknown>;
   createdAt: string;
 }
 
@@ -335,7 +345,7 @@ export interface SecretStatus {
 
 export interface ProviderSettingsView {
   id: string;
-  type: "ollama" | "anthropic" | "openai";
+  type: "ollama" | "anthropic" | "openai" | "claude-code";
   enabled: boolean;
   baseUrl?: string;
   /** "responses" | "chat" for openai-type providers */
