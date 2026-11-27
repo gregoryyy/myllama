@@ -1,0 +1,18 @@
+# Minimal SearXNG settings for a private, local instance used by myllama.
+use_default_settings: true
+
+server:
+  # private instance on loopback: no rate limiter (it would block myllama's API calls)
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  # myllama needs JSON output; it's off by default in SearXNG
+  formats:
+    - html
+    - json
+
+ui:
+  query_in_title: false

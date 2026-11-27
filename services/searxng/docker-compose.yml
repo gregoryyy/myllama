@@ -1,0 +1,14 @@
+# Local SearXNG for myllama. Start:  docker compose up -d   (from this folder)
+# Listens on 127.0.0.1:8888 only. Set search.searxng.url: http://127.0.0.1:8888 in ~/.myllama/config.yaml.
+services:
+  searxng:
+    image: searxng/searxng:latest   # pin a version tag for reproducible setups
+    container_name: myllama-searxng
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      # required by SearXNG; generate one with: openssl rand -hex 32
+      - SEARXNG_SECRET=${SEARXNG_SECRET:?set SEARXNG_SECRET, e.g. export SEARXNG_SECRET=$(openssl rand -hex 32)}

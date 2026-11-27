@@ -451,6 +451,82 @@ Budgets (max sources, max cost, max minutes) are set per run and default from co
 - The tool loop runs server-side for Ollama/OpenAI/Anthropic (client tools), with a max-iterations
   cap and per-tool approval policy: `auto`, `ask` (UI prompt), `deny`.
 
+### 5.6 Model behavior policy: routing and source verification
+
+A separate policy (`~/.myllama/behavior.yaml`, overridable per project in `project.yaml` under
+`behavior:`) decides **where an answer may come from** and **how its sources are checked**.
+
+#### Request routing
+
+Each turn gets a **route** before the model is called:
+
+| Route | Meaning | Prompt contract added |
+|---|---|---|
+| `context` | answer only from what's in context: attachments, project docs, library (RAG) hits, open documents | "Use only the sources below. Cite every claim as [n]. If the sources don't contain the answer, say so." |
+| `model` | the model's own knowledge, no retrieval | "Answer from your own knowledge. Don't invent citations; if you mention a source, say it is from memory." |
+| `web` | search first (§5.2), then answer from results | same as `context`, with web results as the sources |
+| `tools` | (later, §5.5) the model may call tools | per tool |
+| `auto` | the router picks (below) | the picked route's contract |
+
+**How `auto` decides**, in order (first match wins):
+
+1. **Explicit signals:** slash commands (`/search`, `/lib`), @-mentions, the composer's tools toggles, a
+   project's forced route.
+2. **Rules:** regexes and keywords from config (e.g. "latest", "today", a year ≥ the model's cutoff →
+   `web`; "in this document", "according to the file" → `context`).
+3. **Retrieval check:** run library/project retrieval first; if the best hits clear
+   `minRetrievalScore` and cover the question, use `context` (Corrective-RAG style: retrieval that
+   looks weak escalates instead of being forced on the model).
+4. **Classifier:** a small, fast model (default: a local Ollama model) returns structured output
+   `{needsFreshInfo, answerableFromContext, needsTools, confidence}`; below `minConfidence` it falls
+   back to `fallbackRoute` (Adaptive-RAG / Self-RAG style routing).
+
+The chosen route shows as a chip on the answer ("From: Library · 3 sources" / "From: model knowledge")
+and **Retry with route ▾** re-runs the turn with another route. Every routing decision is stored on
+the node (`route`, `reason`, classifier output) so it can be audited and tuned.
+
+#### Response verification (hallucinated sources)
+
+Checks run after the answer streams, cheapest first; each can be `off`, `annotate` (badges only),
+`repair` or `block`:
+
+1. **Citation integrity** (deterministic, always on, ~free): every `[n]` points to a source that was
+   actually given this turn; every URL, DOI or arXiv id in the text exists in the sources; quoted
+   passages ("…") are found (fuzzy match) in the cited source.
+2. **Claim support** (entailment): split the answer into claims, pair each with its cited passage, and
+   score support with an NLI-style checker: a small local model (MiniCheck, HHEM, AlignScore class)
+   or an LLM judge. Result per claim: supported / partial / unsupported / uncited.
+3. **Reference existence** (for `model` route answers that cite things from memory): resolve URLs
+   (HTTP HEAD), DOIs (doi.org / Crossref), and paper titles (OpenAlex / Semantic Scholar); flag ones
+   that don't resolve or whose metadata doesn't match.
+4. **Self-consistency** (optional, expensive): sample N extra answers and flag claims that don't recur
+   (SelfCheckGPT-style). Off by default.
+
+**Actions:** `annotate` underlines unsupported sentences and adds a verification badge
+("4/5 claims supported · 1 source not found"); `repair` asks the model to rewrite or drop unsupported
+sentences given the checker output (RARR / Chain-of-Verification style), shown as a new version of the
+answer (§4.5) so the original stays; `block` hides the answer behind a warning. All results are stored
+with the node and counted in usage statistics (kind `verify`).
+
+Where the provider has native citations (Anthropic `citations` on document blocks, web search result
+citations), those are used as the source mapping and check 1 becomes exact rather than fuzzy.
+
+#### Reference approaches
+
+Listed from memory as starting points; check each repo's current state and license before adopting.
+
+| Approach | What it does | Use here |
+|---|---|---|
+| SelfCheckGPT (`potsawee/selfcheckgpt`) | sample-consistency hallucination detection, no external sources | check 4 |
+| FActScore (`shmsw25/FActScore`) | split into atomic facts, verify each against a knowledge source | claim splitting in check 2 |
+| SAFE / LongFact (`google-deepmind/long-form-factuality`) | per-fact verification with search | check 2 with web |
+| RARR (Gao et al., 2022) | research-and-revise: find evidence, then edit unsupported text | `repair` action |
+| Chain-of-Verification (Dhuliawala et al., 2023) | model drafts verification questions, answers them independently, revises | `repair` action |
+| ALCE (`princeton-nlp/ALCE`) | benchmark + metrics for citation recall/precision | eval set for checks 1–2 |
+| MiniCheck (`Liyan06/MiniCheck`), AlignScore, Vectara HHEM (`vectara/hallucination-leaderboard`) | small grounding / entailment models | local checker for check 2 |
+| RAGAS (`explodinggradients/ragas`), TruLens, DeepEval | faithfulness / groundedness metrics for RAG | offline evaluation of the whole pipeline |
+| Self-RAG (`AkariAsai/self-rag`), Corrective RAG, Adaptive-RAG | retrieve-or-not decisions and retrieval quality gates | routing steps 3–4 |
+
 ---
 
 ## 6. Context management

@@ -1,0 +1,58 @@
+# ~/.myllama/behavior.yaml — where answers may come from and how their sources are checked.
+# DESIGN.md §5.6. A project can override any key under `behavior:` in its project.yaml.
+
+routing:
+  default: auto              # auto | context | model | web | tools
+  allowed: [context, model, web]   # routes auto may pick; `tools` arrives with tool use
+  fallbackRoute: model       # when the classifier is unsure
+
+  rules:                     # checked before the classifier; first match wins
+    - route: web
+      when: { pattern: "\\b(latest|today|this week|current|news|price of)\\b" }
+    - route: web
+      when: { yearAtLeast: model_cutoff }      # mentions a year at/after the model's knowledge cutoff
+    - route: context
+      when: { pattern: "\\b(in (this|the) (document|file|pdf)|according to|attached)\\b" }
+
+  retrieval:
+    enabled: true            # try library + project docs first
+    minRetrievalScore: 0.55  # best hit must clear this to answer from context
+    minHits: 2
+
+  classifier:
+    enabled: true
+    model: ollama:llama3.2:3b    # small and fast; any chat model with JSON output
+    minConfidence: 0.6
+    timeoutMs: 3000          # on timeout: fallbackRoute
+
+  contracts:                 # text appended to the system prompt per route (override to tune)
+    context: >-
+      Use only the sources provided below. Cite every factual claim as [n] using the source numbers.
+      If the sources don't contain the answer, say that clearly instead of guessing.
+    model: >-
+      Answer from your own knowledge. Do not invent citations, URLs or paper titles. If you refer to a
+      source, say it is from memory and may be inaccurate.
+    web: >-
+      Use only the search results provided below. Cite every factual claim as [n]. If the results
+      don't answer the question, say so.
+
+verification:
+  citationIntegrity:         # [n] → real source, URLs/DOIs present in sources, quotes found
+    mode: annotate           # off | annotate | repair | block
+    quoteMatchThreshold: 0.85    # fuzzy similarity for quoted passages
+  claimSupport:              # entailment check of each claim against its cited passage
+    mode: annotate
+    checker: llm             # llm | local-nli
+    model: ollama:llama3.1:8b
+    minSupport: 0.7
+    maxClaims: 30
+  referenceExistence:        # resolve URLs / DOIs / titles the model cites from memory
+    mode: annotate
+    resolvers: [url, doi, openalex]
+    timeoutMs: 5000
+  selfConsistency:           # SelfCheckGPT-style resampling; expensive
+    mode: off
+    samples: 3
+  repair:
+    model: same              # model that rewrites unsupported sentences; "same" = answering model
+    maxRounds: 1

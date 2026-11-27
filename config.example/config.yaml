@@ -74,8 +74,17 @@ library:
 search:
   preferNative: true       # use the model's own web search when it has one
   backend: searxng         # searxng | brave | tavily | exa | ollama
-  searxng:
+  searxng:                 # module schema: packages/search/src/searxng.ts; setup: services/searxng/
+    enabled: true
     url: http://127.0.0.1:8888
+    categories: [general]  # general | science | it | news | ...
+    # engines: [duckduckgo, brave, wikipedia, startpage]
+    language: auto
+    safesearch: 0          # 0 off, 1 moderate, 2 strict
+    # timeRange: year      # day | month | year
+    maxResults: 8
+    timeoutMs: 10000
+    blockedDomains: []
   brave:
     apiKey: ${keychain:brave}
 
