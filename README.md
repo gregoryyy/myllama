@@ -59,6 +59,18 @@ and `providers.yaml` only holds the reference; keys are never sent to the browse
 Environment: `OLLAMA_HOST` (default `http://127.0.0.1:11434`), `MYLLAMA_PORT`, `MYLLAMA_WEB_PORT`,
 `MYLLAMA_HOME`, `MYLLAMA_SECRETS=file`.
 
+## Web search
+
+Turn on **Web** in the composer and myllama searches the web with your message before the model
+answers. The results go to the model as numbered sources it cites as [1], [2]…, and the answer shows
+a collapsible source list. Because the search runs before the model, it works with every model,
+including small local ones without tool calling. Retrying an answer that used search searches again.
+
+Settings → Search picks the provider: SearXNG (self-hosted, see `services/searxng/`), Brave or
+Tavily (API key, stored like provider keys), DuckDuckGo or Wikipedia. Auto mode tries them in that
+order and falls back on failure. DuckDuckGo often blocks scripted requests and Wikipedia isn't
+general web search, so set up SearXNG or a Brave/Tavily key for good results.
+
 ## Claude subscription
 
 Pick a model under **Claude (subscription)** in the model picker to chat with Claude on your claude.ai
@@ -97,7 +109,7 @@ packages/core       shared types (provider interface, chat events, conversation 
 packages/providers  provider adapters: Ollama (native API), Claude subscription (Agent SDK), Anthropic
                     (Messages API), OpenAI (Responses /
                     Chat Completions)
-packages/search     web search providers (work in progress, not wired in yet)
+packages/search     web search providers (SearXNG, Brave, Tavily, DuckDuckGo, Wikipedia)
 packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)
 config.example      sample ~/.myllama files
 ```
