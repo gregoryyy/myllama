@@ -3,8 +3,10 @@
 A local chat app for Ollama (and, in later milestones, Anthropic, OpenAI, Claude Code and Codex).
 See [DESIGN.md](DESIGN.md) for the full design and milestones.
 
-**Status: milestone M1.** You can chat with local Ollama models, with streamed markdown (code, math,
-tables, mermaid), thinking output, a model picker, saved chat history and per-call token usage.
+**Status: milestones M1–M2.** You can chat with local Ollama models, with streamed markdown (code,
+math, tables, mermaid), thinking output, a model picker, saved chat history and per-call token usage.
+Every message can be copied; your messages can be edited, answers retried (with the same or another
+model) or branched into a new chat, and ‹ 1/3 › arrows switch between versions.
 
 ## Requirements
 
@@ -52,9 +54,18 @@ packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)
 config.example      sample ~/.myllama files
 ```
 
-## Known limits in M1
+## How versions and branches behave
 
-- Edit, retry and branch arrive in M2 (the data model already stores a tree).
+- **Edit** adds a new version of your message and answers it with the model selected in the composer.
+- **Retry** adds a new version of the answer; the ⌄ next to it retries with another model. Neither
+  changes the composer's model.
+- Switching to another version shows that version's most recent continuation.
+- **Branch** opens a new chat whose history is the conversation up to that answer. The history is
+  shared with the original, not copied. Deleting the original hides it; it is removed for good once
+  no branch uses it any more.
+
+## Known limits
+
 - Only one answer streams at a time.
 - Chat titles are the first line of the first message (model-generated titles come later).
 - Ollama's context length is whatever Ollama defaults to unless `numCtx` is set in `models.yaml`.

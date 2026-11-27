@@ -63,6 +63,12 @@ const MIGRATIONS: string[] = [
   CREATE INDEX usage_ts ON usage_events(ts);
   CREATE INDEX usage_conversation ON usage_events(conversation_id);
   `,
+  // v2: branches share ancestor nodes with their origin, so a conversation other chats depend on
+  // is soft-deleted (hidden) and purged once nothing references its nodes any more.
+  `
+  ALTER TABLE conversations ADD COLUMN deleted_at TEXT;
+  CREATE INDEX conversations_branched_from ON conversations(branched_from);
+  `,
 ];
 
 export function newId(): string {
@@ -135,46 +141,135 @@ export class Store {
   // ----- conversations -----
 
   listConversations(): Conversation[] {
-    return (this.db.prepare("SELECT * FROM conversations ORDER BY updated_at DESC").all() as Row[]).map(toConversation);
+    return (
+      this.db.prepare("SELECT * FROM conversations WHERE deleted_at IS NULL ORDER BY updated_at DESC").all() as Row[]
+    ).map(toConversation);
   }
 
-  getConversation(id: string): Conversation | undefined {
-    const r = this.db.prepare("SELECT * FROM conversations WHERE id = ?").get(id) as Row | undefined;
+  getConversation(id: string, opts: { includeDeleted?: boolean } = {}): Conversation | undefined {
+    const r = this.db
+      .prepare(`SELECT * FROM conversations WHERE id = ? ${opts.includeDeleted ? "" : "AND deleted_at IS NULL"}`)
+      .get(id) as Row | undefined;
     return r ? toConversation(r) : undefined;
   }
 
-  createConversation(title: string): Conversation {
+  createConversation(
+    title: string,
+    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string } = {},
+  ): Conversation {
     const t = now();
     const id = newId();
     this.db
-      .prepare("INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)")
-      .run(id, title, t, t);
+      .prepare(
+        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, title, opts.branchedFrom ?? null, opts.rootId ?? null, opts.activeLeafId ?? null, t, t);
     return this.getConversation(id)!;
   }
 
-  updateConversation(id: string, patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId">>): Conversation | undefined {
+  /** Branch at `nodeId`: a new conversation whose history is the path up to that node (shared, not copied). */
+  branchConversation(nodeId: string, title: string): Conversation {
+    const path = this.ancestors(nodeId);
+    return this.createConversation(title, { branchedFrom: nodeId, rootId: path[0]?.id, activeLeafId: nodeId });
+  }
+
+  /** Path root → nodeId, following parent links across conversations. */
+  ancestors(nodeId: string): MessageNode[] {
+    return (
+      this.db
+        .prepare(
+          `WITH RECURSIVE anc(id, depth) AS (
+             SELECT ?, 0
+             UNION ALL
+             SELECT n.parent_id, anc.depth + 1 FROM nodes n JOIN anc ON n.id = anc.id WHERE n.parent_id IS NOT NULL
+           )
+           SELECT nodes.* FROM nodes JOIN anc ON nodes.id = anc.id ORDER BY anc.depth DESC`,
+        )
+        .all(nodeId) as Row[]
+    ).map(toNode);
+  }
+
+  /** Own nodes plus, for a branch, the ancestor path of the branch point. */
+  visibleNodes(conv: Conversation): MessageNode[] {
+    const own = this.listNodes(conv.id);
+    if (!conv.branchedFrom) return own;
+    const ownIds = new Set(own.map((n) => n.id));
+    return [...this.ancestors(conv.branchedFrom).filter((n) => !ownIds.has(n.id)), ...own];
+  }
+
+  isVisible(conv: Conversation, nodeId: string): boolean {
+    const n = this.getNode(nodeId);
+    if (!n) return false;
+    if (n.conversationId === conv.id) return true;
+    return !!conv.branchedFrom && this.ancestors(conv.branchedFrom).some((a) => a.id === nodeId);
+  }
+
+  /** Conversations (other than itself) branched from one of this conversation's nodes. */
+  private dependentCount(id: string): number {
+    const r = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM conversations c JOIN nodes n ON c.branched_from = n.id
+         WHERE n.conversation_id = ? AND c.id != ?`,
+      )
+      .get(id, id) as { n: number };
+    return r.n;
+  }
+
+  /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
+  updateConversation(
+    id: string,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId">>,
+    opts: { touch?: boolean } = {},
+  ): Conversation | undefined {
     const cur = this.getConversation(id);
     if (!cur) return undefined;
-    const next = { ...cur, ...patch };
+    const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+    const next = { ...cur, ...defined };
     this.db
       .prepare("UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, updated_at = ? WHERE id = ?")
-      .run(next.title, next.activeLeafId, next.rootId, now(), id);
+      .run(next.title, next.activeLeafId, next.rootId, opts.touch === false ? cur.updatedAt : now(), id);
     return this.getConversation(id);
   }
 
+  /**
+   * Delete a conversation. If branches still use its nodes, it is only hidden (soft-deleted) and is
+   * purged later, when its last dependent goes. Purging cascades up the chain of origins.
+   */
   deleteConversation(id: string): boolean {
+    const conv = this.getConversation(id);
+    if (!conv) return false;
     this.db.exec("BEGIN");
     try {
-      // nodes reference each other via parent_id; clear those links before the cascade
-      this.db.prepare("UPDATE nodes SET parent_id = NULL WHERE conversation_id = ?").run(id);
-      this.db.prepare("DELETE FROM nodes WHERE conversation_id = ?").run(id);
-      const res = this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
+      this.removeOrHide(id);
       this.db.exec("COMMIT");
-      return Number(res.changes) > 0;
+      return true;
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
     }
+  }
+
+  private removeOrHide(id: string): void {
+    if (this.dependentCount(id) > 0) {
+      this.db.prepare("UPDATE conversations SET deleted_at = ? WHERE id = ?").run(now(), id);
+      return;
+    }
+    const conv = this.getConversation(id, { includeDeleted: true });
+    const originId = conv?.branchedFrom ? this.getNode(conv.branchedFrom)?.conversationId : undefined;
+    // nodes reference each other via parent_id; clear those links before deleting
+    this.db.prepare("UPDATE nodes SET parent_id = NULL WHERE conversation_id = ?").run(id);
+    this.db.prepare("DELETE FROM nodes WHERE conversation_id = ?").run(id);
+    this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
+    if (originId && originId !== id) {
+      const origin = this.getConversation(originId, { includeDeleted: true });
+      if (origin && this.isDeleted(originId)) this.removeOrHide(originId);
+    }
+  }
+
+  private isDeleted(id: string): boolean {
+    const r = this.db.prepare("SELECT deleted_at FROM conversations WHERE id = ?").get(id) as { deleted_at: string | null } | undefined;
+    return !!r?.deleted_at;
   }
 
   // ----- nodes -----

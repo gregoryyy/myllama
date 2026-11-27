@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { dateBucket, type DateBucket } from "../util.ts";
-import { IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
+import { IconBranch, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
 
 const ORDER: DateBucket[] = ["Today", "Yesterday", "Previous 7 days", "Previous 30 days", "Older"];
 
@@ -68,10 +68,11 @@ export function Sidebar({ activeId, onClose }: { activeId: string | null; onClos
                     e.preventDefault();
                     navigate(`/c/${c.id}`);
                   }}
-                  className="min-w-0 flex-1 truncate px-2 py-1.5 text-sm"
-                  title={c.title}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm"
+                  title={c.branchedFrom ? `${c.title} (branch)` : c.title}
                 >
-                  {c.title}
+                  {c.branchedFrom && <IconBranch size={13} className="shrink-0 text-neutral-400" aria-label="branch" />}
+                  <span className="truncate">{c.title}</span>
                 </a>
                 <button
                   type="button"

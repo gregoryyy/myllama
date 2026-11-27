@@ -1,8 +1,11 @@
 import type {
   AppInfo,
+  BranchBody,
   Conversation,
   ConversationDetail,
+  EditBody,
   ModelInfo,
+  RetryBody,
   SendMessageBody,
   ServerChatEvent,
 } from "@myllama/core";
@@ -30,21 +33,36 @@ export const api = {
   models: (refresh = false) => request<ModelInfo[]>(`/api/models${refresh ? "?refresh=1" : ""}`),
   conversations: () => request<Conversation[]>("/api/conversations"),
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
-  renameConversation: (id: string, title: string) =>
+  patchConversation: (id: string, patch: { title?: string; activeLeafId?: string }) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title }),
+      body: JSON.stringify(patch),
     }),
   deleteConversation: (id: string) => request<void>(`/api/conversations/${id}`, { method: "DELETE" }),
+  branch: (nodeId: string, body: BranchBody) =>
+    request<Conversation>(`/api/nodes/${nodeId}/branch`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
 };
 
-/** POST /api/messages and yield its SSE events. */
-export async function* streamMessage(body: SendMessageBody, signal: AbortSignal): AsyncGenerator<ServerChatEvent> {
-  const res = await fetch("/api/messages", {
+export type StreamRequest =
+  | { kind: "send"; body: SendMessageBody }
+  | { kind: "edit"; nodeId: string; body: EditBody }
+  | { kind: "retry"; nodeId: string; body: RetryBody };
+
+function streamUrl(req: StreamRequest): string {
+  return req.kind === "send" ? "/api/messages" : `/api/nodes/${req.nodeId}/${req.kind}`;
+}
+
+/** POST a chat request and yield its SSE events. */
+export async function* streamChat(req: StreamRequest, signal: AbortSignal): AsyncGenerator<ServerChatEvent> {
+  const res = await fetch(streamUrl(req), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(req.body),
     signal,
   });
   if (!res.ok || !res.body) {

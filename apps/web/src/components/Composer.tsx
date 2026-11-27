@@ -72,6 +72,7 @@ export function Composer(p: Props) {
             onChange={p.onModelChange}
             onRefresh={p.onRefreshModels}
             loading={p.modelsLoading}
+            shortcut
           />
           {model?.capabilities.thinking && (
             <button

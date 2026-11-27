@@ -1,8 +1,10 @@
 import {
   activePath,
+  latestLeaf,
   nodeText,
-  type ConversationDetail,
+  siblingsOf,
   type Conversation,
+  type ConversationDetail,
   type MessageNode,
   type ModelInfo,
   type StopReason,
@@ -10,11 +12,12 @@ import {
 } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, api, streamMessage } from "../api.ts";
+import { api, streamChat, type StreamRequest } from "../api.ts";
 import { navigate } from "../router.ts";
 import { storage } from "../util.ts";
 import { Composer } from "./Composer.tsx";
-import { AssistantMessage, UserMessage } from "./Message.tsx";
+import { IconBranch } from "./icons.tsx";
+import { AssistantMessage, UserMessage, type SiblingNav } from "./Message.tsx";
 
 interface Live {
   conversationId: string;
@@ -52,7 +55,8 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
   const [draft, setDraft] = useState("");
   const [pendingUser, setPendingUser] = useState<{ conversationId: string | null; text: string } | null>(null);
   const [live, setLive] = useState<Live | null>(null);
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bufRef = useRef({ text: "", thinking: "", scheduled: false });
 
@@ -61,16 +65,21 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
   const [modelRef, setModelRef] = useState<string | null>(() => storage.get(MODEL_KEY));
   const [think, setThink] = useState(() => storage.get(THINK_KEY) !== "off");
 
+  const nodes = detail.data?.nodes;
   const path = useMemo(
     () => (detail.data ? activePath(detail.data.nodes, detail.data.conversation.activeLeafId) : []),
     [detail.data],
   );
 
-  // When opening a conversation, continue with the model it last used.
-  const lastModelInConv = [...path].reverse().find((n) => n.role === "assistant" && n.modelRef)?.modelRef;
+  // When opening a conversation, continue with the model it last used. Only once per opened chat:
+  // retrying with another model or switching versions must not change the composer's model.
+  const appliedModelFor = useRef<string | null>(null);
   useEffect(() => {
-    if (lastModelInConv && chatModels.some((m) => m.ref === lastModelInConv)) setModelRef(lastModelInConv);
-  }, [conversationId, lastModelInConv]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!conversationId || !detail.data || !chatModels.length || appliedModelFor.current === conversationId) return;
+    appliedModelFor.current = conversationId;
+    const last = [...path].reverse().find((n) => n.role === "assistant" && n.modelRef)?.modelRef;
+    if (last && chatModels.some((m) => m.ref === last)) setModelRef(last);
+  }, [conversationId, detail.data, chatModels, path]);
 
   // Fall back when the stored model is gone.
   useEffect(() => {
@@ -80,6 +89,8 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
     setModelRef(fallback.ref);
   }, [chatModels, modelRef, defaultModel]);
 
+  useEffect(() => setActionError(null), [conversationId]);
+
   const chooseModel = (ref: string) => {
     setModelRef(ref);
     storage.set(MODEL_KEY, ref);
@@ -88,6 +99,8 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
     setThink(v);
     storage.set(THINK_KEY, v ? "on" : "off");
   };
+  const thinkFor = (ref: string | null | undefined) =>
+    chatModels.find((m) => m.ref === ref)?.capabilities.thinking ? think : undefined;
 
   // ----- cache helpers -----
   const patchDetail = useCallback(
@@ -97,6 +110,7 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
   );
   const upsertNode = (id: string, node: MessageNode, leaf?: boolean) =>
     patchDetail(id, (d) => ({
+      ...d,
       conversation: leaf ? { ...d.conversation, activeLeafId: node.id } : d.conversation,
       nodes: d.nodes.some((n) => n.id === node.id) ? d.nodes.map((n) => (n.id === node.id ? node : n)) : [...d.nodes, node],
     }));
@@ -130,34 +144,23 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
     }
   };
 
-  const streaming = live !== null && live.stopReason === undefined;
-
-  const send = async () => {
-    const text = draft;
-    if (!text.trim() || !modelRef || abortRef.current) return;
-    const model = chatModels.find((m) => m.ref === modelRef);
+  /** Run a streaming request (send, edit or retry) and fold its events into the cache. */
+  const run = async (req: StreamRequest, opts: { optimisticText?: string; restoreDraft?: string } = {}) => {
+    if (abortRef.current) return;
     const ac = new AbortController();
     abortRef.current = ac;
-    setSendError(null);
-    setDraft("");
-    setPendingUser({ conversationId, text });
+    setBusy(true);
+    setActionError(null);
+    if (opts.optimisticText !== undefined) setPendingUser({ conversationId, text: opts.optimisticText });
     let convId = conversationId;
 
     try {
-      for await (const ev of streamMessage(
-        {
-          conversationId: conversationId ?? undefined,
-          text,
-          modelRef,
-          think: model?.capabilities.thinking ? think : undefined,
-        },
-        ac.signal,
-      )) {
+      for await (const ev of streamChat(req, ac.signal)) {
         switch (ev.type) {
           case "conversation":
             convId = ev.conversation.id;
             if (!conversationId) {
-              qc.setQueryData<ConversationDetail>(["conversation", convId], { conversation: ev.conversation, nodes: [] });
+              qc.setQueryData<ConversationDetail>(["conversation", convId], { conversation: ev.conversation, nodes: [], origin: null });
               navigate(`/c/${convId}`);
             }
             touchList(ev.conversation);
@@ -198,17 +201,77 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
         flush();
         setLive((l) => (l ? { ...l, stopReason: "aborted" } : l));
         await new Promise((r) => setTimeout(r, 300));
-        if (convId) await qc.invalidateQueries({ queryKey: ["conversation", convId] });
       } else {
-        setSendError(err instanceof ApiError || err instanceof Error ? err.message : String(err));
-        setDraft((d) => d || text);
-        if (convId) await qc.invalidateQueries({ queryKey: ["conversation", convId] });
+        setActionError(err instanceof Error ? err.message : String(err));
+        if (opts.restoreDraft !== undefined) setDraft((d) => d || opts.restoreDraft!);
       }
+      if (convId) await qc.invalidateQueries({ queryKey: ["conversation", convId] });
     } finally {
       abortRef.current = null;
+      setBusy(false);
       setPendingUser(null);
       setLive(null);
     }
+  };
+
+  const send = () => {
+    const text = draft;
+    if (!text.trim() || !modelRef) return;
+    setDraft("");
+    void run(
+      { kind: "send", body: { conversationId: conversationId ?? undefined, text, modelRef, think: thinkFor(modelRef) } },
+      { optimisticText: text, restoreDraft: text },
+    );
+  };
+
+  const edit = (node: MessageNode, text: string) => {
+    if (!conversationId || !modelRef) return;
+    void run({ kind: "edit", nodeId: node.id, body: { conversationId, text, modelRef, think: thinkFor(modelRef) } });
+  };
+
+  const retry = (node: MessageNode, withModel?: string) => {
+    if (!conversationId) return;
+    void run({
+      kind: "retry",
+      nodeId: node.id,
+      // same model: the server reuses the node's thinking setting; another model: use the composer's
+      body: { conversationId, modelRef: withModel, think: withModel ? thinkFor(withModel) : undefined },
+    });
+  };
+
+  const branch = async (node: MessageNode) => {
+    if (!conversationId) return;
+    try {
+      const conv = await api.branch(node.id, { conversationId });
+      touchList(conv);
+      navigate(`/c/${conv.id}`);
+    } catch (err) {
+      setActionError(`Couldn't branch: ${(err as Error).message}`);
+    }
+  };
+
+  const switchTo = (target: MessageNode) => {
+    if (!conversationId || !nodes) return;
+    const leaf = latestLeaf(nodes, target.id);
+    patchDetail(conversationId, (d) => ({ ...d, conversation: { ...d.conversation, activeLeafId: leaf } }));
+    api.patchConversation(conversationId, { activeLeafId: leaf }).catch((err: Error) => {
+      setActionError(`Couldn't switch version: ${err.message}`);
+      void qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
+    });
+  };
+
+  const siblingNav = (n: MessageNode): SiblingNav | undefined => {
+    if (!nodes) return undefined;
+    const sibs = siblingsOf(nodes, n);
+    if (sibs.length < 2) return undefined;
+    const index = sibs.findIndex((s) => s.id === n.id);
+    return {
+      index,
+      total: sibs.length,
+      onPrev: () => sibs[index - 1] && switchTo(sibs[index - 1]!),
+      onNext: () => sibs[index + 1] && switchTo(sibs[index + 1]!),
+      disabled: busy,
+    };
   };
 
   const stop = () => abortRef.current?.abort();
@@ -222,16 +285,18 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
   };
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+    if (el && stickRef.current && live) el.scrollTop = el.scrollHeight;
   });
   useEffect(() => {
     stickRef.current = true;
-  }, [conversationId]);
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [conversationId, detail.isSuccess]);
 
   const liveHere = live && live.conversationId === conversationId ? live : null;
   const pendingHere = pendingUser && pendingUser.conversationId === conversationId ? pendingUser : null;
   const empty = !conversationId && !pendingHere;
-  const busyElsewhere = abortRef.current !== null && !liveHere && !pendingHere;
+  const origin = detail.data?.origin;
 
   const notice = (
     <>
@@ -240,9 +305,9 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
           {ollamaError}
         </div>
       )}
-      {sendError && (
+      {actionError && (
         <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-          {sendError}
+          {actionError}
         </div>
       )}
     </>
@@ -254,8 +319,8 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
       onChange={setDraft}
       onSend={send}
       onStop={stop}
-      streaming={streaming && !!liveHere}
-      canSend={!!modelRef && !busyElsewhere && !abortRef.current}
+      streaming={busy && !!liveHere}
+      canSend={!!modelRef && !busy}
       models={models}
       modelRef={modelRef}
       onModelChange={chooseModel}
@@ -295,10 +360,41 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
           {path.map((n) => {
-            if (n.role === "user") return <UserMessage key={n.id} text={nodeText(n)} />;
+            const divider =
+              origin && n.id === origin.nodeId ? (
+                <div className="flex items-center gap-3 text-xs text-neutral-500" key={`${n.id}-divider`}>
+                  <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+                  <IconBranch size={13} />
+                  {origin.title ? (
+                    <span>
+                      Branched from{" "}
+                      <a
+                        href={`/c/${origin.conversationId}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          navigate(`/c/${origin.conversationId}`);
+                        }}
+                        className="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200"
+                      >
+                        {origin.title}
+                      </a>
+                    </span>
+                  ) : (
+                    <span>Branched from a deleted chat</span>
+                  )}
+                  <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+                </div>
+              ) : null;
+
+            if (n.role === "user") {
+              return [
+                <UserMessage key={n.id} text={nodeText(n)} siblings={siblingNav(n)} onEdit={(t) => edit(n, t)} busy={busy} />,
+                divider,
+              ];
+            }
             if (n.role !== "assistant") return null;
             const l = liveHere?.nodeId === n.id ? liveHere : null;
-            return (
+            return [
               <AssistantMessage
                 key={n.id}
                 text={l ? l.text : nodeText(n)}
@@ -309,8 +405,14 @@ export function ChatView({ conversationId, models, modelsLoading, onRefreshModel
                 usage={l ? l.usage : n.usage}
                 stopReason={l ? l.stopReason : n.stopReason}
                 error={l ? l.error : n.error}
-              />
-            );
+                siblings={siblingNav(n)}
+                models={chatModels}
+                onRetry={(ref) => retry(n, ref)}
+                onBranch={() => void branch(n)}
+                busy={busy}
+              />,
+              divider,
+            ];
           })}
           {pendingHere && <UserMessage text={pendingHere.text} pending />}
         </div>

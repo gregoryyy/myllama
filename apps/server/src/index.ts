@@ -4,9 +4,8 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { z } from "zod";
 import type { AppInfo, ConversationDetail } from "@myllama/core";
-import { handleSend } from "./chat.ts";
+import { handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend } from "./chat.ts";
 import { HOME, ensureDataDir, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
 import { Providers } from "./providers.ts";
@@ -19,6 +18,7 @@ for (const w of config.warnings) console.warn(`[config] ${w}`);
 ensureDataDir();
 const store = new Store();
 const providers = new Providers(config);
+const ctx = { store, providers };
 
 const app = new Hono();
 app.use("*", loopbackOnly);
@@ -35,17 +35,19 @@ app.get("/api/conversations", (c) => c.json(store.listConversations()));
 app.get("/api/conversations/:id", (c) => {
   const conversation = store.getConversation(c.req.param("id"));
   if (!conversation) return c.json({ error: "not found" }, 404);
-  const detail: ConversationDetail = { conversation, nodes: store.listNodes(conversation.id) };
+  let origin: ConversationDetail["origin"] = null;
+  if (conversation.branchedFrom) {
+    const node = store.getNode(conversation.branchedFrom);
+    const originConv = node ? store.getConversation(node.conversationId) : undefined;
+    origin = node
+      ? { conversationId: node.conversationId, title: originConv?.title ?? null, nodeId: node.id }
+      : null;
+  }
+  const detail: ConversationDetail = { conversation, nodes: store.visibleNodes(conversation), origin };
   return c.json(detail);
 });
 
-const PatchConversation = z.object({ title: z.string().min(1).max(200) });
-app.patch("/api/conversations/:id", async (c) => {
-  const parsed = PatchConversation.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: "invalid body" }, 400);
-  const conv = store.updateConversation(c.req.param("id"), { title: parsed.data.title });
-  return conv ? c.json(conv) : c.json({ error: "not found" }, 404);
-});
+app.patch("/api/conversations/:id", (c) => handlePatchConversation(c, ctx));
 
 app.delete("/api/conversations/:id", (c) =>
   store.deleteConversation(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not found" }, 404),
@@ -53,7 +55,10 @@ app.delete("/api/conversations/:id", (c) =>
 
 app.get("/api/conversations/:id/usage", (c) => c.json(store.usageTotals(c.req.param("id"))));
 
-app.post("/api/messages", (c) => handleSend(c, store, providers));
+app.post("/api/messages", (c) => handleSend(c, ctx));
+app.post("/api/nodes/:id/edit", (c) => handleEdit(c, ctx));
+app.post("/api/nodes/:id/retry", (c) => handleRetry(c, ctx));
+app.post("/api/nodes/:id/branch", (c) => handleBranch(c, ctx));
 
 app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 

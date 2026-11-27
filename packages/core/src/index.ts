@@ -194,8 +194,32 @@ export type ServerChatEvent =
 
 export interface ConversationDetail {
   conversation: Conversation;
-  /** all nodes of the tree (M2 uses siblings); path is derived from activeLeafId */
+  /**
+   * Nodes visible in this conversation: its own nodes plus, for a branch, the ancestor path of the
+   * node it was branched from (shared with the origin conversation, not copied). The active path is
+   * derived from conversation.activeLeafId.
+   */
   nodes: MessageNode[];
+  /** set when this conversation is a branch */
+  origin?: { conversationId: string; title: string | null; nodeId: string } | null;
+}
+
+export interface RetryBody {
+  conversationId: string;
+  /** defaults to the model of the node being retried */
+  modelRef?: string;
+  think?: ChatRequest["think"];
+}
+
+export interface EditBody {
+  conversationId: string;
+  text: string;
+  modelRef: string;
+  think?: ChatRequest["think"];
+}
+
+export interface BranchBody {
+  conversationId: string;
 }
 
 export interface AppInfo {
@@ -203,6 +227,36 @@ export interface AppInfo {
   home: string;
   defaultModel: string | null;
   providers: ProviderStatus[];
+}
+
+/** Nodes sharing this node's parent (including itself), oldest first. */
+export function siblingsOf(nodes: MessageNode[], node: MessageNode): MessageNode[] {
+  return nodes
+    .filter((n) => n.parentId === node.parentId && n.role === node.role)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/**
+ * The leaf to show when switching to `nodeId`: follow the most recently created child down
+ * to a node without children.
+ */
+export function latestLeaf(nodes: MessageNode[], nodeId: string): string {
+  const children = new Map<string, MessageNode[]>();
+  for (const n of nodes) {
+    if (!n.parentId) continue;
+    const list = children.get(n.parentId) ?? [];
+    list.push(n);
+    children.set(n.parentId, list);
+  }
+  let cur = nodeId;
+  const seen = new Set<string>();
+  for (;;) {
+    if (seen.has(cur)) return cur;
+    seen.add(cur);
+    const kids = children.get(cur);
+    if (!kids?.length) return cur;
+    cur = kids.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id;
+  }
 }
 
 /** Walk from a leaf to the root and return the path root → leaf. */

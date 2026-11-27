@@ -1,5 +1,5 @@
 import type { ModelInfo } from "@myllama/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatBytes, formatTokens, modelLabel } from "../util.ts";
 import { IconBrain, IconChevronDown, IconEye, IconRefresh, IconSearch, IconTool } from "./icons.tsx";
 
@@ -7,11 +7,29 @@ interface Props {
   models: ModelInfo[];
   value: string | null;
   onChange: (ref: string) => void;
-  onRefresh: () => void;
+  onRefresh?: () => void;
   loading?: boolean;
+  /** bind ⌘K / Ctrl+K to this picker (only one picker on screen should) */
+  shortcut?: boolean;
+  placement?: "up" | "down";
+  align?: "left" | "right";
+  /** custom trigger; default is the model name with a chevron */
+  renderTrigger?: (p: { toggle: () => void; open: boolean }) => ReactNode;
+  heading?: string;
 }
 
-export function ModelPicker({ models, value, onChange, onRefresh, loading }: Props) {
+export function ModelPicker({
+  models,
+  value,
+  onChange,
+  onRefresh,
+  loading,
+  shortcut = false,
+  placement = "up",
+  align = "left",
+  renderTrigger,
+  heading,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -26,6 +44,7 @@ export function ModelPicker({ models, value, onChange, onRefresh, loading }: Pro
 
   // Cmd/Ctrl+K opens the picker
   useEffect(() => {
+    if (!shortcut) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -34,7 +53,7 @@ export function ModelPicker({ models, value, onChange, onRefresh, loading }: Pro
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [shortcut]);
 
   useEffect(() => {
     if (!open) return;
@@ -56,21 +75,29 @@ export function ModelPicker({ models, value, onChange, onRefresh, loading }: Pro
 
   return (
     <div className="relative" ref={rootRef}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="flex max-w-[16rem] items-center gap-1 rounded-full px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-        title="Choose model (⌘K)"
-      >
-        <span className="truncate">{current ? current.displayName : value ? modelLabel(value) : "Select a model"}</span>
-        <IconChevronDown size={14} className="shrink-0 opacity-60" />
-      </button>
+      {renderTrigger ? (
+        renderTrigger({ toggle: () => setOpen((o) => !o), open })
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="flex max-w-[16rem] items-center gap-1 rounded-full px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          title={shortcut ? "Choose model (⌘K)" : "Choose model"}
+        >
+          <span className="truncate">{current ? current.displayName : value ? modelLabel(value) : "Select a model"}</span>
+          <IconChevronDown size={14} className="shrink-0 opacity-60" />
+        </button>
+      )}
 
       {open && (
         <div
           role="dialog"
-          className="absolute bottom-full left-0 z-30 mb-2 w-[min(26rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-800"
+          aria-label={heading ?? "Choose model"}
+          className={`absolute z-30 w-[min(26rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-800 ${
+            placement === "up" ? "bottom-full mb-2" : "top-full mt-2"
+          } ${align === "left" ? "left-0" : "right-0"}`}
         >
+          {heading && <div className="px-3 pt-2 text-xs font-medium text-neutral-500">{heading}</div>}
           <div className="flex items-center gap-2 border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
             <IconSearch size={14} className="opacity-50" />
             <input
@@ -98,14 +125,16 @@ export function ModelPicker({ models, value, onChange, onRefresh, loading }: Pro
               placeholder="Search models"
               className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-400"
             />
-            <button
-              type="button"
-              onClick={onRefresh}
-              title="Refresh model list"
-              className={`rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-700 ${loading ? "animate-spin" : ""}`}
-            >
-              <IconRefresh size={14} />
-            </button>
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                title="Refresh model list"
+                className={`rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-700 ${loading ? "animate-spin" : ""}`}
+              >
+                <IconRefresh size={14} />
+              </button>
+            )}
           </div>
           <div className="max-h-80 overflow-y-auto py-1">
             {filtered.length === 0 && (

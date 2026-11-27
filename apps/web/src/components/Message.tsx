@@ -1,30 +1,149 @@
-import type { StopReason, Usage } from "@myllama/core";
+import type { ModelInfo, StopReason, Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel } from "../util.ts";
-import { IconAlert, IconCheck, IconChevronRight, IconCopy } from "./icons.tsx";
+import {
+  IconAlert,
+  IconBranch,
+  IconCheck,
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconCopy,
+  IconPencil,
+  IconRetry,
+} from "./icons.tsx";
+import { ModelPicker } from "./ModelPicker.tsx";
+
+const actionBtn =
+  "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
+
+function ActionButton({ title, onClick, disabled, children }: { title: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" title={title} aria-label={title} onClick={onClick} disabled={disabled} className={actionBtn}>
+      {children}
+    </button>
+  );
+}
 
 function CopyIcon({ text, title = "Copy" }: { text: string; title?: string }) {
   const [ok, setOk] = useState(false);
   return (
-    <button
-      type="button"
+    <ActionButton
       title={title}
-      aria-label={title}
       onClick={async () => {
         if (await copyText(text)) {
           setOk(true);
           setTimeout(() => setOk(false), 1500);
         }
       }}
-      className="rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
     >
       {ok ? <IconCheck size={15} /> : <IconCopy size={15} />}
-    </button>
+    </ActionButton>
   );
 }
 
-export function UserMessage({ text, pending }: { text: string; pending?: boolean }) {
+export interface SiblingNav {
+  index: number; // 0-based
+  total: number;
+  onPrev: () => void;
+  onNext: () => void;
+  disabled?: boolean;
+}
+
+function Siblings({ nav }: { nav?: SiblingNav }) {
+  if (!nav || nav.total < 2) return null;
+  return (
+    <span className="flex items-center text-xs tabular-nums text-neutral-500">
+      <ActionButton title="Previous version" onClick={nav.onPrev} disabled={nav.disabled || nav.index === 0}>
+        <IconChevronLeft size={14} />
+      </ActionButton>
+      <span aria-label={`version ${nav.index + 1} of ${nav.total}`}>
+        {nav.index + 1}/{nav.total}
+      </span>
+      <ActionButton title="Next version" onClick={nav.onNext} disabled={nav.disabled || nav.index === nav.total - 1}>
+        <IconChevronRight size={14} />
+      </ActionButton>
+    </span>
+  );
+}
+
+// ---------- user ----------
+
+interface UserProps {
+  text: string;
+  pending?: boolean;
+  siblings?: SiblingNav;
+  /** omit to hide editing; busy disables it */
+  onEdit?: (text: string) => void;
+  busy?: boolean;
+}
+
+function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () => void; onSave: (t: string) => void }) {
+  const [value, setValue] = useState(initial);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.5)}px`;
+  }, [value]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  const save = () => {
+    if (value.trim() && value !== initial) onSave(value);
+    else onCancel();
+  };
+  return (
+    <div className="w-full rounded-3xl bg-neutral-100 p-3 dark:bg-neutral-800">
+      <textarea
+        ref={ref}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onCancel();
+          else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            save();
+          }
+        }}
+        aria-label="Edit message"
+        className="block w-full resize-none bg-transparent px-1 leading-7 outline-none"
+      />
+      <div className="mt-2 flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className="rounded-full px-3 py-1.5 text-sm hover:bg-neutral-200 dark:hover:bg-neutral-700">
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={save}
+          disabled={!value.trim() || value === initial}
+          className="rounded-full bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-30 dark:bg-neutral-100 dark:text-neutral-900"
+        >
+          Send
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function UserMessage({ text, pending, siblings, onEdit, busy }: UserProps) {
+  const [editing, setEditing] = useState(false);
+  if (editing && onEdit) {
+    return (
+      <EditBox
+        initial={text}
+        onCancel={() => setEditing(false)}
+        onSave={(t) => {
+          setEditing(false);
+          onEdit(t);
+        }}
+      />
+    );
+  }
   return (
     <div className="group flex flex-col items-end gap-1">
       <div
@@ -34,12 +153,26 @@ export function UserMessage({ text, pending }: { text: string; pending?: boolean
       >
         {text}
       </div>
-      <div className="opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-        <CopyIcon text={text} />
-      </div>
+      {!pending && (
+        <div
+          className={`flex items-center transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
+            siblings && siblings.total > 1 ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <Siblings nav={siblings} />
+          {onEdit && (
+            <ActionButton title="Edit" onClick={() => setEditing(true)} disabled={busy}>
+              <IconPencil size={15} />
+            </ActionButton>
+          )}
+          <CopyIcon text={text} />
+        </div>
+      )}
     </div>
   );
 }
+
+// ---------- assistant ----------
 
 interface AssistantProps {
   text: string;
@@ -51,6 +184,11 @@ interface AssistantProps {
   usage?: Usage;
   stopReason?: StopReason;
   error?: string;
+  siblings?: SiblingNav;
+  models?: ModelInfo[];
+  onRetry?: (modelRef?: string) => void;
+  onBranch?: () => void;
+  busy?: boolean;
 }
 
 function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: number }) {
@@ -72,7 +210,7 @@ function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: nu
   );
 }
 
-function Footer({ modelRef, usage, stopReason, text }: Pick<AssistantProps, "modelRef" | "usage" | "stopReason" | "text">) {
+function stats(modelRef: string | undefined, usage: Usage | undefined, stopReason: StopReason | undefined): string {
   const parts: string[] = [];
   if (modelRef) parts.push(modelLabel(modelRef));
   if (usage) {
@@ -82,19 +220,13 @@ function Footer({ modelRef, usage, stopReason, text }: Pick<AssistantProps, "mod
   }
   if (stopReason === "max_tokens") parts.push("stopped: length limit");
   if (stopReason === "aborted") parts.push("stopped");
-  return (
-    <div className="mt-1 flex items-center gap-1 text-xs text-neutral-500">
-      {text && <CopyIcon text={text} />}
-      <span className="truncate" title={usage ? `cached input: ${usage.cacheReadTokens ?? 0} · total ${formatMs(usage.durationMs)}` : undefined}>
-        {parts.join(" · ")}
-      </span>
-    </div>
-  );
+  return parts.join(" · ");
 }
 
 export function AssistantMessage(p: AssistantProps) {
   const waiting = p.streaming && !p.text && !p.thinking;
   const thinkingActive = p.streaming && !p.text && !!p.thinking;
+  const multi = !!p.siblings && p.siblings.total > 1;
   return (
     <div className="group">
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
@@ -113,8 +245,48 @@ export function AssistantMessage(p: AssistantProps) {
         </div>
       )}
       {!p.streaming && (
-        <div className="opacity-60 transition-opacity group-hover:opacity-100">
-          <Footer modelRef={p.modelRef} usage={p.usage} stopReason={p.stopReason} text={p.text} />
+        <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
+          <Siblings nav={p.siblings} />
+          {p.text && <CopyIcon text={p.text} />}
+          {p.onRetry && (
+            <span className="flex items-center">
+              <ActionButton title="Retry" onClick={() => p.onRetry!()} disabled={p.busy}>
+                <IconRetry size={15} />
+              </ActionButton>
+              {p.models && p.models.length > 1 && (
+                <ModelPicker
+                  models={p.models}
+                  value={p.modelRef ?? null}
+                  onChange={(ref) => p.onRetry!(ref)}
+                  heading="Retry with…"
+                  placement="up"
+                  renderTrigger={({ toggle }) => (
+                    <button
+                      type="button"
+                      title="Retry with another model"
+                      aria-label="Retry with another model"
+                      onClick={toggle}
+                      disabled={p.busy}
+                      className={`${actionBtn} -ml-1 px-0.5`}
+                    >
+                      <IconChevronDown size={12} />
+                    </button>
+                  )}
+                />
+              )}
+            </span>
+          )}
+          {p.onBranch && (
+            <ActionButton title="Branch into a new chat" onClick={p.onBranch} disabled={p.busy}>
+              <IconBranch size={15} />
+            </ActionButton>
+          )}
+          <span
+            className="ml-1 truncate text-xs text-neutral-500"
+            title={p.usage ? `cached input: ${p.usage.cacheReadTokens ?? 0} · total ${formatMs(p.usage.durationMs)}` : undefined}
+          >
+            {stats(p.modelRef, p.usage, p.stopReason)}
+          </span>
         </div>
       )}
     </div>
