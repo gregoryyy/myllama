@@ -100,6 +100,38 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX file_versions_path ON file_versions(path, id);
   `,
+  // v6 (M5): canvas documents with versions; which documents a chat has open
+  `
+  CREATE TABLE documents (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    type TEXT NOT NULL,
+    language TEXT,
+    conversation_id TEXT,
+    project_id TEXT,
+    path TEXT,
+    current_version_id TEXT,
+    model_seen_version_id TEXT,   -- last version the model was sent (for "the user edited since")
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX documents_conversation ON documents(conversation_id);
+  CREATE TABLE document_versions (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    parent_version_id TEXT,
+    number INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    author TEXT NOT NULL,         -- user | model
+    node_id TEXT,                 -- model: the answer; user: the leaf it was edited on
+    model_ref TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX document_versions_doc ON document_versions(document_id, number);
+  ALTER TABLE conversations ADD COLUMN open_documents TEXT;
+  `,
 ];
 
 export function newId(): string {
@@ -122,6 +154,7 @@ function toConversation(r: Row): Conversation {
     title: r.title as string,
     projectId: (r.project_id as string | null) ?? null,
     systemPrompt: (r.system_prompt as string | null) ?? null,
+    openDocuments: json<string[]>(r.open_documents) ?? [],
     rootId: (r.root_id as string | null) ?? null,
     activeLeafId: (r.active_leaf_id as string | null) ?? null,
     branchedFrom: (r.branched_from as string | null) ?? null,
@@ -267,7 +300,7 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt">>,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments">>,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
@@ -276,13 +309,16 @@ export class Store {
     const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
     const next = { ...cur, ...defined };
     this.db
-      .prepare("UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, updated_at = ? WHERE id = ?")
+      .prepare(
+        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, updated_at = ? WHERE id = ?",
+      )
       .run(
         next.title,
         next.activeLeafId,
         next.rootId,
         next.projectId ?? null,
         next.systemPrompt || null,
+        next.openDocuments?.length ? JSON.stringify(next.openDocuments) : null,
         opts.touch === false ? cur.updatedAt : now(),
         id,
       );

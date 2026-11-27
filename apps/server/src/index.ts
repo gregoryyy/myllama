@@ -12,7 +12,10 @@ import { handleCompact, handleContext } from "./compactRoutes.ts";
 import { ContextService } from "./context.ts";
 import { mountFileRoutes, watchHome } from "./files.ts";
 import { mountProjectRoutes } from "./projectRoutes.ts";
-import { Projects, promptVars, renderVars, stripComments } from "./projects.ts";
+import { Projects, PROJECTS_DIR, promptVars, renderVars, stripComments } from "./projects.ts";
+import { mountDocumentRoutes } from "./documentRoutes.ts";
+import { Documents } from "./documents.ts";
+import { ProjectDocs } from "./projectDocs.ts";
 import { Store } from "./db.ts";
 import { Providers } from "./providers.ts";
 import { Secrets } from "./secrets.ts";
@@ -34,10 +37,14 @@ const secrets = await Secrets.create(HOME);
 const store = new Store();
 const providers = new Providers(settings.config, secrets);
 const projects = new Projects();
+const documents = new Documents(store.db);
+const projectDocs = new ProjectDocs(PROJECTS_DIR);
 const context = new ContextService({
   store,
   providers,
   projects,
+  documents,
+  projectDocs,
   config: () => settings.config,
   globalPrompt: () => {
     const text = readGlobalAgentsMd();
@@ -49,6 +56,8 @@ const ctx = {
   store,
   providers,
   projects,
+  documents,
+  projectDocs,
   context,
   search: () => searchSettings(settings, secrets),
   researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
@@ -72,6 +81,7 @@ app.get("/api/info", async (c) => {
 mountSettingsRoutes(app, settings, secrets, providers);
 mountProjectRoutes(app, projects, store);
 mountFileRoutes(app, store);
+mountDocumentRoutes(app, { store, documents, projectDocs, projects });
 app.post("/api/context", (c) => handleContext(c, ctx));
 app.post("/api/conversations/:id/compact", (c) => handleCompact(c, ctx));
 

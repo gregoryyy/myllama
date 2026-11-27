@@ -1,6 +1,12 @@
 import type {
   AppInfo,
   BranchBody,
+  CanvasDocument,
+  DocContextMode,
+  DocType,
+  DocumentVersionMeta,
+  DocumentView,
+  ProjectDoc,
   CompactBody,
   ContextRequest,
   ContextView,
@@ -54,7 +60,10 @@ export const api = {
   models: (refresh = false) => request<ModelInfo[]>(`/api/models${refresh ? "?refresh=1" : ""}`),
   conversations: () => request<Conversation[]>("/api/conversations"),
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
-  patchConversation: (id: string, patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null }) =>
+  patchConversation: (
+    id: string,
+    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[] },
+  ) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -93,6 +102,38 @@ export const api = {
   saveFile: (path: string, text: string, baseHash?: string) => request<RawFile>(`/api/files/raw?path=${encodeURIComponent(path)}`, json("PUT", { text, baseHash })),
   fileVersions: (path: string) => request<FileVersion[]>(`/api/files/versions?path=${encodeURIComponent(path)}`),
   fileVersion: (path: string, id: number) => request<{ text: string; hash: string }>(`/api/files/versions/${id}?path=${encodeURIComponent(path)}`),
+
+  // ----- canvas documents (DESIGN.md §7.2)
+  documents: (conversationId: string) => request<CanvasDocument[]>(`/api/conversations/${conversationId}/documents`),
+  document: (id: string, leaf?: string | null) => request<DocumentView>(`/api/documents/${id}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`),
+  documentVersion: (id: string, versionId: string) => request<{ version: DocumentVersionMeta; content: string }>(`/api/documents/${id}/versions/${versionId}`),
+  createDocument: (body: { title: string; type?: DocType; language?: string; content?: string; conversationId?: string; nodeId?: string | null; open?: boolean }) =>
+    request<DocumentView>("/api/documents", json("POST", body)),
+  saveDocument: (id: string, body: { content: string; baseVersionId: string; nodeId?: string | null }) =>
+    request<{ version: DocumentVersionMeta }>(`/api/documents/${id}/content`, json("PUT", body)),
+  restoreDocument: (id: string, versionId: string, nodeId?: string | null) =>
+    request<{ version: DocumentVersionMeta }>(`/api/documents/${id}/restore`, json("POST", { versionId, nodeId })),
+  renameDocument: (id: string, title: string) => request<CanvasDocument>(`/api/documents/${id}`, json("PATCH", { title })),
+  deleteDocument: (id: string) => request<void>(`/api/documents/${id}`, { method: "DELETE" }),
+  saveDocumentToProject: (id: string, projectId: string, context?: DocContextMode) =>
+    request<{ document: CanvasDocument; file: string }>(`/api/documents/${id}/save-to-project`, json("POST", { projectId, context })),
+  exportUrl: (id: string, format: "md" | "html" | "docx" | "file", opts: { version?: string; inline?: boolean } = {}) =>
+    `/api/documents/${id}/export?format=${format}${opts.version ? `&version=${opts.version}` : ""}${opts.inline ? "&inline=1" : ""}`,
+
+  // ----- project documents (DESIGN.md §7.3)
+  projectDocs: (id: string) => request<ProjectDoc[]>(`/api/projects/${id}/docs`),
+  newProjectDoc: (id: string, body: { title: string; content?: string; context?: DocContextMode }) =>
+    request<{ files: string[]; errors: string[]; docs: ProjectDoc[] }>(`/api/projects/${id}/docs`, json("POST", body)),
+  uploadProjectDocs: (id: string, files: File[]) => {
+    const form = new FormData();
+    for (const f of files) form.append("file", f);
+    return fetch(`/api/projects/${id}/docs`, { method: "POST", body: form }).then(
+      async (r) => (await r.json()) as { files?: string[]; errors?: string[]; docs?: ProjectDoc[]; error?: string },
+    );
+  },
+  setProjectDocContext: (id: string, file: string, context: DocContextMode) =>
+    request<ProjectDoc[]>(`/api/projects/${id}/docs/${encodeURIComponent(file)}`, json("PATCH", { context })),
+  deleteProjectDoc: (id: string, file: string) => request<ProjectDoc[]>(`/api/projects/${id}/docs/${encodeURIComponent(file)}`, { method: "DELETE" }),
 
   settings: () => request<SettingsView>("/api/settings"),
   patchSettings: (file: ConfigFileName, ops: SettingsOp[]) => request<SettingsView>(`/api/settings/${file}`, json("PATCH", { ops })),

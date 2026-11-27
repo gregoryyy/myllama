@@ -177,6 +177,44 @@ summary, editing or retrying an older message works as before, and branches made
 unaffected. The summarizer is the chat's model unless `compaction.model` is set; it counts as
 `compaction` usage.
 
+## Canvas and project documents
+
+**Canvas.** When an answer's main output is a deliverable (a report, letter, spec, code file, HTML
+page, CSV, SVG or Mermaid diagram), the model writes it as a document. It streams into a panel next
+to the chat while the chat itself gets a short note and a card. You can also open any answer or code
+block in the canvas, or start an empty document with `/canvas title` or **Canvas ▾ → New document**
+in the header.
+
+- **Versions:** every change is a version. Model changes are targeted find/replace edits where
+  possible. Your own typing saves automatically as one version per editing session. ‹ › steps
+  through versions; **Diff** shows what changed against the previous one; **Restore this version**
+  brings an old one back. Versions belong to the branch of the chat they were made on, so switching
+  versions of a message shows the matching document.
+- **Views:** Preview · Edit · Split · Diff. HTML runs in a sandboxed frame with no network access;
+  CSV shows as a table; SVG and Mermaid render.
+- **Select text** in a document to **Ask** about it (quotes it into the composer), **Edit with
+  instruction** (the model changes only that part), or **Explain**.
+- **Open documents are part of the context:** every message of the chat includes their current text,
+  plus a note when you edited them since the model last saw them. Close a tab to stop that.
+- ⤢ shows the canvas full-window, ⧉ opens it in its own browser window (kept in sync).
+- **Export:** Markdown, HTML, Word (needs Pandoc), PDF (via print), or the file with its extension.
+- **Save to project** copies the document into the project's `docs/` folder. Later versions keep
+  updating that file.
+
+Models that can't call tools still write documents: the canvas uses `<document>` and `<edit>` blocks
+in the answer, which the server turns into versions as they stream (DESIGN.md §7.2). Turn this off with
+`canvas.auto: off` (Settings → General); answers then stay in the chat.
+
+**Project documents** live in `projects/<id>/docs/`. Add them by dropping text files on the project
+page, writing a new one there, or saving from the canvas. Each has a context mode:
+- **pinned** (default): sent with every message in the project's chats. The page warns when pinned
+  documents take more than 25% of the default model's window.
+- **manual:** sent only when a message mentions it, e.g. `@packing-list`.
+- **off:** never sent.
+
+PDF and Word files need the extraction pipeline (M8), and search over large documents needs the
+index (M9); for now documents are plain text files.
+
 ## Thinking effort
 
 The composer shows a **Think** switch for models whose thinking is on/off (most Ollama models) and an
@@ -227,6 +265,10 @@ config.example      sample ~/.myllama files
   `models.yaml`. The meter learns it from Ollama once the model has been loaded.
 - Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
   not built yet (the config files keep their plain text editor in Settings → Files).
+- Canvas: the model can't yet ask before creating a document (`canvas.auto` is `auto` or `off`), deep
+  research reports stay in the chat (use Open in canvas), and an edit it can't apply is reported in
+  the chat rather than retried automatically. The pop-out window shows new versions as they are saved,
+  not the live stream.
 - The context drawer can't yet exclude a part for one turn, and switching models only re-measures
   the context; it doesn't preview a different tokenizer.
 - Inline `$…$` math is on; amounts like "$5 per month" are recognised as prices, but unusual

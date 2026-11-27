@@ -8,10 +8,11 @@ import { navigate } from "../router.ts";
 import { FileEditor } from "./FileEditor.tsx";
 import { IconPlus, IconTrash } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { ProjectDocs } from "./ProjectDocs.tsx";
 
 const AGENTS = "AGENTS.md";
 
-export function ProjectPage({ projectId, models }: { projectId: string; models: ModelInfo[] }) {
+export function ProjectPage({ projectId, models, defaultModel }: { projectId: string; models: ModelInfo[]; defaultModel?: string | null }) {
   const qc = useQueryClient();
   const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
   const { data: conversations = [] } = useQuery<Conversation[]>({ queryKey: ["conversations"], queryFn: api.conversations });
@@ -216,6 +217,8 @@ export function ProjectPage({ projectId, models }: { projectId: string; models: 
             />
           </div>
         </section>
+
+        <ProjectDocs projectId={projectId} model={models.find((m) => m.ref === (p.defaults.model ?? defaultModel))} />
 
         <section>
           <h2 className="mb-2 text-sm font-semibold">Chats</h2>

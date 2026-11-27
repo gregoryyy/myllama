@@ -18,7 +18,8 @@ import {
   type CompactionInfo,
   formatTokens,
 } from "@myllama/core";
-import { Markdown } from "@myllama/markdown";
+import { CodeActionsContext, Markdown } from "@myllama/markdown";
+import type { DocType, DocumentRef, DocumentView } from "@myllama/core";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -28,6 +29,8 @@ import { storage } from "../util.ts";
 import { ProjectMenu, SystemPromptButton, SystemPromptDialog } from "./ChatSettings.tsx";
 import { Composer } from "./Composer.tsx";
 import { ContextPanel, ContextRing } from "./ContextMeter.tsx";
+import { Canvas, type CanvasLayout, type LiveDoc, type SelectionActions } from "./Canvas.tsx";
+import { DocumentsMenu } from "./DocumentsMenu.tsx";
 import { IconBranch, IconChevronRight, IconLayers } from "./icons.tsx";
 import { AssistantMessage, UserMessage, type SiblingNav, type SourcesPart } from "./Message.tsx";
 
@@ -191,6 +194,21 @@ export function ChatView({
     return () => clearTimeout(t);
   }, [draft]);
   const [contextOpen, setContextOpen] = useState(false);
+
+  // ----- canvas (DESIGN.md §7.2): open documents are stored with the chat and go into its context
+  const openDocs = useMemo(() => conversation?.openDocuments ?? [], [conversation?.openDocuments]);
+  const [activeDoc, setActiveDoc] = useState<string | null>(null);
+  const [canvasHidden, setCanvasHidden] = useState(false);
+  const [layout, setLayout] = useState<CanvasLayout>("side");
+  const [liveDocs, setLiveDocs] = useState<Record<string, LiveDoc>>({});
+  const [docFocus, setDocFocus] = useState<{ id: string; versionId?: string; diff?: boolean; nonce: number } | null>(null);
+  const [composerFocus, setComposerFocus] = useState(0);
+  useEffect(() => {
+    setActiveDoc(null);
+    setCanvasHidden(false);
+    setLayout("side");
+    setLiveDocs({});
+  }, [conversationId]);
   const [compacting, setCompacting] = useState(false);
   const contextReq = modelRef
     ? {
@@ -324,6 +342,34 @@ export function ChatView({
           case "research":
             setLive((l) => (l ? { ...l, research: ev.state } : l));
             break;
+          case "document": {
+            const docId = ev.document.id;
+            if (ev.status === "streaming") {
+              setLiveDocs((m) => ({ ...m, [docId]: { versionId: ev.version.id, content: ev.content ?? "", streaming: true } }));
+              patchDetail(convId!, (d) =>
+                d.conversation.openDocuments?.includes(docId)
+                  ? d
+                  : { ...d, conversation: { ...d.conversation, openDocuments: [...(d.conversation.openDocuments ?? []), docId] } },
+              );
+              setActiveDoc(docId);
+              setCanvasHidden(false);
+            } else {
+              setLiveDocs((m) => {
+                const { [docId]: _done, ...rest } = m;
+                return rest;
+              });
+              qc.setQueryData(["document", docId, null], undefined);
+              void qc.invalidateQueries({ queryKey: ["document", docId] });
+              if (ev.ref && ev.ref.action !== "created") {
+                setActiveDoc(docId);
+                setCanvasHidden(false);
+              }
+            }
+            break;
+          }
+          case "document_delta":
+            setLiveDocs((m) => (m[ev.documentId] ? { ...m, [ev.documentId]: { ...m[ev.documentId]!, content: m[ev.documentId]!.content + ev.text } } : m));
+            break;
           case "compaction":
             setLive((l) => (l ? { ...l, compacting: ev.status === "running" } : l));
             if (ev.node) upsertNode(convId!, ev.node);
@@ -417,10 +463,11 @@ export function ChatView({
 
   /** /compact [focus] and /system [text] run here instead of being sent */
   const command = (text: string): boolean => {
-    const m = /^\/(compact|system)(?:\s+([\s\S]*))?$/.exec(text.trim());
+    const m = /^\/(compact|system|canvas)(?:\s+([\s\S]*))?$/.exec(text.trim());
     if (!m) return false;
     setDraft("");
-    if (m[1] === "compact") {
+    if (m[1] === "canvas") void newDocument({ title: m[2]?.trim() || "Untitled", type: "markdown", content: "" });
+    else if (m[1] === "compact") {
       if (!conversationId) setActionError("Nothing to compact in a new chat.");
       else void compactNow(m[2]);
     } else if (m[2]?.trim()) void saveSystemPrompt(m[2]).catch((err: Error) => setActionError(err.message));
@@ -428,11 +475,11 @@ export function ChatView({
     return true;
   };
 
-  const send = () => {
-    const text = draft;
+  const send = (override?: string) => {
+    const text = override ?? draft;
     if (!text.trim() || !modelRef) return;
-    if (command(text)) return;
-    setDraft("");
+    if (override === undefined && command(text)) return;
+    if (override === undefined) setDraft("");
     void run(
       {
         kind: "send",
@@ -446,8 +493,66 @@ export function ChatView({
           ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null }),
         },
       },
-      { optimisticText: text, restoreDraft: text },
+      { optimisticText: text, restoreDraft: override === undefined ? text : undefined },
     );
+  };
+
+  // ----- canvas actions
+  const setOpenDocs = (ids: string[]) => {
+    if (!conversationId) return;
+    patchDetail(conversationId, (d) => ({ ...d, conversation: { ...d.conversation, openDocuments: ids } }));
+    api.patchConversation(conversationId, { openDocuments: ids }).catch((err: Error) => setActionError(`Couldn't update the canvas: ${err.message}`));
+  };
+  const openDoc = (id: string, focus?: { versionId?: string; diff?: boolean }) => {
+    if (!openDocs.includes(id)) setOpenDocs([...openDocs, id]);
+    setActiveDoc(id);
+    setCanvasHidden(false);
+    setDocFocus({ id, ...focus, nonce: Date.now() });
+  };
+  const closeDoc = (id: string) => {
+    setOpenDocs(openDocs.filter((x) => x !== id));
+    if (activeDoc === id) setActiveDoc(null);
+  };
+  const newDocument = async (input: { title: string; type?: DocType; language?: string; content?: string; nodeId?: string | null }) => {
+    if (!conversationId) {
+      setActionError("Send a first message, then open documents in the canvas.");
+      return;
+    }
+    try {
+      const v = await api.createDocument({ ...input, conversationId, nodeId: input.nodeId ?? conversation?.activeLeafId ?? null });
+      patchDetail(conversationId, (d) => ({ ...d, conversation: { ...d.conversation, openDocuments: [...openDocs.filter((x) => x !== v.document.id), v.document.id] } }));
+      qc.setQueryData(["document", v.document.id, conversation?.activeLeafId ?? null], v);
+      setActiveDoc(v.document.id);
+      setCanvasHidden(false);
+    } catch (err) {
+      setActionError(`Couldn't open the canvas: ${(err as Error).message}`);
+    }
+  };
+  const openAnswerInCanvas = (n: MessageNode) => {
+    const text = nodeText(n);
+    const heading = /^#{1,3}\s+(.+)$/m.exec(text)?.[1];
+    void newDocument({ title: (heading ?? titleFromText(text)).slice(0, 80), type: "markdown", content: text, nodeId: n.id });
+  };
+  const codeActions = useMemo(
+    () => ({
+      openInCanvas: (code: string, lang: string) => {
+        const l = lang.toLowerCase();
+        const type: DocType = l === "mermaid" ? "mermaid" : l === "svg" ? "svg" : l === "html" ? "html" : l === "csv" ? "csv" : l === "markdown" || l === "md" ? "markdown" : "code";
+        void newDocument({ title: titleFromText(code), type, language: type === "code" ? l || undefined : undefined, content: code });
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [conversationId, openDocs, conversation?.activeLeafId],
+  );
+  const quote = (t: string) => t.split("\n").map((l) => `> ${l}`).join("\n");
+  const selectionActions: SelectionActions = {
+    ask: (_doc: DocumentView, text: string) => {
+      setDraft((d) => `${d ? `${d}\n\n` : ""}${quote(text)}\n\n`);
+      setComposerFocus((n) => n + 1);
+    },
+    instruct: (doc: DocumentView, text: string, instruction: string) =>
+      send(`In the document "${doc.document.title}", change only this part:\n\n${quote(text)}\n\n${instruction}`),
+    explain: (doc: DocumentView, text: string) => send(`Explain this part of "${doc.document.title}":\n\n${quote(text)}`),
   };
 
   const edit = (node: MessageNode, text: string) => {
@@ -558,7 +663,7 @@ export function ChatView({
     <Composer
       value={draft}
       onChange={setDraft}
-      onSend={send}
+      onSend={() => send()}
       onStop={stop}
       streaming={busy && !!liveHere}
       canSend={!!modelRef && !busy}
@@ -579,7 +684,7 @@ export function ChatView({
       research={researchOn}
       onResearchChange={chooseResearch}
       unavailable={unavailable}
-      autoFocusKey={conversationId ?? newChatProject ?? "new"}
+      autoFocusKey={`${conversationId ?? newChatProject ?? "new"}-${composerFocus}`}
       notice={notice}
       placeholder={newProject.data && !conversationId ? `Message in ${newProject.data.name}` : undefined}
       meter={<ContextRing view={contextQ.data} open={contextOpen} onClick={() => setContextOpen((o) => !o)} />}
@@ -603,6 +708,16 @@ export function ChatView({
   const header = headerEl
     ? createPortal(
         <>
+          {conversationId && (
+            <DocumentsMenu
+              conversationId={conversationId}
+              openIds={openDocs}
+              canvasShown={!canvasHidden && openDocs.length > 0}
+              onOpen={(id) => openDoc(id)}
+              onToggleCanvas={() => setCanvasHidden((h) => !h)}
+              onNew={() => void newDocument({ title: "Untitled", type: "markdown", content: "" })}
+            />
+          )}
           <SystemPromptButton value={systemPrompt} onClick={() => setSystemOpen(true)} />
           <ProjectMenu projectId={projectId} onChange={(id) => void moveToProject(id)} disabled={busy} />
         </>,
@@ -648,8 +763,35 @@ export function ChatView({
     );
   }
 
+  const showCanvas = !!conversationId && openDocs.length > 0 && !canvasHidden && layout !== "window";
+  const canvas = showCanvas ? (
+    <Canvas
+      openIds={openDocs}
+      activeId={activeDoc}
+      onActivate={setActiveDoc}
+      onCloseDoc={closeDoc}
+      leafId={conversation?.activeLeafId}
+      live={liveDocs}
+      layout={layout}
+      onLayout={(l) => {
+        if (l === "window") {
+          const id = activeDoc && openDocs.includes(activeDoc) ? activeDoc : openDocs.at(-1);
+          if (id) window.open(`/d/${id}`, `myllama-doc-${id}`, "width=900,height=900");
+          setCanvasHidden(true);
+          return;
+        }
+        setLayout(l);
+      }}
+      focus={docFocus}
+      actions={selectionActions}
+      busy={busy}
+    />
+  ) : null;
+
   return (
-    <div className="flex h-full flex-col">
+    <CodeActionsContext.Provider value={conversationId ? codeActions : null}>
+    <div className="flex h-full">
+    <div className="flex h-full min-w-0 flex-1 flex-col">
       {header}
       {systemDialog}
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
@@ -719,6 +861,9 @@ export function ChatView({
                 citationCheck={n.content.find((p): p is Extract<typeof p, { type: "citation_check" }> => p.type === "citation_check")?.result}
                 onCheckCitations={() => void checkCitations(n)}
                 checkingCitations={checkingId === n.id}
+                documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
+                onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
+                onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
               />,
               divider,
               compacted,
@@ -729,7 +874,23 @@ export function ChatView({
       </div>
       <div className="mx-auto w-full max-w-3xl px-4 pb-4">{composer}</div>
     </div>
+    {canvas &&
+      (layout === "overlay" ? (
+        <div className="fixed inset-0 z-40 flex bg-black/30 p-4">
+          <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl shadow-2xl">{canvas}</div>
+        </div>
+      ) : (
+        <div className="hidden h-full w-[min(52rem,50%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">{canvas}</div>
+      ))}
+    </div>
+    </CodeActionsContext.Provider>
   );
+}
+
+function titleFromText(text: string): string {
+  const line = text.trim().split("\n").find((l) => l.trim()) ?? "Untitled";
+  const clean = line.replace(/^[#>*\-\s`]+/, "").trim();
+  return clean.length > 60 ? `${clean.slice(0, 57).trimEnd()}…` : clean || "Untitled";
 }
 
 /** "Compacted here" marker in the chat; expands to the summary the model now gets instead. */

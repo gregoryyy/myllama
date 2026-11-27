@@ -173,9 +173,10 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
     if (p.placeholder) extensions.push(placeholderExt(p.placeholder));
     const v = new EditorView({ parent: host.current, state: EditorState.create({ doc: p.value, extensions }) });
     view.current = v;
-    if (p.foldFrontmatter !== false) {
+    if (p.foldFrontmatter !== false && v.state.doc.line(1).text.trim() === "---") {
+      // only the frontmatter block (heading sections are foldable too, but stay open)
       const range = foldable(v.state, 0, v.state.doc.line(1).to);
-      if (range) v.dispatch({ effects: foldEffect.of(range) });
+      if (range && v.state.doc.lineAt(range.to).text.trim() === "---") v.dispatch({ effects: foldEffect.of(range) });
     }
     if (p.autoFocus) v.focus();
     return () => {

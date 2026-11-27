@@ -1,8 +1,9 @@
-import { checkCitations, citationBasis, type CitationCheckResult, type ContentPart, type ModelInfo, type ResearchState, type StopReason, type Usage } from "@myllama/core";
+import { checkCitations, citationBasis, type CitationCheckResult, type ContentPart, type DocumentRef, type ModelInfo, type ResearchState, type StopReason, type Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
 import {
+  IconCanvas,
   IconAlert,
   IconBranch,
   IconCheck,
@@ -283,6 +284,37 @@ interface AssistantProps {
   citationCheck?: CitationCheckResult;
   onCheckCitations?: () => void;
   checkingCitations?: boolean;
+  /** canvas documents this answer created or changed */
+  documents?: DocumentRef[];
+  onOpenDocument?: (ref: DocumentRef) => void;
+  onOpenInCanvas?: () => void;
+}
+
+const DOC_ACTION: Record<DocumentRef["action"], string> = { created: "Wrote", rewritten: "Rewrote", edited: "Edited" };
+
+/** "Edited Q3 report → v4 · 3 changes": opens the canvas at that version. */
+function DocumentCard({ r, onOpen }: { r: DocumentRef; onOpen?: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="my-2 flex w-full max-w-md items-center gap-3 rounded-xl border border-neutral-200 px-3 py-2 text-left text-sm hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800/60"
+    >
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-xs font-semibold uppercase text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+        {r.docType === "markdown" ? "md" : r.docType.slice(0, 4)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{r.title}</span>
+        <span className="block text-xs text-neutral-500">
+          {DOC_ACTION[r.action]} · v{r.version}
+          {r.action === "edited" ? ` · ${r.changes ?? 0} change${r.changes === 1 ? "" : "s"}` : ""}
+          {r.failed ? ` · ${r.failed} not applied` : ""}
+          {r.note ? ` · ${r.note}` : ""}
+        </span>
+      </span>
+      <span className="text-xs text-neutral-400">{r.action === "created" ? "Open" : "Diff"}</span>
+    </button>
+  );
 }
 
 function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: number }) {
@@ -346,6 +378,7 @@ export function AssistantMessage(p: AssistantProps) {
         </div>
       )}
       {p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" citations={chipSources} citationsEnd={basis.listStart} />}
+      {p.documents?.map((r) => <DocumentCard key={r.versionId} r={r} onOpen={p.onOpenDocument ? () => p.onOpenDocument!(r) : undefined} />)}
       {p.text && !p.streaming && basis.sources.length > 0 && (
         <CitationPanel
           text={basis.body}
@@ -398,6 +431,11 @@ export function AssistantMessage(p: AssistantProps) {
                 />
               )}
             </span>
+          )}
+          {p.text && p.onOpenInCanvas && (
+            <ActionButton title="Open in canvas" onClick={p.onOpenInCanvas}>
+              <IconCanvas size={15} />
+            </ActionButton>
           )}
           {p.onBranch && (
             <ActionButton title="Branch into a new chat" onClick={p.onBranch} disabled={p.busy}>

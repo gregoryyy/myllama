@@ -20,12 +20,16 @@ function subscribe(l: () => void) {
 export type Route =
   | { page: "chat"; conversationId: string | null; /** new chat in this project */ projectId?: string }
   | { page: "settings"; tab: string | null }
-  | { page: "project"; projectId: string };
+  | { page: "project"; projectId: string }
+  /** a canvas document in its own window */
+  | { page: "document"; documentId: string };
 
 export function useRoute(): Route {
   const path = useSyncExternalStore(subscribe, () => location.pathname);
   const settings = /^\/settings(?:\/([\w-]+))?/.exec(path);
   if (settings) return { page: "settings", tab: settings[1] ?? null };
+  const doc = /^\/d\/([\w-]+)\/?$/.exec(path);
+  if (doc) return { page: "document", documentId: doc[1]! };
   const project = /^\/p\/([a-z0-9][a-z0-9-]*)(\/new)?\/?$/.exec(path);
   if (project) return project[2] ? { page: "chat", conversationId: null, projectId: project[1]! } : { page: "project", projectId: project[1]! };
   return { page: "chat", conversationId: /^\/c\/([\w-]+)/.exec(path)?.[1] ?? null };

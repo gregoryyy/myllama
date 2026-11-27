@@ -19,6 +19,9 @@ import {
 } from "@myllama/core";
 import type { AppConfig } from "./config.ts";
 import type { Store } from "./db.ts";
+import { CANVAS_INSTRUCTIONS } from "./docstream.ts";
+import type { Documents } from "./documents.ts";
+import type { ProjectDocs } from "./projectDocs.ts";
 import type { Projects } from "./projects.ts";
 import type { Providers } from "./providers.ts";
 
@@ -26,6 +29,25 @@ export interface PromptParts {
   global: string | null;
   project: { name: string; agents: string; modules: Array<{ file: string; title: string; text: string }> } | null;
   chatSystem: string | null;
+  /** pinned project documents (DESIGN.md §6.1 item 3) */
+  projectDocs?: Array<{ file: string; title: string; text: string }>;
+  /** canvas instructions (DESIGN.md §7.2), when models may write documents */
+  canvas?: string | null;
+}
+
+/** A document sent with this turn: open in the canvas, or @-mentioned from the project. */
+export interface TurnDoc {
+  kind: "open" | "mentioned";
+  id?: string;
+  title: string;
+  type: string;
+  language?: string;
+  version?: number;
+  versionId?: string;
+  content: string;
+  /** e.g. "The user edited this document since you last saw it (v3 → v5)." */
+  note?: string;
+  file?: string;
 }
 
 export interface AssembleArgs {
@@ -39,6 +61,8 @@ export interface AssembleArgs {
   sourcesBlock?: string | null;
   /** composer text not sent yet (meter only) */
   draft?: string | null;
+  /** documents for this turn, put in front of the current message */
+  turnDocs?: TurnDoc[];
 }
 
 export interface Assembled {
@@ -70,6 +94,25 @@ export function modelSwitchNote(path: MessageNode[], currentModelRef: string): s
     `(${others.join(", ")}). You are ${current}, now answering. If asked who or what you are, answer as ` +
     `yourself and do not adopt the identity claimed in earlier replies.`
   );
+}
+
+/** An answer as the model sees it later: its text, with the documents it wrote as short notes. */
+export function assistantText(n: MessageNode): string {
+  let out = "";
+  for (const p of n.content) {
+    if (p.type === "text") out += p.text;
+    else if (p.type === "document") {
+      const r = p.ref;
+      const what =
+        r.action === "created"
+          ? `Wrote the document "${r.title}" (id ${r.documentId}, v${r.version}) in the canvas.`
+          : r.action === "rewritten"
+            ? `Rewrote the document "${r.title}" (id ${r.documentId}) → v${r.version}.`
+            : `Edited the document "${r.title}" (id ${r.documentId}) → v${r.version}: ${r.changes ?? 0} change(s)${r.failed ? `, ${r.failed} not applied` : ""}.`;
+      out += `${out && !out.endsWith("\n") ? "\n" : ""}[${what}]\n`;
+    }
+  }
+  return out.trim();
 }
 
 export function summaryText(node: MessageNode): string {
@@ -120,6 +163,17 @@ export function assembleContext(a: AssembleArgs): Assembled {
       proj.modules.map((m) => ({ label: m.title, tokens: estimateTokens(m.text), file: m.file })),
     );
   }
+  const pdocs = a.prompts.projectDocs ?? [];
+  if (pdocs.length) {
+    const text = `# Project documents\n\n${pdocs.map((d) => `<document title="${attr(d.title)}" file="${attr(d.file)}">\n${d.text}\n</document>`).join("\n\n")}`;
+    add(
+      "project_docs",
+      `Project documents (${pdocs.length})`,
+      text,
+      pdocs.map((d) => ({ label: d.title, tokens: estimateTokens(d.text), file: d.file })),
+    );
+  }
+  if (a.prompts.canvas) add("canvas", "Canvas instructions", a.prompts.canvas);
   if (a.prompts.chatSystem?.trim()) add("chat_system", "Chat system prompt", a.prompts.chatSystem.trim());
 
   const cut = a.summary ? a.path.findIndex((n) => n.id === a.summary!.parentId) : -1;
@@ -148,7 +202,8 @@ export function assembleContext(a: AssembleArgs): Assembled {
       messages.push({ role: "user", content: text });
       turn = { label: preview(text) || "(empty)", tokens: estimateTokens(text) + MESSAGE_OVERHEAD_TOKENS, nodeId: n.id };
       turns.push(turn);
-    } else if (n.role === "assistant" && text) {
+    } else if (n.role === "assistant" && assistantText(n)) {
+      const text = assistantText(n);
       messages.push({ role: "assistant", content: text });
       const t = estimateTokens(text) + MESSAGE_OVERHEAD_TOKENS;
       if (turn) turn.tokens += t;
@@ -167,6 +222,21 @@ export function assembleContext(a: AssembleArgs): Assembled {
   if (a.draft?.trim()) {
     messages.push({ role: "user", content: a.draft });
     segments.push({ kind: "draft", label: "Your message", tokens: estimateTokens(a.draft) + MESSAGE_OVERHEAD_TOKENS });
+  }
+  // open and @-mentioned documents go in front of the current message, so they never stay in history
+  const docs = a.turnDocs ?? [];
+  if (docs.length) {
+    const block = turnDocsBlock(docs);
+    const last = messages.at(-1);
+    if (last?.role === "user") messages[messages.length - 1] = { ...last, content: `${block}\n\n${last.content}` };
+    else messages.push({ role: "user", content: block });
+    const open = docs.filter((d) => d.kind === "open").length;
+    segments.push({
+      kind: "documents",
+      label: open === docs.length ? `Open documents (${open})` : `Documents (${docs.length})`,
+      tokens: estimateTokens(block),
+      items: docs.map((d) => ({ label: `${d.title}${d.version ? ` · v${d.version}` : ""}`, tokens: estimateTokens(d.content), file: d.file })),
+    });
   }
   // framing for the system message and the request itself
   if (segments[0] && messages[0]?.role === "system") segments[0].tokens += MESSAGE_OVERHEAD_TOKENS + 3;
@@ -198,6 +268,30 @@ export function previousSample(
     return { heuristic: n.contextEstimate, reported: n.usage.inputTokens, createdAt: n.createdAt, thinking: estimateTokens(nodeText(n, "thinking")) };
   }
   return null;
+}
+
+function attr(s: string): string {
+  return s.replace(/"/g, "'").replace(/[\r\n]+/g, " ");
+}
+
+export function turnDocsBlock(docs: TurnDoc[]): string {
+  const parts: string[] = [];
+  const open = docs.filter((d) => d.kind === "open");
+  const mentioned = docs.filter((d) => d.kind === "mentioned");
+  if (open.length) {
+    parts.push(
+      `# Open documents\nThese documents are open in the canvas. Edit them with <edit document="ID" base="VERSION"> as described.\n\n${open
+        .map(
+          (d) =>
+            `<document id="${d.id}" title="${attr(d.title)}" type="${d.type}"${d.language ? ` language="${d.language}"` : ""} version="${d.version}">\n${d.content}\n</document>${d.note ? `\n${d.note}` : ""}`,
+        )
+        .join("\n\n")}`,
+    );
+  }
+  if (mentioned.length) {
+    parts.push(`# Referenced project documents\n\n${mentioned.map((d) => `<document title="${attr(d.title)}" file="${attr(d.file ?? "")}">\n${d.content}\n</document>`).join("\n\n")}`);
+  }
+  return parts.join("\n\n");
 }
 
 /** Messages that "Compact now" would summarize: everything before the last `keepTurns` user turns. */
@@ -238,8 +332,52 @@ export class ContextService {
       projects: Projects;
       config: () => AppConfig;
       globalPrompt: () => string | null;
+      documents?: Documents;
+      projectDocs?: ProjectDocs;
     },
   ) {}
+
+  /**
+   * Documents for this turn: the chat's open canvas documents (the version on this branch, with a note
+   * when the user edited since the model last saw them) and project documents @-mentioned in `message`.
+   */
+  turnDocs(conv: Pick<Conversation, "projectId" | "openDocuments"> | null, path: MessageNode[], message: string | null): TurnDoc[] {
+    const out: TurnDoc[] = [];
+    const docs = this.deps.documents;
+    if (docs && conv?.openDocuments?.length) {
+      const ids = new Set(path.map((n) => n.id));
+      for (const id of conv.openDocuments) {
+        const v = docs.resolve(id, ids);
+        if (!v) continue;
+        const seen = docs.modelSeen(id);
+        const seenMeta = seen ? v.versions.find((x) => x.id === seen) : undefined;
+        const userSince = v.versions.filter((x) => x.author === "user" && x.number > (seenMeta?.number ?? 0) && x.number <= v.version.number);
+        out.push({
+          kind: "open",
+          id,
+          title: v.document.title,
+          type: v.document.type,
+          language: v.document.language,
+          version: v.version.number,
+          versionId: v.version.id,
+          content: v.content,
+          note:
+            userSince.length && seenMeta
+              ? `The user edited this document since you last saw it (v${seenMeta.number} → v${v.version.number}).`
+              : userSince.length && !seenMeta
+                ? "The user wrote or changed this document."
+                : undefined,
+        });
+      }
+    }
+    const pid = conv?.projectId;
+    if (pid && this.deps.projectDocs && message) {
+      for (const d of this.deps.projectDocs.forContext(pid, message).mentioned) {
+        out.push({ kind: "mentioned", title: d.title, type: d.kind, content: d.text, file: `projects/${pid}/docs/${d.file}` });
+      }
+    }
+    return out;
+  }
 
   promptParts(conv: Pick<Conversation, "projectId" | "systemPrompt"> | null, projectId: string | null | undefined, modelRef: string): PromptParts {
     const cfg = this.deps.config();
@@ -252,7 +390,19 @@ export class ContextService {
         project = null; // a broken project folder shouldn't stop the chat
       }
     }
-    return { global: this.deps.globalPrompt(), project, chatSystem: conv?.systemPrompt ?? null };
+    let projectDocs: PromptParts["projectDocs"] = [];
+    if (pid && this.deps.projectDocs) {
+      projectDocs = this.deps.projectDocs
+        .forContext(pid, null)
+        .pinned.map((d) => ({ file: `projects/${pid}/docs/${d.file}`, title: d.title, text: d.text }));
+    }
+    return {
+      global: this.deps.globalPrompt(),
+      project,
+      projectDocs,
+      canvas: cfg.canvasAuto ? CANVAS_INSTRUCTIONS : null,
+      chatSystem: conv?.systemPrompt ?? null,
+    };
   }
 
   /** Compaction in effect for a path of this conversation. */
@@ -355,6 +505,11 @@ export class ContextService {
       summary,
       modelRef: model.ref,
       draft: args.draft,
+      turnDocs: this.turnDocs(
+        conv ?? { projectId: args.projectId ?? null, openDocuments: [] },
+        path,
+        args.draft ?? (path.at(-1)?.role === "user" ? nodeText(path.at(-1)!) : null),
+      ),
     });
     const [measured, win] = await Promise.all([this.measure(assembled, model, provider), this.windowInfo(model, provider)]);
     const segments = assembled.segments.map((s) => ({

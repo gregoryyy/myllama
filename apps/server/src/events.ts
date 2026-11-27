@@ -4,7 +4,9 @@ export type ServerEvent =
   | { type: "config_changed" }
   /** a file under ~/.myllama changed (path relative to it); hash is null when it was removed */
   | { type: "file_changed"; path: string; hash: string | null }
-  | { type: "projects_changed" };
+  | { type: "projects_changed" }
+  /** a canvas document got a new version, or was renamed */
+  | { type: "document_changed"; id: string; versionId?: string };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

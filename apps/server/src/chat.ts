@@ -30,6 +30,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR } from "./config.ts";
 import { runCompaction } from "./compactRoutes.ts";
+import { CanvasWriter } from "./canvasWriter.ts";
+import type { Documents } from "./documents.ts";
+import { broadcast } from "./events.ts";
+import type { ProjectDocs } from "./projectDocs.ts";
 import { assembleContext, compactablePrefix, heuristicTotal, keepsThinking, modelSwitchNote, previousSample, type ContextService } from "./context.ts";
 import type { Projects } from "./projects.ts";
 import { fetchPageText } from "./pages.ts";
@@ -99,6 +103,8 @@ interface Ctx {
   researchBudget: () => ResearchBudget;
   context: ContextService;
   projects: Projects;
+  documents: Documents;
+  projectDocs: ProjectDocs;
 }
 
 interface ResolvedModel {
@@ -301,10 +307,11 @@ function streamReply(
 
     // ---- context (DESIGN.md §6.1), compacting first when it would overflow (§6.5)
     let summary = context.summaryOn(conversation, path);
+    const turnDocs = context.turnDocs(conversation, path, nodeText(userNode));
     const provider = providers.get(rm.providerId);
     const win = await context.windowInfo(rm.model, provider);
     {
-      const pre = assembleContext({ prompts, path, summary, modelRef: rm.ref });
+      const pre = assembleContext({ prompts, path, summary, modelRef: rm.ref, turnDocs });
       const m = await context.measure(pre, rm.model, provider, { signal: abort.signal });
       const keep = providers.config.compaction.keepTurns;
       if (win.autoCompactAt && m.total > win.autoCompactAt && compactablePrefix(pre.history, keep).length) {
@@ -318,7 +325,7 @@ function streamReply(
         }
       }
     }
-    let assembled = assembleContext({ prompts, path, summary, modelRef: rm.ref });
+    let assembled = assembleContext({ prompts, path, summary, modelRef: rm.ref, turnDocs });
     let messages = assembled.messages;
     // Provider state of the answer this turn continues (same model only), e.g. a Claude Code session to fork.
     // A session from before a compaction still holds the full history, so it isn't resumed.
@@ -465,7 +472,7 @@ function streamReply(
         sources = { type: "sources", query, provider: r.provider, results: r.results };
         await send({ type: "search", status: "done", query, provider: r.provider, results: r.results });
         if (r.results.length) {
-          assembled = assembleContext({ prompts, path, summary, modelRef: rm.ref, sourcesBlock: sourcesBlock(query, r.results) });
+          assembled = assembleContext({ prompts, path, summary, modelRef: rm.ref, turnDocs, sourcesBlock: sourcesBlock(query, r.results) });
           messages = assembled.messages;
         }
       } catch (err) {
@@ -476,6 +483,24 @@ function streamReply(
     }
 
     const sent = await recordEstimate();
+    // the model has now seen these versions of the open documents
+    for (const d of turnDocs) if (d.kind === "open" && d.id && d.versionId) ctx.documents.setModelSeen(d.id, d.versionId);
+    const writer = new CanvasWriter({
+      documents: ctx.documents,
+      conversationId: conversation.id,
+      nodeId: assistantNode.id,
+      modelRef: rm.ref,
+      pathIds: new Set([...path.map((n) => n.id), assistantNode.id]),
+      send,
+      onCreate: (id) => {
+        const cur = store.getConversation(conversation.id);
+        if (cur && !cur.openDocuments?.includes(id)) store.updateConversation(conversation.id, { openDocuments: [...(cur.openDocuments ?? []), id] }, { touch: false });
+      },
+      onChange: (id, versionId, content) => documentChanged(ctx, id, versionId, content),
+    });
+    const relay = async (t: string) => {
+      if (t) await send({ type: "text_delta", text: t });
+    };
     let text = "";
     let thinking = "";
     let usage: Usage | undefined;
@@ -514,12 +539,17 @@ function streamReply(
           });
           continue;
         }
-        if (ev.type === "text_delta") text += ev.text;
-        else if (ev.type === "thinking_delta") thinking += ev.text;
+        if (ev.type === "text_delta") {
+          // chat text passes through; <document>/<edit> blocks go to the canvas
+          await relay(await writer.feed(ev.text));
+          continue;
+        }
+        if (ev.type === "thinking_delta") thinking += ev.text;
         else if (ev.type === "usage") usage = ev.usage;
         else if (ev.type === "done") {
           stopReason = ev.stopReason;
           error = ev.error;
+          await relay(await writer.finish());
         }
         await send(ev);
       }
@@ -528,11 +558,13 @@ function streamReply(
       error = abort.signal.aborted ? undefined : (err as Error).message;
     }
     if (abort.signal.aborted && stopReason !== "end") stopReason = "aborted";
+    await relay(await writer.finish()).catch(() => undefined); // stopped mid-document: keep what was written
+    text = writer.text();
 
     const content: ContentPart[] = [];
     if (sources) content.push(sources);
     if (thinking) content.push({ type: "thinking", text: thinking });
-    if (text) content.push({ type: "text", text });
+    content.push(...writer.parts);
     const finished = store.finishNode(assistantNode.id, { content, usage, stopReason, error, providerState });
 
     if (usage && !usage.estimated && usage.inputTokens > 0) store.recordCalibration(rm.ref, { heuristic: sent.heuristic, reported: usage.inputTokens, prev: sent.prev });
@@ -578,6 +610,7 @@ const PatchConversation = z
     activeLeafId: z.string().optional(),
     projectId: z.string().nullable().optional(),
     systemPrompt: z.string().max(200_000).nullable().optional(),
+    openDocuments: z.array(z.string()).max(50).optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
@@ -588,9 +621,23 @@ export const handlePatchConversation = withErrors(async (c, { store, projects })
   if (body.projectId && !projects.exists(body.projectId)) throw new HttpError(404, "project not found");
   const updated = store.updateConversation(
     conversation.id,
-    { title: body.title, activeLeafId: body.activeLeafId, projectId: body.projectId, systemPrompt: body.systemPrompt },
+    { title: body.title, activeLeafId: body.activeLeafId, projectId: body.projectId, systemPrompt: body.systemPrompt, openDocuments: body.openDocuments },
     // switching versions isn't new activity; renaming, moving or a new system prompt is
     { touch: body.title !== undefined || body.projectId !== undefined || body.systemPrompt !== undefined },
   );
   return c.json(updated);
 });
+
+/** A document got a new version: tell other windows, and update its project file if it was saved to one. */
+export function documentChanged(ctx: Pick<Ctx, "documents" | "projectDocs">, id: string, versionId: string, content: string): void {
+  broadcast({ type: "document_changed", id, versionId });
+  const doc = ctx.documents.get(id);
+  const m = doc?.path ? /^projects\/([a-z0-9][a-z0-9-]*)\/docs\/(.+)$/.exec(doc.path) : null;
+  if (m) {
+    try {
+      ctx.projectDocs.writeBody(m[1]!, m[2]!, content);
+    } catch {
+      /* the project file was removed: the document stays in the chat */
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { api } from "./api.ts";
 import { emitServerEvent, type ServerEvent } from "./events.ts";
 import { ChatView } from "./components/ChatView.tsx";
 import { ProjectPage } from "./components/ProjectPage.tsx";
+import { DocumentWindow } from "./components/DocumentWindow.tsx";
 import { IconSidebar } from "./components/icons.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -29,7 +30,11 @@ function useLiveConfig() {
             void qc.invalidateQueries({ queryKey: ["models"] });
             void qc.invalidateQueries({ queryKey: ["info"] });
           }
-          if (ev.type === "projects_changed") void qc.invalidateQueries({ queryKey: ["projects"] });
+          if (ev.type === "projects_changed") {
+            void qc.invalidateQueries({ queryKey: ["projects"] });
+            void qc.invalidateQueries({ queryKey: ["projectDocs"] });
+          }
+          if (ev.type === "document_changed") void qc.invalidateQueries({ queryKey: ["document", ev.id] });
           if (ev.type === "projects_changed" || ev.type === "file_changed") {
             void qc.invalidateQueries({ queryKey: ["project"] });
             void qc.invalidateQueries({ queryKey: ["context"] });
@@ -86,6 +91,8 @@ export function App() {
     document.title = title ? `${title} · myllama` : "myllama";
   }, [title]);
 
+  if (route.page === "document") return <DocumentWindow documentId={route.documentId} />;
+
   const toggleSidebar = (open: boolean) => {
     setSidebarOpen(open);
     storage.set(SIDEBAR_KEY, open ? "open" : "closed");
@@ -121,7 +128,7 @@ export function App() {
           {route.page === "settings" ? (
             <SettingsPage tab={route.tab} models={models.data ?? []} />
           ) : route.page === "project" ? (
-            <ProjectPage projectId={route.projectId} models={models.data ?? []} />
+            <ProjectPage projectId={route.projectId} models={models.data ?? []} defaultModel={info.data?.defaultModel ?? null} />
           ) : (
             <ChatView
               projectId={route.projectId}

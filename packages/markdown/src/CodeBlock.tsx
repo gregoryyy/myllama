@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { CopyButton } from "./CopyButton.tsx";
 
 type Highlighter = (code: string, lang: string) => Promise<string>;
@@ -19,7 +19,11 @@ function getHighlighter(): Promise<Highlighter> {
 
 const LINE_NUMBERS_AFTER = 15;
 
+/** Extra actions on code blocks, provided by the app (e.g. "Open in canvas"). */
+export const CodeActionsContext = createContext<{ openInCanvas?: (code: string, lang: string) => void } | null>(null);
+
 export function CodeBlock({ code, lang, complete }: { code: string; lang: string; complete: boolean }) {
+  const actions = useContext(CodeActionsContext);
   const [html, setHtml] = useState<string | null>(null);
   const [wrap, setWrap] = useState(false);
   const lines = code.split("\n").length;
@@ -51,6 +55,11 @@ export function CodeBlock({ code, lang, complete }: { code: string; lang: string
           <button type="button" className="mdl-btn" onClick={() => setWrap((w) => !w)} aria-pressed={wrap}>
             {wrap ? "No wrap" : "Wrap"}
           </button>
+          {actions?.openInCanvas && complete && (
+            <button type="button" className="mdl-btn" onClick={() => actions.openInCanvas!(code, lang)} title="Open this code in the canvas">
+              Canvas
+            </button>
+          )}
           <CopyButton text={code} />
         </span>
       </div>

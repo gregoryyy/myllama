@@ -58,6 +58,15 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Compaction" }),
+  canvas: z
+    .looseObject({
+      auto: z
+        .enum(["auto", "off"])
+        .default("auto")
+        .meta({ title: "Documents in the canvas", description: "auto: models put reports, code files and other deliverables into the canvas. off: everything stays in the chat (you can still open answers in the canvas)." }),
+    })
+    .prefault({})
+    .meta({ title: "Canvas" }),
 });
 
 const BUILT_IN_IDS = new Set(["ollama", "anthropic", "openai", "claude-code"]);
@@ -132,6 +141,8 @@ export interface AppConfig {
   maxOutputTokens: number;
   userName: string | null;
   compaction: CompactionConfig;
+  /** models write deliverables as canvas documents */
+  canvasAuto: boolean;
   providers: ProviderConfig[];
   modelOverrides: Record<string, ModelOverride>;
 }
@@ -187,6 +198,7 @@ function derive(
     defaultEffort: cfg.defaults.effort,
     maxOutputTokens: cfg.defaults.maxOutputTokens,
     userName: cfg.user.name ?? null,
+    canvasAuto: cfg.canvas.auto === "auto",
     compaction: { auto: cfg.compaction.auto, threshold: cfg.compaction.threshold, keepTurns: cfg.compaction.keepTurns, model: cfg.compaction.model ?? null },
     providers,
     modelOverrides: models.overrides,

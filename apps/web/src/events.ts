@@ -3,7 +3,8 @@ export type ServerEvent =
   | { type: "hello" }
   | { type: "config_changed" }
   | { type: "file_changed"; path: string; hash: string | null }
-  | { type: "projects_changed" };
+  | { type: "projects_changed" }
+  | { type: "document_changed"; id: string; versionId?: string };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

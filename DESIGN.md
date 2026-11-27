@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M4 are implemented (see README.md); M5 onward is not.
+project documents, token statistics). M1–M5 are implemented (see README.md); M6 onward is not.
 
 ---
 
@@ -780,6 +780,16 @@ Versions link to chat nodes, so the canvas follows the conversation tree: when y
 branch, it shows the version that belongs to that branch (with a note if a newer version exists on
 another branch).
 
+*As built (M5):* there is no tool runtime yet (M8), so all models use the tag convention: the
+system prompt (when `canvas.auto: auto`) describes `<document title type>`, `<document id base>`
+(full rewrite) and `<edit document base><find/><replace/></edit>`. A streaming parser
+(`docstream.ts`) splits them from the chat text, and each block becomes a version tied to the
+answer's node. Edits apply to the version on the answer's branch; finds that don't match exactly once
+are reported, not retried. Several edits to one document in one answer make one version. User
+versions carry the leaf they were made on. Open documents go in front of the current user message
+(not the system prompt), so they never stay in the history; earlier answers show as short notes
+("Wrote the document … v1"). "Ask" mode for `canvas.auto` is not built.
+
 ### 7.3 Project documents
 
 Projects hold documents as well as prompts: reference material, drafts, outputs to keep.
@@ -806,6 +816,10 @@ in `project.yaml` under `docs.links`. Files dropped into `docs/` from Finder app
 | `indexed` (default) | chunked into a project-scoped index; the model uses `project_search`, or it is retrieved automatically like RAG (§5.4) |
 | `manual` | only when @-mentioned in a message |
 | `off` | kept in the project, never sent |
+
+*As built (M5):* context modes are pinned / manual / off. `indexed` arrives with the index (M9);
+until then the default is `pinned`. Only text files can be added (no extraction yet), and library
+links are not built.
 
 **Project page:** a documents table (name, type, size, tokens, context mode, last edited, source
 chat), with Open in editor / Open in canvas, bulk mode changes, and a summary bar of pinned tokens

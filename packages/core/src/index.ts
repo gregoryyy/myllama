@@ -156,7 +156,24 @@ export type ContentPart =
   /** claim check of this answer's citations against its sources (citations.ts) */
   | { type: "citation_check"; result: CitationCheckResult }
   /** on a summary node: what this compaction covers (DESIGN.md §6.5) */
-  | { type: "compaction"; info: CompactionInfo };
+  | { type: "compaction"; info: CompactionInfo }
+  /** a canvas document this answer created or changed (DESIGN.md §7.2) */
+  | { type: "document"; ref: DocumentRef };
+
+export interface DocumentRef {
+  documentId: string;
+  versionId: string;
+  /** version number after this change */
+  version: number;
+  title: string;
+  docType: DocType;
+  action: "created" | "rewritten" | "edited";
+  /** edits applied / not applied (find text not found) */
+  changes?: number;
+  failed?: number;
+  /** e.g. "based on v3; your edits in v4 were replaced" */
+  note?: string;
+}
 
 export interface CompactionInfo {
   /** last node the summary replaces; the summary node is its child */
@@ -228,6 +245,8 @@ export interface Conversation {
   projectId?: string | null;
   /** chat-level system prompt (DESIGN.md §6.1 item 6) */
   systemPrompt?: string | null;
+  /** canvas documents open in this chat; they go into the context (DESIGN.md §7.2) */
+  openDocuments?: string[];
   rootId: string | null;
   activeLeafId: string | null;
   branchedFrom?: string | null;
@@ -313,6 +332,9 @@ export type ServerChatEvent =
   | { type: "assistant_node"; node: MessageNode }
   | { type: "search"; status: "searching" | "done" | "error"; query: string; provider?: string; results?: WebSource[]; error?: string }
   | { type: "research"; state: ResearchState }
+  /** a canvas document is being written (streaming) or was saved by this answer */
+  | { type: "document"; status: "streaming" | "done"; document: CanvasDocument; version: DocumentVersionMeta; ref?: DocumentRef; content?: string }
+  | { type: "document_delta"; documentId: string; text: string }
   /** the history is being compacted before this answer (auto compaction) */
   | { type: "compaction"; status: "running" | "done" | "error"; node?: MessageNode; error?: string }
   | Exclude<ChatEvent, { type: "search" | "provider_state" }>
@@ -527,7 +549,19 @@ export interface ProjectPatch {
 
 // ---------- context assembly and meter (DESIGN.md §6.1, §6.2) ----------
 
-export type ContextSegmentKind = "global" | "project" | "module" | "chat_system" | "note" | "summary" | "history" | "sources" | "draft";
+export type ContextSegmentKind =
+  | "global"
+  | "project"
+  | "module"
+  | "project_docs"
+  | "canvas"
+  | "chat_system"
+  | "note"
+  | "summary"
+  | "history"
+  | "sources"
+  | "documents"
+  | "draft";
 
 export interface ContextItem {
   label: string;
@@ -609,4 +643,71 @@ export interface FileVersion {
   ts: string;
   hash: string;
   size: number;
+}
+
+// ---------- canvas documents (DESIGN.md §7.2) ----------
+
+export type DocType = "markdown" | "code" | "html" | "csv" | "svg" | "mermaid";
+export const DOC_TYPES: readonly DocType[] = ["markdown", "code", "html", "csv", "svg", "mermaid"];
+
+export interface CanvasDocument {
+  id: string;
+  title: string;
+  type: DocType;
+  /** for code: the language (python, ts…) */
+  language?: string;
+  conversationId?: string | null;
+  projectId?: string | null;
+  /** project file once saved to a project, relative to the myllama home */
+  path?: string | null;
+  /** newest version overall */
+  currentVersionId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentVersionMeta {
+  id: string;
+  documentId: string;
+  parentVersionId?: string | null;
+  number: number;
+  author: "user" | "model";
+  /** chat message that produced it (model) or the leaf it was edited on (user) */
+  nodeId?: string | null;
+  modelRef?: string | null;
+  note?: string | null;
+  size: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentView {
+  document: CanvasDocument;
+  versions: DocumentVersionMeta[];
+  /** the version for the requested branch (or the newest) */
+  version: DocumentVersionMeta;
+  content: string;
+  /** a newer version exists on another branch */
+  newerElsewhere?: number;
+}
+
+// ---------- project documents (DESIGN.md §7.3) ----------
+
+/** pinned: in every turn; manual: only when @-mentioned; off: never sent. ("indexed" arrives with RAG, M9.) */
+export type DocContextMode = "pinned" | "manual" | "off";
+
+export interface ProjectDoc {
+  /** file name in the project's docs/ folder */
+  file: string;
+  title: string;
+  /** markdown, text, csv, json, code… */
+  kind: string;
+  size: number;
+  tokens: number;
+  context: DocContextMode;
+  updatedAt: string;
+  /** conversation it was saved from */
+  source?: string;
+  /** canvas document it came from */
+  documentId?: string;
 }
