@@ -183,6 +183,8 @@ export class ClaudeCodeProvider implements Provider {
         provider: this.id,
         model: m.value,
         displayName: m.displayName || m.value,
+        // Claude's standard window; "[1m]" variants run with 1M (overridable in models.yaml)
+        contextWindow: /\[1m\]/i.test(m.value) ? 1_000_000 : 200_000,
         capabilities: {
           chat: true,
           vision: false, // attachments arrive with M8

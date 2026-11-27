@@ -61,6 +61,28 @@ export class OllamaProvider implements Provider {
     this.fetchImpl = opts.fetch ?? fetch;
   }
 
+  /** context length each model last ran with (from /api/ps), so the meter knows it after the model unloads */
+  private readonly runtimeCtx = new Map<string, number>();
+  private psCache: { at: number; models: Array<{ name: string; model: string; context_length?: number }> } | null = null;
+
+  /**
+   * The context the model actually runs with. Ollama picks it at load time (OLLAMA_CONTEXT_LENGTH, or by
+   * available memory), usually far below the trained window; prompts longer than it are truncated.
+   */
+  async runtimeContextWindow(model: string): Promise<number | undefined> {
+    try {
+      if (!this.psCache || Date.now() - this.psCache.at > 3000) {
+        const res = await this.fetchImpl(`${this.baseUrl}/api/ps`, { signal: AbortSignal.timeout(1500) });
+        if (res.ok) this.psCache = { at: Date.now(), models: ((await res.json()) as { models?: [] }).models ?? [] };
+      }
+      const hit = this.psCache?.models.find((m) => m.name === model || m.model === model);
+      if (hit?.context_length) this.runtimeCtx.set(model, hit.context_length);
+    } catch {
+      /* fall back to the last value seen */
+    }
+    return this.runtimeCtx.get(model);
+  }
+
   async status(): Promise<ProviderStatus> {
     try {
       const res = await this.fetchImpl(`${this.baseUrl}/api/version`, { signal: AbortSignal.timeout(3000) });

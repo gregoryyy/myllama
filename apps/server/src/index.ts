@@ -7,7 +7,12 @@ import { Hono } from "hono";
 import type { AppInfo, ConversationDetail } from "@myllama/core";
 import { handleCheckCitations } from "./citationRoutes.ts";
 import { handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend } from "./chat.ts";
-import { FILE_NAMES, HOME, Settings, ensureDataDir } from "./config.ts";
+import { FILE_NAMES, HOME, Settings, ensureDataDir, readGlobalAgentsMd } from "./config.ts";
+import { handleCompact, handleContext } from "./compactRoutes.ts";
+import { ContextService } from "./context.ts";
+import { mountFileRoutes, watchHome } from "./files.ts";
+import { mountProjectRoutes } from "./projectRoutes.ts";
+import { Projects, promptVars, renderVars, stripComments } from "./projects.ts";
 import { Store } from "./db.ts";
 import { Providers } from "./providers.ts";
 import { Secrets } from "./secrets.ts";
@@ -28,9 +33,23 @@ ensureDataDir();
 const secrets = await Secrets.create(HOME);
 const store = new Store();
 const providers = new Providers(settings.config, secrets);
+const projects = new Projects();
+const context = new ContextService({
+  store,
+  providers,
+  projects,
+  config: () => settings.config,
+  globalPrompt: () => {
+    const text = readGlobalAgentsMd();
+    return text ? renderVars(stripComments(text).trim(), promptVars({ userName: settings.config.userName })) || null : null;
+  },
+});
+watchHome();
 const ctx = {
   store,
   providers,
+  projects,
+  context,
   search: () => searchSettings(settings, secrets),
   researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
 };
@@ -51,6 +70,10 @@ app.get("/api/info", async (c) => {
 });
 
 mountSettingsRoutes(app, settings, secrets, providers);
+mountProjectRoutes(app, projects, store);
+mountFileRoutes(app, store);
+app.post("/api/context", (c) => handleContext(c, ctx));
+app.post("/api/conversations/:id/compact", (c) => handleCompact(c, ctx));
 
 app.get("/api/models", async (c) => c.json(await providers.models(c.req.query("refresh") === "1")));
 

@@ -28,7 +28,10 @@ import {
 import { webSearch, type SearchSettings } from "@myllama/search";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DATA_DIR, readGlobalAgentsMd } from "./config.ts";
+import { DATA_DIR } from "./config.ts";
+import { runCompaction } from "./compactRoutes.ts";
+import { assembleContext, compactablePrefix, heuristicTotal, keepsThinking, modelSwitchNote, previousSample, type ContextService } from "./context.ts";
+import type { Projects } from "./projects.ts";
 import { fetchPageText } from "./pages.ts";
 import { runResearch, type ResearchBudget } from "./research.ts";
 import { activeSearchProvider } from "./search.ts";
@@ -46,6 +49,8 @@ const SendBody = z.object({
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
   research: z.boolean().optional(),
+  projectId: z.string().nullable().optional(),
+  systemPrompt: z.string().max(200_000).nullable().optional(),
 });
 const EditBody = z.object({
   conversationId: z.string(),
@@ -69,43 +74,12 @@ export function titleFrom(text: string): string {
   return clean.length > 60 ? `${clean.slice(0, 57).trimEnd()}…` : clean || "New chat";
 }
 
-/**
- * When earlier answers in the history came from other models, tell the current model so it doesn't
- * adopt their identity ("I'm Flint…") from the transcript.
- */
-export function modelSwitchNote(path: MessageNode[], currentModelRef: string): string | null {
-  const others = [
-    ...new Set(
-      path
-        .filter((n) => n.role === "assistant" && n.modelRef && n.modelRef !== currentModelRef && nodeText(n))
-        .map((n) => n.modelRef!.replace(/^[^:]+:/, "")),
-    ),
-  ];
-  if (!others.length) return null;
-  const current = currentModelRef.replace(/^[^:]+:/, "");
-  return (
-    `Note: this conversation switched models. Earlier assistant replies were written by a different model ` +
-    `(${others.join(", ")}). You are ${current}, now answering. If asked who or what you are, answer as ` +
-    `yourself and do not adopt the identity claimed in earlier replies.`
-  );
+/** Flatten the active path into provider messages (no project or compaction). Kept for tests and simple callers. */
+export function toChatMessages(path: MessageNode[], system: string | null, currentModelRef?: string): ChatMessage[] {
+  return assembleContext({ prompts: { global: system, project: null, chatSystem: null }, path, summary: null, modelRef: currentModelRef ?? "" }).messages;
 }
 
-/** Flatten the active path into provider messages. Assistant turns with no text (errors) are skipped. */
-export function toChatMessages(path: MessageNode[], system: string | null, currentModelRef?: string): ChatMessage[] {
-  const out: ChatMessage[] = [];
-  const note = currentModelRef ? modelSwitchNote(path, currentModelRef) : null;
-  // one system message: some local chat templates handle only a single leading system turn
-  const systemText = [system, note].filter(Boolean).join("\n\n");
-  if (systemText) out.push({ role: "system", content: systemText });
-  for (const n of path) {
-    if (n.role === "user") out.push({ role: "user", content: nodeText(n) });
-    else if (n.role === "assistant") {
-      const text = nodeText(n);
-      if (text) out.push({ role: "assistant", content: text });
-    }
-  }
-  return out;
-}
+export { modelSwitchNote };
 
 class HttpError extends Error {
   constructor(
@@ -123,6 +97,8 @@ interface Ctx {
   search: () => SearchSettings;
   /** current deep research budget (config.yaml `research:`) */
   researchBudget: () => ResearchBudget;
+  context: ContextService;
+  projects: Projects;
 }
 
 interface ResolvedModel {
@@ -195,11 +171,22 @@ function withErrors(fn: (c: Context, ctx: Ctx) => Promise<Response>) {
 async function userTurn(
   c: Context,
   ctx: Ctx,
-  args: { conversation: Conversation | null; parentId: string | null; text: string; modelRef: string; effort?: Effort; webSearch?: WebSearchMode; research?: boolean },
+  args: {
+    conversation: Conversation | null;
+    parentId: string | null;
+    text: string;
+    modelRef: string;
+    effort?: Effort;
+    webSearch?: WebSearchMode;
+    research?: boolean;
+    projectId?: string | null;
+    systemPrompt?: string | null;
+  },
 ): Promise<Response> {
   const { store, providers } = ctx;
   const rm = await resolveModel(providers, args.modelRef);
-  let conversation = args.conversation ?? store.createConversation(titleFrom(args.text));
+  if (!args.conversation && args.projectId && !ctx.projects.exists(args.projectId)) throw new HttpError(404, "project not found");
+  let conversation = args.conversation ?? store.createConversation(titleFrom(args.text), { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt?.trim() || null });
   const userNode = store.insertNode({
     conversationId: conversation.id,
     parentId: args.parentId,
@@ -226,7 +213,17 @@ export const handleSend = withErrors(async (c, ctx) => {
     parentId = body.parentId !== undefined ? body.parentId : conversation.activeLeafId;
     if (parentId) visibleNode(ctx.store, conversation, parentId);
   }
-  return userTurn(c, ctx, { conversation, parentId, text: body.text, modelRef: body.modelRef, effort: body.effort, webSearch: body.webSearch, research: body.research });
+  return userTurn(c, ctx, {
+    conversation,
+    parentId,
+    text: body.text,
+    modelRef: body.modelRef,
+    effort: body.effort,
+    webSearch: body.webSearch,
+    research: body.research,
+    projectId: body.projectId,
+    systemPrompt: body.systemPrompt,
+  });
 });
 
 export const handleEdit = withErrors(async (c, ctx) => {
@@ -257,7 +254,7 @@ export const handleRetry = withErrors(async (c, ctx) => {
 /** Create an assistant node under `userNode`, make it the active leaf, and stream the reply into it. */
 function streamReply(
   c: Context,
-  { store, providers, search, researchBudget }: Ctx,
+  ctx: Ctx,
   args: {
     conversation: Conversation;
     userNode: MessageNode;
@@ -268,6 +265,7 @@ function streamReply(
     emitUser: boolean;
   },
 ): Response {
+  const { store, providers, search, researchBudget, context } = ctx;
   const { userNode, rm, effort } = args;
   const assistantNode = store.insertNode({
     conversationId: args.conversation.id,
@@ -279,10 +277,7 @@ function streamReply(
   });
   const conversation = store.updateConversation(args.conversation.id, { activeLeafId: assistantNode.id })!;
   const path = activePath(store.visibleNodes(conversation), userNode.id);
-  const messages = toChatMessages(path, readGlobalAgentsMd(), rm.ref);
-  // Provider state of the answer this turn continues (same model only), e.g. a Claude Code session to fork.
-  const prev = path.at(-2);
-  const resume = prev?.role === "assistant" && prev.modelRef === rm.ref && prev.providerState ? prev.providerState : undefined;
+  const prompts = context.promptParts(conversation, null, rm.ref);
   const override = providers.override(rm.ref);
   const providerType = providers.typeOf(rm.providerId);
   // Anthropic requires max_tokens; others use their own default unless overridden
@@ -303,6 +298,43 @@ function streamReply(
     await send({ type: "conversation", conversation });
     if (args.emitUser) await send({ type: "user_node", node: userNode });
     await send({ type: "assistant_node", node: assistantNode });
+
+    // ---- context (DESIGN.md §6.1), compacting first when it would overflow (§6.5)
+    let summary = context.summaryOn(conversation, path);
+    const provider = providers.get(rm.providerId);
+    const win = await context.windowInfo(rm.model, provider);
+    {
+      const pre = assembleContext({ prompts, path, summary, modelRef: rm.ref });
+      const m = await context.measure(pre, rm.model, provider, { signal: abort.signal });
+      const keep = providers.config.compaction.keepTurns;
+      if (win.autoCompactAt && m.total > win.autoCompactAt && compactablePrefix(pre.history, keep).length) {
+        await send({ type: "compaction", status: "running" });
+        try {
+          const node = await runCompaction(ctx, conversation, path, { auto: true, chatModelRef: rm.ref }, abort.signal);
+          if (node) summary = node;
+          await send({ type: "compaction", status: "done", node: node ?? undefined });
+        } catch (err) {
+          await send({ type: "compaction", status: "error", error: abort.signal.aborted ? "stopped" : (err as Error).message });
+        }
+      }
+    }
+    let assembled = assembleContext({ prompts, path, summary, modelRef: rm.ref });
+    let messages = assembled.messages;
+    // Provider state of the answer this turn continues (same model only), e.g. a Claude Code session to fork.
+    // A session from before a compaction still holds the full history, so it isn't resumed.
+    const prev = path.at(-2);
+    const resume =
+      prev?.role === "assistant" && prev.modelRef === rm.ref && prev.providerState && !(summary && prev.createdAt < summary.createdAt)
+        ? prev.providerState
+        : undefined;
+    const recordEstimate = async () => {
+      const heuristic = heuristicTotal(assembled);
+      const m = await context.measure(assembled, rm.model, provider, { signal: abort.signal }).catch(() => null);
+      store.setContextEstimate(assistantNode.id, heuristic, m?.total ?? heuristic);
+      const prev = previousSample(assembled, rm.ref);
+      // only when the session is actually resumed does it carry the previous answer's thinking
+      return { heuristic, prev: prev && resume && keepsThinking(providerType) ? { ...prev, heuristic: prev.heuristic - prev.thinking } : prev };
+    };
 
     if (args.research) {
       // ---- deep research: plan → gather → report, all on the chosen model (DESIGN.md §5.3)
@@ -433,9 +465,8 @@ function streamReply(
         sources = { type: "sources", query, provider: r.provider, results: r.results };
         await send({ type: "search", status: "done", query, provider: r.provider, results: r.results });
         if (r.results.length) {
-          const block = sourcesBlock(query, r.results);
-          if (messages[0]?.role === "system") messages[0] = { ...messages[0], content: `${messages[0].content}\n\n${block}` };
-          else messages.unshift({ role: "system", content: block });
+          assembled = assembleContext({ prompts, path, summary, modelRef: rm.ref, sourcesBlock: sourcesBlock(query, r.results) });
+          messages = assembled.messages;
         }
       } catch (err) {
         const error = abort.signal.aborted ? "stopped" : (err as Error).message;
@@ -444,6 +475,7 @@ function streamReply(
       }
     }
 
+    const sent = await recordEstimate();
     let text = "";
     let thinking = "";
     let usage: Usage | undefined;
@@ -503,6 +535,7 @@ function streamReply(
     if (text) content.push({ type: "text", text });
     const finished = store.finishNode(assistantNode.id, { content, usage, stopReason, error, providerState });
 
+    if (usage && !usage.estimated && usage.inputTokens > 0) store.recordCalibration(rm.ref, { heuristic: sent.heuristic, reported: usage.inputTokens, prev: sent.prev });
     if (usage) {
       store.insertUsage({
         conversationId: conversation.id,
@@ -535,23 +568,29 @@ export const handleBranch = withErrors(async (c, { store }) => {
   const body = await parse(c, BranchBody);
   const conversation = liveConversation(store, body.conversationId);
   const node = visibleNode(store, conversation, c.req.param("id")!);
-  const branch = store.branchConversation(node.id, conversation.title);
+  const branch = store.branchConversation(node.id, conversation.title, conversation);
   return c.json(branch, 201);
 });
 
 const PatchConversation = z
-  .object({ title: z.string().min(1).max(200).optional(), activeLeafId: z.string().optional() })
-  .refine((b) => b.title !== undefined || b.activeLeafId !== undefined, "nothing to update");
+  .object({
+    title: z.string().min(1).max(200).optional(),
+    activeLeafId: z.string().optional(),
+    projectId: z.string().nullable().optional(),
+    systemPrompt: z.string().max(200_000).nullable().optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
-export const handlePatchConversation = withErrors(async (c, { store }) => {
+export const handlePatchConversation = withErrors(async (c, { store, projects }) => {
   const body = await parse(c, PatchConversation);
   const conversation = liveConversation(store, c.req.param("id")!);
   if (body.activeLeafId) visibleNode(store, conversation, body.activeLeafId);
+  if (body.projectId && !projects.exists(body.projectId)) throw new HttpError(404, "project not found");
   const updated = store.updateConversation(
     conversation.id,
-    { title: body.title, activeLeafId: body.activeLeafId },
-    // switching versions isn't new activity; renaming is
-    { touch: body.title !== undefined },
+    { title: body.title, activeLeafId: body.activeLeafId, projectId: body.projectId, systemPrompt: body.systemPrompt },
+    // switching versions isn't new activity; renaming, moving or a new system prompt is
+    { touch: body.title !== undefined || body.projectId !== undefined || body.systemPrompt !== undefined },
   );
   return c.json(updated);
 });

@@ -38,6 +38,26 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Defaults" }),
+  user: z
+    .looseObject({
+      name: z.string().optional().meta({ title: "Your name", description: "Fills {{user.name}} in prompts." }),
+    })
+    .prefault({})
+    .meta({ title: "You" }),
+  compaction: z
+    .looseObject({
+      auto: z.boolean().default(true).meta({ title: "Compact automatically", description: "Summarize older turns before a send that would fill the context." }),
+      threshold: z
+        .number()
+        .min(0.3)
+        .max(0.98)
+        .default(0.8)
+        .meta({ title: "Auto-compact at", description: "Share of the usable window (after the answer's reserve), e.g. 0.8 = 80%." }),
+      keepTurns: z.number().int().min(1).max(50).default(4).meta({ title: "Turns kept verbatim", description: "The most recent turns are never summarized." }),
+      model: z.string().optional().meta({ title: "Summarizer model", description: "Defaults to the chat's own model.", widget: "model" }),
+    })
+    .prefault({})
+    .meta({ title: "Compaction" }),
 });
 
 const BUILT_IN_IDS = new Set(["ollama", "anthropic", "openai", "claude-code"]);
@@ -97,12 +117,21 @@ export interface ProviderConfig {
   options: Record<string, unknown>;
 }
 
+export interface CompactionConfig {
+  auto: boolean;
+  threshold: number;
+  keepTurns: number;
+  model: string | null;
+}
+
 export interface AppConfig {
   host: string;
   port: number;
   defaultModel: string | null;
   defaultEffort: Effort;
   maxOutputTokens: number;
+  userName: string | null;
+  compaction: CompactionConfig;
   providers: ProviderConfig[];
   modelOverrides: Record<string, ModelOverride>;
 }
@@ -157,6 +186,8 @@ function derive(
     defaultModel: cfg.defaults.model ?? null,
     defaultEffort: cfg.defaults.effort,
     maxOutputTokens: cfg.defaults.maxOutputTokens,
+    userName: cfg.user.name ?? null,
+    compaction: { auto: cfg.compaction.auto, threshold: cfg.compaction.threshold, keepTurns: cfg.compaction.keepTurns, model: cfg.compaction.model ?? null },
     providers,
     modelOverrides: models.overrides,
   };

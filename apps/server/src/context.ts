@@ -1,0 +1,386 @@
+// Context assembly and the context meter (DESIGN.md §6.1, §6.2).
+// One assembler builds both what a model is sent and what the meter shows, so they can't disagree.
+// Order (stable parts first, for prompt caching): global AGENTS.md → project AGENTS.md → project modules
+// → chat-level system prompt → model-switch note → compaction summary → [web sources] → history → draft.
+import {
+  estimateTokens,
+  MESSAGE_OVERHEAD_TOKENS,
+  nodeText,
+  type ChatMessage,
+  type CompactionInfo,
+  type ContextItem,
+  type ContextSegment,
+  type ContextView,
+  type Conversation,
+  type MessageNode,
+  type ModelInfo,
+  type Provider,
+  type TokenMethod,
+} from "@myllama/core";
+import type { AppConfig } from "./config.ts";
+import type { Store } from "./db.ts";
+import type { Projects } from "./projects.ts";
+import type { Providers } from "./providers.ts";
+
+export interface PromptParts {
+  global: string | null;
+  project: { name: string; agents: string; modules: Array<{ file: string; title: string; text: string }> } | null;
+  chatSystem: string | null;
+}
+
+export interface AssembleArgs {
+  prompts: PromptParts;
+  /** active path: root → the last node before the answer (the user message when sending) */
+  path: MessageNode[];
+  /** compaction in effect (its parent is on the path) */
+  summary: MessageNode | null;
+  modelRef: string;
+  /** web search results block for this turn */
+  sourcesBlock?: string | null;
+  /** composer text not sent yet (meter only) */
+  draft?: string | null;
+}
+
+export interface Assembled {
+  messages: ChatMessage[];
+  /** heuristic token counts per segment */
+  segments: ContextSegment[];
+  /** the part of the path sent verbatim (after the compaction cut) */
+  history: MessageNode[];
+  /** when the compaction in effect was made */
+  summaryAt?: string;
+}
+
+/**
+ * When earlier answers in the history came from other models, tell the current model so it doesn't
+ * adopt their identity ("I'm Flint…") from the transcript.
+ */
+export function modelSwitchNote(path: MessageNode[], currentModelRef: string): string | null {
+  const others = [
+    ...new Set(
+      path
+        .filter((n) => n.role === "assistant" && n.modelRef && n.modelRef !== currentModelRef && nodeText(n))
+        .map((n) => n.modelRef!.replace(/^[^:]+:/, "")),
+    ),
+  ];
+  if (!others.length) return null;
+  const current = currentModelRef.replace(/^[^:]+:/, "");
+  return (
+    `Note: this conversation switched models. Earlier assistant replies were written by a different model ` +
+    `(${others.join(", ")}). You are ${current}, now answering. If asked who or what you are, answer as ` +
+    `yourself and do not adopt the identity claimed in earlier replies.`
+  );
+}
+
+export function summaryText(node: MessageNode): string {
+  return nodeText(node);
+}
+
+export function compactionInfo(node: MessageNode): CompactionInfo | undefined {
+  return node.content.find((p): p is Extract<MessageNode["content"][number], { type: "compaction" }> => p.type === "compaction")?.info;
+}
+
+/** The newest compaction whose cut point lies on `path`, and the index of that cut. */
+export function summaryFor(path: MessageNode[], summaries: MessageNode[]): { summary: MessageNode; cut: number } | null {
+  const index = new Map(path.map((n, i) => [n.id, i]));
+  let best: { summary: MessageNode; cut: number } | null = null;
+  for (const s of summaries) {
+    const cut = s.parentId ? index.get(s.parentId) : undefined;
+    if (cut === undefined) continue;
+    if (!best || cut > best.cut || (cut === best.cut && s.createdAt > best.summary.createdAt)) best = { summary: s, cut };
+  }
+  return best;
+}
+
+function preview(text: string, max = 60): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+export const SUMMARY_HEADING = "# Summary of the earlier conversation";
+
+export function assembleContext(a: AssembleArgs): Assembled {
+  const segments: ContextSegment[] = [];
+  const system: string[] = [];
+  const add = (kind: ContextSegment["kind"], label: string, text: string, items?: ContextItem[]) => {
+    if (!text.trim()) return;
+    system.push(text);
+    segments.push({ kind, label, tokens: estimateTokens(text), items });
+  };
+
+  if (a.prompts.global) add("global", "AGENTS.md", a.prompts.global, [{ label: "~/.myllama/AGENTS.md", tokens: estimateTokens(a.prompts.global), file: "AGENTS.md" }]);
+  const proj = a.prompts.project;
+  if (proj?.agents) add("project", `Project: ${proj.name}`, proj.agents);
+  if (proj?.modules.length) {
+    const text = proj.modules.map((m) => m.text).join("\n\n");
+    add(
+      "module",
+      `Prompt modules (${proj.modules.length})`,
+      text,
+      proj.modules.map((m) => ({ label: m.title, tokens: estimateTokens(m.text), file: m.file })),
+    );
+  }
+  if (a.prompts.chatSystem?.trim()) add("chat_system", "Chat system prompt", a.prompts.chatSystem.trim());
+
+  const cut = a.summary ? a.path.findIndex((n) => n.id === a.summary!.parentId) : -1;
+  const history = cut >= 0 ? a.path.slice(cut + 1) : a.path;
+  const note = modelSwitchNote(history, a.modelRef);
+  if (note) add("note", "Model switch note", note);
+  if (a.summary) {
+    const info = compactionInfo(a.summary);
+    add(
+      "summary",
+      `Summary of ${info?.messages ?? "earlier"} messages`,
+      `${SUMMARY_HEADING}\n\nThe conversation before the messages below was compacted into this summary.\n\n${summaryText(a.summary)}`,
+    );
+  }
+  if (a.sourcesBlock) add("sources", "Web sources", a.sourcesBlock);
+
+  const messages: ChatMessage[] = [];
+  // one system message: some local chat templates handle only a single leading system turn
+  if (system.length) messages.push({ role: "system", content: system.join("\n\n") });
+
+  const turns: ContextItem[] = [];
+  let turn: ContextItem | null = null;
+  for (const n of history) {
+    const text = nodeText(n);
+    if (n.role === "user") {
+      messages.push({ role: "user", content: text });
+      turn = { label: preview(text) || "(empty)", tokens: estimateTokens(text) + MESSAGE_OVERHEAD_TOKENS, nodeId: n.id };
+      turns.push(turn);
+    } else if (n.role === "assistant" && text) {
+      messages.push({ role: "assistant", content: text });
+      const t = estimateTokens(text) + MESSAGE_OVERHEAD_TOKENS;
+      if (turn) turn.tokens += t;
+      else turns.push({ label: "(answer)", tokens: t, nodeId: n.id });
+    }
+  }
+  if (turns.length) {
+    segments.push({
+      kind: "history",
+      label: `History (${turns.length} turn${turns.length === 1 ? "" : "s"})`,
+      tokens: turns.reduce((s, t) => s + t.tokens, 0),
+      // largest first, so it's obvious what to drop
+      items: [...turns].sort((x, y) => y.tokens - x.tokens),
+    });
+  }
+  if (a.draft?.trim()) {
+    messages.push({ role: "user", content: a.draft });
+    segments.push({ kind: "draft", label: "Your message", tokens: estimateTokens(a.draft) + MESSAGE_OVERHEAD_TOKENS });
+  }
+  // framing for the system message and the request itself
+  if (segments[0] && messages[0]?.role === "system") segments[0].tokens += MESSAGE_OVERHEAD_TOKENS + 3;
+  return { messages, segments, history, summaryAt: a.summary?.createdAt };
+}
+
+/** Providers whose next turn resumes a session that keeps earlier thinking (so it counts as input). */
+export function keepsThinking(providerType: string | undefined): boolean {
+  return providerType === "claude-code";
+}
+
+/** Total heuristic tokens of an assembled context. */
+export function heuristicTotal(a: Assembled): number {
+  return a.segments.reduce((n, s) => n + s.tokens, 0);
+}
+
+/**
+ * The latest answer by this model on the verbatim history whose context we estimated and the provider
+ * counted: the anchor for incremental counts.
+ */
+export function previousSample(
+  a: Assembled,
+  modelRef: string,
+): { heuristic: number; reported: number; createdAt: string; thinking: number } | null {
+  for (let i = a.history.length - 1; i >= 0; i--) {
+    const n = a.history[i]!;
+    if (n.role !== "assistant" || n.modelRef !== modelRef || !n.usage || n.usage.estimated || !n.contextEstimate || !(n.usage.inputTokens > 0)) continue;
+    // (a compaction since then is fine: the removed part is subtracted at the model's ratio)
+    return { heuristic: n.contextEstimate, reported: n.usage.inputTokens, createdAt: n.createdAt, thinking: estimateTokens(nodeText(n, "thinking")) };
+  }
+  return null;
+}
+
+/** Messages that "Compact now" would summarize: everything before the last `keepTurns` user turns. */
+export function compactablePrefix(history: MessageNode[], keepTurns: number): MessageNode[] {
+  const userIdx = history.map((n, i) => (n.role === "user" ? i : -1)).filter((i) => i >= 0);
+  if (userIdx.length <= keepTurns) return [];
+  const cutAt = userIdx[userIdx.length - keepTurns]!;
+  const prefix = history.slice(0, cutAt).filter((n) => n.role === "user" || (n.role === "assistant" && nodeText(n)));
+  return prefix.length >= 2 ? history.slice(0, cutAt) : [];
+}
+
+// ---------- measuring ----------
+
+interface CountCacheEntry {
+  at: number;
+  tokens: number;
+}
+
+const countCache = new Map<string, CountCacheEntry>();
+
+function cacheKey(modelRef: string, messages: ChatMessage[]): string {
+  // cheap fingerprint: lengths + edges of every message (full JSON hashing per keystroke would be wasteful)
+  return `${modelRef}|${messages.map((m) => `${m.role}:${m.content.length}:${m.content.slice(0, 64)}:${m.content.slice(-64)}`).join("|")}`;
+}
+
+export interface WindowInfo {
+  window: number | null;
+  source: ContextView["windowSource"];
+  reserve: number;
+  autoCompactAt: number | null;
+}
+
+export class ContextService {
+  constructor(
+    private readonly deps: {
+      store: Store;
+      providers: Providers;
+      projects: Projects;
+      config: () => AppConfig;
+      globalPrompt: () => string | null;
+    },
+  ) {}
+
+  promptParts(conv: Pick<Conversation, "projectId" | "systemPrompt"> | null, projectId: string | null | undefined, modelRef: string): PromptParts {
+    const cfg = this.deps.config();
+    const pid = conv?.projectId ?? projectId ?? null;
+    let project: PromptParts["project"] = null;
+    if (pid) {
+      try {
+        project = this.deps.projects.promptFor(pid, modelRef, { userName: cfg.userName });
+      } catch {
+        project = null; // a broken project folder shouldn't stop the chat
+      }
+    }
+    return { global: this.deps.globalPrompt(), project, chatSystem: conv?.systemPrompt ?? null };
+  }
+
+  /** Compaction in effect for a path of this conversation. */
+  summaryOn(conv: Conversation | null, path: MessageNode[]): MessageNode | null {
+    if (!conv) return null;
+    return summaryFor(path, this.deps.store.summaryNodes(conv.id))?.summary ?? null;
+  }
+
+  async windowInfo(model: ModelInfo, provider: Provider | undefined): Promise<WindowInfo> {
+    const { providers } = this.deps;
+    const cfg = this.deps.config();
+    const o = providers.override(model.ref);
+    let window: number | null = model.contextWindow ?? null;
+    let source: WindowInfo["source"] = window ? "model" : null;
+    if (o?.numCtx || o?.contextWindow) source = "override";
+    else if (provider?.runtimeContextWindow) {
+      const rt = await provider.runtimeContextWindow(model.model).catch(() => undefined);
+      if (rt) {
+        window = rt;
+        source = "runtime";
+      }
+    }
+    const type = providers.typeOf(model.provider);
+    let reserve: number;
+    if (o?.maxOutputTokens) reserve = o.maxOutputTokens;
+    else if (type === "anthropic") reserve = Math.min(cfg.maxOutputTokens, model.maxOutput ?? cfg.maxOutputTokens);
+    // others don't reserve output space up front; keep room for a typical long answer
+    else reserve = Math.min(model.maxOutput ?? 8192, type === "ollama" ? 4096 : 8192);
+    if (window) reserve = Math.min(reserve, Math.floor(window * (type === "anthropic" ? 0.4 : 0.25)));
+    const autoCompactAt = window && cfg.compaction.auto ? Math.floor((window - reserve) * cfg.compaction.threshold) : null;
+    return { window, source, reserve, autoCompactAt };
+  }
+
+  /**
+   * Correct heuristic counts: exact provider count where available (Anthropic count_tokens), else the
+   * ratio between what the provider reported and what we estimated for the last answer from this model
+   * on this path (or for this model anywhere), else the plain heuristic.
+   */
+  async measure(
+    assembled: Assembled,
+    model: ModelInfo,
+    provider: Provider | undefined,
+    opts: { exact?: boolean; signal?: AbortSignal } = {},
+  ): Promise<{ total: number; method: TokenMethod; scale: number }> {
+    const draft = assembled.segments.find((s) => s.kind === "draft");
+    const heuristic = assembled.segments.reduce((s, x) => s + x.tokens, 0);
+    const withoutDraft = draft ? assembled.messages.slice(0, -1) : assembled.messages;
+    const baseHeuristic = heuristic - (draft?.tokens ?? 0);
+
+    if (opts.exact !== false && provider?.countTokens && withoutDraft.length && withoutDraft.some((m) => m.role !== "system")) {
+      const key = cacheKey(model.ref, withoutDraft);
+      let exact = countCache.get(key);
+      if (!exact || Date.now() - exact.at > 10 * 60_000) {
+        try {
+          const tokens = await provider.countTokens({ model: model.model, messages: withoutDraft }, opts.signal);
+          exact = { at: Date.now(), tokens };
+          countCache.set(key, exact);
+          if (countCache.size > 200) countCache.delete(countCache.keys().next().value!);
+        } catch {
+          exact = undefined;
+        }
+      }
+      if (exact) {
+        const scale = baseHeuristic > 0 ? exact.tokens / baseHeuristic : 1;
+        return { total: exact.tokens + Math.round((draft?.tokens ?? 0) * scale), method: "count_tokens", scale };
+      }
+    }
+
+    // incremental: what the provider counted for the last send on this path, plus the growth since
+    const cal = this.deps.store.calibration(model.ref);
+    const ratio = cal?.ratio ?? 1;
+    const prev = previousSample(assembled, model.ref);
+    // a resumed Claude Code session also holds the previous answer's thinking, which we don't send
+    const extra = prev && keepsThinking(this.deps.providers.typeOf(model.provider)) ? prev.thinking : 0;
+    let total: number | null = null;
+    if (prev && heuristic >= prev.heuristic * 0.5) total = Math.round(prev.reported + (heuristic - prev.heuristic + extra) * ratio);
+    // without an anchor, the learned ratio (which absorbs per-turn overhead) is kept to plausible tokenizer differences
+    else if (cal) total = Math.round(heuristic * Math.min(1.2, Math.max(0.85, ratio)) + cal.offset);
+    if (total === null || total <= 0) return { total: heuristic, method: "heuristic", scale: 1 };
+    return { total, method: "calibrated", scale: heuristic > 0 ? total / heuristic : 1 };
+  }
+
+  /** The meter's view of the next send. */
+  async view(args: {
+    conv: Conversation | null;
+    path: MessageNode[];
+    projectId?: string | null;
+    /** for a chat not created yet */
+    systemPrompt?: string | null;
+    model: ModelInfo;
+    draft?: string;
+    includeMessages?: boolean;
+  }): Promise<ContextView> {
+    const { conv, path, model } = args;
+    const provider = this.deps.providers.get(model.provider);
+    const summary = this.summaryOn(conv, path);
+    const assembled = assembleContext({
+      prompts: this.promptParts(conv ?? { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt ?? null }, args.projectId, model.ref),
+      path,
+      summary,
+      modelRef: model.ref,
+      draft: args.draft,
+    });
+    const [measured, win] = await Promise.all([this.measure(assembled, model, provider), this.windowInfo(model, provider)]);
+    const segments = assembled.segments.map((s) => ({
+      ...s,
+      tokens: Math.round(s.tokens * measured.scale),
+      items: s.items?.map((i) => ({ ...i, tokens: Math.round(i.tokens * measured.scale) })),
+    }));
+    const last = [...path].reverse().find((n) => n.role === "assistant" && n.usage && !n.usage.estimated);
+    const info = summary ? compactionInfo(summary) : undefined;
+    return {
+      modelRef: model.ref,
+      window: win.window,
+      windowSource: win.source,
+      outputReserve: win.reserve,
+      autoCompactAt: win.autoCompactAt,
+      total: measured.total,
+      method: measured.method,
+      segments,
+      fits: win.window ? measured.total + win.reserve <= win.window : true,
+      compaction: summary && info ? { nodeId: summary.id, upToNodeId: summary.parentId!, createdAt: summary.createdAt, info } : null,
+      compactableMessages: compactablePrefix(assembled.history, this.deps.config().compaction.keepTurns).filter((n) => n.role !== "summary").length,
+      lastReported: last
+        ? { nodeId: last.id, modelRef: last.modelRef, inputTokens: last.usage!.inputTokens, predicted: last.contextPredicted }
+        : undefined,
+      messages: args.includeMessages ? assembled.messages : undefined,
+    };
+  }
+}
+

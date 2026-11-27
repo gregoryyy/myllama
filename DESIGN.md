@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M3 are implemented (see README.md); M4 onward is not.
+project documents, token statistics). M1–M4 are implemented (see README.md); M5 onward is not.
 
 ---
 
@@ -566,6 +566,13 @@ Each segment is tagged with its source so the meter and "View context" can show 
   and OpenAI a local estimate (model tokenizer when known, otherwise a chars/4 heuristic marked "≈"),
   corrected after each response from the provider's reported usage (`prompt_eval_count` for Ollama,
   `usage.input_tokens` for the APIs).
+  *As built (M4):* no local tokenizers. Each answer stores the heuristic size of what it was sent;
+  the next estimate is that answer's reported input tokens plus the heuristic growth since, scaled
+  by a per-model ratio learned from consecutive sends (so fixed overhead such as chat templates or
+  Claude Code's own prompt cancels out). A per-model offset covers the first send of a chat. Measured:
+  within 2% from the third turn, 10–15% on a chat's first send. Ollama's window is read from
+  `/api/ps` (the context the model was actually loaded with). For Claude Code, a resumed session also
+  holds the previous answer's thinking, which is added to the growth.
 
 ### 6.3 Projects: modular prompts
 
@@ -616,6 +623,11 @@ A project is a folder:
 - **Provider-native**: for Anthropic, optionally use server-side compaction (beta) instead; for Claude
   Code / Codex the agent compacts itself and myllama only shows it.
 - The meter shows before/after; a "compacted here" divider in the chat can be expanded.
+- *As built (M4):* the summary node is a child of the last summarized node (never on a visible
+  path); a path uses the newest summary whose cut lies on it, so editing above the cut sends the full
+  history again. Repeated compactions fold the previous summary in. Histories larger than the
+  summarizer's window are summarized in chunks. A Claude Code session started before the compaction
+  is not resumed (it still holds the full history). Provider-native compaction is not used yet.
 
 ### 6.6 Token and usage statistics
 

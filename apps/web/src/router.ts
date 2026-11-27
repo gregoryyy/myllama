@@ -1,4 +1,4 @@
-// Tiny history-API router: "/" (new chat) and "/c/:id".
+// Tiny history-API router: "/" (new chat), "/c/:id", "/p/:project" (project page), "/p/:project/new", "/settings/:tab".
 import { useSyncExternalStore } from "react";
 
 const listeners = new Set<() => void>();
@@ -17,12 +17,17 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-export type Route = { page: "chat"; conversationId: string | null } | { page: "settings"; tab: string | null };
+export type Route =
+  | { page: "chat"; conversationId: string | null; /** new chat in this project */ projectId?: string }
+  | { page: "settings"; tab: string | null }
+  | { page: "project"; projectId: string };
 
 export function useRoute(): Route {
   const path = useSyncExternalStore(subscribe, () => location.pathname);
   const settings = /^\/settings(?:\/([\w-]+))?/.exec(path);
   if (settings) return { page: "settings", tab: settings[1] ?? null };
+  const project = /^\/p\/([a-z0-9][a-z0-9-]*)(\/new)?\/?$/.exec(path);
+  if (project) return project[2] ? { page: "chat", conversationId: null, projectId: project[1]! } : { page: "project", projectId: project[1]! };
   return { page: "chat", conversationId: /^\/c\/([\w-]+)/.exec(path)?.[1] ?? null };
 }
 

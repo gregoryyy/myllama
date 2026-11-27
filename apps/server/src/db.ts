@@ -77,6 +77,29 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE nodes ADD COLUMN provider_state TEXT;
   `,
+  // v5 (M4): chat-level system prompt; the meter's estimate of what each answer was sent, to compare
+  // with the provider's reported input tokens; per-model correction of the heuristic; file versions.
+  `
+  ALTER TABLE conversations ADD COLUMN system_prompt TEXT;
+  CREATE INDEX conversations_project ON conversations(project_id);
+  ALTER TABLE nodes ADD COLUMN context_estimate INTEGER;  -- heuristic count of what was sent
+  ALTER TABLE nodes ADD COLUMN context_predicted INTEGER; -- what the meter showed (exact or calibrated)
+  CREATE TABLE token_calibration (
+    model_ref TEXT PRIMARY KEY,
+    ratio REAL NOT NULL,          -- provider tokens per heuristic token
+    offset REAL NOT NULL DEFAULT 0, -- fixed per-request tokens (chat template, hidden system text)
+    samples INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE file_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    path TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    text TEXT NOT NULL
+  );
+  CREATE INDEX file_versions_path ON file_versions(path, id);
+  `,
 ];
 
 export function newId(): string {
@@ -98,6 +121,7 @@ function toConversation(r: Row): Conversation {
     id: r.id as string,
     title: r.title as string,
     projectId: (r.project_id as string | null) ?? null,
+    systemPrompt: (r.system_prompt as string | null) ?? null,
     rootId: (r.root_id as string | null) ?? null,
     activeLeafId: (r.active_leaf_id as string | null) ?? null,
     branchedFrom: (r.branched_from as string | null) ?? null,
@@ -116,6 +140,8 @@ function toNode(r: Row): MessageNode {
     modelRef: (r.model_ref as string | null) ?? undefined,
     effort: (r.effort as MessageNode["effort"] | null) ?? undefined,
     providerState: json(r.provider_state),
+    contextEstimate: (r.context_estimate as number | null) ?? undefined,
+    contextPredicted: (r.context_predicted as number | null) ?? undefined,
     think: json(r.think),
     usage: json(r.usage),
     stopReason: (r.stop_reason as MessageNode["stopReason"] | null) ?? undefined,
@@ -165,23 +191,35 @@ export class Store {
 
   createConversation(
     title: string,
-    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string } = {},
+    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null } = {},
   ): Conversation {
     const t = now();
     const id = newId();
     this.db
       .prepare(
-        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, title, opts.branchedFrom ?? null, opts.rootId ?? null, opts.activeLeafId ?? null, t, t);
+      .run(id, title, opts.branchedFrom ?? null, opts.rootId ?? null, opts.activeLeafId ?? null, opts.projectId ?? null, opts.systemPrompt ?? null, t, t);
     return this.getConversation(id)!;
   }
 
   /** Branch at `nodeId`: a new conversation whose history is the path up to that node (shared, not copied). */
-  branchConversation(nodeId: string, title: string): Conversation {
+  branchConversation(nodeId: string, title: string, from?: Conversation): Conversation {
     const path = this.ancestors(nodeId);
-    return this.createConversation(title, { branchedFrom: nodeId, rootId: path[0]?.id, activeLeafId: nodeId });
+    // a branch stays in its project and keeps its chat-level system prompt
+    return this.createConversation(title, {
+      branchedFrom: nodeId,
+      rootId: path[0]?.id,
+      activeLeafId: nodeId,
+      projectId: from?.projectId ?? null,
+      systemPrompt: from?.systemPrompt ?? null,
+    });
+  }
+
+  /** Detach chats from a project that was removed. */
+  clearProject(projectId: string): void {
+    this.db.prepare("UPDATE conversations SET project_id = NULL WHERE project_id = ?").run(projectId);
   }
 
   /** Path root → nodeId, following parent links across conversations. */
@@ -229,16 +267,25 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId">>,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt">>,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
     if (!cur) return undefined;
+    // undefined: keep; null clears projectId / systemPrompt
     const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
     const next = { ...cur, ...defined };
     this.db
-      .prepare("UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, updated_at = ? WHERE id = ?")
-      .run(next.title, next.activeLeafId, next.rootId, opts.touch === false ? cur.updatedAt : now(), id);
+      .prepare("UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, updated_at = ? WHERE id = ?")
+      .run(
+        next.title,
+        next.activeLeafId,
+        next.rootId,
+        next.projectId ?? null,
+        next.systemPrompt || null,
+        opts.touch === false ? cur.updatedAt : now(),
+        id,
+      );
     return this.getConversation(id);
   }
 
@@ -337,6 +384,82 @@ export class Store {
         id,
       );
     return this.getNode(id)!;
+  }
+
+  /** The meter's estimate of the context an answer was sent with (compared later with reported usage). */
+  setContextEstimate(id: string, heuristic: number, predicted: number): void {
+    this.db.prepare("UPDATE nodes SET context_estimate = ?, context_predicted = ? WHERE id = ?").run(heuristic, predicted, id);
+  }
+
+  /** Summary nodes of a conversation (compactions), newest first. */
+  summaryNodes(conversationId: string): MessageNode[] {
+    return (
+      this.db
+        .prepare("SELECT * FROM nodes WHERE conversation_id = ? AND role = 'summary' ORDER BY created_at DESC, rowid DESC")
+        .all(conversationId) as Row[]
+    ).map(toNode);
+  }
+
+  // ----- token calibration (heuristic → provider-reported) -----
+
+  calibration(modelRef: string): { ratio: number; offset: number; samples: number } | undefined {
+    return this.db.prepare("SELECT ratio, offset, samples FROM token_calibration WHERE model_ref = ?").get(modelRef) as
+      | { ratio: number; offset: number; samples: number }
+      | undefined;
+  }
+
+  /**
+   * Learn how a model's real token counts relate to the heuristic: reported ≈ offset + ratio × heuristic.
+   * The ratio comes from consecutive sends on one path (the growth between them, so fixed overhead
+   * cancels out); the offset is what's left over.
+   */
+  recordCalibration(modelRef: string, sample: { heuristic: number; reported: number; prev?: { heuristic: number; reported: number } | null }): void {
+    const { heuristic: h, reported: rep, prev } = sample;
+    if (!(h > 0) || !(rep > 0)) return;
+    const cur = this.calibration(modelRef);
+    let ratio = cur?.ratio ?? 1;
+    if (prev && h - prev.heuristic > 50) {
+      const r = (rep - prev.reported) / (h - prev.heuristic);
+      if (r > 0.3 && r < 3) ratio = cur ? ratio * 0.6 + r * 0.4 : r;
+    } else if (!cur && h > 1000) {
+      const r = rep / h;
+      if (r > 0.3 && r < 3) ratio = r;
+    }
+    // the fixed overhead is only measurable on small contexts; on large ones ratio error swamps it
+    let offset = cur?.offset ?? 0;
+    if (h < 3000) {
+      const off = rep - h * ratio;
+      if (Math.abs(off) > Math.max(2000, rep)) return; // e.g. a resumed session holding history we didn't send
+      offset = cur ? offset * 0.6 + off * 0.4 : off;
+    }
+    this.db
+      .prepare(
+        `INSERT INTO token_calibration (model_ref, ratio, offset, samples, updated_at) VALUES (?, ?, ?, 1, ?)
+         ON CONFLICT(model_ref) DO UPDATE SET ratio = excluded.ratio, offset = excluded.offset, samples = samples + 1, updated_at = excluded.updated_at`,
+      )
+      .run(modelRef, ratio, offset, now());
+  }
+
+  // ----- file versions (editor history, DESIGN.md §7.1) -----
+
+  addFileVersion(path: string, hash: string, text: string, keep = 50): void {
+    const last = this.db.prepare("SELECT hash FROM file_versions WHERE path = ? ORDER BY id DESC LIMIT 1").get(path) as { hash: string } | undefined;
+    if (last?.hash === hash) return;
+    this.db.prepare("INSERT INTO file_versions (path, ts, hash, text) VALUES (?, ?, ?, ?)").run(path, now(), hash, text);
+    this.db
+      .prepare("DELETE FROM file_versions WHERE path = ? AND id NOT IN (SELECT id FROM file_versions WHERE path = ? ORDER BY id DESC LIMIT ?)")
+      .run(path, path, keep);
+  }
+
+  fileVersions(path: string): Array<{ id: number; ts: string; hash: string; size: number }> {
+    return this.db
+      .prepare("SELECT id, ts, hash, length(text) AS size FROM file_versions WHERE path = ? ORDER BY id DESC")
+      .all(path) as Array<{ id: number; ts: string; hash: string; size: number }>;
+  }
+
+  fileVersion(path: string, id: number): string | undefined {
+    const r = this.db.prepare("SELECT text FROM file_versions WHERE path = ? AND id = ?").get(path, id) as { text: string } | undefined;
+    return r?.text;
   }
 
   // ----- usage -----

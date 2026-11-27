@@ -36,9 +36,11 @@ Other commands: `pnpm test` (unit tests), `pnpm typecheck`.
 
 Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 
-- `data/myllama.db` — chats (as a message tree) and usage events. Created on first start.
-- `AGENTS.md` — optional global system prompt, sent with every chat.
-- `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`.
+- `data/myllama.db` — chats (as a message tree), usage events, editor history. Created on first start.
+- `AGENTS.md` — optional global system prompt, sent with every chat (Settings → Prompt).
+- `projects/<id>/` — one folder per project: `project.yaml`, `AGENTS.md`, `prompts/*.md` (see below).
+- `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`,
+  `user.name`, `compaction.auto | threshold | keepTurns | model`.
 - `providers.yaml` — per provider: `type` (ollama | anthropic | openai), `enabled`, `baseUrl`,
   `apiKey` (a reference such as `${keychain:anthropic}` or `${env:MY_KEY}`), `api` (responses | chat),
   `refusalFallbacks`, `promptCaching`. Ollama, Anthropic and OpenAI are built in; entries here
@@ -134,6 +136,47 @@ Answers with sources (web search, native search, deep research) get their `[n]` 
   counts as `citation_check` usage. Pages that block automated fetching (HTTP 403) can only be checked
   against their title and snippet, which usually ends as "couldn't verify".
 
+## Projects, prompts and context
+
+**Prompts** are plain markdown files, edited in the built-in editor (Source · Split · Preview, toolbar
+and shortcuts, Tab between table cells, ⌘F find/replace, outline, word/line/token counts). Edits save
+1 s after you stop typing. Edits made elsewhere show up live; if you had unsaved changes too, a banner
+shows the diff and lets you keep yours or take theirs. **History** restores any of the last 50 saves.
+
+What a model is sent, in this order (stable parts first, so prompt caching keeps working):
+
+1. `~/.myllama/AGENTS.md` (Settings → Prompt)
+2. the project's `AGENTS.md`, then its enabled prompt modules in order
+3. the chat's own system prompt (header button, or `/system text`)
+4. a summary of compacted history, if any
+5. web sources, then the history and your message
+
+**Projects** group chats under shared instructions: **+** next to Projects in the sidebar. A project
+page sets the model and effort for new chats, edits `AGENTS.md`, and manages **modules**: optional
+prompt pieces you drag to reorder and switch on or off. A module's frontmatter can limit it to some
+models (`when: ollama:*`). Prompts may use `{{date}}`, `{{project.name}}` and `{{user.name}}`; HTML
+comments are notes for you and are not sent. Move a chat into or out of a project from its header.
+Deleting a project moves its folder to `~/.myllama/.trash/`; its chats stay.
+
+**Context meter**: the ring in the composer shows how much of the model's window the next send will
+use. It turns amber near the auto-compact threshold and red when the send won't fit. Click it for
+the breakdown by part (expand history to see the largest turns), the window, the answer's reserve,
+**View context** (the exact request) and **Compact now**. The numbers come from:
+- Anthropic API models: the provider's own count (`count_tokens`).
+- All others: an estimate anchored to the input tokens the provider reported for the previous
+  answer, plus the growth since then. In tests this was within 2% from the third turn on (Ollama and
+  Claude subscription). A chat's first send is an estimate (typically within 10–15%).
+- Ollama: the window is the context Ollama actually loaded the model with (often far below the
+  trained window), once the model has run.
+
+**Compaction** summarizes older turns into a structured summary (goals, decisions, facts, files, open
+questions) and sends that instead; the last 4 turns always go verbatim. It runs automatically before
+a send that would pass 80% of the usable window, or on demand: **Compact now** in the meter, or
+`/compact [focus]`. Nothing is deleted: the chat shows a "Compacted here" divider that expands to the
+summary, editing or retrying an older message works as before, and branches made earlier are
+unaffected. The summarizer is the chat's model unless `compaction.model` is set; it counts as
+`compaction` usage.
+
 ## Thinking effort
 
 The composer shows a **Think** switch for models whose thinking is on/off (most Ollama models) and an
@@ -148,13 +191,14 @@ The server listens on `127.0.0.1` only and rejects requests whose `Host` or `Ori
 
 ```
 apps/server         Hono server: SQLite store, SSE chat endpoints, settings service, secrets, usage events
-apps/web            React UI: sidebar, chat, composer, model picker (⌘K), settings
+apps/web            React UI: sidebar, chat, composer, model picker (⌘K), projects, context meter, settings
 packages/core       shared types (provider interface, chat events, conversation tree, usage, settings)
 packages/providers  provider adapters: Ollama (native API), Claude subscription (Agent SDK), Anthropic
                     (Messages API), OpenAI (Responses /
                     Chat Completions)
 packages/search     web search providers (SearXNG, Brave, Tavily, DuckDuckGo, Wikipedia)
 packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)
+packages/editor     markdown editor (CodeMirror 6) used for every prompt file
 config.example      sample ~/.myllama files
 ```
 
@@ -179,6 +223,11 @@ config.example      sample ~/.myllama files
   you need it.
 - Only one answer streams at a time.
 - Chat titles are the first line of the first message (model-generated titles come later).
-- Ollama's context length is whatever Ollama defaults to unless `numCtx` is set in `models.yaml`.
+- Ollama's context length is whatever Ollama loads the model with unless `numCtx` is set in
+  `models.yaml`. The meter learns it from Ollama once the model has been loaded.
+- Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
+  not built yet (the config files keep their plain text editor in Settings → Files).
+- The context drawer can't yet exclude a part for one turn, and switching models only re-measures
+  the context; it doesn't preview a different tokenizer.
 - Inline `$…$` math is on; amounts like "$5 per month" are recognised as prices, but unusual
   formats can still be read as math.

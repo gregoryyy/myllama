@@ -1,5 +1,6 @@
 import type { CitationCheckResult } from "./citations.ts";
 export * from "./citations.ts";
+export * from "./tokens.ts";
 // Shared types for myllama: provider interface, normalized chat events, conversation tree, usage.
 // See DESIGN.md §3.1 (providers), §4.5 (conversation tree), §6.6 (usage events).
 
@@ -125,6 +126,10 @@ export interface Provider {
   status(): Promise<ProviderStatus>;
   listModels(): Promise<ModelInfo[]>;
   chat(req: ChatRequest, signal: AbortSignal): AsyncIterable<ChatEvent>;
+  /** exact input tokens for a request, where the provider can count them (Anthropic count_tokens) */
+  countTokens?(req: ChatRequest, signal?: AbortSignal): Promise<number>;
+  /** context length the model actually runs with now, if it differs from its trained window (Ollama) */
+  runtimeContextWindow?(model: string): Promise<number | undefined>;
 }
 
 export function parseModelRef(ref: string): { provider: string; model: string } {
@@ -149,7 +154,22 @@ export type ContentPart =
   /** deep research run that produced this answer (DESIGN.md §5.3) */
   | { type: "research"; state: ResearchState }
   /** claim check of this answer's citations against its sources (citations.ts) */
-  | { type: "citation_check"; result: CitationCheckResult };
+  | { type: "citation_check"; result: CitationCheckResult }
+  /** on a summary node: what this compaction covers (DESIGN.md §6.5) */
+  | { type: "compaction"; info: CompactionInfo };
+
+export interface CompactionInfo {
+  /** last node the summary replaces; the summary node is its child */
+  upToNodeId: string;
+  /** messages summarized (user + assistant) */
+  messages: number;
+  /** estimated context of the summarized part before and after */
+  tokensBefore: number;
+  tokensAfter: number;
+  modelRef: string;
+  focus?: string;
+  auto: boolean;
+}
 
 export type ResearchStepStatus = "pending" | "searching" | "reading" | "writing" | "done" | "error";
 
@@ -195,6 +215,10 @@ export interface MessageNode {
   error?: string;
   /** opaque per-provider state, e.g. the Claude Code session this answer lives in */
   providerState?: Record<string, unknown>;
+  /** the meter's estimate of the context this answer was sent with (server-side bookkeeping) */
+  contextEstimate?: number;
+  /** what the meter showed for that context (exact count or calibrated estimate) */
+  contextPredicted?: number;
   createdAt: string;
 }
 
@@ -202,6 +226,8 @@ export interface Conversation {
   id: string;
   title: string;
   projectId?: string | null;
+  /** chat-level system prompt (DESIGN.md §6.1 item 6) */
+  systemPrompt?: string | null;
   rootId: string | null;
   activeLeafId: string | null;
   branchedFrom?: string | null;
@@ -274,6 +300,10 @@ export interface SendMessageBody {
   webSearch?: WebSearchMode;
   /** run deep research instead of a single answer; searches with the webSearch engine choice */
   research?: boolean;
+  /** project for a new conversation */
+  projectId?: string | null;
+  /** chat-level system prompt for a new conversation */
+  systemPrompt?: string | null;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -283,6 +313,8 @@ export type ServerChatEvent =
   | { type: "assistant_node"; node: MessageNode }
   | { type: "search"; status: "searching" | "done" | "error"; query: string; provider?: string; results?: WebSource[]; error?: string }
   | { type: "research"; state: ResearchState }
+  /** the history is being compacted before this answer (auto compaction) */
+  | { type: "compaction"; status: "running" | "done" | "error"; node?: MessageNode; error?: string }
   | Exclude<ChatEvent, { type: "search" | "provider_state" }>
   | { type: "final"; node: MessageNode; conversation: Conversation };
 
@@ -357,7 +389,8 @@ export function siblingsOf(nodes: MessageNode[], node: MessageNode): MessageNode
 export function latestLeaf(nodes: MessageNode[], nodeId: string): string {
   const children = new Map<string, MessageNode[]>();
   for (const n of nodes) {
-    if (!n.parentId) continue;
+    // summary nodes hang off the node they summarize up to; they are never part of a visible path
+    if (!n.parentId || n.role === "summary") continue;
     const list = children.get(n.parentId) ?? [];
     list.push(n);
     children.set(n.parentId, list);
@@ -450,3 +483,130 @@ export interface SearchSettingsView {
 /** A change to one YAML file: set or delete the value at a key path. */
 export type SettingsOp = { path: (string | number)[]; value: unknown } | { path: (string | number)[]; delete: true };
 
+
+// ---------- projects (DESIGN.md §6.3) ----------
+
+export interface ProjectSummary {
+  /** folder name under ~/.myllama/projects */
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface PromptModuleInfo {
+  /** file name in prompts/ */
+  file: string;
+  title: string;
+  enabled: boolean;
+  /** only for these model refs (globs allowed: "ollama:*") */
+  when?: string[];
+  /** estimated tokens of the rendered body */
+  tokens: number;
+  /** frontmatter problem, if any */
+  error?: string;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  /** path relative to the myllama home, e.g. "projects/thesis" */
+  path: string;
+  defaults: { model?: string; effort?: Effort };
+  /** estimated tokens of the project's AGENTS.md */
+  agentsTokens: number;
+  modules: PromptModuleInfo[];
+  /** project.yaml problem; the last readable values are shown */
+  error?: string;
+}
+
+export interface ProjectPatch {
+  name?: string;
+  description?: string;
+  defaults?: { model?: string | null; effort?: Effort | null };
+  /** new module order and enable flags (all modules) */
+  modules?: Array<{ file: string; enabled: boolean }>;
+}
+
+// ---------- context assembly and meter (DESIGN.md §6.1, §6.2) ----------
+
+export type ContextSegmentKind = "global" | "project" | "module" | "chat_system" | "note" | "summary" | "history" | "sources" | "draft";
+
+export interface ContextItem {
+  label: string;
+  tokens: number;
+  nodeId?: string;
+  /** path relative to the myllama home, for items that are files */
+  file?: string;
+}
+
+export interface ContextSegment {
+  kind: ContextSegmentKind;
+  label: string;
+  tokens: number;
+  items?: ContextItem[];
+}
+
+export type TokenMethod = "count_tokens" | "calibrated" | "heuristic";
+
+export interface ContextView {
+  modelRef: string;
+  /** context window in use (runtime value for loaded Ollama models), null when unknown */
+  window: number | null;
+  windowSource: "model" | "override" | "runtime" | null;
+  /** tokens kept free for the answer */
+  outputReserve: number;
+  /** auto compaction starts above this many tokens; null when auto compaction is off or the window is unknown */
+  autoCompactAt: number | null;
+  total: number;
+  /** how the counts were made: provider count, heuristic corrected by reported usage, or plain heuristic */
+  method: TokenMethod;
+  segments: ContextSegment[];
+  /** false when the next send won't fit in the window */
+  fits: boolean;
+  /** compaction in effect on this path */
+  compaction: { nodeId: string; upToNodeId: string; createdAt: string; info: CompactionInfo } | null;
+  /** turns that would be summarized by "Compact now" (0 when there's nothing to compact) */
+  compactableMessages: number;
+  /** the last answer on this path: what the provider reported vs. what the meter estimated then */
+  lastReported?: { nodeId: string; modelRef?: string; inputTokens: number; predicted?: number };
+  /** the assembled request (system + messages), for "View context" */
+  messages?: ChatMessage[];
+}
+
+export interface ContextRequest {
+  conversationId?: string;
+  /** leaf the next message goes under; defaults to the conversation's active leaf */
+  parentId?: string | null;
+  projectId?: string | null;
+  modelRef: string;
+  /** composer text not yet sent */
+  draft?: string;
+  /** include the assembled messages */
+  includeMessages?: boolean;
+  /** chat-level system prompt of a chat not created yet */
+  systemPrompt?: string | null;
+}
+
+export interface CompactBody {
+  conversationId: string;
+  /** summarizer; defaults to compaction.model, then the conversation's last model */
+  modelRef?: string;
+  focus?: string;
+}
+
+// ---------- editable files (DESIGN.md §7.1) ----------
+
+export interface RawFile {
+  /** relative to the myllama home */
+  path: string;
+  text: string;
+  /** sha256 of the text; send back as baseHash to detect concurrent edits */
+  hash: string;
+  exists: boolean;
+  mtime?: string;
+}
+
+export interface FileVersion {
+  id: number;
+  ts: string;
+  hash: string;
+  size: number;
+}

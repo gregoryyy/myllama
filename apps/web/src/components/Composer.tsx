@@ -33,6 +33,11 @@ interface Props {
   unavailable?: ProviderStatus[];
   autoFocusKey?: string | null;
   notice?: ReactNode;
+  /** context meter ring, shown next to the send button */
+  meter?: ReactNode;
+  /** floating panel anchored above the composer (context details) */
+  overlay?: ReactNode;
+  placeholder?: string;
 }
 
 export function Composer(p: Props) {
@@ -56,7 +61,8 @@ export function Composer(p: Props) {
   };
 
   return (
-    <div className="w-full">
+    <div className="relative w-full">
+      {p.overlay}
       {p.notice}
       <form
         onSubmit={(e) => {
@@ -76,7 +82,7 @@ export function Composer(p: Props) {
             }
           }}
           rows={1}
-          placeholder="Send a message"
+          placeholder={p.placeholder ?? "Send a message"}
           className="block max-h-[40vh] w-full resize-none bg-transparent px-3 py-2 leading-6 outline-none placeholder:text-neutral-400"
         />
         <div className="flex items-center gap-1 pt-1">
@@ -130,6 +136,7 @@ export function Composer(p: Props) {
             );
           })()}
           <div className="flex-1" />
+          {p.meter}
           {p.streaming ? (
             <button
               type="button"

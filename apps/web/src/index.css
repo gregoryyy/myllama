@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@myllama/markdown/styles.css";
+@import "@myllama/editor/styles.css";
 @plugin "@tailwindcss/typography";
 @source "../../../packages/markdown/src";
 

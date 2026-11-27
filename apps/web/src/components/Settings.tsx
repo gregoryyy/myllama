@@ -8,9 +8,11 @@ import { navigate } from "../router.ts";
 import { formatTokens, providerLabel } from "../util.ts";
 import { IconAlert, IconCheck, IconKey } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { PromptTab } from "./PromptTab.tsx";
 
 const TABS = [
   { id: "general", label: "General" },
+  { id: "prompt", label: "Prompt" },
   { id: "providers", label: "Providers" },
   { id: "models", label: "Models" },
   { id: "search", label: "Search" },
@@ -878,7 +880,7 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-4 pb-16 pt-2">
+      <div className={`mx-auto px-4 pb-16 pt-2 ${active === "prompt" ? "max-w-5xl" : "max-w-3xl"}`}>
         <h1 className="mb-4 text-2xl font-semibold tracking-tight">Settings</h1>
         <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-800" aria-label="Settings sections">
           {TABS.map((t) => (
@@ -909,6 +911,7 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
         {settings.data && (
           <>
             {active === "general" && <GeneralTab view={settings.data} models={models} />}
+            {active === "prompt" && <PromptTab />}
             {active === "providers" && <ProvidersTab view={settings.data} />}
             {active === "models" && <ModelsTab view={settings.data} models={models} />}
             {active === "search" && <SearchTab view={settings.data} />}

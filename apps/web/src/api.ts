@@ -1,7 +1,15 @@
 import type {
   AppInfo,
   BranchBody,
+  CompactBody,
+  ContextRequest,
+  ContextView,
   Conversation,
+  FileVersion,
+  ProjectDetail,
+  ProjectPatch,
+  ProjectSummary,
+  RawFile,
   ConversationDetail,
   EditBody,
   MessageNode,
@@ -19,6 +27,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** the error response body (e.g. the current file on a 409 conflict) */
+    readonly body?: unknown,
   ) {
     super(message);
   }
@@ -28,7 +38,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new ApiError(body?.error ?? `HTTP ${res.status}`, res.status);
+    throw new ApiError(body?.error ?? `HTTP ${res.status}`, res.status, body);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
@@ -44,7 +54,7 @@ export const api = {
   models: (refresh = false) => request<ModelInfo[]>(`/api/models${refresh ? "?refresh=1" : ""}`),
   conversations: () => request<Conversation[]>("/api/conversations"),
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
-  patchConversation: (id: string, patch: { title?: string; activeLeafId?: string }) =>
+  patchConversation: (id: string, patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null }) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -63,6 +73,26 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }),
+
+  // ----- context meter, compaction (DESIGN.md §6.2, §6.5)
+  context: (body: ContextRequest, signal?: AbortSignal) => request<ContextView>("/api/context", { ...json("POST", body), signal }),
+  compact: (conversationId: string, body: Omit<CompactBody, "conversationId">) =>
+    request<{ node: MessageNode }>(`/api/conversations/${conversationId}/compact`, json("POST", body)),
+
+  // ----- projects (DESIGN.md §6.3)
+  projects: () => request<ProjectSummary[]>("/api/projects"),
+  project: (id: string) => request<ProjectDetail>(`/api/projects/${id}`),
+  createProject: (body: { name: string; description?: string }) => request<ProjectDetail>("/api/projects", json("POST", body)),
+  patchProject: (id: string, patch: ProjectPatch) => request<ProjectDetail>(`/api/projects/${id}`, json("PATCH", patch)),
+  deleteProject: (id: string) => request<void>(`/api/projects/${id}`, { method: "DELETE" }),
+  addModule: (id: string, title: string) => request<{ file: string; project: ProjectDetail }>(`/api/projects/${id}/modules`, json("POST", { title })),
+  deleteModule: (id: string, file: string) => request<ProjectDetail>(`/api/projects/${id}/modules/${encodeURIComponent(file)}`, { method: "DELETE" }),
+
+  // ----- editable prompt files (DESIGN.md §7.1)
+  file: (path: string) => request<RawFile>(`/api/files/raw?path=${encodeURIComponent(path)}`),
+  saveFile: (path: string, text: string, baseHash?: string) => request<RawFile>(`/api/files/raw?path=${encodeURIComponent(path)}`, json("PUT", { text, baseHash })),
+  fileVersions: (path: string) => request<FileVersion[]>(`/api/files/versions?path=${encodeURIComponent(path)}`),
+  fileVersion: (path: string, id: number) => request<{ text: string; hash: string }>(`/api/files/versions/${id}?path=${encodeURIComponent(path)}`),
 
   settings: () => request<SettingsView>("/api/settings"),
   patchSettings: (file: ConfigFileName, ops: SettingsOp[]) => request<SettingsView>(`/api/settings/${file}`, json("PATCH", { ops })),

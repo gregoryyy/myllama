@@ -108,6 +108,19 @@ export class AnthropicProvider implements Provider {
     return this.traits.get(model) ?? { adaptive: true, budgetThinking: false, effortLevels: [], maxOutput: 64_000, webSearch: false };
   }
 
+  /** Exact input tokens via the free count_tokens endpoint (system + messages; no tools). */
+  async countTokens(req: ChatRequest, signal?: AbortSignal): Promise<number> {
+    const system = req.messages
+      .filter((m) => m.role === "system")
+      .map((m) => m.content)
+      .join("\n\n");
+    const messages = req.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+    const r = await this.client.messages.countTokens({ model: req.model, messages, ...(system ? { system } : {}) }, { signal });
+    return r.input_tokens;
+  }
+
   async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     const started = performance.now();
     let firstTokenAt: number | undefined;

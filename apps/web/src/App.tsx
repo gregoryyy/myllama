@@ -2,7 +2,9 @@ import type { Conversation } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "./api.ts";
+import { emitServerEvent, type ServerEvent } from "./events.ts";
 import { ChatView } from "./components/ChatView.tsx";
+import { ProjectPage } from "./components/ProjectPage.tsx";
 import { IconSidebar } from "./components/icons.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -21,12 +23,18 @@ function useLiveConfig() {
       es = new EventSource("/api/events");
       es.onmessage = (m) => {
         try {
-          const ev = JSON.parse(m.data) as { type: string };
+          const ev = JSON.parse(m.data) as ServerEvent;
           if (ev.type === "config_changed") {
             void qc.invalidateQueries({ queryKey: ["settings"] });
             void qc.invalidateQueries({ queryKey: ["models"] });
             void qc.invalidateQueries({ queryKey: ["info"] });
           }
+          if (ev.type === "projects_changed") void qc.invalidateQueries({ queryKey: ["projects"] });
+          if (ev.type === "projects_changed" || ev.type === "file_changed") {
+            void qc.invalidateQueries({ queryKey: ["project"] });
+            void qc.invalidateQueries({ queryKey: ["context"] });
+          }
+          emitServerEvent(ev);
         } catch {
           /* ignore malformed events */
         }
@@ -66,7 +74,14 @@ export function App() {
       : undefined;
 
   const { data: conversations } = useQuery<Conversation[]>({ queryKey: ["conversations"], queryFn: api.conversations });
-  const title = route.page === "settings" ? "Settings" : conversations?.find((c) => c.id === conversationId)?.title;
+  const { data: projects } = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+  const routeProject = route.page === "project" || route.page === "chat" ? route.projectId : undefined;
+  const title =
+    route.page === "settings"
+      ? "Settings"
+      : route.page === "project"
+        ? projects?.find((p) => p.id === route.projectId)?.name
+        : conversations?.find((c) => c.id === conversationId)?.title;
   useEffect(() => {
     document.title = title ? `${title} · myllama` : "myllama";
   }, [title]);
@@ -82,7 +97,7 @@ export function App() {
         <>
           <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
-            <Sidebar activeId={conversationId} settingsActive={route.page === "settings"} onClose={() => toggleSidebar(false)} />
+            <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"} onClose={() => toggleSidebar(false)} />
           </div>
         </>
       )}
@@ -98,13 +113,18 @@ export function App() {
               <IconSidebar size={18} />
             </button>
           )}
-          <div className="truncate text-sm font-medium text-neutral-600 dark:text-neutral-300">{title ?? ""}</div>
+          <div className="min-w-0 flex-1 truncate text-sm font-medium text-neutral-600 dark:text-neutral-300">{title ?? ""}</div>
+          {/* chat actions (project, system prompt) are portaled in by ChatView */}
+          <div id="header-actions" className="flex shrink-0 items-center gap-1" />
         </header>
         <div className="min-h-0 flex-1">
           {route.page === "settings" ? (
             <SettingsPage tab={route.tab} models={models.data ?? []} />
+          ) : route.page === "project" ? (
+            <ProjectPage projectId={route.projectId} models={models.data ?? []} />
           ) : (
             <ChatView
+              projectId={route.projectId}
               conversationId={conversationId}
               models={models.data ?? []}
               modelsLoading={models.isFetching}

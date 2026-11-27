@@ -1,4 +1,5 @@
 // Settings, secrets and live-update routes (DESIGN.md §8, §9).
+import { broadcast, subscribe, type ServerEvent } from "./events.ts";
 import type { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -66,15 +67,13 @@ export async function settingsView(settings: Settings, secrets: Secrets, provide
 
 export function mountSettingsRoutes(app: Hono, settings: Settings, secrets: Secrets, providers: Providers): void {
   // live updates: config files changed (by the UI or by hand), keys changed
-  const clients = new Set<(event: string) => void>();
-  const broadcast = (type: string) => clients.forEach((send) => send(type));
   settings.on("change", () => {
     providers.rebuild(settings.config);
-    broadcast("config_changed");
+    broadcast({ type: "config_changed" });
   });
   const keysChanged = () => {
     providers.rebuild(settings.config);
-    broadcast("config_changed");
+    broadcast({ type: "config_changed" });
   };
 
   const view = async () => settingsView(settings, secrets, providers);
@@ -190,17 +189,15 @@ export function mountSettingsRoutes(app: Hono, settings: Settings, secrets: Secr
 
   app.get("/api/events", (c) =>
     streamSSE(c, async (stream) => {
-      const send = (type: string) => void stream.writeSSE({ data: JSON.stringify({ type }) }).catch(() => undefined);
-      clients.add(send);
-      stream.onAbort(() => {
-        clients.delete(send);
-      });
-      send("hello");
+      const send = (e: ServerEvent) => void stream.writeSSE({ data: JSON.stringify(e) }).catch(() => undefined);
+      const unsubscribe = subscribe(send);
+      stream.onAbort(unsubscribe);
+      send({ type: "hello" });
       while (!stream.aborted) {
         await stream.sleep(25_000);
         if (!stream.aborted) await stream.writeSSE({ event: "ping", data: "{}" }).catch(() => undefined);
       }
-      clients.delete(send);
+      unsubscribe();
     }),
   );
 }
