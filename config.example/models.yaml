@@ -1,0 +1,19 @@
+# ~/.myllama/models.yaml — aliases, favorites and per-model overrides merged over live discovery.
+favorites:
+  - anthropic:claude-opus-5-5
+  - anthropic:claude-sonnet-5-5
+  - ollama:qwen3:32b
+
+aliases:
+  opus: anthropic:claude-opus-5-5
+  sonnet: anthropic:claude-sonnet-5-5
+  local: ollama:qwen3:32b
+
+overrides:
+  ollama:qwen3:32b:
+    numCtx: 32768          # what is actually sent as options.num_ctx (the meter uses this)
+    keepAlive: 30m
+    temperature: 0.6
+  openai:gpt-5:
+    contextWindow: 400000  # the OpenAI models endpoint does not report this
+    pricing: { inputPerMTok: 1.25, outputPerMTok: 10.0 }   # verify against current pricing

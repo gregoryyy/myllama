@@ -1,0 +1,6 @@
+# ~/.myllama/mcp.yaml — same shape as Claude Desktop's "mcpServers".
+mcpServers:
+  filesystem:
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "~/Documents"]
+    enabled: false

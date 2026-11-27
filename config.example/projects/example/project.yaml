@@ -1,0 +1,18 @@
+name: Example research project
+defaults:
+  model: anthropic:claude-opus-5-5
+  effort: high
+  tools: [web_search, library_search]
+library:
+  scopes: [~/Documents/Library/papers]   # restrict RAG to these paths
+docs:
+  defaultContext: indexed                 # pinned | indexed | manual | off  (for newly added docs)
+  pinnedWarnAt: 0.25                      # warn when pinned docs exceed this share of the window
+  links:                                  # library files referenced, not copied
+    - path: ~/Documents/Library/papers/smith-2025.pdf
+      context: indexed
+modules:                                  # order = order in the prompt
+  - file: prompts/10-role.md
+    enabled: true
+  - file: prompts/20-style.md
+    enabled: true

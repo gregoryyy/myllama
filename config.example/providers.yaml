@@ -1,0 +1,39 @@
+# ~/.myllama/providers.yaml — endpoints. Secrets are references, never literal keys.
+providers:
+  ollama:
+    type: ollama
+    enabled: true
+    baseUrl: ${env:OLLAMA_HOST:-http://127.0.0.1:11434}
+
+  anthropic:
+    type: anthropic
+    enabled: true
+    apiKey: ${keychain:anthropic}       # or ${env:ANTHROPIC_API_KEY}
+    refusalFallbacks: default           # server-side fallback on refusal; "off" to disable
+    promptCaching: true
+
+  openai:
+    type: openai
+    enabled: true
+    apiKey: ${keychain:openai}
+    api: responses                      # responses | chat
+
+  lmstudio:                             # any OpenAI-compatible server
+    type: openai
+    enabled: false
+    baseUrl: http://127.0.0.1:1234/v1
+    api: chat
+
+  claude-code:                          # uses your local `claude` login (subscription)
+    type: claude-code
+    enabled: false
+    binary: claude
+    mode: chat                          # chat (no built-in tools) | agent
+    workingDirectory: ~/Documents/devel
+
+  codex:                                # uses your local `codex` login (subscription)
+    type: codex
+    enabled: false
+    binary: codex
+    mode: chat                          # chat (read-only sandbox) | agent (workspace-write)
+    workingDirectory: ~/Documents/devel

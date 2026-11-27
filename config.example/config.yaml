@@ -1,0 +1,99 @@
+# ~/.myllama/config.yaml — general settings. Edited by the Settings UI too (comments are preserved).
+server:
+  host: 127.0.0.1          # never 0.0.0.0
+  port: 7331
+  openBrowser: true
+
+ui:
+  theme: system            # system | light | dark
+  sendKey: enter           # enter | cmd+enter
+  showThinking: collapsed  # expanded | collapsed | hidden
+  showCost: true
+  markdown:
+    math: true             # KaTeX
+    diagrams: true         # mermaid
+    wrapCode: false
+    codeTheme: github      # Shiki theme; dark variant picked automatically
+    remoteImages: click    # click | always | never
+
+editor:
+  defaultMode: split       # source | split | preview
+  autosaveMs: 1000
+  historyVersions: 50
+  vimKeys: false
+  model: null              # model for AI edit commands; null = current chat model
+
+canvas:
+  auto: auto               # auto (model decides) | ask | off
+  openAs: panel            # panel | overlay | window
+  export:
+    pandoc: auto           # auto (use if installed) | off
+
+stats:
+  enabled: true
+  budgets:                 # optional; warn before a send would exceed
+    - scope: provider:anthropic
+      period: month
+      limitUsd: 50
+
+defaults:
+  model: ollama:qwen3:32b  # provider:model
+  effort: medium           # off | low | medium | high | max
+  tools: [web_search, library_search]
+  maxOutputTokens: 16000
+
+summarizer:
+  model: ollama:qwen3:8b   # used for compaction and chat titles
+
+compaction:
+  auto: true
+  autoThreshold: 0.8       # fraction of usable context window
+  keepRecentTurns: 4
+  preferProviderNative: true   # Anthropic server-side compaction when available
+
+files:
+  inlineLimit: 0.25        # fraction of context; larger files get indexed instead
+  ocr: auto                # auto | always | never
+
+library:
+  roots:
+    - path: ~/Documents/Library
+      include: ["**/*.{pdf,md,docx,pptx,xlsx,html,txt}"]
+      exclude: ["**/.git/**", "**/node_modules/**"]
+  embedding:
+    model: ollama:embeddinggemma
+  chunk:
+    tokens: 800
+    overlap: 0.15
+  retrieval:
+    mode: tool             # tool | auto
+    topK: 8
+    tokenBudget: 6000
+    rerank: false
+
+search:
+  preferNative: true       # use the model's own web search when it has one
+  backend: searxng         # searxng | brave | tavily | exa | ollama
+  searxng:
+    url: http://127.0.0.1:8888
+  brave:
+    apiKey: ${keychain:brave}
+
+research:
+  leadModel: anthropic:claude-opus-5-5
+  workerModel: ollama:qwen3:32b
+  concurrency: 4
+  budget:
+    maxSources: 40
+    maxMinutes: 20
+    maxCostUsd: 2.00
+
+skills:
+  paths:
+    - ~/.myllama/skills
+    - ~/.claude/skills     # reuse Claude Code skills
+
+tools:
+  approval:                # auto | ask | deny
+    web_fetch: auto
+    run_python: ask

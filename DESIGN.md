@@ -1,0 +1,839 @@
+# myllama — Design
+
+A local, single-user chat app that keeps the clean feel of the Ollama chat window and adds
+multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG) and explicit
+context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
+
+Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
+project documents, token statistics). Nothing is implemented yet.
+
+---
+
+## 1. Goals and non-goals
+
+**Goals**
+
+- One chat window for local Ollama models, Anthropic and OpenAI API models, and your Claude Code /
+  Codex subscriptions on this machine.
+- Every message is editable, copyable, retryable and branchable; the conversation is a tree, not a list.
+- You always see what is in the context window and why (system prompt, project modules, skills,
+  files, RAG hits, history) and how many tokens each part costs.
+- Generated documents open in a canvas where you and the model edit them together, and can be
+  kept as project documents; every markdown file the app uses has a built-in editor.
+- Token use and cost are recorded for every call and shown per message, per chat and over time.
+- Settings are editable both in the UI and as plain files in `~/.myllama/`, and the two stay in sync.
+- Works fully offline with Ollama (local embeddings, local extraction, optional local search via SearXNG).
+
+**Non-goals (v1)**
+
+- Multi-user / auth / remote hosting. The server binds to `127.0.0.1` only.
+- Mobile UI, voice mode, image generation.
+- Forking the Ollama Go app. myllama is a standalone TypeScript app that reproduces the Ollama chat
+  look (single column, model picker in the composer, minimal chrome) and talks to Ollama over its HTTP API.
+  Ollama is MIT-licensed, so borrowing UI ideas or assets later is possible, but we do not depend on its internals.
+
+---
+
+## 2. Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Web UI (React + Vite)"]
+    Chat[Chat view] --- Side[Sidebar: chats / projects]
+    Chat --- Meter[Context meter]
+    Settings[Settings UI]
+  end
+
+  subgraph Server["myllama server (Node 22, TypeScript, Hono)"]
+    API[REST + SSE API]
+    Conv[Conversation tree service]
+    Ctx[Context assembler + token accounting]
+    Router[Provider router]
+    Tools[Tool runtime + MCP client]
+    Jobs[Job queue: research, indexing, compaction]
+    Cfg[Config service: file watcher + schema]
+  end
+
+  subgraph Providers
+    Ollama[(Ollama :11434)]
+    Anth[Anthropic Messages API]
+    OAI[OpenAI Responses API]
+    CC[Claude Code via Agent SDK]
+    Cx[Codex via Codex SDK / codex exec]
+  end
+
+  subgraph Py["py-worker (Python, optional)"]
+    Extract[Extraction: PDF / Office / HTML / OCR]
+  end
+
+  DB[(SQLite: myllama.db\n+ FTS5 + sqlite-vec)]
+  FS[[~/.myllama/ files]]
+  Lib[[Library folder]]
+
+  Browser <-->|HTTP + SSE| API
+  API --> Conv --> DB
+  API --> Ctx --> Router --> Providers
+  Router <--> Tools
+  Jobs --> Py
+  Jobs --> DB
+  Cfg <--> FS
+  Jobs --> Lib
+```
+
+### 2.1 Stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Monorepo | pnpm workspaces + Turborepo | shared types between UI and server |
+| UI | React 19, Vite, Tailwind, shadcn/ui, TanStack Query, Zustand | fast, conventional |
+| Markdown rendering | `react-markdown` + remark-gfm + remark-math/rehype-katex + Shiki + Mermaid, `rehype-sanitize` | code, math, tables, diagrams; safe by default (§4.6) |
+| Markdown editor | CodeMirror 6 (`@codemirror/lang-markdown`, YAML frontmatter, search, optional vim keys) + live preview with the shared renderer | light, fast, plain-text source of truth (§7.1) |
+| Charts (stats) | Recharts | token/cost charts (§6.6) |
+| Document export | Pandoc (if installed) for DOCX/PDF; built-in HTML and Markdown export | §7.2 |
+| Server | Node 22 + Hono (or Fastify), zod for all I/O | small, typed, SSE-friendly |
+| DB | SQLite via `better-sqlite3` + Drizzle ORM; FTS5 for keyword search; `sqlite-vec` for vectors | one file, no daemon, hybrid search in one query |
+| Python worker | FastAPI on a Unix socket, managed by the server; `uv` for env | best document extraction libs are Python |
+| Extraction libs | `docling` (PDF/Office layout + tables), `pymupdf` (fast PDF text), `markitdown` (Office/HTML fallback), `trafilatura` (web pages), Tesseract/`ocrmac` for OCR | quality first, fast fallback second |
+| Embeddings | Ollama `/api/embed` (e.g. `embeddinggemma`, `nomic-embed-text`) by default; OpenAI embeddings optional | offline by default |
+| Packaging | `myllama` CLI (`npx myllama` / Homebrew) starts server + opens browser; later a Tauri shell | the browser is the app first |
+
+The Python worker is **optional**: without it, extraction falls back to TypeScript (`pdfjs-dist`,
+`mammoth`, `@mozilla/readability`) with lower quality on tables and scans. The server detects the
+worker at startup and shows its status in Settings.
+
+### 2.2 Repo layout (`myllama/`)
+
+```
+myllama/
+  apps/
+    web/                 # React UI
+    server/              # Hono server, SSE, jobs
+  packages/
+    core/                # shared types: messages, events, config schema (zod)
+    providers/           # one adapter per provider (ollama, anthropic, openai, claude-code, codex)
+    tools/               # built-in tools + MCP client glue
+    context/             # context assembler, token counting, compaction
+    rag/                 # chunking, embedding, hybrid search
+    markdown/            # shared streaming-safe renderer (chat, canvas, editor preview)
+    editor/              # CodeMirror 6 setup: markdown, frontmatter, token counter, AI edit commands
+    documents/           # document store, versions, diff/patch ops, export
+  services/
+    py-worker/           # FastAPI extraction service (uv project)
+  config.example/        # mirror of ~/.myllama with commented defaults
+  DESIGN.md
+```
+
+---
+
+## 3. Endpoints (providers)
+
+### 3.1 Unified provider interface
+
+All providers implement one interface and emit one normalized event stream, so the UI and the tool
+loop never branch on provider.
+
+```ts
+interface Provider {
+  id: string;                                   // "ollama", "anthropic", "openai", "claude-code", "codex"
+  listModels(): Promise<ModelInfo[]>;           // live discovery, merged with models.yaml overrides
+  chat(req: ChatRequest, signal: AbortSignal): AsyncIterable<ChatEvent>;
+  countTokens?(req: ChatRequest): Promise<number>;   // exact count where the provider offers one
+  manage?: ModelManagement;                     // only Ollama
+}
+
+type ChatEvent =
+  | { type: "text_delta"; text: string }
+  | { type: "thinking_delta"; text: string }           // summarized reasoning where available
+  | { type: "tool_call"; id: string; name: string; input: unknown }
+  | { type: "tool_result"; id: string; output: unknown; isError?: boolean }
+  | { type: "citation"; source: SourceRef }
+  | { type: "usage"; input: number; output: number; cacheRead?: number; reasoning?: number }
+  | { type: "done"; stopReason: "end" | "max_tokens" | "tool_use" | "refusal" | "aborted" | "error"; error?: string };
+
+interface ModelInfo {
+  ref: string;                 // "ollama:qwen3:32b", "anthropic:claude-opus-5-5", "codex:gpt-5-codex"
+  provider: string; displayName: string;
+  contextWindow: number; maxOutput?: number;
+  capabilities: { vision: boolean; tools: boolean; thinking: boolean; effortLevels: Effort[];
+                  documents: boolean; nativeWebSearch: boolean };
+  pricing?: { inputPerMTok: number; outputPerMTok: number };   // for cost display; user-editable
+}
+```
+
+Model references are `provider:model` strings everywhere (config files, UI, slash commands).
+
+### 3.2 Ollama (local)
+
+Talks to `OLLAMA_HOST` (default `http://127.0.0.1:11434`) using the native API, not the OpenAI shim,
+so thinking, tool calls, `keep_alive` and capabilities are all available.
+
+| Feature | Ollama API |
+|---|---|
+| Chat, streaming, tools, images | `POST /api/chat` (`tools`, `images`, `think`, `options.num_ctx`, `keep_alive`) |
+| List installed models + capabilities | `GET /api/tags` (returns `capabilities`, e.g. `completion`, `vision`, `tools`, `thinking`) |
+| Model details (context length, template, params, license) | `POST /api/show` |
+| Running models, VRAM, expiry | `GET /api/ps` |
+| Pull with progress | `POST /api/pull` (streamed status → progress bar) |
+| Delete / copy / create from Modelfile / push | `DELETE /api/delete`, `POST /api/copy`, `POST /api/create`, `POST /api/push` |
+| Unload a model | `POST /api/chat` with empty messages and `keep_alive: 0` |
+| Embeddings | `POST /api/embed` |
+| Version | `GET /api/version` |
+
+**Model management UI** (Settings → Models → Ollama): table of installed models (size, quant,
+family, capabilities, last modified), running models with memory and an Unload button, Pull dialog
+with a search box and streamed progress, Delete with confirm, Duplicate/Rename (copy + delete),
+"Create variant" (Modelfile editor that preloads `/api/show` output, for e.g. a larger `num_ctx`
+or a custom system prompt). Per-model defaults (num_ctx, temperature, keep_alive) live in `models.yaml`.
+
+Context window: Ollama's default `num_ctx` is often smaller than the model's trained maximum. The
+adapter reads the maximum from `/api/show` (`model_info.*.context_length`), sends `options.num_ctx`
+from the model's settings, and the context meter uses the `num_ctx` actually sent — otherwise the
+meter lies and Ollama silently truncates.
+
+### 3.3 Anthropic API
+
+Official `@anthropic-ai/sdk`, Messages API, streaming always.
+
+- Models: `GET /v1/models` (gives `max_input_tokens`, `max_tokens`, capabilities); default model
+  `claude-opus-5-5`.
+- Thinking: `thinking: {type: "adaptive", display: "summarized"}` so reasoning streams visibly;
+  effort via `output_config.effort` (`low|medium|high|xhigh|max`). Note Opus 5.5 defaults to
+  `medium`, so always send the selected effort explicitly.
+- Web search: native server tool `web_search_20260209` (+ `web_fetch_20260209`) when the selected
+  model supports it; citations map to `citation` events.
+- Documents: PDFs sent as `document` blocks (or via the Files API for reuse across turns).
+- Token counting: `POST /v1/messages/count_tokens` for an exact pre-send number.
+- Prompt caching: `cache_control` on the stable prefix (system + project modules + skills index),
+  so long project prompts are cheap on every turn.
+- Handle `stop_reason: "refusal"` (show it in the bubble, offer retry on another model) and enable
+  server-side `fallbacks: "default"` with a toggle in Settings.
+
+### 3.4 OpenAI API
+
+Official `openai` SDK, Responses API, streaming.
+
+- Models: `GET /v1/models`, merged with `models.yaml` for context windows and pricing (the list
+  endpoint does not return them).
+- Reasoning effort: `reasoning.effort`; reasoning summaries shown as thinking.
+- Web search: built-in `web_search` tool where available; otherwise myllama's own search tool.
+- Files: `input_file` / `input_image` content parts.
+- Also usable for **any OpenAI-compatible server** (LM Studio, vLLM, OpenRouter, llama.cpp) by
+  adding another `openai`-type provider with a different `baseUrl` (Chat Completions mode).
+
+### 3.5 Subscriptions: Claude Code and Codex on this machine
+
+These reuse the user's own logged-in CLI, so usage counts against their subscription instead of
+API billing. They are **agents**, not plain completion endpoints, which changes a few things.
+
+| | Claude Code | Codex |
+|---|---|---|
+| Integration | `@anthropic-ai/claude-agent-sdk` (`query()`), which drives the local `claude` binary and uses its login | `@openai/codex-sdk` (threads over the local `codex` binary); fallback `codex exec --json` |
+| Detection | `claude` on PATH + logged in (`claude` status check) | `codex` on PATH + `codex login status` |
+| Sessions | SDK session id stored on the conversation; resume per turn | Codex thread id stored on the conversation; resume per turn |
+| Branch / retry / edit | fork the SDK session at that point where the SDK supports it; otherwise start a new session seeded with the transcript up to the branch point | new thread seeded with the transcript up to the branch point |
+| Tools | **Chat mode** (default): built-in tools disabled, myllama tools exposed as an in-process MCP server. **Agent mode**: SDK's own tools (Read/Edit/Bash…) allowed, scoped to a chosen working directory, with myllama showing permission prompts | sandbox mode `read-only` in chat mode; `workspace-write` in agent mode |
+| Context | the agent manages its own window; myllama shows usage from the SDK's reported usage and disables myllama-side compaction (the agent compacts itself) | same |
+| AGENTS.md | passed as system prompt append; in agent mode the CLI also reads `CLAUDE.md` / `AGENTS.md` in the working directory natively | Codex reads `AGENTS.md` natively in the working directory |
+
+Status on this machine (checked 2026-11-27): `ollama` 0.40.x and `claude` 2.1.x are installed;
+`codex` is not on PATH, so that provider will show as "not installed" with an install hint.
+
+**Terms caveat:** driving your own subscription from a personal local tool is a different case from
+shipping a product that offers others a claude.ai / ChatGPT login. Check the current Anthropic and
+OpenAI consumer terms before relying on this; the providers are off by default and enabled per-user.
+
+### 3.6 Effort / thinking mapping
+
+The composer shows one effort control; each adapter maps it.
+
+| myllama | Ollama (`think`) | Anthropic (`output_config.effort`) | OpenAI (`reasoning.effort`) | Claude Code / Codex |
+|---|---|---|---|---|
+| Off | `false` | `low` (thinking can't be disabled on current Claude models) | `minimal`/`none` if supported | lowest supported |
+| Low | `"low"` or `true` | `low` | `low` | low |
+| Medium | `"medium"` or `true` | `medium` | `medium` | medium |
+| High | `"high"` or `true` | `high` | `high` | high |
+| Max | `"high"` / `true` | `xhigh` or `max` | `high` / `xhigh` if supported | highest supported |
+
+Levels the selected model does not support are greyed out (from `capabilities.effortLevels`).
+Ollama models that report `thinking` but not levels get a simple on/off switch.
+
+---
+
+## 4. Chat UX
+
+### 4.1 Layout
+
+Ollama-style single column, plus a collapsible left sidebar and an optional right "context" drawer.
+
+```
+┌ sidebar ───────┬──────────────── chat ──────────────────────┬ context drawer ┐
+│ + New chat     │                                             │ ███████░░ 62%  │
+│ Projects ▾     │  [user bubble]          ⧉ ✎                 │ system   1.2k  │
+│  └ research    │                                             │ project  3.4k  │
+│ Today          │  [assistant bubble]                         │ skills    .6k  │
+│  chat A        │  ▸ Thinking (12s)                           │ files    18k   │
+│  chat B        │  ▸ web_search "…"  3 results                │ RAG       4k   │
+│ Library ●idx   │  text … [1][2]                              │ history  52k   │
+│ Settings       │  ⧉ ↻ ⑂  ‹ 2/3 ›   opus-5-5 · 4.1k tok · $0.03 │ [Compact now]  │
+│                ├─────────────────────────────────────────────┤                │
+│                │ 📎 [file chips]                              │                │
+│                │ Ask anything…                                │                │
+│                │ [model ▾] [effort ▾] [tools ▾] [project ▾] ➤ │                │
+└────────────────┴─────────────────────────────────────────────┴────────────────┘
+```
+
+When a document is open, the **canvas** (§7.2) takes the right-hand side (the chat narrows to a
+column on the left), can be widened to a full-window overlay, or popped out into its own browser
+window. The context drawer then moves to a tab inside the canvas header.
+
+### 4.2 User message actions
+
+- **Copy** (raw markdown).
+- **Edit** — opens inline editor; Save creates a *sibling* user node and regenerates from there.
+  The old branch is kept; `‹ 1/2 ›` arrows switch between siblings.
+- Per-message **model, effort, tools** chosen in the composer are stored on the node, so retries
+  and branches reproduce the same settings unless changed.
+
+### 4.3 Composer controls
+
+- **Model selector** — grouped by provider, searchable, shows capability icons (vision, tools,
+  thinking, context size) and favorites; unavailable providers greyed with reason. `Cmd+K` opens it.
+- **Effort selector** — see §3.6.
+- **Tools selector** — checkboxes: Web search, Deep research, Library (RAG, with folder scopes),
+  Files, MCP servers (each), Skills. Remembered per project.
+- **Project selector** — which project's prompt modules apply.
+- **Attachments** — drag/drop, paste images, file picker (see §5.1).
+- **Slash commands** — `/model`, `/effort`, `/tools`, `/project`, `/skill <name>`, `/compact [instructions]`,
+  `/research <question>`, `/search`, `/lib <query>`, `/system` (edit chat-level system prompt), `/clear`.
+- **@-mentions** — `@file`, `@library/<folder>`, `@skill` to pin specific context to this turn.
+
+### 4.4 Assistant message actions
+
+- **Copy** (markdown; also "copy as plain text" and per-code-block copy buttons).
+- **Retry** — regenerates a sibling of this assistant node; dropdown "Retry with…" picks another
+  model or effort. Siblings navigable with `‹ n/m ›`.
+- **Branch** — creates a new conversation (sidebar entry, "branched from …" breadcrumb) whose
+  history is the path up to and including this message. Shares the underlying nodes; no copy.
+- Footer: model, tokens in/out, cost (if priced), latency, stop reason.
+- Collapsible blocks for thinking, each tool call (input/output), and citations list.
+- Stop button while streaming; partial output is kept with `stopReason: aborted`.
+- **Open in canvas** — opens the whole answer (or one code block / section) as a document in the
+  canvas (§7.2). **Save to project** — stores it as a project document (§7.3).
+
+### 4.5 Conversation tree
+
+```ts
+// one table, adjacency list
+MessageNode {
+  id, conversationId, parentId | null,
+  role: "user" | "assistant" | "tool" | "system" | "summary",
+  content: ContentPart[],        // text, image, file ref, tool_call, tool_result, thinking, citation
+  modelRef?, effort?, tools?: string[], projectId?,
+  usage?, providerState?,        // e.g. Anthropic thinking/compaction blocks, SDK session id
+  createdAt
+}
+Conversation { id, title, projectId?, activeLeafId, rootId, branchedFrom?: nodeId }
+```
+
+The active path is `activeLeafId` walked up via `parentId`. Edit/retry add siblings; branch creates a
+new `Conversation` pointing at an existing node. Provider-specific blocks that must be replayed
+unchanged (Anthropic thinking/compaction blocks) are kept verbatim in `providerState` and only
+replayed to the same provider/model; switching model mid-chat sends the plain text history.
+
+### 4.6 Markdown rendering
+
+Answers are rendered as markdown while they stream, using one shared renderer
+(`packages/markdown`) that the chat, the canvas preview and the editor preview all use, so a
+document looks the same everywhere.
+
+| Element | Implementation |
+|---|---|
+| CommonMark + GFM (tables, task lists, strikethrough, autolinks, footnotes) | `react-markdown` + `remark-gfm` |
+| Code blocks | Shiki highlighting (lazy-loaded languages, theme follows light/dark), language label, Copy, Wrap toggle, "Open in canvas"; line numbers for blocks over 15 lines |
+| Math | `remark-math` + `rehype-katex` for `$…$`, `$$…$$`, and `\(…\)` / `\[…\]` (normalized first, since models emit both) |
+| Diagrams | ` ```mermaid ` rendered with Mermaid in a sandboxed container, with a "show source" toggle; render errors fall back to the code block |
+| Citations | `[n]` markers become hover cards with title, URL/file + page, and the quoted snippet |
+| Raw HTML | not rendered as HTML; `rehype-sanitize` with a strict allowlist. HTML documents are only previewed in the canvas's sandboxed iframe |
+| Links | open in the system browser; local file links (`file://`, library paths) reveal in Finder |
+| Images | markdown images from allowed sources only (uploaded files, data URLs); remote images are click-to-load to avoid tracking |
+
+**Streaming behaviour.** Partial markdown is repaired before each render (close an open code fence,
+emphasis or table row) so the bubble doesn't flicker between layouts. Rendering is split into
+blocks and memoized per block: only the last, still-growing block re-renders on each delta, which
+keeps long answers smooth. Mermaid and KaTeX render only once their block is complete.
+
+**Toggles.** Per message: "Show raw" (plain markdown source). Global (Settings → Display): font size,
+code theme, wrap code by default, render math on/off, render diagrams on/off.
+
+---
+
+## 5. Additional functionality
+
+### 5.1 File upload and extraction pipeline
+
+```mermaid
+flowchart LR
+  U[Upload / paste / drop] --> S[Store blob\n~/.myllama/data/files/sha256]
+  S --> D{Detect type}
+  D -->|image| I[Resize ≤ provider limit] --> V{model has vision?}
+  V -->|yes| Native[Send as image part]
+  V -->|no| OCR[OCR / caption via local vision model]
+  D -->|pdf| P{provider takes PDFs natively?}
+  P -->|yes, and small| Native
+  P -->|no / large| X[py-worker extract]
+  D -->|docx pptx xlsx html md csv code| X
+  D -->|audio| W[whisper.cpp transcript]
+  X --> T[Markdown + tables + page map]
+  T --> Z{fits budget?\n< inline limit}
+  Z -->|yes| Inline[Inline into context\nas a file block]
+  Z -->|no| Chunk[Chunk + embed into\nconversation-scoped index]
+  Chunk --> R[Retrieved per turn like RAG]
+```
+
+- Content-addressed storage (sha256), so the same file is extracted once.
+- Extraction output: markdown with page markers, extracted tables, metadata (title, pages, author),
+  and an extraction-quality flag (text layer vs OCR).
+- Inline limit is configurable (default: 25% of the model's context). Above it, the file becomes a
+  conversation-scoped mini-index and the `file_search` tool is enabled automatically.
+- The file chip shows type, pages, tokens and "inline" vs "indexed"; click opens the extracted text.
+
+### 5.2 Web search
+
+- Native search when the model has it (Anthropic `web_search_20260209`, OpenAI `web_search`) and the
+  user hasn't forced the local backend.
+- Otherwise a myllama `web_search` + `web_fetch` tool pair with pluggable backends:
+  SearXNG (local, default for offline-friendly setups), Brave Search, Tavily, Exa, Ollama web search.
+  `web_fetch` uses `trafilatura` (py-worker) or Readability to return clean markdown.
+- Results are cached (URL → content, 24h) and rendered as numbered citations.
+
+### 5.3 Deep research
+
+A background job, not one long completion.
+
+1. **Clarify** (optional): the model asks up to 3 scoping questions; skippable.
+2. **Plan**: the lead model writes a research plan (sub-questions, source types). Shown and editable.
+3. **Gather**: for each sub-question, a worker (can be a cheaper or local model) runs a
+   search → fetch → extract-notes loop with a per-worker budget (queries, pages, tokens). Workers
+   run in parallel (configurable concurrency). Library (RAG) can be included as a source.
+4. **Synthesize**: the lead model writes a report with inline citations from the notes, not the raw pages.
+5. **Review** (optional): a pass that checks every claim has a citation and flags gaps.
+
+UI: a research card in the chat with live progress (plan, sub-questions, sources found, tokens/cost
+spent, Stop), and the final report as the assistant message with a sources list. Notes and sources
+are saved under `~/.myllama/data/research/<id>/` so a follow-up turn can cite them without refetching.
+Budgets (max sources, max cost, max minutes) are set per run and default from config.
+
+### 5.4 RAG over a shared library folder
+
+- **Library roots** configured in `config.yaml` (e.g. `~/Library/CloudStorage/…/Library`,
+  `~/Documents/papers`). Each root has include/exclude globs.
+- **Indexer** (job queue): file watcher (`chokidar`) → hash check → extract (§5.1) →
+  chunk (heading-aware, ~800 tokens, 15% overlap; tables kept whole) → embed (Ollama embed model) →
+  store in `sqlite-vec` + FTS5 with metadata (path, title, page, heading path, mtime).
+- **Retrieval**: hybrid — BM25 (FTS5) + vector similarity, fused with reciprocal rank fusion,
+  optional reranker (local cross-encoder via py-worker, or a cheap LLM rerank). Top-k with a token budget.
+- **Two modes**: automatic (retrieve on every turn when the Library tool is on, inject as a
+  "Library context" block) or tool-based (`library_search(query, scope?)`, model decides). Tool-based is
+  the default for models with good tool use; automatic for small local models.
+- Citations link to the file and page; clicking opens the extracted text at that chunk or reveals
+  the file in Finder.
+- Library page in the UI: roots, index status (files, chunks, errors), reindex, test-query box that
+  shows retrieved chunks and scores.
+- Changing the embedding model triggers a full reindex (the index records which model built it).
+
+### 5.5 Tool runtime and MCP
+
+- Built-in tools: `web_search`, `web_fetch`, `library_search`, `file_search`, `project_search`,
+  `load_skill`, `read_attachment`, `create_document` / `update_document` / `save_to_project` (§7),
+  `deep_research` (starts a job), `calculator`/`run_python` (sandboxed, off by default).
+- MCP client: stdio and streamable-HTTP servers configured in `mcp.yaml`; their tools appear in the
+  tools selector. Same format as Claude Desktop's `mcpServers` so configs can be copied over.
+- The tool loop runs server-side for Ollama/OpenAI/Anthropic (client tools), with a max-iterations
+  cap and per-tool approval policy: `auto`, `ask` (UI prompt), `deny`.
+
+---
+
+## 6. Context management
+
+### 6.1 Context assembly order
+
+Stable parts first so provider prompt caching hits:
+
+1. **Global system prompt** — `~/.myllama/AGENTS.md`.
+2. **Project modules** — enabled prompt modules of the active project, in order (§6.3).
+3. **Pinned project documents** (§7.3).
+4. **Skills index** — one line per skill (name + description) (§6.4).
+5. **Tool definitions** (sent in the provider's tools field; counted in the meter).
+6. **Chat-level system prompt** (`/system`), if any.
+7. **Compaction summary** if the history was compacted (§6.5).
+8. **History** — active path messages after the summary.
+9. **Open canvas documents** — current version of each open or referenced document (§7.2).
+10. **This turn's attachments / RAG block / @-mentions**.
+11. **User message**.
+
+Each segment is tagged with its source so the meter and "View context" can show it.
+
+### 6.2 Context usage view
+
+- Composer shows a small ring: `62% of 200k`, turning amber near the auto-compact threshold and red
+  when the next send won't fit. Hover shows the top three segments.
+- The context drawer shows a stacked bar and table per segment (tokens, % of window), plus the
+  reserve for output (`max_tokens`) and the auto-compact threshold line. Segments expand to their
+  items: each project module, pinned doc, open document, attachment, RAG chunk, tool definition, and
+  the history split into turns, with the largest items first so it is obvious what to drop.
+- **Switching model** shows a preview of the same context against the new model's window (and
+  its tokenizer, where known) before you send, e.g. "fits: 41% of 1M" or "won't fit in 32k: compact or
+  drop 12k".
+- "View context" opens the exact assembled request (redacting API keys), with per-segment toggles to
+  exclude something for the next turn.
+- Counting: exact pre-send counts where the provider offers them (Anthropic `count_tokens`); for Ollama
+  and OpenAI a local estimate (model tokenizer when known, otherwise a chars/4 heuristic marked "≈"),
+  corrected after each response from the provider's reported usage (`prompt_eval_count` for Ollama,
+  `usage.input_tokens` for the APIs).
+
+### 6.3 Projects: modular prompts
+
+A project is a folder:
+
+```
+~/.myllama/projects/<slug>/
+  project.yaml        # name, default model/effort/tools, library scopes, module order + enabled flags
+  AGENTS.md           # project-level base prompt (appended after global)
+  prompts/
+    10-role.md
+    20-style.md
+    30-domain-glossary.md
+  docs/               # project documents (§7.3): markdown you write or save from the canvas,
+                      #   plus added files (PDF, DOCX…) with their extracted text cached next to them
+```
+
+- Modules are markdown files with optional frontmatter (`title`, `enabled`, `when: [model refs]`)
+  so a module can apply only to e.g. small local models.
+- Variables: `{{date}}`, `{{project.name}}`, `{{user.name}}` rendered at send time. Volatile ones (date)
+  go after the last cache breakpoint so caching still works.
+- The UI edits these files directly in the markdown editor (§7.1), with a live token count per
+  module, drag to reorder, and an enable toggle. External edits are picked up by the file watcher.
+- Chats belong to at most one project; the project's defaults apply to new chats in it.
+
+### 6.4 Skills
+
+- A skill is a folder with `SKILL.md` (frontmatter `name`, `description`) plus optional resources,
+  the same format as Anthropic Agent Skills / Claude Code skills, so existing skills can be reused.
+- Sources (configurable): `~/.myllama/skills/`, `<project>/skills/`, and optionally `~/.claude/skills/`.
+- **Indexing**: at startup and on change, the server reads frontmatter only and builds the skills
+  index (name, description, path, token size). Only this index goes into the context.
+- **Loading**: the model calls `load_skill(name)` to pull the full body (and lists resource files it
+  can then read with `read_skill_file`). The user can force-load with `/skill name` or `@skill`.
+- Models without tool support get the index plus "say LOAD_SKILL:name" convention handled by the server.
+- Skills page: list, search, enabled per project, token size, last used.
+
+### 6.5 Compaction
+
+- **Auto**: when the assembled context would exceed `compaction.autoThreshold` (default 80% of the
+  usable window after output reserve), compact before sending.
+- **Manual**: `/compact [focus instructions]` or the "Compact now" button.
+- **How**: a summarizer model (configurable; default a fast local or cheap model) receives the
+  history up to a cut point (keeping the last N turns verbatim, default 4) and produces a structured
+  summary (goals, decisions, facts, open questions, files referenced). The summary becomes a
+  `summary` node in the tree; the original nodes are kept and remain viewable/searchable, so
+  compaction is non-destructive and branches made before it are unaffected.
+- **Provider-native**: for Anthropic, optionally use server-side compaction (beta) instead; for Claude
+  Code / Codex the agent compacts itself and myllama only shows it.
+- The meter shows before/after; a "compacted here" divider in the chat can be expanded.
+
+### 6.6 Token and usage statistics
+
+**Recording.** Every provider call writes one `usage_event` row, including the calls you don't see
+directly (compaction, chat titles, research workers, reranking, editor AI commands, embeddings):
+
+```ts
+UsageEvent {
+  id, ts, conversationId?, nodeId?, projectId?, documentId?,
+  provider, modelRef,
+  kind: "chat" | "tool_loop" | "compaction" | "title" | "research" | "editor" | "embedding" | "rerank",
+  billing: "api" | "subscription" | "local",
+  inputTokens, outputTokens, reasoningTokens?, cacheReadTokens?, cacheWriteTokens?,
+  contextWindow, contextUsedAtSend,            // how full the window was for this call
+  segments?: Record<SegmentKind, number>,      // context composition at send (§6.1)
+  ttftMs, durationMs, outputTokensPerSec,
+  costUsd?                                     // computed from models.yaml pricing at the time of the call
+}
+```
+
+Prices are snapshotted into each row, so later price edits don't rewrite history. Token counts come
+from the provider's reported usage; counts that are estimates are flagged and shown with "≈".
+
+**Where it shows**
+
+1. **Message footer:** tokens in / out / reasoning / cached, tokens per second, time to first token,
+   cost. Hover for the full breakdown, including the tool-loop calls behind that answer.
+2. **Conversation stats** (context drawer → Stats tab):
+   - context composition now (stacked bar, §6.2);
+   - context growth over turns (stacked area by segment, with compaction points and model switches marked);
+   - totals: tokens in/out, cost, cache hit rate (`cacheRead / input`), number of calls by kind;
+   - per-branch totals, since retries and branches cost tokens too.
+3. **Stats page** (sidebar → Stats), filterable by date range, provider, model, project and kind:
+   - tokens and cost per day (stacked by provider or model);
+   - top conversations and projects by cost and by tokens;
+   - cache hit rate per provider, to check that prompt caching is working;
+   - **local model performance:** tokens/s and time to first token per Ollama model, by context size,
+     to compare models and quantizations on this machine;
+   - background work: tokens used by indexing, embeddings, compaction and research;
+   - subscription providers (Claude Code / Codex): tokens and number of turns; usage limits are shown
+     only where the SDK reports them.
+4. **Export:** CSV or JSON of usage events for any filter.
+
+**Budgets (optional):** daily or monthly cost limits per provider or project. The composer warns
+before a send that would exceed one (using the pre-send estimate), and deep research runs stop at their
+own budget (§5.3).
+
+Statistics are stored only in the local database and never leave the machine.
+
+---
+
+## 7. Documents and editing
+
+### 7.1 Markdown editor
+
+One editor component (`packages/editor`, CodeMirror 6) is used everywhere a markdown file is edited:
+global and project `AGENTS.md`, prompt modules, `SKILL.md` files, project documents, the canvas's
+edit mode, and the chat-level system prompt. The same component in YAML mode, with schema
+validation, edits the config files.
+
+- **Modes:** Source · Split (live preview, scroll-synced) · Preview. The preview uses the shared
+  renderer (§4.6), so it matches the chat exactly.
+- **Frontmatter:** folded by default; validated against the schema for that file type (prompt
+  module, skill, project doc), with errors inline.
+- **Token count:** live count for the file and the current selection, for the model that will use it,
+  shown in the status bar next to words and lines.
+- **Editing aids:** toolbar and shortcuts for headings, emphasis, lists, links, code, and tables
+  (table insert + Tab navigation); outline panel from headings; find/replace; pasting a URL over a
+  selection makes a link; pasting an image saves it to the document's `assets/` folder and links it.
+- **AI commands on a selection** (`Cmd+K`): Rewrite, Shorten, Expand, Fix grammar, or a custom
+  instruction. The result appears as an inline diff to accept or reject, never applied silently.
+  Uses the configured `editor.model` (default: the current chat model).
+- **Saving:** autosave after 1s idle, atomic write (temp file + rename). The file watcher detects
+  external edits: with no unsaved changes the editor reloads silently; otherwise it shows a conflict
+  banner with a diff and Keep mine / Take theirs.
+- **History:** each save is kept as a version in the DB (last 50 per file by default) with restore and diff.
+- **WYSIWYG** is not in v1: markdown source is the single source of truth, so files stay clean for git
+  and other tools. A WYSIWYG mode (Milkdown/TipTap) is an open question (§11).
+
+### 7.2 Canvas for generated documents
+
+Long-form outputs (reports, specs, letters, code files, diagrams, HTML pages) live in a canvas
+next to the chat instead of scrolling away in the stream. Both you and the model can edit them,
+and every change is a version.
+
+**How a document gets into the canvas**
+
+- The model calls `create_document({title, type, language?, content})` when its output is a
+  standalone deliverable. Setting `canvas.auto`: `auto` (model decides) · `ask` · `off`.
+  Deep research reports (§5.3) always open in the canvas.
+- You click **Open in canvas** on a message or code block, run `/canvas [title]`, or create a new document.
+- Models without tool use: the system prompt asks them to wrap deliverables in
+  `<document title="…" type="…">…</document>`; the server turns that into a document as it streams.
+
+**Types:** markdown, code (any language, Shiki-highlighted), mermaid, HTML (previewed in a sandboxed
+iframe: `sandbox="allow-scripts"` without same-origin, strict CSP, no network by default), CSV
+(grid view), SVG.
+
+**Layout:**
+
+```
+┌ canvas ─────────────────────────────────────────────────────────────┐
+│ Q3 market report  · markdown   ‹ v4 ›  [Preview|Edit|Split|Diff]     │
+│                       [Save to project] [Export ▾] [⧉] [⤢ pop out] ✕ │
+├──────────────────────────────────────────────────────────────────────┤
+│  # Q3 market report                                                  │
+│  …selected text…  ┌ Ask · Edit with instruction · Explain ┐          │
+│                   └──────────────────────────────────────┘          │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Opens as a side panel (default), a full-window overlay (`⤢`), or a separate browser window that
+stays in sync over SSE. Several documents can be open as tabs.
+
+**Model edits.** `update_document({id, baseVersion, edits: [{find, replace}] | content})` — targeted
+find/replace edits for long documents, a full rewrite only when most of it changes. Each call
+creates a new version; changes stream into the canvas live, and the chat shows a compact card
+("Edited *Q3 market report* → v4, 3 changes", click to see the diff). If `baseVersion` is not
+current (you edited meanwhile), the server rejects the edit and returns the current text so the
+model re-applies on top of your changes instead of overwriting them.
+
+**Your edits.** Direct edits are saved as `author: user` versions (squashed while you type, one
+version per editing session). On the next turn, open documents go into the context as an
+"Open documents" segment with id, version and current text, plus a short note of what you changed
+since the model last saw it.
+
+**Selection actions.** Select text in the preview or editor → **Ask** (quotes the selection into the
+composer), **Edit with instruction** (model returns an edit limited to that range, shown as a diff),
+**Explain**.
+
+**Export:** Markdown, self-contained HTML, PDF and DOCX via Pandoc when installed (otherwise the
+browser's print-to-PDF), code as a file with the right extension; Copy as markdown or rich text.
+
+**Data model**
+
+```ts
+Document {
+  id, title, type, language?,
+  conversationId?, projectId?, path?,       // path is set once saved to a project
+  currentVersionId, createdAt
+}
+DocumentVersion {
+  id, documentId, parentVersionId?, content,
+  author: "user" | "model", nodeId?,          // the chat message that produced it
+  modelRef?, createdAt
+}
+```
+
+Versions link to chat nodes, so the canvas follows the conversation tree: when you switch to another
+branch, it shows the version that belongs to that branch (with a note if a newer version exists on
+another branch).
+
+### 7.3 Project documents
+
+Projects hold documents as well as prompts: reference material, drafts, outputs to keep.
+
+**Adding documents**
+
+- Drag files onto the project page or its Docs panel, or use the file picker.
+- **Save to project** from the canvas or any assistant message.
+- **Add to project** on an attachment chip in a chat.
+- **Link from the library:** pick library files; they are referenced, not copied, and stay in sync.
+- **New document:** opens the editor (§7.1) on a new `.md` file.
+- The model can propose saving with `save_to_project({documentId, path?})` (approval: `ask` by default).
+
+**Storage.** Everything lives in `projects/<slug>/docs/`. Markdown documents are `.md` files with
+frontmatter (`id`, `title`, `context`, `source` conversation). Added binary files (PDF, DOCX, …) are
+copied there; their extracted text is cached by hash in `data/files/` (§5.1). Library links are listed
+in `project.yaml` under `docs.links`. Files dropped into `docs/` from Finder appear automatically.
+
+**Context mode per document**
+
+| Mode | Behaviour |
+|---|---|
+| `pinned` | full text in every turn of every chat in the project (warns when pinned docs exceed 25% of the default model's window) |
+| `indexed` (default) | chunked into a project-scoped index; the model uses `project_search`, or it is retrieved automatically like RAG (§5.4) |
+| `manual` | only when @-mentioned in a message |
+| `off` | kept in the project, never sent |
+
+**Project page:** a documents table (name, type, size, tokens, context mode, last edited, source
+chat), with Open in editor / Open in canvas, bulk mode changes, and a summary bar of pinned tokens
+against the default model's context window.
+
+---
+
+## 8. Configuration
+
+### 8.1 `~/.myllama/` layout
+
+```
+~/.myllama/
+  config.yaml          # general: UI, defaults, library roots, search backend, compaction, server port
+  providers.yaml       # endpoints and enable flags (no secrets)
+  models.yaml          # model aliases, favorites, per-model overrides (num_ctx, pricing, effort levels)
+  mcp.yaml             # MCP servers (Claude Desktop-compatible shape)
+  secrets.env          # fallback secret store (chmod 600) — only if Keychain unavailable
+  AGENTS.md            # global system prompt
+  projects/<slug>/...  # see §6.3
+  skills/<name>/SKILL.md
+  data/
+    myllama.db         # conversations, nodes, documents + versions, usage events, index, jobs
+    files/             # content-addressed uploads + extraction cache
+    research/          # deep research runs
+  logs/
+```
+
+### 8.2 Rules
+
+- **One schema** (zod in `packages/core`) defines every config file. The server validates on load and
+  on every write; invalid files keep the last good config and show an error banner with file:line.
+- **Settings UI is generated from the schema** (sections, descriptions, defaults), and writes back to
+  the same YAML files, preserving comments (`yaml` package's document API).
+- **Hot reload**: a file watcher reloads on external edits; the UI updates live.
+- **Secrets**: API keys are stored in macOS Keychain (`@napi-rs/keyring`) under service `myllama`;
+  config files reference them as `${keychain:anthropic}` or `${env:ANTHROPIC_API_KEY}`. The UI shows
+  keys masked with a Test button (calls the provider's models endpoint). Keys never go to the browser
+  after being saved.
+- **Precedence**: env vars > `~/.myllama/*.yaml` > built-in defaults. A project's `project.yaml`
+  overrides defaults for chats in that project.
+- `config.example/` in the repo mirrors the layout with commented defaults; `myllama init` copies it.
+
+---
+
+## 9. Server API (sketch)
+
+```
+GET    /api/models                         # merged model list with capabilities + availability
+GET    /api/providers/:id/status
+POST   /api/ollama/pull  (SSE progress)    DELETE /api/ollama/models/:name   POST /api/ollama/copy
+POST   /api/ollama/create                  GET /api/ollama/ps               POST /api/ollama/unload
+
+GET    /api/conversations                  POST /api/conversations
+GET    /api/conversations/:id/tree         PATCH /api/conversations/:id      (title, project, activeLeaf)
+POST   /api/conversations/:id/messages     (SSE: ChatEvent stream)            # send / edit / retry
+POST   /api/nodes/:id/branch               POST /api/nodes/:id/retry          POST /api/nodes/:id/edit
+POST   /api/conversations/:id/compact
+GET    /api/conversations/:id/context      # assembled context + per-segment tokens
+
+POST   /api/files (multipart)              GET /api/files/:sha/extracted
+GET    /api/library/status                 POST /api/library/reindex          POST /api/library/query
+POST   /api/research                       GET /api/research/:id (SSE progress)
+GET    /api/documents/:id                  GET /api/documents/:id/versions    GET /api/documents/:id/diff?from&to
+POST   /api/documents                      PATCH /api/documents/:id           (user edit → new version)
+POST   /api/documents/:id/export?format=md|html|pdf|docx
+GET    /api/events  (SSE)                  # document changes, file-watcher changes, job progress → all open windows
+
+GET    /api/projects/:id/docs              POST /api/projects/:id/docs (upload | from document | library link)
+PATCH  /api/projects/:id/docs/:docId       (context mode, rename)            DELETE …
+GET    /api/files/raw?path=                PUT /api/files/raw?path=           # editor read/write, path-restricted to ~/.myllama + project dirs
+
+GET    /api/stats/summary?from&to&groupBy=provider|model|project|kind|day
+GET    /api/stats/conversations/:id        GET /api/stats/export?format=csv|json
+
+GET    /api/projects …  GET /api/skills …  GET/PUT /api/config/:file
+```
+
+Security: listen on `127.0.0.1`, per-launch random token in a cookie set when the CLI opens the browser,
+`Origin` checked on every request (blocks DNS-rebinding and cross-site requests from other tabs).
+
+---
+
+## 10. Milestones
+
+| # | Scope | Done when |
+|---|---|---|
+| M1 | Skeleton: monorepo, server, UI shell, SQLite, Ollama chat streaming, model picker, full markdown rendering (§4.6), usage events recorded from day one | can chat with a local model; code, math, tables and mermaid render while streaming |
+| M2 | Conversation tree: copy/edit/retry/branch, sibling navigation, stop | all six message actions work and survive reload |
+| M3 | Anthropic + OpenAI adapters, effort mapping, keys in Keychain, Settings UI from schema, YAML sync | switch models mid-chat across three providers |
+| M4 | Markdown editor (§7.1); context assembler, meter, AGENTS.md, projects with modules, manual + auto compaction | prompts editable in-app; meter matches provider-reported usage within 5% |
+| M5 | Canvas (§7.2): create/update tools, versions, diff, selection actions, export; project documents (§7.3) with context modes | a report is drafted in the canvas, edited by both sides, saved to a project and used in a new chat |
+| M6 | Token statistics (§6.6): message footer, conversation Stats tab, Stats page, budgets, export | totals match provider dashboards for a test day |
+| M7 | Ollama model management UI (pull/delete/copy/create/ps/unload) | full lifecycle without the CLI |
+| M8 | Files pipeline + py-worker; tool runtime; web search (native + SearXNG/Brave) | PDF with tables answered correctly; cited web answers |
+| M9 | Library RAG: indexer, hybrid search, citations, Library page | answers cite file + page from the shared folder |
+| M10 | Skills index + load_skill; MCP client | an existing Claude Code skill works unchanged |
+| M11 | Claude Code + Codex providers (chat mode, then agent mode) | a chat runs on the subscription and resumes after restart |
+| M12 | Deep research jobs (report opens in the canvas) | report with citations, budgets enforced, resumable |
+
+---
+
+## 11. Open questions
+
+1. **Web app vs desktop shell** — start as a localhost web app (fastest); wrap in Tauri at the end if a
+   dock icon, global shortcut and native canvas pop-out windows matter?
+2. **Library location** — which folder(s) are the "shared folder"? iCloud/Dropbox folders need
+   handling of placeholder (not-downloaded) files.
+3. **Default local models** — which Ollama models should be the default chat, summarizer and
+   embedding models? (Affects compaction and research worker defaults.)
+4. **Search backend** — run SearXNG locally (Docker) for offline-friendly search, or use an API key service?
+5. **Agent mode for Claude Code / Codex** — is editing files in a working directory in scope, or should
+   those providers stay chat-only?
+6. **WYSIWYG editing** — is source + live preview enough, or should the editor and canvas also offer a
+   rich-text (WYSIWYG) mode? It adds a second editing model and can reformat markdown on save.
+7. **Canvas default** — should the model put deliverables in the canvas on its own (`auto`), or only
+   when you ask (`ask` / Open in canvas)?
+8. **Project docs default mode** — `indexed` (cheap, retrieved when relevant) or `pinned` (always in
+   context, costs tokens every turn) for newly added documents?
