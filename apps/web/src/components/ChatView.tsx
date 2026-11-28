@@ -194,6 +194,13 @@ export function ChatView({
     return () => clearTimeout(t);
   }, [draft]);
   const [contextOpen, setContextOpen] = useState(false);
+  const convStats = useQuery({
+    queryKey: ["convStats", conversationId, conversation?.activeLeafId],
+    queryFn: () => api.conversationStats(conversationId!, conversation?.activeLeafId),
+    enabled: !!conversationId && !busy,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
 
   // ----- canvas (DESIGN.md §7.2): open documents are stored with the chat and go into its context
   const openDocs = useMemo(() => conversation?.openDocuments ?? [], [conversation?.openDocuments]);
@@ -399,6 +406,7 @@ export function ChatView({
             touchList(ev.conversation);
             setLive(null);
             void qc.invalidateQueries({ queryKey: ["context"] });
+            void qc.invalidateQueries({ queryKey: ["convStats", convId] });
             break;
         }
       }
@@ -651,6 +659,19 @@ export function ChatView({
           {ollamaError}
         </div>
       )}
+      {!!contextQ.data?.budgetWarnings?.length && (
+        <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {contextQ.data.budgetWarnings
+            .map(
+              (b) =>
+                `This send (about $${(contextQ.data!.estimatedCostUsd ?? 0).toFixed(3)}) would go over your ${b.period === "day" ? "daily" : "monthly"} ${b.scope === "total" ? "" : `${b.id} `}budget of $${b.limitUsd.toFixed(2)} ($${b.spentUsd.toFixed(2)} spent).`,
+            )
+            .join(" ")}{" "}
+          <a href="/stats" onClick={(e) => (e.preventDefault(), navigate("/stats"))} className="underline">
+            Budgets
+          </a>
+        </div>
+      )}
       {actionError && (
         <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {actionError}
@@ -696,6 +717,7 @@ export function ChatView({
             onCompact={conversationId ? (focus) => void compactNow(focus) : null}
             compacting={compacting}
             loadMessages={async () => (contextReq ? (await api.context({ ...contextReq, includeMessages: true })).messages : [])}
+            stats={convStats.data}
           />
         ) : null
       }
@@ -862,6 +884,7 @@ export function ChatView({
                 onCheckCitations={() => void checkCitations(n)}
                 checkingCitations={checkingId === n.id}
                 documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
+                calls={convStats.data?.perNode[n.id]}
                 onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
                 onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
               />,

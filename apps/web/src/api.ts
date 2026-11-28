@@ -1,6 +1,11 @@
 import type {
   AppInfo,
   BranchBody,
+  BudgetConfig,
+  BudgetStatus,
+  ConversationStats,
+  StatsFilter,
+  StatsOverview,
   CanvasDocument,
   DocContextMode,
   DocType,
@@ -54,6 +59,10 @@ const json = (method: string, body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
+
+function statsQuery(f: StatsFilter): string {
+  return new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => typeof e[1] === "string" && !!e[1])).toString();
+}
 
 export const api = {
   info: () => request<AppInfo>("/api/info"),
@@ -134,6 +143,13 @@ export const api = {
   setProjectDocContext: (id: string, file: string, context: DocContextMode) =>
     request<ProjectDoc[]>(`/api/projects/${id}/docs/${encodeURIComponent(file)}`, json("PATCH", { context })),
   deleteProjectDoc: (id: string, file: string) => request<ProjectDoc[]>(`/api/projects/${id}/docs/${encodeURIComponent(file)}`, { method: "DELETE" }),
+
+  // ----- usage statistics (DESIGN.md §6.6)
+  statsOverview: (f: StatsFilter, stackBy: "provider" | "model" = "provider") => request<StatsOverview>(`/api/stats/overview?${statsQuery(f)}&stackBy=${stackBy}`),
+  conversationStats: (id: string, leaf?: string | null) => request<ConversationStats>(`/api/stats/conversations/${id}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`),
+  statsExportUrl: (f: StatsFilter, format: "csv" | "json") => `/api/stats/export?${statsQuery(f)}&format=${format}`,
+  budgets: () => request<BudgetStatus[]>("/api/stats/budgets"),
+  saveBudgets: (budgets: BudgetConfig[]) => request<BudgetStatus[]>("/api/stats/budgets", json("PUT", { budgets })),
 
   settings: () => request<SettingsView>("/api/settings"),
   patchSettings: (file: ConfigFileName, ops: SettingsOp[]) => request<SettingsView>(`/api/settings/${file}`, json("PATCH", { ops })),

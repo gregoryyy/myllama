@@ -4,6 +4,7 @@
 import type { ModelInfo, Provider, ProviderStatus } from "@myllama/core";
 import { join } from "node:path";
 import { AnthropicProvider, ClaudeCodeProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
+import { builtInPricing, type Pricing } from "./pricing.ts";
 import { HOME, type AppConfig, type ModelOverride, type ProviderConfig } from "./config.ts";
 import type { Secrets } from "./secrets.ts";
 
@@ -113,6 +114,14 @@ export class Providers {
 
   async statuses(): Promise<ProviderStatus[]> {
     return Promise.all(this.ids().map((id) => this.status(id)));
+  }
+
+  /** Price per million tokens for a model: models.yaml first, then the built-in list. */
+  pricing(ref: string): Pricing | null {
+    const o = this.config.modelOverrides[ref]?.pricing;
+    if (o) return { ...o, source: "models.yaml" };
+    const i = ref.indexOf(":");
+    return builtInPricing(this.typeOf(ref.slice(0, i)), ref.slice(i + 1));
   }
 
   override(ref: string): ModelOverride | undefined {

@@ -1,7 +1,8 @@
 // Context meter (DESIGN.md §6.2): a ring in the composer (share of the window the next send will use,
 // amber near the auto-compact threshold, red when it won't fit) and a panel with the breakdown per
 // segment, the exact request ("View context") and "Compact now".
-import { formatTokens, type ChatMessage, type ContextSegment, type ContextView } from "@myllama/core";
+import { formatTokens, type ChatMessage, type ContextSegment, type ContextView, type ConversationStats } from "@myllama/core";
+import { ConversationStatsView } from "./ConversationStatsView.tsx";
 import { useEffect, useRef, useState } from "react";
 import { modelLabel } from "../util.ts";
 import { IconChevronRight } from "./icons.tsx";
@@ -94,10 +95,12 @@ interface PanelProps {
   compacting: boolean;
   loadMessages: () => Promise<ChatMessage[] | undefined>;
   keepTurns?: number;
+  /** this chat's usage (Stats tab) */
+  stats?: ConversationStats;
 }
 
-export function ContextPanel({ view, onClose, onCompact, compacting, loadMessages }: PanelProps) {
-  const [tab, setTab] = useState<"breakdown" | "request">("breakdown");
+export function ContextPanel({ view, onClose, onCompact, compacting, loadMessages, stats }: PanelProps) {
+  const [tab, setTab] = useState<"breakdown" | "request" | "stats">("breakdown");
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [focus, setFocus] = useState("");
@@ -146,23 +149,26 @@ export function ContextPanel({ view, onClose, onCompact, compacting, loadMessage
           <div className="text-xs text-neutral-500">
             Next send to {modelLabel(view.modelRef)} · {METHOD_NOTE[view.method]}
             {view.windowSource === "runtime" ? " · window as loaded in Ollama now" : view.windowSource === "override" ? " · window from models.yaml" : ""}
+            {view.estimatedCostUsd ? ` · about ${view.estimatedCostUsd < 0.01 ? `$${view.estimatedCostUsd.toFixed(4)}` : `$${view.estimatedCostUsd.toFixed(2)}`} with a typical answer` : ""}
           </div>
         </div>
         <div className="flex rounded-lg border border-neutral-200 text-xs dark:border-neutral-700">
-          {(["breakdown", "request"] as const).map((t) => (
+          {(stats ? (["breakdown", "request", "stats"] as const) : (["breakdown", "request"] as const)).map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => setTab(t)}
-              className={`px-2.5 py-1 ${tab === t ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${t === "request" ? "border-l border-neutral-200 dark:border-neutral-700" : ""}`}
+              className={`px-2.5 py-1 ${tab === t ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${t !== "breakdown" ? "border-l border-neutral-200 dark:border-neutral-700" : ""}`}
             >
-              {t === "breakdown" ? "Breakdown" : "View context"}
+              {t === "breakdown" ? "Breakdown" : t === "request" ? "View context" : "Stats"}
             </button>
           ))}
         </div>
       </div>
 
-      {tab === "breakdown" ? (
+      {tab === "stats" && stats ? (
+        <ConversationStatsView stats={stats} window={view.window} />
+      ) : tab === "breakdown" ? (
         <>
           {/* stacked bar: segments, answer reserve, free; the line marks auto-compaction */}
           <div className="relative mb-1 flex h-3 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">

@@ -132,6 +132,12 @@ const MIGRATIONS: string[] = [
   CREATE INDEX document_versions_doc ON document_versions(document_id, number);
   ALTER TABLE conversations ADD COLUMN open_documents TEXT;
   `,
+  // v7 (M6): context composition at send, for the growth chart; indexes for the Stats page
+  `
+  ALTER TABLE usage_events ADD COLUMN segments TEXT;
+  CREATE INDEX usage_node ON usage_events(node_id);
+  CREATE INDEX usage_model ON usage_events(model_ref);
+  `,
 ];
 
 export function newId(): string {
@@ -185,6 +191,8 @@ function toNode(r: Row): MessageNode {
 
 export class Store {
   readonly db: DatabaseSync;
+  /** cost of an API call at today's prices (set by the server; snapshotted into each row) */
+  pricer: ((e: Omit<UsageEvent, "id" | "ts">) => number | null) | null = null;
 
   constructor(path = join(DATA_DIR, "myllama.db")) {
     this.db = new DatabaseSync(path);
@@ -529,9 +537,34 @@ export class Store {
         e.ttftMs ?? null,
         e.durationMs ?? null,
         e.outputTokensPerSec ?? null,
-        e.costUsd ?? null,
+        e.costUsd ?? (e.billing === "api" ? (this.pricer?.(e) ?? null) : null),
         e.estimated ? 1 : 0,
       );
+    if (e.segments) this.db.prepare("UPDATE usage_events SET segments = ? WHERE rowid = last_insert_rowid()").run(JSON.stringify(e.segments));
+  }
+
+  /** Price API calls recorded before a price was known (rows that already have a cost keep it). */
+  backfillCosts(): number {
+    if (!this.pricer) return 0;
+    const rows = this.db.prepare("SELECT * FROM usage_events WHERE cost_usd IS NULL AND billing = 'api'").all() as Row[];
+    let n = 0;
+    for (const r of rows) {
+      const cost = this.pricer({
+        provider: r.provider as string,
+        modelRef: r.model_ref as string,
+        kind: r.kind as UsageEvent["kind"],
+        billing: "api",
+        inputTokens: r.input_tokens as number,
+        outputTokens: r.output_tokens as number,
+        cacheReadTokens: r.cache_read_tokens as number | null,
+        cacheWriteTokens: r.cache_write_tokens as number | null,
+        estimated: !!r.estimated,
+      });
+      if (cost === null) continue;
+      this.db.prepare("UPDATE usage_events SET cost_usd = ? WHERE id = ?").run(cost, r.id as string);
+      n++;
+    }
+    return n;
   }
 
   usageTotals(conversationId: string): { calls: number; inputTokens: number; outputTokens: number } {

@@ -338,9 +338,16 @@ function streamReply(
       const heuristic = heuristicTotal(assembled);
       const m = await context.measure(assembled, rm.model, provider, { signal: abort.signal }).catch(() => null);
       store.setContextEstimate(assistantNode.id, heuristic, m?.total ?? heuristic);
+      // what the context was made of, for the growth chart (DESIGN.md §6.6)
+      const segments: Partial<Record<string, number>> = {};
+      for (const seg of assembled.segments) segments[seg.kind] = (segments[seg.kind] ?? 0) + Math.round(seg.tokens * (m?.scale ?? 1));
       const prev = previousSample(assembled, rm.ref);
       // only when the session is actually resumed does it carry the previous answer's thinking
-      return { heuristic, prev: prev && resume && keepsThinking(providerType) ? { ...prev, heuristic: prev.heuristic - prev.thinking } : prev };
+      return {
+        heuristic,
+        segments,
+        prev: prev && resume && keepsThinking(providerType) ? { ...prev, heuristic: prev.heuristic - prev.thinking } : prev,
+      };
     };
 
     if (args.research) {
@@ -587,6 +594,7 @@ function streamReply(
         durationMs: usage.durationMs,
         outputTokensPerSec: usage.outputTokensPerSec,
         estimated: usage.estimated ?? false,
+        segments: sent.segments,
       });
     }
 

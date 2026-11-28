@@ -58,6 +58,18 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Compaction" }),
+  budgets: z
+    .array(
+      z.object({
+        /** total: all API spending; provider: one provider id; project: one project id */
+        scope: z.enum(["total", "provider", "project"]),
+        id: z.string().optional(),
+        period: z.enum(["day", "month"]),
+        limitUsd: z.number().positive(),
+      }),
+    )
+    .default([])
+    .meta({ title: "Budgets", description: "Daily or monthly cost limits; the composer warns before a send that would go over one. Edit them on the Stats page." }),
   canvas: z
     .looseObject({
       auto: z
@@ -99,7 +111,14 @@ export const ModelOverrideSchema = z.looseObject({
   contextWindow: z.number().int().positive().optional(),
   maxOutputTokens: z.number().int().positive().optional(),
   effortLevels: z.array(z.enum(EFFORTS)).optional(),
-  pricing: z.object({ inputPerMTok: z.number().nonnegative(), outputPerMTok: z.number().nonnegative() }).optional(),
+  pricing: z
+    .object({
+      inputPerMTok: z.number().nonnegative(),
+      outputPerMTok: z.number().nonnegative(),
+      cacheReadPerMTok: z.number().nonnegative().optional(),
+      cacheWritePerMTok: z.number().nonnegative().optional(),
+    })
+    .optional(),
 });
 export type ModelOverride = z.infer<typeof ModelOverrideSchema>;
 export const ModelsSchema = z.looseObject({
@@ -126,6 +145,13 @@ export interface ProviderConfig {
   options: Record<string, unknown>;
 }
 
+export interface Budget {
+  scope: "total" | "provider" | "project";
+  id?: string;
+  period: "day" | "month";
+  limitUsd: number;
+}
+
 export interface CompactionConfig {
   auto: boolean;
   threshold: number;
@@ -143,6 +169,7 @@ export interface AppConfig {
   compaction: CompactionConfig;
   /** models write deliverables as canvas documents */
   canvasAuto: boolean;
+  budgets: Budget[];
   providers: ProviderConfig[];
   modelOverrides: Record<string, ModelOverride>;
 }
@@ -199,6 +226,7 @@ function derive(
     maxOutputTokens: cfg.defaults.maxOutputTokens,
     userName: cfg.user.name ?? null,
     canvasAuto: cfg.canvas.auto === "auto",
+    budgets: cfg.budgets,
     compaction: { auto: cfg.compaction.auto, threshold: cfg.compaction.threshold, keepTurns: cfg.compaction.keepTurns, model: cfg.compaction.model ?? null },
     providers,
     modelOverrides: models.overrides,

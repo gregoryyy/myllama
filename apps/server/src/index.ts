@@ -18,6 +18,9 @@ import { Documents } from "./documents.ts";
 import { ProjectDocs } from "./projectDocs.ts";
 import { Store } from "./db.ts";
 import { Providers } from "./providers.ts";
+import { costOf } from "./pricing.ts";
+import { Stats } from "./stats.ts";
+import { mountStatsRoutes } from "./statsRoutes.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
 import { researchBudgetFrom } from "./research.ts";
@@ -36,15 +39,22 @@ ensureDataDir();
 const secrets = await Secrets.create(HOME);
 const store = new Store();
 const providers = new Providers(settings.config, secrets);
+store.pricer = (e) => {
+  const p = providers.pricing(e.modelRef);
+  return p ? costOf(p, e) : null;
+};
+store.backfillCosts();
 const projects = new Projects();
 const documents = new Documents(store.db);
 const projectDocs = new ProjectDocs(PROJECTS_DIR);
+const stats = new Stats(store.db);
 const context = new ContextService({
   store,
   providers,
   projects,
   documents,
   projectDocs,
+  stats,
   config: () => settings.config,
   globalPrompt: () => {
     const text = readGlobalAgentsMd();
@@ -82,6 +92,7 @@ mountSettingsRoutes(app, settings, secrets, providers);
 mountProjectRoutes(app, projects, store);
 mountFileRoutes(app, store);
 mountDocumentRoutes(app, { store, documents, projectDocs, projects });
+mountStatsRoutes(app, { store, stats, settings });
 app.post("/api/context", (c) => handleContext(c, ctx));
 app.post("/api/conversations/:id/compact", (c) => handleCompact(c, ctx));
 

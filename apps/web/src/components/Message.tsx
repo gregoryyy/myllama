@@ -1,4 +1,4 @@
-import { checkCitations, citationBasis, type CitationCheckResult, type ContentPart, type DocumentRef, type ModelInfo, type ResearchState, type StopReason, type Usage } from "@myllama/core";
+import { checkCitations, citationBasis, type CitationCheckResult, type ContentPart, type ConversationStats, type DocumentRef, type ModelInfo, type ResearchState, type StopReason, type Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
@@ -286,6 +286,8 @@ interface AssistantProps {
   checkingCitations?: boolean;
   /** canvas documents this answer created or changed */
   documents?: DocumentRef[];
+  /** every call behind this answer (DESIGN.md §6.6), from the chat's stats */
+  calls?: ConversationStats["perNode"][string];
   onOpenDocument?: (ref: DocumentRef) => void;
   onOpenInCanvas?: () => void;
 }
@@ -336,6 +338,36 @@ function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: nu
   );
 }
 
+const CALL_KIND: Record<string, string> = { chat: "answer", research: "research", citation_check: "citation check", compaction: "compaction", tool_loop: "tool call" };
+
+function usageDetails(u: Usage, calls?: ConversationStats["perNode"][string]): string {
+  const lines = [
+    `Input: ${u.inputTokens.toLocaleString()} tokens${u.estimated ? " (estimated)" : ""}`,
+    u.cacheReadTokens ? `  read from cache: ${u.cacheReadTokens.toLocaleString()}` : "",
+    u.cacheWriteTokens ? `  written to cache: ${u.cacheWriteTokens.toLocaleString()}` : "",
+    `Output: ${u.outputTokens.toLocaleString()} tokens`,
+    u.reasoningTokens ? `  of which reasoning: ${u.reasoningTokens.toLocaleString()}` : "",
+    u.outputTokensPerSec ? `Speed: ${u.outputTokensPerSec} tokens/s` : "",
+    u.ttftMs !== undefined ? `First token after ${formatMs(u.ttftMs)}` : "",
+    u.durationMs !== undefined ? `Total time ${formatMs(u.durationMs)}` : "",
+  ];
+  if (calls) {
+    const kinds = Object.entries(calls.kinds)
+      .map(([k, n]) => `${n} ${CALL_KIND[k] ?? k}${n === 1 ? "" : "s"}`)
+      .join(", ");
+    lines.push(
+      "",
+      `All calls for this answer: ${kinds}`,
+      `  ${calls.inputTokens.toLocaleString()} in · ${calls.outputTokens.toLocaleString()} out${calls.costUsd ? ` · ${formatUsd(calls.costUsd)}` : ""}${calls.priced ? "" : " (some calls have no price)"}`,
+    );
+  }
+  return lines.filter((l) => l !== "").join("\n");
+}
+
+function formatUsd(n: number): string {
+  return n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
+}
+
 function stats(modelRef: string | undefined, usage: Usage | undefined, stopReason: StopReason | undefined): string {
   const parts: string[] = [];
   if (modelRef) {
@@ -344,7 +376,10 @@ function stats(modelRef: string | undefined, usage: Usage | undefined, stopReaso
     parts.push(provider && provider !== "ollama" ? `${providerLabel(provider)} · ${modelLabel(modelRef)}` : modelLabel(modelRef));
   }
   if (usage) {
-    parts.push(`${formatTokens(usage.inputTokens)} in · ${formatTokens(usage.outputTokens)} out`);
+    const approx = usage.estimated ? "≈" : "";
+    parts.push(`${approx}${formatTokens(usage.inputTokens)} in · ${approx}${formatTokens(usage.outputTokens)} out`);
+    if (usage.reasoningTokens) parts.push(`${formatTokens(usage.reasoningTokens)} reasoning`);
+    if (usage.cacheReadTokens) parts.push(`${formatTokens(usage.cacheReadTokens)} cached`);
     if (usage.outputTokensPerSec) parts.push(`${usage.outputTokensPerSec} tok/s`);
     if (usage.ttftMs !== undefined) parts.push(`TTFT ${formatMs(usage.ttftMs)}`);
   }
@@ -444,9 +479,11 @@ export function AssistantMessage(p: AssistantProps) {
           )}
           <span
             className="ml-1 truncate text-xs text-neutral-500"
-            title={p.usage ? `cached input: ${p.usage.cacheReadTokens ?? 0} · total ${formatMs(p.usage.durationMs)}` : undefined}
+            title={p.usage ? usageDetails(p.usage, p.calls) : undefined}
           >
             {stats(p.modelRef, p.usage, p.stopReason)}
+            {p.calls && p.calls.costUsd > 0 ? ` · ${formatUsd(p.calls.costUsd)}` : ""}
+            {p.calls && p.calls.calls > 1 ? ` · ${p.calls.calls} calls` : ""}
           </span>
         </div>
       )}

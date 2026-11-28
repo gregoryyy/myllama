@@ -22,6 +22,8 @@ import type { Store } from "./db.ts";
 import { CANVAS_INSTRUCTIONS } from "./docstream.ts";
 import type { Documents } from "./documents.ts";
 import type { ProjectDocs } from "./projectDocs.ts";
+import { costOf } from "./pricing.ts";
+import type { Stats } from "./stats.ts";
 import type { Projects } from "./projects.ts";
 import type { Providers } from "./providers.ts";
 
@@ -334,6 +336,7 @@ export class ContextService {
       globalPrompt: () => string | null;
       documents?: Documents;
       projectDocs?: ProjectDocs;
+      stats?: Stats;
     },
   ) {}
 
@@ -535,7 +538,23 @@ export class ContextService {
         ? { nodeId: last.id, modelRef: last.modelRef, inputTokens: last.usage!.inputTokens, predicted: last.contextPredicted }
         : undefined,
       messages: args.includeMessages ? assembled.messages : undefined,
+      ...this.costAndBudgets(model, measured.total, win.reserve, conv?.projectId ?? args.projectId ?? null),
     };
+  }
+
+  /** Rough price of the next send and the budgets it would go over (API models only). */
+  private costAndBudgets(model: ModelInfo, input: number, reserve: number, projectId: string | null): Pick<ContextView, "estimatedCostUsd" | "budgetWarnings"> {
+    const { providers, stats } = this.deps;
+    if (providers.billingOf(model.provider) !== "api") return { estimatedCostUsd: null, budgetWarnings: [] };
+    const price = providers.pricing(model.ref);
+    // a typical answer rather than the full reserve
+    const cost = price ? costOf(price, { inputTokens: input, outputTokens: Math.min(reserve, 1500) }) : null;
+    const budgets = this.deps.config().budgets;
+    if (!stats || !budgets.length) return { estimatedCostUsd: cost, budgetWarnings: [] };
+    const warnings = stats
+      .budgets(budgets)
+      .filter((b) => (b.scope === "total" || (b.scope === "provider" && b.id === model.provider) || (b.scope === "project" && b.id === projectId)) && b.spentUsd + (cost ?? 0) > b.limitUsd);
+    return { estimatedCostUsd: cost, budgetWarnings: warnings };
   }
 }
 

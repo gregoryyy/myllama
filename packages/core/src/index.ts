@@ -303,6 +303,8 @@ export interface UsageEvent {
   outputTokensPerSec?: number | null;
   costUsd?: number | null;
   estimated: boolean;
+  /** context composition at send (tokens per segment kind), for the growth chart */
+  segments?: Partial<Record<ContextSegmentKind, number>> | null;
 }
 
 // ---------- HTTP API ----------
@@ -603,6 +605,10 @@ export interface ContextView {
   lastReported?: { nodeId: string; modelRef?: string; inputTokens: number; predicted?: number };
   /** the assembled request (system + messages), for "View context" */
   messages?: ChatMessage[];
+  /** rough cost of the next send (input at list price + a typical answer); null when not priced */
+  estimatedCostUsd?: number | null;
+  /** budgets this send would go over (DESIGN.md §6.6) */
+  budgetWarnings?: BudgetStatus[];
 }
 
 export interface ContextRequest {
@@ -710,4 +716,80 @@ export interface ProjectDoc {
   source?: string;
   /** canvas document it came from */
   documentId?: string;
+}
+
+// ---------- usage statistics (DESIGN.md §6.6) ----------
+
+export interface StatsFilter {
+  /** local dates, YYYY-MM-DD, inclusive */
+  from?: string;
+  to?: string;
+  provider?: string;
+  model?: string;
+  project?: string;
+  kind?: string;
+  billing?: Billing;
+}
+
+export interface StatsTotals {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+  /** calls whose token counts are estimates */
+  estimatedCalls: number;
+  /** API calls without a known price (cost counted as 0) */
+  unpricedCalls: number;
+}
+
+export interface StatsOverview {
+  filter: StatsFilter;
+  stackBy: "provider" | "model";
+  totals: StatsTotals;
+  daily: Array<{ day: string; key: string; inputTokens: number; outputTokens: number; costUsd: number; calls: number }>;
+  byProvider: Array<StatsTotals & { provider: string; billing: Billing }>;
+  byModel: Array<StatsTotals & { modelRef: string; billing: Billing }>;
+  byKind: Array<StatsTotals & { kind: UsageKind }>;
+  topConversations: Array<{ id: string; title: string; deleted: boolean; projectId: string | null; tokens: number; costUsd: number; calls: number }>;
+  topProjects: Array<{ projectId: string; tokens: number; costUsd: number; calls: number }>;
+  localPerf: Array<{
+    modelRef: string;
+    calls: number;
+    medianTps: number | null;
+    medianTtftMs: number | null;
+    buckets: Array<{ label: string; calls: number; medianTps: number | null; medianTtftMs: number | null }>;
+  }>;
+  options: { providers: string[]; models: string[]; kinds: string[]; projects: string[] };
+}
+
+export interface ConversationStats {
+  /** the path shown now */
+  path: StatsTotals;
+  /** every version in the chat (retries, edits) */
+  all: StatsTotals;
+  /** chats branched from this one */
+  branches: (StatsTotals & { chats: number }) | null;
+  byKind: Record<string, number>;
+  /** per answer: every call behind it (chat, research steps, citation checks…) */
+  perNode: Record<string, { calls: number; kinds: Record<string, number>; inputTokens: number; outputTokens: number; costUsd: number; priced: boolean }>;
+  /** context size per answer on the path, with its composition */
+  growth: Array<{ nodeId: string; ts: string; modelRef: string; inputTokens: number; contextWindow: number | null; segments: Record<string, number> | null }>;
+}
+
+export interface BudgetConfig {
+  scope: "total" | "provider" | "project";
+  id?: string;
+  period: "day" | "month";
+  limitUsd: number;
+}
+
+export interface BudgetStatus extends BudgetConfig {
+  /** position in config.yaml budgets */
+  index: number;
+  spentUsd: number;
+  remainingUsd: number;
+  exceeded: boolean;
 }

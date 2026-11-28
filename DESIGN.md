@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M5 are implemented (see README.md); M6 onward is not.
+project documents, token statistics). M1–M6 are implemented (see README.md); M7 onward is not.
 
 ---
 
@@ -676,6 +676,14 @@ before a send that would exceed one (using the pre-send estimate), and deep rese
 own budget (§5.3).
 
 Statistics are stored only in the local database and never leave the machine.
+
+*As built (M6):* costs are computed when a call is recorded (`pricing.ts`: built-in Claude API list
+prices including cache read/write rates and Haiku 5.5's long-prompt tier, or `models.yaml` pricing);
+API calls recorded before a price was known are priced once at startup. Chat calls store their
+context composition (`segments`, scaled to the measured total) for the growth chart. Project is
+taken from the chat at query time, so moving a chat moves its usage. "Per-branch totals" are shown
+as this path, the whole chat, and chats branched from it. Budgets live in `config.yaml` under
+`budgets:` and are edited on the Stats page; research runs don't stop on cost yet.
 
 ---
 

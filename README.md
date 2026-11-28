@@ -215,6 +215,35 @@ page, writing a new one there, or saving from the canvas. Each has a context mod
 PDF and Word files need the extraction pipeline (M8), and search over large documents needs the
 index (M9); for now documents are plain text files.
 
+## Usage and cost
+
+Every model call is recorded locally: chat answers, plus the calls you don't see (research steps,
+compaction, citation checks). Each record has the tokens the provider reported, its cost, its speed,
+and how full the context was.
+
+- **Message footer:** tokens in and out, reasoning, cached, speed, time to first token, and cost.
+  Hover for the breakdown, including every other call behind that answer (e.g. citation checks).
+- **Chat Stats** (context ring → Stats):
+  - totals for the path you see, for the whole chat (retries and edits cost too) and for chats
+    branched from it;
+  - cache hit rate and calls by kind;
+  - a chart of the context per answer by part (history, instructions, documents, sources,
+    summary), with compactions and model switches marked.
+- **Stats page** (sidebar):
+  - tokens or cost per day, stacked by provider or model;
+  - tables by provider (with cache hit rate) and by model, top chats and projects;
+  - local model speed and time to first token by context size;
+  - background work and subscription use.
+  - Filter by date range, provider, model, project and kind; export CSV or JSON.
+- **Costs** use list prices per million tokens at the time of the call, stored with each record, so
+  later price changes don't rewrite history. Claude API prices are built in. Other models can be
+  priced in Settings → Models (`pricing.inputPerMTok`, `outputPerMTok`, optionally
+  `cacheReadPerMTok`, `cacheWritePerMTok`). Calls to an API model without a price are counted and
+  marked. Subscription and local models have no per-token cost.
+- **Budgets** (Stats page): daily or monthly limits for all API use, one provider or one project. The
+  composer warns when the next send (estimated from the context meter plus a typical answer) would
+  go over one.
+
 ## Thinking effort
 
 The composer shows a **Think** switch for models whose thinking is on/off (most Ollama models) and an
@@ -265,6 +294,10 @@ config.example      sample ~/.myllama files
   `models.yaml`. The meter learns it from Ollama once the model has been loaded.
 - Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
   not built yet (the config files keep their plain text editor in Settings → Files).
+- Stats: OpenAI prices aren't built in (set them per model). Costs haven't been compared against the
+  Anthropic and OpenAI dashboards yet, since no API key was used while building M6. Claude Code
+  usage limits aren't shown (the SDK doesn't report them). Answers from before M6 have no context
+  composition, so their growth chart shows a single "history" area.
 - Canvas: the model can't yet ask before creating a document (`canvas.auto` is `auto` or `off`), deep
   research reports stay in the chat (use Open in canvas), and an edit it can't apply is reported in
   the chat rather than retried automatically. The pop-out window shows new versions as they are saved,

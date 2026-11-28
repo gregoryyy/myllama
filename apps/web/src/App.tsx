@@ -6,6 +6,7 @@ import { emitServerEvent, type ServerEvent } from "./events.ts";
 import { ChatView } from "./components/ChatView.tsx";
 import { ProjectPage } from "./components/ProjectPage.tsx";
 import { DocumentWindow } from "./components/DocumentWindow.tsx";
+import { StatsPage } from "./components/StatsPage.tsx";
 import { IconSidebar } from "./components/icons.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -84,6 +85,8 @@ export function App() {
   const title =
     route.page === "settings"
       ? "Settings"
+      : route.page === "stats"
+        ? "Stats"
       : route.page === "project"
         ? projects?.find((p) => p.id === route.projectId)?.name
         : conversations?.find((c) => c.id === conversationId)?.title;
@@ -104,7 +107,8 @@ export function App() {
         <>
           <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
-            <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"} onClose={() => toggleSidebar(false)} />
+            <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"}
+              statsActive={route.page === "stats"} onClose={() => toggleSidebar(false)} />
           </div>
         </>
       )}
@@ -127,6 +131,8 @@ export function App() {
         <div className="min-h-0 flex-1">
           {route.page === "settings" ? (
             <SettingsPage tab={route.tab} models={models.data ?? []} />
+          ) : route.page === "stats" ? (
+            <StatsPage />
           ) : route.page === "project" ? (
             <ProjectPage projectId={route.projectId} models={models.data ?? []} defaultModel={info.data?.defaultModel ?? null} />
           ) : (

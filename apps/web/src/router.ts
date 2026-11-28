@@ -22,12 +22,14 @@ export type Route =
   | { page: "settings"; tab: string | null }
   | { page: "project"; projectId: string }
   /** a canvas document in its own window */
-  | { page: "document"; documentId: string };
+  | { page: "document"; documentId: string }
+  | { page: "stats" };
 
 export function useRoute(): Route {
   const path = useSyncExternalStore(subscribe, () => location.pathname);
   const settings = /^\/settings(?:\/([\w-]+))?/.exec(path);
   if (settings) return { page: "settings", tab: settings[1] ?? null };
+  if (/^\/stats\/?$/.test(path)) return { page: "stats" };
   const doc = /^\/d\/([\w-]+)\/?$/.exec(path);
   if (doc) return { page: "document", documentId: doc[1]! };
   const project = /^\/p\/([a-z0-9][a-z0-9-]*)(\/new)?\/?$/.exec(path);

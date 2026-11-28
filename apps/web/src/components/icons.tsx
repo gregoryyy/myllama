@@ -48,4 +48,5 @@ export const IconFlask = (p: P) => <Icon {...p}><path d="M9 3h6M10 3v6L4.5 18.5A
 export const IconFolder = (p: P) => <Icon {...p}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Icon>;
 export const IconLayers = (p: P) => <Icon {...p}><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" /></Icon>;
 export const IconCanvas = (p: P) => <Icon {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M13 4v16M16 9h2M16 13h2" /></Icon>;
+export const IconChart = (p: P) => <Icon {...p}><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" /></Icon>;
 export const IconAlert = (p: P) => <Icon {...p}><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></Icon>;
