@@ -97,10 +97,9 @@ research:
     maxMinutes: 20
     maxCostUsd: 2.00
 
-skills:
-  paths:
-    - ~/.myllama/skills
-    - ~/.claude/skills     # reuse Claude Code skills
+skills:                    # ~/.myllama/skills and projects/<id>/skills are always read
+  claude: top              # ~/.claude/skills: top | all (also synced/) | off
+  disabled: []             # skill names turned off (the switches on the Skills page)
 
 tools:
   approval:                # auto | ask | deny

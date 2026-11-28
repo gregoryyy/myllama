@@ -24,6 +24,7 @@ export type Route =
   /** a canvas document in its own window */
   | { page: "document"; documentId: string }
   | { page: "stats" }
+  | { page: "skills"; name: string | null }
   | { page: "library"; fileId: number | null; page_: number | null };
 
 export function useRoute(): Route {
@@ -33,6 +34,8 @@ export function useRoute(): Route {
   const settings = /^\/settings(?:\/([\w-]+))?/.exec(path);
   if (settings) return { page: "settings", tab: settings[1] ?? null };
   if (/^\/stats\/?$/.test(path)) return { page: "stats" };
+  const skills = /^\/skills(?:\/([^/]+))?\/?$/.exec(path);
+  if (skills) return { page: "skills", name: skills[1] ? decodeURIComponent(skills[1]) : null };
   const lib = /^\/library(?:\/f\/(\d+))?\/?$/.exec(path);
   if (lib) {
     const pg = Number(new URLSearchParams(location.search).get("page"));

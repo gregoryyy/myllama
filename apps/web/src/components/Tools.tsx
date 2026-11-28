@@ -1,7 +1,7 @@
 // Tools (DESIGN.md §4.3, §5.5): one menu in the composer for everything the model can draw on while
 // answering — web search, the library, the calculator — and how each tool call is approved. The
 // tool-call rows shown in an answer live here too.
-import type { ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
+import type { McpStatus, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
@@ -44,6 +44,8 @@ interface Props {
   };
   library: { on: boolean; onChange: (v: boolean) => void; ready: boolean; byTool: boolean };
   calculator: { on: boolean; onChange: (v: boolean) => void; available: boolean };
+  /** MCP servers switched on (by name) */
+  mcp: { on: string[]; onChange: (names: string[]) => void; available: boolean };
   attachments: boolean;
 }
 
@@ -102,8 +104,10 @@ function PolicySelect({ tools, names, title }: { tools: ToolInfo[]; names: strin
   );
 }
 
-export function ToolsMenu({ web, library, calculator, attachments }: Props) {
+export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props) {
   const tools = useQuery<ToolInfo[]>({ queryKey: ["tools"], queryFn: api.tools, staleTime: 60_000 });
+  const servers = useQuery<McpStatus>({ queryKey: ["mcp"], queryFn: api.mcp, staleTime: 30_000 });
+  const mcpServers = (servers.data?.servers ?? []).filter((s) => s.enabled);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -121,7 +125,8 @@ export function ToolsMenu({ web, library, calculator, attachments }: Props) {
   const webActive = web.on && !!web.how;
   const libActive = library.on && library.ready;
   const calcActive = calculator.on && calculator.available;
-  const active = [webActive && "Web", libActive && "Library", calcActive && "Calculator"].filter(Boolean) as string[];
+  const mcpActive = mcp.available ? mcpServers.filter((s) => s.status === "ready" && mcp.on.includes(s.name)).map((s) => s.name) : [];
+  const active = [webActive && "Web", libActive && "Library", calcActive && "Calculator", ...mcpActive].filter(Boolean) as string[];
   const howLabel: Record<WebHow, string> = {
     native: `${web.nativeLabel ?? "the model's own search"}`,
     model: `the model searches with ${web.provider ?? "your search provider"}`,
@@ -193,6 +198,35 @@ export function ToolsMenu({ web, library, calculator, attachments }: Props) {
               {calcActive && <PolicySelect tools={list} names={["calculator"]} title="Calculator" />}
             </Row>
           )}
+          {mcp.available && mcpServers.length > 0 && (
+            <div className="mt-1 border-t border-neutral-100 pt-1 dark:border-neutral-800">
+              <div className="px-1 pt-1 text-xs font-medium text-neutral-500">MCP servers</div>
+              {mcpServers.map((s) => (
+                <Row
+                  key={s.name}
+                  title={s.name}
+                  detail={
+                    s.status === "ready"
+                      ? `${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}: ${s.tools.slice(0, 4).map((t) => t.name).join(", ")}${s.tools.length > 4 ? "…" : ""}`
+                      : s.status === "starting"
+                        ? "Starting…"
+                        : (s.error ?? "Not running")
+                  }
+                  control={
+                    <Switch
+                      on={mcpActive.includes(s.name)}
+                      disabled={s.status !== "ready"}
+                      onChange={(v) => mcp.onChange(v ? [...mcp.on.filter((n) => n !== s.name), s.name] : mcp.on.filter((n) => n !== s.name))}
+                      label={s.name}
+                    />
+                  }
+                />
+              ))}
+              <button type="button" className="px-1 text-xs text-neutral-500 underline" onClick={() => navigate("/settings/mcp")}>
+                Approval and servers
+              </button>
+            </div>
+          )}
           {attachments && <p className="px-1 pt-1 text-xs text-neutral-500">With files attached, the model can also read pages that didn't fit into the message.</p>}
         </div>
       )}
@@ -212,11 +246,17 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
         ? `Reading ${String(call.arguments.url ?? "")}`
         : call.name === "library_search"
           ? `Searching the library for “${String(call.arguments.query ?? "")}”`
+          : call.name === "load_skill"
+          ? `Loading the skill “${String(call.arguments.name ?? "")}”`
+          : call.name === "read_skill_file"
+          ? `Reading ${String(call.arguments.path ?? "")} from the skill “${String(call.arguments.skill ?? "")}”`
           : call.name === "calculator"
             ? `Calculating ${String(call.arguments.expression ?? "")}`
             : call.name === "read_attachment"
               ? `Reading ${String(call.arguments.name ?? "the attachment")}${call.arguments.pages ? `, pages ${String(call.arguments.pages)}` : ""}`
-              : call.name);
+              : call.name.startsWith("mcp__")
+                ? call.name.slice(5).replace("__", " · ")
+                : call.name);
   return (
     <div className="mb-2 text-sm">
       <div className="flex items-center gap-2">

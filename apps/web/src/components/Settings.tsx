@@ -10,6 +10,7 @@ import { IconAlert, IconCheck, IconKey } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { PromptTab } from "./PromptTab.tsx";
 import { OllamaTab } from "./OllamaTab.tsx";
+import { McpTab } from "./McpTab.tsx";
 
 const TABS = [
   { id: "general", label: "General" },
@@ -18,6 +19,7 @@ const TABS = [
   { id: "models", label: "Models" },
   { id: "ollama", label: "Local models" },
   { id: "search", label: "Search" },
+  { id: "mcp", label: "MCP" },
   { id: "files", label: "Files" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -918,6 +920,7 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
             {active === "providers" && <ProvidersTab view={settings.data} />}
             {active === "models" && <ModelsTab view={settings.data} models={models} />}
             {active === "search" && <SearchTab view={settings.data} />}
+            {active === "mcp" && <McpTab />}
             {active === "files" && <FilesTab view={settings.data} />}
           </>
         )}

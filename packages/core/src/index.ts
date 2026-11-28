@@ -626,6 +626,7 @@ export type ContextSegmentKind =
   | "module"
   | "project_docs"
   | "canvas"
+  | "skills"
   | "chat_system"
   | "note"
   | "summary"
@@ -1023,4 +1024,56 @@ export interface LibraryHit {
 /** Where a library citation points: the in-app viewer of a file, at a page. */
 export function libraryUrl(fileId: number, page?: number | null): string {
   return `/library/f/${fileId}${page ? `?page=${page}` : ""}`;
+}
+
+// ---------- skills (DESIGN.md §6.4) ----------
+
+/** One MCP server from ~/.myllama/mcp.yaml (DESIGN.md §5.5). */
+export interface McpServerInfo {
+  name: string;
+  transport: "stdio" | "http";
+  /** the command line or URL */
+  target: string;
+  enabled: boolean;
+  status: "off" | "starting" | "ready" | "error";
+  error?: string;
+  version?: string;
+  /** default approval for its tools */
+  policy: ToolPolicy;
+  tools: Array<{ name: string; fullName: string; description: string; policy: ToolPolicy }>;
+  /** the last lines the server wrote to stderr */
+  stderr: string[];
+}
+
+export interface McpStatus {
+  file: string;
+  exists: boolean;
+  /** mcp.yaml couldn't be read */
+  error: string | null;
+  servers: McpServerInfo[];
+}
+
+/** GET /api/skills/:name */
+export interface SkillDetail extends SkillInfo {
+  body: string;
+  /** path under ~/.myllama for the file editor (editable skills only) */
+  file: string | null;
+}
+
+export interface SkillInfo {
+  name: string;
+  description: string;
+  /** myllama: ~/.myllama/skills · project: <project>/skills · claude: ~/.claude/skills · claude-synced: Claude's synced copies */
+  source: "myllama" | "project" | "claude" | "claude-synced";
+  /** the skill's folder */
+  path: string;
+  enabled: boolean;
+  /** tokens of the instructions (SKILL.md body) */
+  tokens: number;
+  /** other files in the folder, relative paths */
+  resources: string[];
+  /** SKILL.md can be edited in myllama (Claude's skills are shown read-only) */
+  editable: boolean;
+  lastUsed?: string | null;
+  uses?: number;
 }

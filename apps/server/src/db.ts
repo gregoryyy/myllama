@@ -192,6 +192,10 @@ const MIGRATIONS: string[] = [
   CREATE VIRTUAL TABLE library_fts USING fts5(text, heading, title, tokenize = 'porter unicode61 remove_diacritics 2');
   CREATE TABLE library_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  // v10 (M10): when each skill was last loaded
+  `
+  CREATE TABLE skill_usage (name TEXT PRIMARY KEY, uses INTEGER NOT NULL, last_used TEXT NOT NULL);
+  `,
 ];
 
 export function newId(): string {
@@ -569,6 +573,19 @@ export class Store {
   fileVersion(path: string, id: number): string | undefined {
     const r = this.db.prepare("SELECT text FROM file_versions WHERE path = ? AND id = ?").get(path, id) as { text: string } | undefined;
     return r?.text;
+  }
+
+  // ----- skills -----
+
+  skillUsed(name: string): void {
+    this.db
+      .prepare("INSERT INTO skill_usage (name, uses, last_used) VALUES (?, 1, ?) ON CONFLICT(name) DO UPDATE SET uses = uses + 1, last_used = excluded.last_used")
+      .run(name, now());
+  }
+
+  skillUsage(): Map<string, { uses: number; lastUsed: string }> {
+    const rows = this.db.prepare("SELECT name, uses, last_used FROM skill_usage").all() as Array<{ name: string; uses: number; last_used: string }>;
+    return new Map(rows.map((r) => [r.name, { uses: r.uses, lastUsed: r.last_used }]));
   }
 
   // ----- usage -----

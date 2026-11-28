@@ -1,0 +1,239 @@
+// Skills (DESIGN.md §6.4): folders with SKILL.md (frontmatter name + description) and optional
+// resources — the same format as Claude Code / Agent Skills, so existing skills work unchanged.
+// Only a one-line index goes into the context; the model loads a skill's body when it needs it.
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { estimateTokens, type SkillInfo } from "@myllama/core";
+import { HOME } from "./config.ts";
+import { splitFrontmatter } from "./projects.ts";
+
+/**
+ * A reply that asks for a skill or one of its files (models without tools): `LOAD_SKILL: name` or
+ * `READ_SKILL_FILE: name path` on its own line.
+ */
+export type SkillRequest = { kind: "load"; name: string } | { kind: "read"; name: string; path: string };
+const PREFIXES = ["LOAD_SKILL:", "READ_SKILL_FILE:"];
+export function skillRequest(text: string): SkillRequest | null {
+  const load = /^\s*`*LOAD_SKILL:\s*`?([A-Za-z0-9][\w-]{0,63})`?/.exec(text);
+  if (load) return { kind: "load", name: load[1]! };
+  const read = /^\s*`*READ_SKILL_FILE:\s*`?([A-Za-z0-9][\w-]{0,63})\s+([^\s`]+)`?/.exec(text);
+  return read ? { kind: "read", name: read[1]!, path: read[2]! } : null;
+}
+/** Hold back the start of a round while it may still turn out to be such a line. */
+export function mayBeSkillRequest(text: string): boolean {
+  const t = text.trimStart().replace(/^`+/, "");
+  return PREFIXES.some((p) => (t.length < p.length ? p.startsWith(t) : t.startsWith(p)));
+}
+
+export interface SkillSource {
+  dir: string;
+  kind: SkillInfo["source"];
+  /** how deep to look for SKILL.md (Claude's synced skills sit one level further down) */
+  depth: number;
+}
+
+interface Loaded extends SkillInfo {
+  dir: string;
+  body: string;
+}
+
+const TEXT_RESOURCE = /\.(md|txt|markdown|json|ya?ml|csv|tsv|py|js|ts|sh|html|xml|toml|ini|sql|r|rb|go|java)$/i;
+const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** A project's own skills (`projects/<id>/skills/`); they apply to that project's chats. */
+export type ProjectSkillsDir = (projectId: string) => string;
+
+export class Skills {
+  private cache: Loaded[] | null = null;
+  private projectCache = new Map<string, Loaded[]>();
+  private watchers: FSWatcher[] = [];
+
+  constructor(
+    private readonly sources: () => SkillSource[],
+    private readonly disabled: () => string[],
+    private readonly projectDir?: ProjectSkillsDir,
+    private readonly onChange?: () => void,
+  ) {}
+
+  static defaultSources(opts: { claude: "top" | "all" | "off" }): SkillSource[] {
+    const out: SkillSource[] = [{ dir: join(HOME, "skills"), kind: "myllama", depth: 1 }];
+    if (opts.claude !== "off") out.push({ dir: join(homedir(), ".claude", "skills"), kind: "claude", depth: opts.claude === "all" ? 3 : 1 });
+    return out;
+  }
+
+  /** The skills for a chat: the project's own first, then myllama's, then Claude's (a name is used once). */
+  private load(projectId?: string | null): Loaded[] {
+    this.cache ??= this.scan(this.sources());
+    if (!projectId || !this.projectDir) return this.cache;
+    let own = this.projectCache.get(projectId);
+    if (!own) {
+      own = this.scan([{ dir: this.projectDir(projectId), kind: "project", depth: 1 }]);
+      this.projectCache.set(projectId, own);
+    }
+    if (!own.length) return this.cache;
+    const names = new Set(own.map((s) => s.name));
+    return [...own, ...this.cache.filter((s) => !names.has(s.name))].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private scan(sources: SkillSource[]): Loaded[] {
+    const out: Loaded[] = [];
+    const seen = new Set<string>();
+    const disabled = new Set(this.disabled());
+    for (const src of sources) {
+      if (!existsSync(src.dir)) continue;
+      const found: string[] = [];
+      this.find(src.dir, src.depth, found);
+      for (const dir of found) {
+        const raw = readFileSync(join(dir, "SKILL.md"), "utf8");
+        const fm = splitFrontmatter(raw);
+        const name = typeof fm.data.name === "string" && fm.data.name.trim() ? fm.data.name.trim() : dir.split(sep).pop()!;
+        // the first source wins (myllama's own skills over Claude's of the same name)
+        if (seen.has(name)) continue;
+        seen.add(name);
+        const description = typeof fm.data.description === "string" ? fm.data.description.replace(/\s+/g, " ").trim() : "";
+        const synced = src.kind === "claude" && relative(src.dir, dir).split(sep).length > 1;
+        out.push({
+          name,
+          description,
+          source: synced ? "claude-synced" : src.kind,
+          path: dir,
+          enabled: !disabled.has(name),
+          tokens: estimateTokens(fm.body),
+          resources: listResources(dir),
+          editable: src.kind !== "claude",
+          dir,
+          body: fm.body.trim(),
+        });
+      }
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private find(dir: string, depth: number, out: string[]): void {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name.startsWith(".")) continue;
+      const p = join(dir, e.name);
+      if (existsSync(join(p, "SKILL.md"))) out.push(p);
+      else if (depth > 1) this.find(p, depth - 1, out);
+    }
+  }
+
+  list(projectId?: string | null): SkillInfo[] {
+    return this.load(projectId).map(({ body: _b, dir: _d, ...s }) => s);
+  }
+
+  enabled(projectId?: string | null): SkillInfo[] {
+    return this.list(projectId).filter((s) => s.enabled);
+  }
+
+  get(name: string, projectId?: string | null): Loaded | undefined {
+    const all = this.load(projectId);
+    return all.find((s) => s.name === name) ?? all.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+  }
+
+  /** The index for the context: one line per enabled skill. */
+  indexBlock(byTool: boolean, projectId?: string | null): string | null {
+    const list = this.enabled(projectId);
+    if (!list.length) return null;
+    const how = byTool
+      ? "When a request matches a skill's description, call load_skill with its name before doing the work, and follow the instructions it returns. Use read_skill_file for files the skill refers to."
+      : "When a request matches a skill's description, reply with exactly one line `LOAD_SKILL: <name>` and nothing else; you'll then get the skill's instructions and continue.";
+    return `# Skills\nSkills are instructions for specific kinds of tasks. ${how}\n\n${list.map((s) => `- ${s.name}: ${s.description || "(no description)"}`).join("\n")}`;
+  }
+
+  /** What load_skill returns: the instructions and the files the skill has. */
+  loadText(name: string, projectId?: string | null, byTool = true): { ok: true; text: string; skill: Loaded } | { ok: false; text: string } {
+    const s = this.get(name, projectId);
+    if (!s) return { ok: false, text: `There is no skill named "${name}". Skills: ${this.enabled(projectId).map((x) => x.name).join(", ") || "none"}.` };
+    if (!s.enabled) return { ok: false, text: `The skill "${s.name}" is turned off.` };
+    const files = s.resources.length
+      ? `\n\n---\nFiles in this skill (${
+          byTool
+            ? "read them with read_skill_file when the instructions refer to them"
+            : `when the instructions need one, reply with exactly one line \`READ_SKILL_FILE: ${s.name} <path>\` and nothing else, and you'll get its text`
+        }):\n${s.resources.map((r) => `- ${r}`).join("\n")}`
+      : "";
+    const note = s.resources.some((r) => /\.(py|sh|js|ts)$/.test(r))
+      ? "\n\nNote: scripts can't be run here. Read them for what they do, and do the steps yourself where you can, or tell the user what to run."
+      : "";
+    return { ok: true, text: `# Skill: ${s.name}\n\n${s.body}${files}${note}`, skill: s };
+  }
+
+  /** A text file inside a skill folder (no paths outside it). */
+  readFile(name: string, path: string, projectId?: string | null): { ok: boolean; text: string } {
+    const s = this.get(name, projectId);
+    if (!s) return { ok: false, text: `There is no skill named "${name}".` };
+    if (!s.enabled) return { ok: false, text: `The skill "${s.name}" is turned off.` };
+    // skills often name their files by full path (~/.claude/skills/<name>/x.md): accept that too
+    const expanded = path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+    const abs = isAbsolute(expanded) ? expanded : resolve(s.dir, expanded);
+    let real: string;
+    try {
+      real = realpathSync(abs);
+    } catch {
+      return { ok: false, text: `${path} isn't in the skill. Files: ${s.resources.join(", ") || "none"}.` };
+    }
+    if (!real.startsWith(realpathSync(s.dir) + sep)) return { ok: false, text: "Only files inside the skill folder can be read." };
+    if (!statSync(real).isFile()) return { ok: false, text: `${path} is a folder. Files: ${s.resources.filter((r) => r.startsWith(path)).join(", ")}` };
+    if (!TEXT_RESOURCE.test(real)) return { ok: false, text: `${path} isn't a text file.` };
+    const text = readFileSync(real, "utf8");
+    return { ok: true, text: text.length > 60_000 ? `${text.slice(0, 60_000)}\n[truncated]` : text };
+  }
+
+  invalidate(): void {
+    this.cache = null;
+    this.projectCache.clear();
+    this.onChange?.();
+  }
+
+  watch(): void {
+    for (const w of this.watchers) w.close();
+    this.watchers = [];
+    let t: NodeJS.Timeout | null = null;
+    const dirs = this.sources().map((s) => s.dir);
+    const projectsRoot = this.projectDir ? resolve(this.projectDir("x"), "..", "..") : null;
+    if (projectsRoot) dirs.push(projectsRoot);
+    for (const dir of dirs) {
+      if (!existsSync(dir)) continue;
+      try {
+        this.watchers.push(
+          watch(dir, { recursive: true, persistent: false }, (_e, file) => {
+            if (dir === projectsRoot && !String(file ?? "").includes("skills")) return; // only project skills
+            if (t) clearTimeout(t);
+            t = setTimeout(() => this.invalidate(), 300);
+          }),
+        );
+      } catch {
+        /* the Skills page reloads on demand */
+      }
+    }
+  }
+
+  static validName(name: string): boolean {
+    return NAME.test(name);
+  }
+}
+
+function listResources(dir: string, base = dir, out: string[] = [], depth = 0): string[] {
+  if (depth > 4 || out.length > 200) return out;
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const e of entries) {
+    if (e.name.startsWith(".") || e.name === "__pycache__" || e.name === "node_modules") continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) listResources(p, base, out, depth + 1);
+    else if (e.isFile() && !(dir === base && e.name === "SKILL.md")) out.push(relative(base, p).split(sep).join("/"));
+  }
+  return out.sort();
+}

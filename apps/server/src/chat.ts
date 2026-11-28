@@ -41,19 +41,28 @@ import type { ProjectDocs } from "./projectDocs.ts";
 import type { Uploads } from "./uploads.ts";
 import { hitSource, libraryBlock, type Library } from "./library.ts";
 import { answerApproval, BUILT_IN, findTool, requestApproval } from "./tools.ts";
+import { mayBeSkillRequest, skillRequest, type Skills } from "./skills.ts";
+import type { Mcp } from "./mcp.ts";
+
 
 /** most rounds of tool calls in one answer */
 const MAX_TOOL_ROUNDS = 8;
 
 /** Tools offered this turn: the ones selected in the composer (if the model can call tools), plus
  * read_attachment whenever files are attached. Native web search replaces our web_search. */
-function toolsForTurn(ctx: Ctx, rm: ResolvedModel, selected: string[], hasAttachments: boolean, native: boolean): ToolDef[] {
+function toolsForTurn(ctx: Ctx, rm: ResolvedModel, selected: string[], hasAttachments: boolean, native: boolean, projectId: string | null): ToolDef[] {
   if (!rm.model.capabilities.tools || ctx.providers.typeOf(rm.providerId) === "claude-code") return [];
   const want = new Set(selected);
   if (hasAttachments) want.add("read_attachment");
+  if (ctx.skills.enabled(projectId).length) {
+    want.add("load_skill");
+    want.add("read_skill_file");
+  }
   if (native) want.delete("web_search");
   const policies = ctx.providers.config.toolPolicies;
-  return BUILT_IN.filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny").map((t) => t.def);
+  // MCP: "mcp:<server>" selects a server's tools; full names (from a retried answer) select one tool
+  const mcp = ctx.mcp.defs(want).filter((d) => (policies[d.name] ?? ctx.mcp.defaultPolicy(d.name)) !== "deny");
+  return [...BUILT_IN.filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny").map((t) => t.def), ...mcp];
 }
 
 const ApprovalBody = z.object({ approve: z.boolean() });
@@ -63,7 +72,7 @@ export const handleApproval = withErrors(async (c) => {
   const body = await parse(c, ApprovalBody);
   return answerApproval(c.req.param("id")!, body.approve) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
 });
-import { attachmentsOf, assembleContext, compactablePrefix, heuristicTotal, keepsThinking, modelSwitchNote, previousSample, type ContextService } from "./context.ts";
+import { attachmentsOf, assembleContext, skillCommand, compactablePrefix, heuristicTotal, keepsThinking, modelSwitchNote, previousSample, type ContextService } from "./context.ts";
 import type { Projects } from "./projects.ts";
 import { fetchPageText } from "./pages.ts";
 import { runResearch, type ResearchBudget } from "./research.ts";
@@ -83,7 +92,7 @@ const SendBody = z.object({
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
   research: z.boolean().optional(),
   library: z.boolean().optional(),
-  tools: z.array(z.string().max(40)).max(20).optional(),
+  tools: z.array(z.string().max(80)).max(300).optional(),
   projectId: z.string().nullable().optional(),
   systemPrompt: z.string().max(200_000).nullable().optional(),
   attachments: z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional(),
@@ -91,7 +100,7 @@ const SendBody = z.object({
 const EditBody = z.object({
   conversationId: z.string(),
   library: z.boolean().optional(),
-  tools: z.array(z.string().max(40)).max(20).optional(),
+  tools: z.array(z.string().max(80)).max(300).optional(),
   text: z.string().min(1).max(1_000_000),
   attachments: z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional(),
 
@@ -103,7 +112,7 @@ const EditBody = z.object({
 const RetryBody = z.object({
   conversationId: z.string(),
   library: z.boolean().optional(),
-  tools: z.array(z.string().max(40)).max(20).optional(),
+  tools: z.array(z.string().max(80)).max(300).optional(),
   modelRef: z.string().min(3).optional(),
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
@@ -145,6 +154,8 @@ interface Ctx {
   projectDocs: ProjectDocs;
   uploads: Uploads;
   library: Library;
+  skills: Skills;
+  mcp: Mcp;
 }
 
 interface ResolvedModel {
@@ -357,7 +368,12 @@ function streamReply(
   });
   const conversation = store.updateConversation(args.conversation.id, { activeLeafId: assistantNode.id })!;
   const path = activePath(store.visibleNodes(conversation), userNode.id);
-  const prompts = context.promptParts(conversation, null, rm.ref);
+  const skillsByTool = context.skillsByTool(rm.ref, rm.model.capabilities.tools);
+  const prompts = context.promptParts(conversation, null, rm.ref, { skillsByTool });
+  // `/skill name …`: the skill goes in front of the message (context.ts); count the use once
+  const asked = skillCommand(nodeText(userNode));
+  const askedSkill = asked && args.emitUser ? ctx.skills.get(asked.name, conversation.projectId) : undefined;
+  if (askedSkill?.enabled) store.skillUsed(askedSkill.name);
   const override = providers.override(rm.ref);
   const providerType = providers.typeOf(rm.providerId);
   // Anthropic requires max_tokens; others use their own default unless overridden
@@ -384,7 +400,7 @@ function streamReply(
     const turnDocs = context.turnDocs(conversation, path, nodeText(userNode));
     const provider = providers.get(rm.providerId);
     const win = await context.windowInfo(rm.model, provider);
-    const fileOpts = context.fileOptions(rm.model, win.window);
+    const fileOpts = context.fileOptions(rm.model, win.window, conversation.projectId);
     {
       const pre = assembleContext({ ...fileOpts, prompts, path, summary, modelRef: rm.ref, turnDocs });
       const m = await context.measure(pre, rm.model, provider, { signal: abort.signal });
@@ -549,7 +565,7 @@ function streamReply(
     // ---- library (DESIGN.md §5.4): models that call tools search it themselves; others get the best
     // passages with the message, numbered as sources so [n] links to file and page
     const pathAttachments = path.flatMap((n) => attachmentsOf(n));
-    const toolDefs = toolsForTurn(ctx, rm, [...(args.tools ?? []), ...(args.library ? ["library_search"] : [])], pathAttachments.length > 0, native);
+    const toolDefs = toolsForTurn(ctx, rm, [...(args.tools ?? []), ...(args.library ? ["library_search"] : [])], pathAttachments.length > 0, native, conversation.projectId ?? null);
     const blocks: string[] = [];
     let libSources: WebSource[] = [];
     if (args.library && !toolDefs.some((t) => t.name === "library_search")) {
@@ -642,11 +658,15 @@ function streamReply(
       });
 
     let finalRound = false;
+    // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §6.4)
+    const skillByText = !skillsByTool && ctx.skills.enabled(conversation.projectId).length > 0;
+    const loadedSkills = new Set<string>();
     try {
       for (let round = 0; ; round++) {
         const calls: ToolCall[] = [];
         let raw: unknown;
         let roundText = "";
+        let held = skillByText && !finalRound; // the round's start, until it can't be LOAD_SKILL
         let roundUsage: Usage | undefined;
         let roundStop: StopReason = "error";
         let roundError: string | undefined;
@@ -691,10 +711,15 @@ function streamReply(
             continue;
           }
           if (ev.type === "text_delta") {
-            // chat text passes through; <document>/<edit> blocks go to the canvas
-            const t = await writer.feed(ev.text);
             roundText += ev.text;
-            await relay(t);
+            if (held) {
+              if (mayBeSkillRequest(roundText)) continue;
+              held = false;
+              await relay(await writer.feed(roundText));
+              continue;
+            }
+            // chat text passes through; <document>/<edit> blocks go to the canvas
+            await relay(await writer.feed(ev.text));
             continue;
           }
           if (ev.type === "thinking_delta") {
@@ -731,6 +756,39 @@ function streamReply(
         }
         stopReason = roundStop;
         error = roundError;
+        // a LOAD_SKILL / READ_SKILL_FILE reply: send what was asked for and let the model carry on
+        if (held) {
+          const want = skillRequest(roundText);
+          const key = want ? `${want.kind}:${want.name}:${want.kind === "read" ? want.path : ""}`.toLowerCase() : "";
+          if (want && !abort.signal.aborted && !roundError && !loadedSkills.has(key)) {
+            loadedSkills.add(key);
+            const pid = conversation.projectId;
+            const r =
+              want.kind === "load"
+                ? ctx.skills.loadText(want.name, pid, false)
+                : { ...ctx.skills.readFile(want.name, want.path, pid), skill: null };
+            const rec: ToolCallRecord =
+              want.kind === "load"
+                ? { id: `skill-${round}`, name: "load_skill", arguments: { name: want.name }, status: r.ok ? "done" : "error", summary: r.ok ? `Loaded the skill “${want.name}”` : `No skill “${want.name}”`, result: r.text.slice(0, 4000) }
+                : { id: `skill-${round}`, name: "read_skill_file", arguments: { skill: want.name, path: want.path }, status: r.ok ? "done" : "error", summary: r.ok ? `Read ${want.path} from the skill “${want.name}”` : `Couldn't read ${want.path} from “${want.name}”`, result: r.text.slice(0, 4000) };
+            writer.parts.push({ type: "tool_call", call: rec });
+            await send({ type: "tool", call: { ...rec } });
+            if (want.kind === "load" && r.ok) store.skillUsed(want.name);
+            const reply =
+              want.kind === "load"
+                ? r.ok
+                  ? `${r.text}\n\n---\nThat is the skill you asked for. Now answer my previous message, following it.`
+                  : `${r.text} Answer my previous message without it.`
+                : r.ok
+                  ? `<skill_file skill="${want.name}" path="${want.path}">\n${r.text}\n</skill_file>\n\nThat is the file you asked for. Carry on with my previous message.`
+                  : `${r.text} Carry on with my previous message without it.`;
+            loopMessages = [...loopMessages, { role: "assistant", content: roundText.trim() }, { role: "user", content: reply }];
+            if (round + 1 >= MAX_TOOL_ROUNDS) finalRound = true;
+            continue;
+          }
+          held = false;
+          await relay(await writer.feed(roundText));
+        }
         const more = roundStop === "tool_use" && calls.length > 0 && !abort.signal.aborted && !finalRound;
         if (!more) {
           if (roundStop === "tool_use") stopReason = "end"; // calls in the final round are ignored
@@ -744,8 +802,8 @@ function streamReply(
         for (const call of calls) {
           const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: call.arguments, status: "running" };
           writer.parts.push({ type: "tool_call", call: rec });
-          const tool = findTool(call.name);
-          const policy = policies[call.name] ?? "auto";
+          const tool = findTool(call.name) ?? ctx.mcp.tool(call.name);
+          const policy = policies[call.name] ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
           let out: { content: string; summary: string; isError?: boolean };
           if (!tool || !toolDefs.some((d) => d.name === call.name)) {
             out = { content: `There is no tool named ${call.name}.`, summary: `Unknown tool ${call.name}`, isError: true };
@@ -776,6 +834,9 @@ function streamReply(
                   attachments: pathAttachments,
                   readAttachment: (sha) => ctx.uploads.text(sha),
                   library: (q, signal) => ctx.library.search(q, { signal }),
+                  skills: ctx.skills,
+                  projectId: conversation.projectId,
+                  onSkill: (name) => store.skillUsed(name),
                   sources: toolSources,
                 });
               } catch (err) {

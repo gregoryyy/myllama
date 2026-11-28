@@ -1,0 +1,73 @@
+// Skills page API (DESIGN.md §6.4): list, turn on/off, read, create.
+import { existsSync, mkdirSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { Hono } from "hono";
+import type { SkillDetail, SkillInfo } from "@myllama/core";
+import { HOME } from "./config.ts";
+import type { Store } from "./db.ts";
+import { PROJECTS_DIR, writeAtomic } from "./projects.ts";
+import type { Skills } from "./skills.ts";
+
+interface SettingsLike {
+  config: { skills: { disabled: string[] } };
+  apply(file: "config", ops: Array<{ path: string[]; value: unknown }>): void;
+}
+
+export function mountSkillRoutes(app: Hono, deps: { skills: Skills; store: Store; settings: SettingsLike; projectExists: (id: string) => boolean }) {
+  const { skills, store, settings } = deps;
+  const withUsage = (list: SkillInfo[]): SkillInfo[] => {
+    const usage = store.skillUsage();
+    return list.map((s) => ({ ...s, uses: usage.get(s.name)?.uses ?? 0, lastUsed: usage.get(s.name)?.lastUsed }));
+  };
+  const project = (q: string | undefined) => (q && deps.projectExists(q) ? q : null);
+
+  app.get("/api/skills", (c) => c.json(withUsage(skills.list(project(c.req.query("projectId"))))));
+
+  app.get("/api/skills/:name", (c) => {
+    const s = skills.get(c.req.param("name"), project(c.req.query("projectId")));
+    if (!s) return c.json({ error: "no such skill" }, 404);
+    const [info] = withUsage([skills.list(project(c.req.query("projectId"))).find((x) => x.name === s.name)!]);
+    // editable skills open in the file editor by their path under ~/.myllama
+    const rel = s.editable ? relative(HOME, join(s.dir, "SKILL.md")).split("\\").join("/") : null;
+    const detail: SkillDetail = { ...info!, body: s.body, file: rel && !rel.startsWith("..") ? rel : null };
+    return c.json(detail);
+  });
+
+  app.put("/api/skills/:name/enabled", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { enabled?: boolean } | null;
+    if (typeof body?.enabled !== "boolean") return c.json({ error: "enabled must be true or false" }, 400);
+    const name = c.req.param("name");
+    const off = new Set(settings.config.skills.disabled);
+    if (body.enabled) off.delete(name);
+    else off.add(name);
+    settings.apply("config", [{ path: ["skills", "disabled"], value: [...off].sort() }]);
+    skills.invalidate();
+    return c.json(withUsage(skills.list(project(c.req.query("projectId")))));
+  });
+
+  app.post("/api/skills", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { name?: string; description?: string; projectId?: string | null } | null;
+    const name = body?.name?.trim() ?? "";
+    if (!SkillsName.test(name)) return c.json({ error: "a name is lowercase letters, digits and dashes (up to 64)" }, 400);
+    const pid = body?.projectId ? project(body.projectId) : null;
+    if (body?.projectId && !pid) return c.json({ error: "project not found" }, 404);
+    const dir = pid ? join(PROJECTS_DIR, pid, "skills", name) : join(HOME, "skills", name);
+    if (existsSync(dir) || skills.get(name, pid)?.name === name) return c.json({ error: `a skill named ${name} already exists` }, 409);
+    mkdirSync(dir, { recursive: true });
+    const description = (body?.description ?? "").replace(/\s+/g, " ").trim() || `What ${name} does, and when to use it.`;
+    writeAtomic(
+      join(dir, "SKILL.md"),
+      `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n# ${name}\n\nInstructions the model follows when this skill is loaded.\n`,
+    );
+    skills.invalidate();
+    skills.watch(); // the folder may be new
+    return c.json({ name, file: relative(HOME, join(dir, "SKILL.md")).split("\\").join("/") }, 201);
+  });
+
+  app.post("/api/skills/reload", (c) => {
+    skills.invalidate();
+    return c.json(withUsage(skills.list(project(c.req.query("projectId")))));
+  });
+}
+
+const SkillsName = /^[a-z0-9][a-z0-9-]{0,63}$/;

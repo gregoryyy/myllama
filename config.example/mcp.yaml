@@ -1,6 +1,12 @@
-# ~/.myllama/mcp.yaml — same shape as Claude Desktop's "mcpServers".
+# ~/.myllama/mcp.yaml — same shape as Claude Desktop's "mcpServers", so its config can be pasted in
+# (Settings → MCP → Add from Claude Desktop). myllama also reads enabled, policy and timeout.
 mcpServers:
   filesystem:
     command: npx
     args: ["-y", "@modelcontextprotocol/server-filesystem", "~/Documents"]
     enabled: false
+  # notes:
+  #   url: http://127.0.0.1:8808/mcp          # streamable HTTP
+  #   headers: { Authorization: "Bearer ${keychain:notes}" }
+  #   policy: ask                             # auto | ask | deny: default approval for its tools
+  #   timeout: 120                            # seconds per tool call

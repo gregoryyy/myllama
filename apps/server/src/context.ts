@@ -24,6 +24,7 @@ import { CANVAS_INSTRUCTIONS } from "./docstream.ts";
 import type { Documents } from "./documents.ts";
 import type { ProjectDocs } from "./projectDocs.ts";
 import { costOf } from "./pricing.ts";
+import type { Skills } from "./skills.ts";
 import type { Stats } from "./stats.ts";
 import type { Projects } from "./projects.ts";
 import type { Providers } from "./providers.ts";
@@ -36,6 +37,8 @@ export interface PromptParts {
   projectDocs?: Array<{ file: string; title: string; text: string }>;
   /** canvas instructions (DESIGN.md §7.2), when models may write documents */
   canvas?: string | null;
+  /** the skills index (DESIGN.md §6.4) */
+  skills?: string | null;
 }
 
 /** A document sent with this turn: open in the canvas, or @-mentioned from the project. */
@@ -74,6 +77,14 @@ export interface AssembleArgs {
   inlineLimit?: number;
   /** files attached to the draft (meter only) */
   draftAttachments?: AttachmentRef[];
+  /** a skill's text for `/skill name` at the start of a message */
+  skillText?: (name: string) => string | null;
+}
+
+/** `/skill name rest…` at the start of a message: the skill's name and the rest. */
+export function skillCommand(text: string): { name: string; rest: string } | null {
+  const m = /^\/skill\s+([A-Za-z0-9][\w-]{0,63})(?:\s+|$)([\s\S]*)$/.exec(text.trimStart());
+  return m ? { name: m[1]!, rest: m[2]! } : null;
 }
 
 export interface FileResolver {
@@ -91,9 +102,12 @@ export const IMAGE_TOKENS = 1200;
 export function userMessage(
   text: string,
   attachments: AttachmentRef[],
-  opts: { files?: FileResolver; vision?: boolean; inlineLimit?: number },
+  opts: { files?: FileResolver; vision?: boolean; inlineLimit?: number; skillText?: (name: string) => string | null },
 ): { message: ChatMessage; tokens: number } {
   const blocks: string[] = [];
+  const cmd = opts.skillText ? skillCommand(text) : null;
+  const skill = cmd ? opts.skillText!(cmd.name) : null;
+  if (cmd && skill) text = `${skill}\n\n---\nThe user asked you to use the skill above. Follow it for this message:\n\n${cmd.rest || "(no further text: ask what to do, as the skill says)"}`;
   const images: NonNullable<ChatMessage["images"]> = [];
   let tokens = 0;
   for (const a of attachments) {
@@ -246,6 +260,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
     );
   }
   if (a.prompts.canvas) add("canvas", "Canvas instructions", a.prompts.canvas);
+  if (a.prompts.skills) add("skills", "Skills index", a.prompts.skills);
   if (a.prompts.chatSystem?.trim()) add("chat_system", "Chat system prompt", a.prompts.chatSystem.trim());
 
   const cut = a.summary ? a.path.findIndex((n) => n.id === a.summary!.parentId) : -1;
@@ -416,13 +431,25 @@ export class ContextService {
       projectDocs?: ProjectDocs;
       stats?: Stats;
       files?: FileResolver;
+      skills?: Skills;
     },
   ) {}
 
   /** How attachments are sent to this model: images if it can see, documents up to a share of the window. */
-  fileOptions(model: ModelInfo, window: number | null): Pick<AssembleArgs, "files" | "vision" | "inlineLimit"> {
+  fileOptions(model: ModelInfo, window: number | null, projectId?: string | null): Pick<AssembleArgs, "files" | "vision" | "inlineLimit" | "skillText"> {
     const share = this.deps.config().inlineShare;
-    return { files: this.deps.files, vision: model.capabilities.vision, inlineLimit: Math.floor((window ?? 32_000) * share) };
+    const skills = this.deps.skills;
+    return {
+      files: this.deps.files,
+      vision: model.capabilities.vision,
+      inlineLimit: Math.floor((window ?? 32_000) * share),
+      skillText: skills
+        ? (name) => {
+            const r = skills.loadText(name, projectId);
+            return r.ok ? r.text : null;
+          }
+        : undefined,
+    };
   }
 
   /**
@@ -467,7 +494,17 @@ export class ContextService {
     return out;
   }
 
-  promptParts(conv: Pick<Conversation, "projectId" | "systemPrompt"> | null, projectId: string | null | undefined, modelRef: string): PromptParts {
+  /** Whether a model loads skills with tools (else with the LOAD_SKILL reply). */
+  skillsByTool(modelRef: string, toolsCapable: boolean): boolean {
+    return toolsCapable && this.deps.providers.typeOf(modelRef.slice(0, modelRef.indexOf(":"))) !== "claude-code";
+  }
+
+  promptParts(
+    conv: Pick<Conversation, "projectId" | "systemPrompt"> | null,
+    projectId: string | null | undefined,
+    modelRef: string,
+    opts: { skillsByTool?: boolean } = {},
+  ): PromptParts {
     const cfg = this.deps.config();
     const pid = conv?.projectId ?? projectId ?? null;
     let project: PromptParts["project"] = null;
@@ -489,6 +526,7 @@ export class ContextService {
       project,
       projectDocs,
       canvas: cfg.canvasAuto ? CANVAS_INSTRUCTIONS : null,
+      skills: this.deps.skills?.indexBlock(opts.skillsByTool ?? true, conv?.projectId ?? projectId) ?? null,
       chatSystem: conv?.systemPrompt ?? null,
     };
   }
@@ -590,9 +628,11 @@ export class ContextService {
     const summary = this.summaryOn(conv, path);
     const win0 = await this.windowInfo(model, provider);
     const assembled = assembleContext({
-      ...this.fileOptions(model, win0.window),
+      ...this.fileOptions(model, win0.window, conv?.projectId ?? args.projectId),
       draftAttachments: args.draftAttachments,
-      prompts: this.promptParts(conv ?? { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt ?? null }, args.projectId, model.ref),
+      prompts: this.promptParts(conv ?? { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt ?? null }, args.projectId, model.ref, {
+        skillsByTool: this.skillsByTool(model.ref, model.capabilities.tools),
+      }),
       path,
       summary,
       modelRef: model.ref,

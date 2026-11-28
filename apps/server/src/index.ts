@@ -27,6 +27,11 @@ import { mountUploadRoutes } from "./uploadRoutes.ts";
 import { Uploads } from "./uploads.ts";
 import { Worker } from "./worker.ts";
 import { Library } from "./library.ts";
+import { Skills } from "./skills.ts";
+import { mountSkillRoutes } from "./skillRoutes.ts";
+import { Mcp } from "./mcp.ts";
+import { mountMcpRoutes } from "./mcpRoutes.ts";
+import { broadcast } from "./events.ts";
 import { mountLibraryRoutes } from "./libraryRoutes.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
@@ -59,6 +64,7 @@ const worker = new Worker(DATA_DIR, () => settings.config.workerEnabled);
 worker.start();
 for (const sig of ["SIGINT", "SIGTERM", "exit"] as const) process.on(sig, () => {
   worker.stop();
+  void mcp.close();
   if (sig !== "exit") process.exit(0);
 });
 const uploads = new Uploads(store.db, DATA_DIR, worker);
@@ -73,7 +79,26 @@ settings.on("change", () => {
     library.start();
   }
 });
+const skills = new Skills(
+  () => Skills.defaultSources({ claude: settings.config.skills.claude }),
+  () => settings.config.skills.disabled,
+  (id) => join(PROJECTS_DIR, id, "skills"),
+  () => broadcast({ type: "skills_changed" }),
+);
+skills.watch();
+let skillsKey = JSON.stringify(settings.config.skills);
+settings.on("change", () => {
+  const k = JSON.stringify(settings.config.skills);
+  if (k !== skillsKey) {
+    skillsKey = k;
+    skills.invalidate();
+    skills.watch();
+  }
+});
+const mcp = new Mcp({ resolve: (ref) => secrets.resolve(ref).value, onChange: () => broadcast({ type: "mcp_changed" }) });
+void mcp.load().then(() => mcp.watch());
 const context = new ContextService({
+  skills,
   store,
   providers,
   projects,
@@ -96,6 +121,8 @@ const ctx = {
   projectDocs,
   uploads,
   library,
+  skills,
+  mcp,
   context,
   search: () => searchSettings(settings, secrets),
   researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
@@ -124,11 +151,13 @@ mountStatsRoutes(app, { store, stats, settings });
 mountOllamaRoutes(app, providers);
 mountUploadRoutes(app, uploads, worker);
 mountLibraryRoutes(app, library, settings);
+mountMcpRoutes(app, { mcp, policies: () => settings.config.toolPolicies });
+mountSkillRoutes(app, { skills, store, settings, projectExists: (id) => projects.exists(id) });
 app.get("/api/tools", (c) => c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()), library: library.ready() })));
 app.put("/api/tools/:name/policy", async (c) => {
   const body = (await c.req.json().catch(() => null)) as { policy?: string } | null;
   const name = c.req.param("name");
-  if (!body?.policy || !["auto", "ask", "deny"].includes(body.policy) || !/^[a-z_]{1,40}$/.test(name)) return c.json({ error: "policy must be auto, ask or deny" }, 400);
+  if (!body?.policy || !["auto", "ask", "deny"].includes(body.policy) || !/^[A-Za-z0-9_-]{1,64}$/.test(name)) return c.json({ error: "policy must be auto, ask or deny" }, 400);
   try {
     settings.apply("config", [{ path: ["tools", name], value: body.policy }]);
   } catch (err) {

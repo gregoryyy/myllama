@@ -5,7 +5,7 @@ import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { TitleInput, useRenameChat } from "./RenameChat.tsx";
 import { dateBucket, storage, type DateBucket } from "../util.ts";
-import { IconBooks, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
+import { IconBooks, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
 
 const OPEN_KEY = "myllama.openProjects";
 
@@ -17,6 +17,7 @@ export function Sidebar({
   settingsActive,
   statsActive,
   libraryActive,
+  skillsActive,
   onClose,
 }: {
   activeId: string | null;
@@ -25,6 +26,7 @@ export function Sidebar({
   settingsActive?: boolean;
   statsActive?: boolean;
   libraryActive?: boolean;
+  skillsActive?: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -218,6 +220,19 @@ export function Sidebar({
         >
           <IconBooks size={16} />
           Library
+        </a>
+        <a
+          href="/skills"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("/skills");
+          }}
+          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
+            skillsActive ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
+          }`}
+        >
+          <IconSkill size={16} />
+          Skills
         </a>
         <a
           href="/stats"

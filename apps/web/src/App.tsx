@@ -9,6 +9,7 @@ import { EditableTitle } from "./components/RenameChat.tsx";
 import { DocumentWindow } from "./components/DocumentWindow.tsx";
 import { StatsPage } from "./components/StatsPage.tsx";
 import { LibraryPage } from "./components/LibraryPage.tsx";
+import { SkillsPage } from "./components/SkillsPage.tsx";
 import { IconSidebar } from "./components/icons.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -39,6 +40,11 @@ function useLiveConfig() {
           }
           if (ev.type === "document_changed") void qc.invalidateQueries({ queryKey: ["document", ev.id] });
           if (ev.type === "library_status") void qc.invalidateQueries({ queryKey: ["library"] });
+          if (ev.type === "mcp_changed") void qc.invalidateQueries({ queryKey: ["mcp"] });
+          if (ev.type === "skills_changed") {
+            void qc.invalidateQueries({ queryKey: ["skills"] });
+            void qc.invalidateQueries({ queryKey: ["context"] });
+          }
           if (ev.type === "models_changed") {
             void qc.invalidateQueries({ queryKey: ["models"] });
             void qc.invalidateQueries({ queryKey: ["ollama"] });
@@ -98,6 +104,8 @@ export function App() {
         ? "Stats"
         : route.page === "library"
           ? "Library"
+        : route.page === "skills"
+          ? route.name ?? "Skills"
       : route.page === "project"
         ? projects?.find((p) => p.id === route.projectId)?.name
         : conversations?.find((c) => c.id === conversationId)?.title;
@@ -120,7 +128,7 @@ export function App() {
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
             <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"}
               statsActive={route.page === "stats"}
-              libraryActive={route.page === "library"} onClose={() => toggleSidebar(false)} />
+              libraryActive={route.page === "library"} skillsActive={route.page === "skills"} onClose={() => toggleSidebar(false)} />
           </div>
         </>
       )}
@@ -147,6 +155,8 @@ export function App() {
             <SettingsPage tab={route.tab} models={models.data ?? []} />
           ) : route.page === "stats" ? (
             <StatsPage />
+          ) : route.page === "skills" ? (
+            <SkillsPage name={route.name} />
           ) : route.page === "library" ? (
             <LibraryPage fileId={route.fileId} page={route.page_} models={models.data ?? []} />
           ) : route.page === "project" ? (

@@ -38,7 +38,9 @@ Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 
 - `data/myllama.db` — chats (as a message tree), usage events, editor history. Created on first start.
 - `AGENTS.md` — optional global system prompt, sent with every chat (Settings → Prompt).
-- `projects/<id>/` — one folder per project: `project.yaml`, `AGENTS.md`, `prompts/*.md` (see below).
+- `projects/<id>/` — one folder per project: `project.yaml`, `AGENTS.md`, `prompts/*.md`, `skills/` (see below).
+- `skills/<name>/SKILL.md` — your own skills (see Skills).
+- `mcp.yaml` — MCP servers, in the same shape as Claude Desktop's `mcpServers` (see MCP servers).
 - `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`,
   `user.name`, `compaction.auto | threshold | keepTurns | model`.
 - `providers.yaml` — per provider: `type` (ollama | anthropic | openai), `enabled`, `baseUrl`,
@@ -255,6 +257,54 @@ answer stops calling tools after 8 rounds and then answers from what it has. Cla
 subscription can't call these tools; it searches with Claude Code's own web tools, and gets library
 passages with the message.
 
+## Skills
+
+Skills are instructions for particular kinds of tasks, in the same format as Claude Code and Agent
+Skills: a folder with a `SKILL.md` (frontmatter `name` and `description`) and any files it refers
+to. Existing Claude Code skills work unchanged.
+
+- **Where they come from:** `~/.myllama/skills/`, a project's `skills/` folder (only in that
+  project's chats), and `~/.claude/skills/`. Claude Code's are on by default; the Skills page can
+  include its synced skills too, or leave Claude's out. A name is used once: a project's skill wins
+  over yours, and yours over Claude's.
+- **In a chat:** only a one-line index (name and description) goes with each message. When a request
+  matches, a model that calls tools uses `load_skill`, then `read_skill_file` for the files the skill
+  refers to (relative paths or the skill's full path both work). Models without tools, including
+  Claude on the subscription, reply `LOAD_SKILL: name` or `READ_SKILL_FILE: name path`; myllama
+  catches that line, sends what was asked for, and the model carries on. Both show in the answer like
+  tool calls. Scripts in a skill aren't run; the model is told so.
+- **By hand:** type `/skill name` at the start of a message (the composer suggests names). The skill
+  goes in front of that message.
+- **The Skills page** (sidebar) lists them with a switch each, their size when loaded, and how often
+  and when they were last used. Your skills and project skills open in the editor; Claude's are
+  read-only. **New skill** creates one for all chats or for a project.
+
+## MCP servers
+
+MCP servers give tool-calling models more tools. Set them up in `~/.myllama/mcp.yaml`, or paste
+your `claude_desktop_config.json` (or just its `mcpServers`) in Settings → MCP:
+
+```yaml
+mcpServers:
+  filesystem:
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "~/Documents"]
+  notes:
+    url: http://127.0.0.1:8808/mcp      # streamable HTTP
+    headers: { Authorization: "Bearer ${keychain:notes}" }
+    policy: auto                         # myllama: the default approval for its tools (ask)
+    enabled: false
+```
+
+- `command`/`args`/`env`/`cwd` start a stdio server; `url`/`headers` connect over streamable HTTP.
+  Values in `env` and `headers` can be `${keychain:name}` or `${env:NAME}` references.
+- Servers start with myllama and restart when their entry changes. Settings → MCP shows each one's
+  status, tools, version and recent log, with a switch and **Restart**; the switch writes
+  `enabled:` back to the file and keeps your comments.
+- Turn a server on for a chat in the composer's **Tools** menu. Its tools are named
+  `mcp__server__tool` and **ask first** by default; change that per server or per tool in Settings →
+  MCP. Text results go to the model; images and audio are only described.
+
 ## Library
 
 The **Library** page (sidebar) indexes folders of documents so models can search them and cite
@@ -374,7 +424,11 @@ config.example      sample ~/.myllama files
 - Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
   not built yet (the config files keep their plain text editor in Settings → Files).
 - Files: long attachments are cut and read by page through `read_attachment`; they aren't indexed
-  like library files. Audio transcription isn't built. MCP servers come with M10.
+  like library files. Audio transcription isn't built.
+- Skills: per-project switches aren't built (a switch applies everywhere), skill scripts never run,
+  and `@skill` in the composer isn't built (use `/skill name`).
+- MCP: tools only. MCP resources, prompts, sampling and OAuth sign-in aren't built (HTTP servers that
+  need OAuth can use a token header instead).
 - Library: no reranker yet (fused keyword + vector ranks only), no per-folder scopes in the composer,
   and project documents' "indexed" mode still isn't built.
 - Local models: there's no search of the Ollama library (it has no public API; the tab links to

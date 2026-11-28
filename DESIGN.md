@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M9 are implemented (see README.md); M10 onward is not.
+project documents, token statistics). M1–M10 are implemented (see README.md); M11 onward is not.
 
 ---
 
@@ -491,6 +491,15 @@ numbered into the answer's sources, so citation chips work. Later turns see a on
 call, not its result. Canvas documents still use the tag convention (§7.2); MCP, `run_python`,
 `library_search`, `project_search` and `load_skill` come later.
 
+*As built (M10):* `mcp.ts` uses `@modelcontextprotocol/sdk` (stdio and streamable HTTP). It reads
+`~/.myllama/mcp.yaml` (Claude Desktop's `mcpServers` shape plus `enabled`, `policy`, `timeout`),
+starts enabled servers at boot, diffs on every change of the file, and re-lists tools on
+`tools/list_changed`. Tools are offered as `mcp__<server>__<tool>` (sanitized, at most 64 characters)
+when the composer selects `mcp:<server>`; their policy defaults to the server's `policy` (`ask`).
+Results are flattened to text (resources inline, images noted). Settings → MCP adds servers from a
+pasted Claude Desktop config. `test-fixtures/mcp-test-server.mjs` is a small stdio server used by the
+tests.
+
 ### 5.6 Model behavior policy: routing and source verification
 
 A separate policy (`~/.myllama/behavior.yaml`, overridable per project in `project.yaml` under
@@ -649,6 +658,21 @@ A project is a folder:
   can then read with `read_skill_file`). The user can force-load with `/skill name` or `@skill`.
 - Models without tool support get the index plus "say LOAD_SKILL:name" convention handled by the server.
 - Skills page: list, search, enabled per project, token size, last used.
+
+*As built (M10):* `skills.ts` scans `~/.myllama/skills`, `projects/<id>/skills` (that project's chats
+only) and `~/.claude/skills` (`config.yaml` `skills.claude`: `top`, `all` for the nested synced
+skills, or `off`), first name wins in that order, and watches the folders. The index is a system
+segment ("Skills index" in the meter). Tool-calling models get `load_skill` and `read_skill_file`
+(text files inside the skill folder only, realpath-checked; absolute and `~/` paths that point inside
+it are accepted, since skills often name their files that way). Other models, including the Claude
+subscription, are told to reply `LOAD_SKILL: name` / `READ_SKILL_FILE: name path`: the loop holds
+back the start of each round while it could still be such a line, then answers it as a user turn
+and runs another round (counted against the 8-round cap), recording it like a tool call.
+`/skill name` at the start of a message is expanded when the context is assembled, so it stays in
+history. Switches live in `config.yaml` `skills.disabled` (global, not per project yet); uses are
+counted in `skill_usage` (migration v10). Verified: `spec-gist` from `~/.claude/skills`, unchanged,
+loaded and followed with its lens files by qwen3.6 (tools) and by Haiku on the subscription
+(`LOAD_SKILL`).
 
 ### 6.5 Compaction
 

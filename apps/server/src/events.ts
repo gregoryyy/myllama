@@ -15,7 +15,11 @@ export type ServerEvent =
   /** an upload finished extracting (or failed) */
   | { type: "upload_ready"; sha: string }
   /** the library index changed (scan, file indexed) */
-  | { type: "library_status" };
+  | { type: "library_status" }
+  /** skills were added, edited or turned on/off */
+  | { type: "skills_changed" }
+  /** an MCP server started, stopped or changed its tools */
+  | { type: "mcp_changed" };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

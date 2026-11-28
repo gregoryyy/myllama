@@ -208,6 +208,7 @@ export function ChatView({
   }, [newChatProject]);
   const conversation = detail.data?.conversation;
   const projectId = conversationId ? (conversation?.projectId ?? null) : (newChatProject ?? null);
+  const skillsQ = useQuery({ queryKey: ["skills", "chat", projectId], queryFn: () => api.skills(projectId), staleTime: 60_000 });
 
   // ----- chat-level system prompt; for a chat not created yet it's sent with the first message
   const [pendingSystem, setPendingSystem] = useState("");
@@ -230,7 +231,7 @@ export function ChatView({
   const toolsFor = (ref: string | null | undefined): string[] | undefined => {
     if (!abilities(ref).tools) return undefined;
     const web = webSearchOn && effectiveHow(ref) === "model" ? ["web_search", "web_fetch"] : [];
-    return [...selectedTools.filter((t) => t === "calculator"), ...web];
+    return [...selectedTools.filter((t) => t === "calculator" || t.startsWith("mcp:")), ...web];
   };
   const libraryFor = () => (libraryOn && libraryReady ? { library: true } : {});
   const [viewing, setViewing] = useState<{ sha: string; name: string } | null>(null);
@@ -784,6 +785,7 @@ export function ChatView({
       placeholder={newProject.data && !conversationId ? `Message in ${newProject.data.name}` : undefined}
       onAttach={(list) => void files.add(list)}
       hasAttachments={files.ready.length > 0}
+      skills={skillsQ.data?.filter((s) => s.enabled)}
       tools={
         <ToolsMenu
           web={{
@@ -796,7 +798,16 @@ export function ChatView({
             provider: searchProvider,
           }}
           library={{ on: libraryOn, onChange: chooseLibrary, ready: libraryReady, byTool: abilities(modelRef).tools }}
-          calculator={{ on: selectedTools.includes("calculator"), onChange: (v) => setSelectedTools(v ? ["calculator"] : []), available: abilities(modelRef).tools }}
+          calculator={{
+            on: selectedTools.includes("calculator"),
+            onChange: (v) => setSelectedTools([...selectedTools.filter((t) => t !== "calculator"), ...(v ? ["calculator"] : [])]),
+            available: abilities(modelRef).tools,
+          }}
+          mcp={{
+            on: selectedTools.flatMap((t) => (t.startsWith("mcp:") ? [t.slice(4)] : [])),
+            onChange: (names) => setSelectedTools([...selectedTools.filter((t) => !t.startsWith("mcp:")), ...names.map((n) => `mcp:${n}`)]),
+            available: abilities(modelRef).tools,
+          }}
           attachments={abilities(modelRef).tools && (files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment")))}
         />
       }

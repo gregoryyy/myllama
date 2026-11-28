@@ -84,6 +84,16 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Library" }),
+  skills: z
+    .looseObject({
+      claude: z
+        .enum(["top", "all", "off"])
+        .default("top")
+        .meta({ title: "Claude Code skills", description: "Use the skills in ~/.claude/skills: top (your own skills), all (also the synced copies of Anthropic's skills), off." }),
+      disabled: z.array(z.string()).default([]).meta({ title: "Turned-off skills" }),
+    })
+    .prefault({})
+    .meta({ title: "Skills" }),
   tools: z
     .record(z.string(), z.enum(["auto", "ask", "deny"]))
     .default({})
@@ -202,6 +212,7 @@ export interface AppConfig {
   budgets: Budget[];
   workerEnabled: boolean;
   toolPolicies: Record<string, "auto" | "ask" | "deny">;
+  skills: { claude: "top" | "all" | "off"; disabled: string[] };
   library: { roots: Array<{ path: string; name?: string; include?: string[]; exclude?: string[] }>; embedModel: string | null; topK: number };
   inlineShare: number;
   providers: ProviderConfig[];
@@ -263,6 +274,7 @@ function derive(
     budgets: cfg.budgets,
     workerEnabled: cfg.extraction.worker === "auto",
     toolPolicies: cfg.tools,
+    skills: { claude: cfg.skills.claude, disabled: cfg.skills.disabled },
     library: { roots: cfg.library.roots, embedModel: cfg.library.embedModel ?? null, topK: cfg.library.topK },
     inlineShare: cfg.extraction.inlineShare,
     compaction: { auto: cfg.compaction.auto, threshold: cfg.compaction.threshold, keepTurns: cfg.compaction.keepTurns, model: cfg.compaction.model ?? null },

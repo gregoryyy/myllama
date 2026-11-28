@@ -1,5 +1,5 @@
 import { type Effort, type ModelInfo, type ProviderStatus } from "@myllama/core";
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { EffortControl } from "./EffortControl.tsx";
 import { IconFlask, IconPaperclip, IconSend, IconStop } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
@@ -40,6 +40,14 @@ interface Props {
   hasAttachments?: boolean;
   /** the Tools menu (models that can call tools) */
   tools?: ReactNode;
+  /** skills for `/skill name` (suggested while typing it) */
+  skills?: Array<{ name: string; description: string }>;
+}
+
+/** `/`, `/sk…`, `/skill par…` at the start: the part of a skill name typed so far */
+function skillQuery(v: string): string | null {
+  const m = /^\/(?:s(?:k(?:i(?:l(?:l)?)?)?)?)?$/.exec(v) ?? /^\/skill\s+([\w-]*)$/.exec(v);
+  return m ? (m[1] ?? "") : null;
 }
 
 export function Composer(p: Props) {
@@ -62,10 +70,47 @@ export function Composer(p: Props) {
     p.onSend();
   };
 
+  const sq = p.skills?.length ? skillQuery(p.value) : null;
+  const matches =
+    sq === null
+      ? []
+      : (p.skills ?? [])
+          .filter((s) => s.name.includes(sq.toLowerCase()))
+          .sort((a, b) => Number(!a.name.startsWith(sq.toLowerCase())) - Number(!b.name.startsWith(sq.toLowerCase())))
+          .slice(0, 8);
+  const [pick, setPick] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const showSkills = matches.length > 0 && dismissed !== p.value;
+  useEffect(() => setPick(0), [sq]);
+  const choose = (name: string) => {
+    p.onChange(`/skill ${name} `);
+    ref.current?.focus();
+  };
+
   return (
     <div className="relative w-full">
       {p.overlay}
       {p.notice}
+      {showSkills && (
+        <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+          <div className="px-2 py-1 text-xs text-neutral-500">Use a skill for this message</div>
+          {matches.map((s, i) => (
+            <button
+              key={s.name}
+              type="button"
+              role="option"
+              aria-selected={i === pick}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(s.name)}
+              onMouseEnter={() => setPick(i)}
+              className={`flex w-full flex-col items-start rounded-lg px-2 py-1.5 text-left ${i === pick ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
+            >
+              <span className="font-medium">/skill {s.name}</span>
+              <span className="line-clamp-1 text-xs text-neutral-500">{s.description}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -93,6 +138,23 @@ export function Composer(p: Props) {
           value={p.value}
           onChange={(e) => p.onChange(e.target.value)}
           onKeyDown={(e) => {
+            if (showSkills && !e.nativeEvent.isComposing) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setPick((i) => (i + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
+                return;
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                choose(matches[pick]?.name ?? matches[0]!.name);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setDismissed(p.value);
+                return;
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();

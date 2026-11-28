@@ -5,6 +5,9 @@ import type {
   LibraryHit,
   LibraryRootConfig,
   LibraryStatus,
+  McpStatus,
+  SkillDetail,
+  SkillInfo,
   ToolInfo,
   ToolPolicy,
   UploadInfo,
@@ -191,6 +194,20 @@ export const api = {
   tools: () => request<ToolInfo[]>("/api/tools"),
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
   approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
+
+  // ----- MCP servers (DESIGN.md §5.5)
+  mcp: () => request<McpStatus>("/api/mcp"),
+  mcpReload: () => request<McpStatus>("/api/mcp/reload", { method: "POST" }),
+  mcpRestart: (name: string) => request<McpStatus>(`/api/mcp/${encodeURIComponent(name)}/restart`, { method: "POST" }),
+  mcpSetEnabled: (name: string, enabled: boolean) => request<McpStatus>(`/api/mcp/${encodeURIComponent(name)}/enabled`, json("PUT", { enabled })),
+  mcpAdd: (text: string) => request<{ added: string[]; status: McpStatus }>("/api/mcp/servers", json("POST", { json: text })),
+
+  // ----- skills (DESIGN.md §6.4)
+  skills: (projectId?: string | null) => request<SkillInfo[]>(`/api/skills${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
+  skill: (name: string, projectId?: string | null) =>
+    request<SkillDetail>(`/api/skills/${encodeURIComponent(name)}${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
+  setSkillEnabled: (name: string, enabled: boolean) => request<SkillInfo[]>(`/api/skills/${encodeURIComponent(name)}/enabled`, json("PUT", { enabled })),
+  createSkill: (body: { name: string; description: string; projectId: string | null }) => request<{ name: string; file: string }>("/api/skills", json("POST", body)),
 
   // ----- library (DESIGN.md §5.4)
   libraryStatus: () => request<LibraryStatus>("/api/library/status"),

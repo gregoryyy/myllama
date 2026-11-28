@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { AttachmentRef, LibraryHit, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";
 import { hitLabel, hitSource } from "./library.ts";
+import type { Skills } from "./skills.ts";
 
 export interface ToolContext {
   signal: AbortSignal;
@@ -17,6 +18,11 @@ export interface ToolContext {
   sources: WebSource[];
   /** hybrid search over the document library */
   library?: (query: string, signal: AbortSignal) => Promise<LibraryHit[]>;
+  skills?: Skills;
+  /** the chat's project (its own skills) */
+  projectId?: string | null;
+  /** a skill was loaded (usage tracking) */
+  onSkill?: (name: string) => void;
 }
 
 export interface ToolResult {
@@ -27,7 +33,7 @@ export interface ToolResult {
   isError?: boolean;
 }
 
-interface BuiltIn {
+export interface BuiltIn {
   info: Omit<ToolInfo, "policy" | "unavailable">;
   def: ToolDef;
   run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
@@ -283,6 +289,41 @@ export const BUILT_IN: BuiltIn[] = [
         content: lines.length ? lines.join("\n\n") : `Nothing in the library matches "${query}".`,
         summary: `Searched the library for “${query}” · ${hits.length} passage${hits.length === 1 ? "" : "s"} from ${files} file${files === 1 ? "" : "s"}`,
       };
+    },
+  },
+  {
+    info: { name: "load_skill", title: "Skills", description: "The model loads a skill's instructions when a task matches it." },
+    def: {
+      name: "load_skill",
+      description: "Load a skill's instructions (see the Skills list in the system prompt). Follow them for the current task.",
+      parameters: { type: "object", properties: { name: { type: "string", description: "the skill's name" } }, required: ["name"] },
+    },
+    async run(args, ctx) {
+      const name = str(args.name);
+      if (!ctx.skills) return { content: "Skills aren't available.", summary: "Skills unavailable", isError: true };
+      const r = ctx.skills.loadText(name, ctx.projectId);
+      if (!r.ok) return { content: r.text, summary: `No skill “${name}”`, isError: true };
+      ctx.onSkill?.(r.skill.name);
+      return { content: r.text, summary: `Loaded the skill “${r.skill.name}”` };
+    },
+  },
+  {
+    info: { name: "read_skill_file", title: "Skill files", description: "The model reads a file that a loaded skill refers to." },
+    def: {
+      name: "read_skill_file",
+      description: "Read a file inside a skill's folder (references, templates, examples), by its path relative to the skill.",
+      parameters: {
+        type: "object",
+        properties: { skill: { type: "string", description: "the skill's name" }, path: { type: "string", description: "e.g. references/style.md" } },
+        required: ["skill", "path"],
+      },
+    },
+    async run(args, ctx) {
+      const skill = str(args.skill);
+      const path = str(args.path);
+      if (!ctx.skills) return { content: "Skills aren't available.", summary: "Skills unavailable", isError: true };
+      const r = ctx.skills.readFile(skill, path, ctx.projectId);
+      return r.ok ? { content: r.text, summary: `Read ${path} from the skill “${skill}”` } : { content: r.text, summary: `Couldn't read ${path} from “${skill}”`, isError: true };
     },
   },
   {

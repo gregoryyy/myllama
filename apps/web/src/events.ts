@@ -9,7 +9,9 @@ export type ServerEvent =
   | { type: "ollama_pull"; job: OllamaPullJob }
   | { type: "models_changed" }
   | { type: "upload_ready"; sha: string }
-  | { type: "library_status" };
+  | { type: "library_status" }
+  | { type: "skills_changed" }
+  | { type: "mcp_changed" };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

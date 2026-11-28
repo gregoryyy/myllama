@@ -51,4 +51,5 @@ export const IconCanvas = (p: P) => <Icon {...p}><rect x="3" y="4" width="18" he
 export const IconChart = (p: P) => <Icon {...p}><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" /></Icon>;
 export const IconPaperclip = (p: P) => <Icon {...p}><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" /></Icon>;
 export const IconBooks = (p: P) => <Icon {...p}><path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5.2l3.8-1 3.3 14.6-3.8 1z" /></Icon>;
+export const IconSkill = (p: P) => <Icon {...p}><path d="M14.5 4.5l5 5L9 20H4v-5zM12.5 6.5l5 5" /></Icon>;
 export const IconAlert = (p: P) => <Icon {...p}><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></Icon>;
