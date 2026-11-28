@@ -6,6 +6,7 @@
 // 3. Deterministic guard: a "supported"/"partial" verdict whose quote isn't in the source text is
 //    downgraded to "unclear" — the model can't vouch with invented evidence.
 import { z } from "zod";
+import { firstJson } from "./jsonReply.ts";
 import {
   citedClaims,
   quoteInSource,
@@ -40,15 +41,22 @@ const Verdicts = z.array(
 
 /** Pull the JSON array out of a reply that may wrap it in prose or a code fence. */
 export function parseVerdicts(reply: string): z.infer<typeof Verdicts> | null {
+  const valid = (v: unknown) => {
+    const parsed = Verdicts.safeParse(v);
+    return parsed.success ? parsed.data : undefined;
+  };
+  // the widest [ … ] first (the usual reply), then the other spots models put JSON in
   const start = reply.indexOf("[");
   const end = reply.lastIndexOf("]");
-  if (start < 0 || end <= start) return null;
-  try {
-    const parsed = Verdicts.safeParse(JSON.parse(reply.slice(start, end + 1)));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
+  if (start >= 0 && end > start) {
+    try {
+      const v = valid(JSON.parse(reply.slice(start, end + 1)));
+      if (v) return v;
+    } catch {
+      /* not JSON as a whole */
+    }
   }
+  return firstJson(reply, valid) ?? null;
 }
 
 export function checkPrompt(n: number, src: WebSource, text: string, claims: string[]): ChatMessage[] {

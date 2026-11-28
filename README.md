@@ -501,8 +501,10 @@ The server listens on `127.0.0.1` only and rejects requests whose `Host` or `Ori
 ## Layout
 
 ```
-apps/server         Hono server: SQLite store, SSE chat endpoints, context assembly and meter, tool loop,
-                    skills, MCP client, library index, research jobs, uploads, settings, secrets, stats
+apps/server         Hono server: SQLite store, chat/ (endpoints, the streamed reply, tool runner, search
+                    first), context assembly and meter, skills, MCP client, library index, research jobs,
+                    privacy (pseudonyms, masking), uploads, settings, secrets, stats
+apps/web/src/hooks  the chat view's state: streaming, model and tool choices, canvas, chat settings
 apps/web            React UI: sidebar, chat, composer, model picker (⌘K), canvas, projects, library,
                     skills, stats, settings
 packages/core       shared types (provider interface, chat events, conversation tree, usage, settings)

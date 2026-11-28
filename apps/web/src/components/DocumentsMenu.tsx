@@ -1,9 +1,10 @@
 // Header menu: this chat's canvas documents (open or closed), a new document, show/hide the canvas.
 import type { CanvasDocument } from "@myllama/core";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../api.ts";
 import { IconChevronDown } from "./icons.tsx";
+import { useDismiss } from "../hooks/useDismiss.ts";
 
 export function DocumentsMenu(p: {
   conversationId: string;
@@ -16,12 +17,7 @@ export function DocumentsMenu(p: {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const docs = useQuery<CanvasDocument[]>({ queryKey: ["documents", p.conversationId, p.openIds.length], queryFn: () => api.documents(p.conversationId), enabled: open });
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
+  useDismiss(ref, open, () => setOpen(false));
   return (
     <div ref={ref} className="relative">
       <button

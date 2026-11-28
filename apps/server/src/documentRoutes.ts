@@ -7,7 +7,6 @@ import type { Context, Hono } from "hono";
 import { marked } from "marked";
 import { z } from "zod";
 import { activePath, DOC_TYPES, type CanvasDocument, type DocType } from "@myllama/core";
-import { documentChanged } from "./chat.ts";
 import type { Store } from "./db.ts";
 import { DocumentConflict, type Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
@@ -303,4 +302,18 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
       return c.json(projectDocs.list(id));
     }),
   );
+}
+
+/** A document got a new version: tell other windows, and update its project file if it was saved to one. */
+export function documentChanged(ctx: { documents: Documents; projectDocs: ProjectDocs }, id: string, versionId: string, content: string): void {
+  broadcast({ type: "document_changed", id, versionId });
+  const doc = ctx.documents.get(id);
+  const m = doc?.path ? /^projects\/([a-z0-9][a-z0-9-]*)\/docs\/(.+)$/.exec(doc.path) : null;
+  if (m) {
+    try {
+      ctx.projectDocs.writeBody(m[1]!, m[2]!, content);
+    } catch {
+      /* the project file was removed: the document stays in the chat */
+    }
+  }
 }

@@ -7,9 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { formatBytes, modelLabel } from "../util.ts";
+import { btn, input } from "./ui.tsx";
 
-const btn = "rounded-lg border border-neutral-200 px-3 py-1.5 text-sm hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
-const input = "rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
 
 function hitLabel(h: Pick<LibraryHit, "rel" | "pageFrom" | "pageTo">): string {
   const name = h.rel.split("/").pop() ?? h.rel;

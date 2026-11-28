@@ -3,18 +3,18 @@
 // can be copied over. Their tools join the tool loop as mcp__<server>__<tool>, asking first unless
 // the server's `policy:` (or a per-tool policy) says otherwise.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServerInfo, ToolDef, ToolPolicy } from "@myllama/core";
-import { parseDocument, stringify } from "yaml";
+import { stringify } from "yaml";
 import { z } from "zod";
 import { HOME } from "./config.ts";
-import { writeAtomic } from "./projects.ts";
+import { editYaml, readYaml, watchFile } from "./yamlFile.ts";
 import type { BuiltIn, ToolResult } from "./tools.ts";
 
 export const MCP_FILE = join(HOME, "mcp.yaml");
@@ -108,16 +108,12 @@ export class Mcp {
   async load(): Promise<void> {
     let entries: Record<string, unknown> = {};
     this.fileError = null;
-    if (existsSync(this.file)) {
-      try {
-        const doc = parseDocument(readFileSync(this.file, "utf8"));
-        if (doc.errors.length) throw new Error(doc.errors[0]!.message);
-        entries = FileSchema.parse(doc.toJS() ?? {}).mcpServers ?? {};
-      } catch (err) {
-        this.fileError = `mcp.yaml: ${(err as Error).message}`;
-        this.changed();
-        return; // keep what's running
-      }
+    try {
+      entries = FileSchema.parse(readYaml(this.file) ?? {}).mcpServers ?? {};
+    } catch (err) {
+      this.fileError = `mcp.yaml: ${(err as Error).message}`;
+      this.changed();
+      return; // keep what's running
     }
     const seen = new Set<string>();
     const starts: Promise<void>[] = [];
@@ -154,14 +150,7 @@ export class Mcp {
 
   watch(): void {
     this.watcher?.close();
-    let t: NodeJS.Timeout | null = null;
-    const dir = dirname(this.file);
-    if (!existsSync(dir)) return;
-    this.watcher = watch(dir, { persistent: false }, (_e, f) => {
-      if (f && String(f) !== "mcp.yaml") return;
-      if (t) clearTimeout(t);
-      t = setTimeout(() => void this.load(), 300);
-    });
+    this.watcher = watchFile(this.file, () => void this.load(), 300);
   }
 
   private changed(): void {
@@ -262,27 +251,27 @@ export class Mcp {
 
   /** Turn a server on or off in mcp.yaml (comments kept); the watcher picks it up. */
   async setEnabled(name: string, enabled: boolean): Promise<void> {
-    const doc = parseDocument(existsSync(this.file) ? readFileSync(this.file, "utf8") : "mcpServers: {}\n");
-    if (!doc.hasIn(["mcpServers", name])) throw new Error(`no server named ${name}`);
-    doc.setIn(["mcpServers", name, "enabled"], enabled);
-    writeAtomic(this.file, doc.toString());
+    editYaml(this.file, "mcpServers: {}\n", (doc) => {
+      if (!doc.hasIn(["mcpServers", name])) throw new Error(`no server named ${name}`);
+      doc.setIn(["mcpServers", name, "enabled"], enabled);
+    });
     await this.load();
   }
 
   /** Add a server to mcp.yaml (for "paste from Claude Desktop"). */
   async addServers(servers: Record<string, unknown>): Promise<string[]> {
-    const doc = parseDocument(existsSync(this.file) ? readFileSync(this.file, "utf8") : "# MCP servers (same shape as Claude Desktop's mcpServers)\nmcpServers: {}\n");
-    if (!doc.has("mcpServers") || doc.get("mcpServers") === null) doc.set("mcpServers", doc.createNode({}));
     const added: string[] = [];
-    for (const [name, cfg] of Object.entries(servers)) {
-      if (!/^[\w.-]{1,40}$/.test(name)) throw new Error(`"${name}" isn't a usable server name`);
-      const parsed = ServerSchema.safeParse(cfg);
-      if (!parsed.success) throw new Error(`${name}: ${parsed.error.issues[0]?.message}`);
-      if (doc.hasIn(["mcpServers", name])) throw new Error(`a server named ${name} exists already`);
-      doc.setIn(["mcpServers", name], doc.createNode(cfg));
-      added.push(name);
-    }
-    writeAtomic(this.file, doc.toString());
+    editYaml(this.file, "# MCP servers (same shape as Claude Desktop's mcpServers)\nmcpServers: {}\n", (doc) => {
+      if (!doc.has("mcpServers") || doc.get("mcpServers") === null) doc.set("mcpServers", doc.createNode({}));
+      for (const [name, cfg] of Object.entries(servers)) {
+        if (!/^[\w.-]{1,40}$/.test(name)) throw new Error(`"${name}" isn't a usable server name`);
+        const parsed = ServerSchema.safeParse(cfg);
+        if (!parsed.success) throw new Error(`${name}: ${parsed.error.issues[0]?.message}`);
+        if (doc.hasIn(["mcpServers", name])) throw new Error(`a server named ${name} exists already`);
+        doc.setIn(["mcpServers", name], doc.createNode(cfg));
+        added.push(name);
+      }
+    });
     await this.load();
     return added;
   }

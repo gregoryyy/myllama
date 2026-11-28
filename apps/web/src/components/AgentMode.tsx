@@ -6,9 +6,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { IconChevronDown, IconTerminal } from "./icons.tsx";
+import { btnPrimarySm as btnPrimary, btnSm as btn } from "./ui.tsx";
+import { useDismiss } from "../hooks/useDismiss.ts";
 
-const btn = "rounded-lg border border-neutral-200 px-2.5 py-1 text-sm hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
-const btnPrimary = "rounded-lg bg-neutral-900 px-2.5 py-1 text-sm text-white hover:bg-neutral-700 disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900";
 
 export const APPROVAL_LABEL: Record<AgentApprovals, string> = {
   ask: "Ask before edits and commands",
@@ -43,15 +43,8 @@ export function AgentMenu({
     setPath(value?.cwd ?? "");
     setApprovals(value?.approvals ?? "ask");
     setError(null);
-    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
   }, [open, value]);
+  useDismiss(ref, open, () => setOpen(false), { escape: true });
 
   const save = async (cwd: string) => {
     setError(null);

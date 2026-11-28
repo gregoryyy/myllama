@@ -8,9 +8,8 @@ import { useMemo, useState } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { FileEditor } from "./FileEditor.tsx";
+import { btn, input, Switch } from "./ui.tsx";
 
-const btn = "rounded-lg border border-neutral-200 px-3 py-1.5 text-sm hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
-const input = "rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
 
 const SOURCE_LABEL: Record<SkillInfo["source"], string> = {
   myllama: "myllama",
@@ -26,24 +25,6 @@ function ago(iso: string | null | undefined): string {
   if (d < 3600) return `${Math.round(d / 60)} min ago`;
   if (d < 86400) return `${Math.round(d / 3600)} h ago`;
   return new Date(iso).toLocaleDateString();
-}
-
-function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={(e) => {
-        e.stopPropagation();
-        onChange(!on);
-      }}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-neutral-900 dark:bg-neutral-100" : "bg-neutral-300 dark:bg-neutral-600"}`}
-    >
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all dark:bg-neutral-900 ${on ? "left-[18px]" : "left-0.5"}`} />
-    </button>
-  );
 }
 
 export function SkillsPage({ name }: { name: string | null }) {
@@ -137,7 +118,7 @@ export function SkillsPage({ name }: { name: string | null }) {
                   {s.uses ? `${s.uses}× · last ${ago(s.lastUsed)}` : "never"}
                 </div>
               </div>
-              <Switch on={s.enabled} onChange={(v) => void toggle(s, v)} label={`${s.name}: on`} />
+              <Switch stopPropagation on={s.enabled} onChange={(v) => void toggle(s, v)} label={`${s.name}: on`} />
             </div>
           ))}
         </div>
@@ -281,7 +262,7 @@ function SkillView({ name, onToggle }: { name: string; onToggle: (s: SkillInfo, 
                   {SOURCE_LABEL[s.source]} · ≈{formatTokens(s.tokens)} tokens · used {s.uses ? `${s.uses}× · last ${ago(s.lastUsed)}` : "never"}
                 </p>
               </div>
-              <Switch on={s.enabled} onChange={(v) => void onToggle(s, v).then(() => skill.refetch())} label={`${s.name}: on`} />
+              <Switch stopPropagation on={s.enabled} onChange={(v) => void onToggle(s, v).then(() => skill.refetch())} label={`${s.name}: on`} />
             </div>
             {s.resources.length > 0 && (
               <section>

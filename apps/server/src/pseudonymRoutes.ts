@@ -5,6 +5,7 @@ import type { Hono } from "hono";
 import { activePath, nodeText, parseModelRef, type ChatEvent, type MaskPatterns, type ModelInfo, type PseudonymKind, type PseudonymSuggestion } from "@myllama/core";
 import type { Store } from "./db.ts";
 import type { Providers } from "./providers.ts";
+import { firstJson } from "./jsonReply.ts";
 import { parseNameList, type Pseudonyms } from "./pseudonyms.ts";
 import type { Uploads } from "./uploads.ts";
 
@@ -13,25 +14,18 @@ const CHUNK = 8000;
 
 /** Names in a model reply: {"names":[{"name","kind","aliases"}]} (tolerant of fences and prose). */
 export function parseFoundNames(reply: string): Array<{ name: string; kind: PseudonymKind; aliases: string[] }> {
-  for (const c of [/```(?:json)?\s*([\s\S]*?)```/.exec(reply)?.[1], /\{[\s\S]*\}/.exec(reply)?.[0], /\[[\s\S]*\]/.exec(reply)?.[0]]) {
-    if (!c) continue;
-    try {
-      const j = JSON.parse(c) as unknown;
-      const list = Array.isArray(j) ? j : (j as { names?: unknown }).names;
-      if (!Array.isArray(list)) continue;
-      return list.flatMap((x) => {
-        const o = (typeof x === "string" ? { name: x } : x) as { name?: unknown; kind?: unknown; aliases?: unknown };
-        const name = typeof o.name === "string" ? o.name.replace(/\s+/g, " ").trim() : "";
-        if (name.length < 2) return [];
-        const kind = KINDS.includes(o.kind as PseudonymKind) ? (o.kind as PseudonymKind) : o.kind === "organization" || o.kind === "company" ? "org" : "person";
-        const aliases = Array.isArray(o.aliases) ? o.aliases.filter((a): a is string => typeof a === "string" && a.trim().length >= 2 && a.trim() !== name).map((a) => a.trim()) : [];
-        return [{ name, kind, aliases }];
-      });
-    } catch {
-      /* next */
-    }
-  }
-  return [];
+  const names = firstJson(reply, (j) => {
+    const list = Array.isArray(j) ? j : (j as { names?: unknown } | null)?.names;
+    return Array.isArray(list) ? list : undefined;
+  });
+  return (names ?? []).flatMap((x) => {
+    const o = (typeof x === "string" ? { name: x } : (x ?? {})) as { name?: unknown; kind?: unknown; aliases?: unknown };
+    const name = typeof o.name === "string" ? o.name.replace(/\s+/g, " ").trim() : "";
+    if (name.length < 2) return [];
+    const kind = KINDS.includes(o.kind as PseudonymKind) ? (o.kind as PseudonymKind) : o.kind === "organization" || o.kind === "company" ? "org" : "person";
+    const aliases = Array.isArray(o.aliases) ? o.aliases.filter((a): a is string => typeof a === "string" && a.trim().length >= 2 && a.trim() !== name).map((a) => a.trim()) : [];
+    return [{ name, kind, aliases }];
+  });
 }
 
 export function findNamesPrompt(text: string): string {

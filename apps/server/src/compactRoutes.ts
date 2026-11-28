@@ -10,6 +10,7 @@ import type { Store } from "./db.ts";
 import type { Providers } from "./providers.ts";
 import type { Uploads } from "./uploads.ts";
 import { privacyChat, type NameMap } from "./pseudonyms.ts";
+import { usageEvent } from "./usage.ts";
 
 interface Ctx {
   store: Store;
@@ -60,23 +61,12 @@ export async function runCompaction(
           s,
         ),
       onUsage: (u) =>
-        store.insertUsage({
-          conversationId: conv.id,
-          provider: model.provider,
-          modelRef: ref,
-          kind: "compaction",
-          billing: providers.billingOf(model.provider),
-          inputTokens: u.inputTokens,
-          outputTokens: u.outputTokens,
-          reasoningTokens: u.reasoningTokens,
-          cacheReadTokens: u.cacheReadTokens,
-          cacheWriteTokens: u.cacheWriteTokens,
-          contextWindow: model.contextWindow,
-          ttftMs: u.ttftMs,
-          durationMs: u.durationMs,
-          outputTokensPerSec: u.outputTokensPerSec,
-          estimated: u.estimated ?? false,
-        }),
+        store.insertUsage(
+          usageEvent(
+            { conversationId: conv.id, provider: model.provider, modelRef: ref, kind: "compaction", billing: providers.billingOf(model.provider), contextWindow: model.contextWindow },
+            u,
+          ),
+        ),
     },
     { previous, nodes: prefix, focus: opts.focus, summarizerWindow: (await context.windowInfo(model, provider)).window ?? undefined, effort: clampEffort(model.capabilities.effortLevels, "low") },
     signal,

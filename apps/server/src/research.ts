@@ -7,6 +7,7 @@
 // Dependencies are injected so the runner can be tested without network or models.
 import type { ChatEvent, ChatMessage, Effort, ResearchState, ResearchStep, Usage, WebSource } from "@myllama/core";
 import { findCitations } from "@myllama/core";
+import { firstJson } from "./jsonReply.ts";
 
 export interface ResearchBudget {
   maxSubquestions: number;
@@ -136,28 +137,21 @@ function transcript(context: ChatMessage[], maxChars = 4000): string {
 
 /** Pull the sub-question list out of a model reply; tolerant of prose and code fences around the JSON. */
 export function parsePlan(reply: string, question: string, max: number): Array<{ question: string; query: string }> {
-  const candidates = [/```(?:json)?\s*([\s\S]*?)```/.exec(reply)?.[1], /\{[\s\S]*\}/.exec(reply)?.[0], /\[[\s\S]*\]/.exec(reply)?.[0]];
-  for (const c of candidates) {
-    if (!c) continue;
-    try {
-      const parsed = JSON.parse(c) as unknown;
-      const list = Array.isArray(parsed) ? parsed : ((parsed as { subquestions?: unknown; questions?: unknown }).subquestions ?? (parsed as { questions?: unknown }).questions);
-      if (!Array.isArray(list)) continue;
-      const out = list
-        .map((x) =>
-          typeof x === "string"
-            ? { question: x, query: x }
-            : { question: String((x as { question?: unknown }).question ?? ""), query: String((x as { query?: unknown }).query ?? (x as { question?: unknown }).question ?? "") },
-        )
-        .filter((x) => x.question.trim())
-        .map((x) => ({ question: x.question.trim(), query: (x.query.trim() || x.question.trim()).slice(0, 200) }))
-        .slice(0, max);
-      if (out.length) return out;
-    } catch {
-      /* try the next candidate */
-    }
-  }
-  return [{ question, query: question.slice(0, 200) }];
+  const plan = firstJson(reply, (parsed) => {
+    const list = Array.isArray(parsed) ? parsed : ((parsed as { subquestions?: unknown; questions?: unknown } | null)?.subquestions ?? (parsed as { questions?: unknown } | null)?.questions);
+    if (!Array.isArray(list)) return undefined;
+    const out = list
+      .map((x) =>
+        typeof x === "string"
+          ? { question: x, query: x }
+          : { question: String((x as { question?: unknown }).question ?? ""), query: String((x as { query?: unknown }).query ?? (x as { question?: unknown }).question ?? "") },
+      )
+      .filter((x) => x.question.trim())
+      .map((x) => ({ question: x.question.trim(), query: (x.query.trim() || x.question.trim()).slice(0, 200) }))
+      .slice(0, max);
+    return out.length ? out : undefined;
+  });
+  return plan ?? [{ question, query: question.slice(0, 200) }];
 }
 
 /**

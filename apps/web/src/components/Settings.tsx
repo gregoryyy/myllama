@@ -12,6 +12,7 @@ import { PromptTab } from "./PromptTab.tsx";
 import { OllamaTab } from "./OllamaTab.tsx";
 import { McpTab } from "./McpTab.tsx";
 import { PrivacyTab } from "./Privacy.tsx";
+import { btn, btnPrimary } from "./ui.tsx";
 
 const TABS = [
   { id: "general", label: "General" },
@@ -28,10 +29,6 @@ type TabId = (typeof TABS)[number]["id"];
 
 const input =
   "w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-neutral-500";
-const btn =
-  "rounded-lg border border-neutral-200 px-3 py-1.5 text-sm hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
-const btnPrimary =
-  "rounded-lg bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300";
 
 /** Wraps settings mutations: updates the cache with the returned view, reports errors. */
 function useSettingsAction() {

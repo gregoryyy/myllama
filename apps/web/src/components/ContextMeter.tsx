@@ -6,6 +6,7 @@ import { ConversationStatsView } from "./ConversationStatsView.tsx";
 import { useEffect, useRef, useState } from "react";
 import { modelLabel } from "../util.ts";
 import { IconChevronRight } from "./icons.tsx";
+import { useDismiss } from "../hooks/useDismiss.ts";
 
 const SEGMENT_COLOR: Record<ContextSegment["kind"], string> = {
   global: "#6366f1",
@@ -108,19 +109,7 @@ export function ContextPanel({ view, onClose, onCompact, compacting, loadMessage
   const [focus, setFocus] = useState("");
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as HTMLElement;
-      if (!ref.current?.contains(t) && !t.closest("[data-context-ring]")) onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDown);
-    };
-  }, [onClose]);
+  useDismiss(ref, true, onClose, { escape: true, ignoreSelector: "[data-context-ring]" });
 
   useEffect(() => {
     if (tab === "request" && !messages) void loadMessages().then((m) => setMessages(m ?? []));

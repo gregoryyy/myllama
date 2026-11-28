@@ -8,9 +8,9 @@ import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { FileEditor } from "./FileEditor.tsx";
 import { IconChevronDown, IconShield } from "./icons.tsx";
+import { btnPrimarySm as btnPrimary, btnSm as btn } from "./ui.tsx";
+import { useDismiss } from "../hooks/useDismiss.ts";
 
-const btn = "rounded-lg border border-neutral-200 px-2.5 py-1 text-sm hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
-const btnPrimary = "rounded-lg bg-neutral-900 px-2.5 py-1 text-sm text-white hover:bg-neutral-700 disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900";
 const input = "rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
 const KIND_LABEL: Record<PseudonymKind, string> = { person: "person", org: "organization", place: "place", other: "other" };
 
@@ -110,12 +110,7 @@ export function PrivacyMenu({
   // open toward the side with room (the header moves left when the canvas is open)
   const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
+  useDismiss(ref, open, () => setOpen(false));
   const on = value ?? projectDefault;
   const count = names.data?.names.length ?? 0;
   const pats = names.data ? patternCount(names.data.patterns) : 0;

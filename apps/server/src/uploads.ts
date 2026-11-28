@@ -127,7 +127,6 @@ export class Uploads {
   private async extract(sha: string): Promise<void> {
     const info = this.get(sha)!;
     const path = this.blobPath(sha, info.name);
-    const ext = extname(info.name).toLowerCase();
     const out = await extractPath(this.worker, path, info.name, info.mime);
     writeFileSync(join(this.dir, `${sha}.md`), out.markdown);
     this.db

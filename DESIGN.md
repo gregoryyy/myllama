@@ -246,7 +246,7 @@ Status on this machine (checked 2026-11-28): `ollama` 0.40.x, `claude` 2.1.x and
 installed and logged in.
 
 *As built (M11):* Claude Code chat mode offers myllama's tools as an in-process MCP server (`hostMcp.ts`,
-an `McpServer` with raw JSON schemas); the agent's calls come back to `chat.ts`'s `runCall`, so policy,
+an `McpServer` with raw JSON schemas); the agent's calls come back to `chat/toolRunner.ts`'s `runToolCall`, so policy,
 approval and the answer's tool rows are the same as for other models. Agent mode is a per-conversation
 `agent` column (`{ cwd, approvals }`, migration v11): Claude Code gets the `claude_code` tool preset and
 system prompt (myllama's appended), `settingSources: ["project"]`, `permissionMode` `default` or

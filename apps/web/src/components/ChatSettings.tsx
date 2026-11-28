@@ -7,17 +7,13 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { IconChevronDown, IconFolder, IconLayers } from "./icons.tsx";
+import { useDismiss } from "../hooks/useDismiss.ts";
 
 export function ProjectMenu({ projectId, onChange, disabled }: { projectId: string | null; onChange: (id: string | null) => void; disabled?: boolean }) {
   const { data: projects = [] } = useQuery<ProjectSummary[]>({ queryKey: ["projects"], queryFn: api.projects });
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
+  useDismiss(ref, open, () => setOpen(false));
   const current = projects.find((p) => p.id === projectId);
   return (
     <div ref={ref} className="relative">

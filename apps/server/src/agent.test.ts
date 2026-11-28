@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentFolder } from "./chat.ts";
+import { agentFolder } from "./agentRoutes.ts";
 import { Store } from "./db.ts";
 
 describe("agent mode", () => {

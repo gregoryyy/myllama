@@ -11,6 +11,7 @@ import type { Store } from "./db.ts";
 import type { Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
 import { privacyChat, stripPlaceholders, type NameMap } from "./pseudonyms.ts";
+import { usageEvent } from "./usage.ts";
 import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps } from "./research.ts";
 
 export interface JobModel {
@@ -379,25 +380,13 @@ export class ResearchJobs {
         total.inputTokens += out.usage.inputTokens;
         total.outputTokens += out.usage.outputTokens;
         total.cacheReadTokens = (total.cacheReadTokens ?? 0) + (out.usage.cacheReadTokens ?? 0);
-        store.insertUsage({
-          conversationId: conversation.id,
-          nodeId,
-          provider: m.providerId,
-          modelRef: m.ref,
-          kind: "research",
-          billing,
-          inputTokens: out.usage.inputTokens,
-          outputTokens: out.usage.outputTokens,
-          reasoningTokens: out.usage.reasoningTokens,
-          cacheReadTokens: out.usage.cacheReadTokens,
-          cacheWriteTokens: out.usage.cacheWriteTokens,
-          contextWindow: m.model.contextWindow,
-          contextUsedAtSend: out.usage.inputTokens,
-          ttftMs: out.usage.ttftMs,
-          durationMs: out.usage.durationMs,
-          outputTokensPerSec: out.usage.outputTokensPerSec,
-          estimated: out.usage.estimated ?? false,
-        });
+        store.insertUsage(
+          usageEvent(
+            { conversationId: conversation.id, nodeId, provider: m.providerId, modelRef: m.ref, kind: "research", billing, contextWindow: m.model.contextWindow },
+            out.usage,
+            { contextUsedAtSend: out.usage.inputTokens },
+          ),
+        );
       } else if (out.type === "done") {
         paused = !!out.paused;
         if (!out.ok && !paused) {

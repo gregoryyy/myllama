@@ -1,13 +1,12 @@
 // Pseudonymization (privacy): names from ~/.myllama/pseudonyms.yaml are replaced by placeholders such
 // as [PERSON_1] before text goes to a non-local model, in chats where it is turned on, and placeholders
 // in the model's answers are translated back so you read the real names. Local models see real text.
-import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
-import { dirname, join } from "node:path";
+import type { FSWatcher } from "node:fs";
+import { join } from "node:path";
 import type { ChatEvent, ChatMessage, ChatRequest, MaskPatterns, PseudonymEntry, PseudonymKind } from "@myllama/core";
-import { parseDocument } from "yaml";
 import { HOME } from "./config.ts";
 import { compileRules, customPrefix, DEFAULT_PATTERNS, maskPatterns, MemoryRegistry, type Rule, type ValueRegistry } from "./masking.ts";
-import { writeAtomic } from "./projects.ts";
+import { editYaml, readYaml, watchFile } from "./yamlFile.ts";
 
 export const PSEUDONYMS_FILE = join(HOME, "pseudonyms.yaml");
 
@@ -152,9 +151,8 @@ export class Pseudonyms {
 
   /** Which identifiers are masked by pattern (pseudonyms.yaml `patterns:`; defaults when absent). */
   patterns(): MaskPatterns {
-    if (!existsSync(this.file)) return { ...DEFAULT_PATTERNS };
     try {
-      const raw = (parseDocument(readFileSync(this.file, "utf8")).toJS() as { patterns?: Record<string, unknown> } | null)?.patterns ?? {};
+      const raw = (readYaml(this.file) as { patterns?: Record<string, unknown> } | null)?.patterns ?? {};
       const flag = (k: keyof Omit<MaskPatterns, "custom">) => (typeof raw[k] === "boolean" ? (raw[k] as boolean) : DEFAULT_PATTERNS[k]);
       const custom = Array.isArray(raw.custom)
         ? raw.custom.flatMap((c) => {
@@ -182,12 +180,12 @@ export class Pseudonyms {
   }
 
   setPatterns(p: MaskPatterns): void {
-    const doc = parseDocument(existsSync(this.file) ? readFileSync(this.file, "utf8") : `${HEADER}names: []\n`);
-    doc.set(
-      "patterns",
-      doc.createNode({ email: p.email, phone: p.phone, iban: p.iban, card: p.card, ip: p.ip, custom: p.custom.map((c) => ({ label: c.label.trim(), regex: c.regex })) }),
+    editYaml(this.file, `${HEADER}names: []\n`, (doc) =>
+      doc.set(
+        "patterns",
+        doc.createNode({ email: p.email, phone: p.phone, iban: p.iban, card: p.card, ip: p.ip, custom: p.custom.map((c) => ({ label: c.label.trim(), regex: c.regex })) }),
+      ),
     );
-    writeAtomic(this.file, doc.toString());
     this.invalidate();
   }
 
@@ -200,11 +198,9 @@ export class Pseudonyms {
     if (this.cache) return this.cache;
     this.error = null;
     let out: PseudonymEntry[] = [];
-    if (existsSync(this.file)) {
+    {
       try {
-        const doc = parseDocument(readFileSync(this.file, "utf8"));
-        if (doc.errors.length) throw new Error(doc.errors[0]!.message);
-        const raw = (doc.toJS() as { names?: unknown } | null)?.names;
+        const raw = (readYaml(this.file) as { names?: unknown } | null)?.names;
         out = (Array.isArray(raw) ? raw : []).flatMap((r): PseudonymEntry[] => {
           const e = r as Record<string, unknown>;
           if (typeof e?.name !== "string" || !e.name.trim()) return [];
@@ -275,14 +271,9 @@ export class Pseudonyms {
   }
 
   private write(list: PseudonymEntry[]): void {
-    const doc = parseDocument(existsSync(this.file) ? readFileSync(this.file, "utf8") : `${HEADER}names: []\n`);
-    doc.set(
-      "names",
-      doc.createNode(
-        list.map((e) => ({ name: e.name, ...(e.aliases?.length ? { aliases: e.aliases } : {}), kind: e.kind, placeholder: e.placeholder })),
-      ),
+    editYaml(this.file, `${HEADER}names: []\n`, (doc) =>
+      doc.set("names", doc.createNode(list.map((e) => ({ name: e.name, ...(e.aliases?.length ? { aliases: e.aliases } : {}), kind: e.kind, placeholder: e.placeholder })))),
     );
-    writeAtomic(this.file, doc.toString());
     this.invalidate();
   }
 
@@ -294,14 +285,7 @@ export class Pseudonyms {
 
   watch(): void {
     this.watcher?.close();
-    const dir = dirname(this.file);
-    if (!existsSync(dir)) return;
-    let t: NodeJS.Timeout | null = null;
-    this.watcher = watch(dir, { persistent: false }, (_e, f) => {
-      if (f && String(f) !== "pseudonyms.yaml") return;
-      if (t) clearTimeout(t);
-      t = setTimeout(() => this.invalidate(), 200);
-    });
+    this.watcher = watchFile(this.file, () => this.invalidate(), 200);
   }
 }
 

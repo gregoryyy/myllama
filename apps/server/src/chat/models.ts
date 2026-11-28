@@ -1,0 +1,82 @@
+// What a chat turn works with: the services it needs (ChatCtx) and the model it runs on.
+import { clampEffort, parseModelRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
+import type { SearchSettings } from "@myllama/search";
+import type { ContextService } from "../context.ts";
+import type { Store } from "../db.ts";
+import type { Documents } from "../documents.ts";
+import type { Library } from "../library.ts";
+import type { Mcp } from "../mcp.ts";
+import type { ProjectDocs } from "../projectDocs.ts";
+import type { Projects } from "../projects.ts";
+import type { Providers } from "../providers.ts";
+import type { NameMap } from "../pseudonyms.ts";
+import type { ResearchBudget } from "../research.ts";
+import type { ResearchJobs } from "../researchJobs.ts";
+import type { Skills } from "../skills.ts";
+import type { Uploads } from "../uploads.ts";
+import { HttpError } from "./http.ts";
+
+/** most rounds of tool calls in one answer */
+export const MAX_TOOL_ROUNDS = 8;
+
+/** Providers that run their own tool loop: myllama's tools go to them as host tools. */
+export const AGENT_PROVIDERS = new Set(["claude-code", "codex"]);
+
+export interface ChatCtx {
+  store: Store;
+  providers: Providers;
+  /** current web search settings (config + keys) */
+  search: () => SearchSettings;
+  /** current deep research budget (config.yaml `research:`) */
+  researchBudget: () => ResearchBudget;
+  /** pause research runs after planning for the user to edit the plan (config.yaml `research.reviewPlan`) */
+  researchReviewPlan: () => boolean;
+  research: ResearchJobs;
+  /** the name map when a chat pseudonymizes for this provider (on, non-local, names listed), else null */
+  privacy: (conv: Pick<Conversation, "pseudonymize" | "projectId">, providerId: string) => NameMap | null;
+  context: ContextService;
+  projects: Projects;
+  documents: Documents;
+  projectDocs: ProjectDocs;
+  uploads: Uploads;
+  library: Library;
+  skills: Skills;
+  mcp: Mcp;
+}
+
+export interface ResolvedModel {
+  provider: Provider;
+  providerId: string;
+  modelId: string;
+  model: ModelInfo;
+  ref: string;
+}
+
+export async function resolveModel(providers: Providers, ref: string): Promise<ResolvedModel> {
+  let providerId: string;
+  let modelId: string;
+  try {
+    ({ provider: providerId, model: modelId } = parseModelRef(ref));
+  } catch (err) {
+    throw new HttpError(400, (err as Error).message);
+  }
+  const provider = providers.get(providerId);
+  if (!provider) throw new HttpError(400, `provider "${providerId}" is not configured`);
+  const model = await providers.model(ref);
+  if (!model) throw new HttpError(404, `model "${ref}" not found`);
+  if (!model.capabilities.chat) throw new HttpError(400, `model "${ref}" does not support chat`);
+  return { provider, providerId, modelId, model, ref };
+}
+
+/** Snap the requested (or default) effort to the model's levels; undefined if it has none. */
+export function effortFor(providers: Providers, model: ModelInfo, requested: Effort | undefined): Effort | undefined {
+  return clampEffort(model.capabilities.effortLevels, requested ?? providers.config.defaultEffort);
+}
+
+/** Effort recorded on a node; M1–M2 rows stored a think flag instead. */
+export function nodeEffort(node: MessageNode): Effort | undefined {
+  if (node.effort) return node.effort;
+  if (node.think === false) return "off";
+  if (node.think !== undefined && node.think !== null) return "high";
+  return undefined;
+}

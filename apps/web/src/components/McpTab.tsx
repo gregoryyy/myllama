@@ -5,8 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api.ts";
 import { FileEditor } from "./FileEditor.tsx";
+import { btn, Switch } from "./ui.tsx";
 
-const btn = "rounded-lg border border-neutral-200 px-3 py-1.5 text-sm hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
 const POLICY_LABEL: Record<ToolPolicy, string> = { auto: "runs", ask: "asks first", deny: "off" };
 
 const STATUS: Record<McpServerInfo["status"], { label: string; dot: string }> = {
@@ -18,22 +18,6 @@ const STATUS: Record<McpServerInfo["status"], { label: string; dot: string }> = 
 
 export function useMcp() {
   return useQuery<McpStatus>({ queryKey: ["mcp"], queryFn: api.mcp, refetchInterval: (q) => (q.state.data?.servers.some((s) => s.status === "starting") ? 1500 : false) });
-}
-
-function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40 ${on ? "bg-neutral-900 dark:bg-neutral-100" : "bg-neutral-300 dark:bg-neutral-600"}`}
-    >
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all dark:bg-neutral-900 ${on ? "left-[18px]" : "left-0.5"}`} />
-    </button>
-  );
 }
 
 export function McpTab() {

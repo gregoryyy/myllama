@@ -3,11 +3,13 @@
 // tool-call rows shown in an answer live here too.
 import type { McpStatus, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
+import { useDismiss } from "../hooks/useDismiss.ts";
 import { storage } from "../util.ts";
 import { IconChevronRight, IconTool } from "./icons.tsx";
+import { Switch } from "./ui.tsx";
 
 const KEY = "myllama.tools";
 
@@ -47,22 +49,6 @@ interface Props {
   /** MCP servers switched on (by name) */
   mcp: { on: string[]; onChange: (names: string[]) => void; available: boolean };
   attachments: boolean;
-}
-
-function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-      className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40 ${on ? "bg-neutral-900 dark:bg-neutral-100" : "bg-neutral-300 dark:bg-neutral-600"}`}
-    >
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all dark:bg-neutral-900 ${on ? "left-[18px]" : "left-0.5"}`} />
-    </button>
-  );
 }
 
 function Row({ title, detail, children, control }: { title: string; detail: ReactNode; children?: ReactNode; control: ReactNode }) {
@@ -110,17 +96,7 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
   const mcpServers = (servers.data?.servers ?? []).filter((s) => s.enabled);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useDismiss(ref, open, () => setOpen(false), { escape: true });
 
   const webActive = web.on && !!web.how;
   const libActive = library.on && library.ready;
@@ -153,7 +129,7 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
           <Row
             title="Web search"
             detail={web.how ? `Using ${howLabel[web.how]}.` : "No search provider is set up (Settings → Search)."}
-            control={<Switch on={webActive} onChange={web.onChange} disabled={!web.how} label="Web search" />}
+            control={<Switch className="mt-0.5" on={webActive} onChange={web.onChange} disabled={!web.how} label="Web search" />}
           >
             {web.on && web.modes.length > 1 && (
               <select
@@ -189,12 +165,12 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
                 </>
               )
             }
-            control={<Switch on={libActive} onChange={library.onChange} disabled={!library.ready} label="Library" />}
+            control={<Switch className="mt-0.5" on={libActive} onChange={library.onChange} disabled={!library.ready} label="Library" />}
           >
             {libActive && library.byTool && <PolicySelect tools={list} names={["library_search"]} title="Library" />}
           </Row>
           {calculator.available && (
-            <Row title="Calculator" detail="Exact arithmetic instead of mental math." control={<Switch on={calcActive} onChange={calculator.onChange} label="Calculator" />}>
+            <Row title="Calculator" detail="Exact arithmetic instead of mental math." control={<Switch className="mt-0.5" on={calcActive} onChange={calculator.onChange} label="Calculator" />}>
               {calcActive && <PolicySelect tools={list} names={["calculator"]} title="Calculator" />}
             </Row>
           )}

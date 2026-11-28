@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MessageNode } from "@myllama/core";
-import { toChatMessages } from "./chat.ts";
+import { toChatMessages } from "./chat/index.ts";
 
 const node = (role: MessageNode["role"], text: string, modelRef?: string): MessageNode => ({
   id: Math.random().toString(36),

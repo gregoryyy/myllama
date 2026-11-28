@@ -7,6 +7,7 @@ import type { Store } from "./db.ts";
 import { fetchPageText } from "./pages.ts";
 import type { Providers } from "./providers.ts";
 import { privacyChat, type NameMap } from "./pseudonyms.ts";
+import { usageEvent } from "./usage.ts";
 import type { Conversation } from "@myllama/core";
 
 const Body = z.object({ conversationId: z.string(), modelRef: z.string().min(3).optional() });
@@ -54,24 +55,12 @@ export async function handleCheckCitations(
         ),
       fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
       onUsage: (u) =>
-        store.insertUsage({
-          conversationId: conv.id,
-          nodeId: node.id,
-          provider: providerId,
-          modelRef,
-          kind: "citation_check",
-          billing: providers.billingOf(providerId),
-          inputTokens: u.inputTokens,
-          outputTokens: u.outputTokens,
-          reasoningTokens: u.reasoningTokens,
-          cacheReadTokens: u.cacheReadTokens,
-          cacheWriteTokens: u.cacheWriteTokens,
-          contextWindow: model.contextWindow,
-          ttftMs: u.ttftMs,
-          durationMs: u.durationMs,
-          outputTokensPerSec: u.outputTokensPerSec,
-          estimated: u.estimated ?? false,
-        }),
+        store.insertUsage(
+          usageEvent(
+            { conversationId: conv.id, nodeId: node.id, provider: providerId, modelRef, kind: "citation_check", billing: providers.billingOf(providerId), contextWindow: model.contextWindow },
+            u,
+          ),
+        ),
     },
     abort.signal,
     { modelRef, effort },

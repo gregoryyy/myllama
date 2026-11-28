@@ -3,8 +3,25 @@
 import { execFile } from "node:child_process";
 import type { Hono } from "hono";
 import type { AgentSettings } from "@myllama/core";
-import { agentFolder, HttpError } from "./chat.ts";
+import { realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve as resolvePath } from "node:path";
+import { HttpError } from "./chat/http.ts";
 import type { Store } from "./db.ts";
+
+/** A working folder for agent mode: an existing folder, by absolute path (~ allowed), not / or your home itself. */
+export function agentFolder(path: string): string {
+  const abs = resolvePath(path.trim().startsWith("~") ? join(homedir(), path.trim().slice(1)) : path.trim());
+  let real: string;
+  try {
+    real = realpathSync(abs);
+  } catch {
+    throw new HttpError(400, `${path} doesn't exist`);
+  }
+  if (!statSync(real).isDirectory()) throw new HttpError(400, `${path} isn't a folder`);
+  if (real === "/" || real === realpathSync(homedir())) throw new HttpError(400, "pick a project folder, not / or your whole home folder");
+  return real;
+}
 
 export function mountAgentRoutes(app: Hono, store: Store) {
   app.post("/api/agent/folder", async (c) => {
