@@ -78,6 +78,7 @@ function ProjectChats({ p, projectId, models, defaultModel }: { p: ProjectDetail
         <button type="button" onClick={toSettings} className="self-start text-left text-xs text-neutral-500 hover:underline" title="Change in the project's settings">
           New chats use {model?.displayName ?? modelRef ?? "the app's default model"}
           {p.defaults.effort ? ` (${p.defaults.effort} effort)` : ""} · ≈{formatTokens(promptTokens)} tokens of project instructions
+          {p.library ? " · library on" : ""}
           {masked ? ` · ${masked} masked` : ""}
         </button>
 
@@ -227,6 +228,10 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
           <label className="flex items-center gap-1.5" title="New chats replace the names in your privacy list before sending to online models">
             <input type="checkbox" checked={!!p.pseudonymize} onChange={(e) => void apply(() => api.patchProject(projectId, { pseudonymize: e.target.checked }))} />
             <span className="text-neutral-500">mask names</span>
+          </label>
+          <label className="flex items-center gap-1.5" title="New chats search your library (Library page) for what they're asked; each chat can change it">
+            <input type="checkbox" checked={!!p.library} onChange={(e) => void apply(() => api.patchProject(projectId, { library: e.target.checked }))} />
+            <span className="text-neutral-500">use the library</span>
           </label>
           <label className="flex items-center gap-1.5" title="New chats mask emails, phone numbers and other identifiers before sending to online models">
             <input type="checkbox" checked={!!p.mask} onChange={(e) => void apply(() => api.patchProject(projectId, { mask: e.target.checked }))} />

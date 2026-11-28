@@ -1,5 +1,6 @@
-// Per-model tool choices in the composer (web search, library, research, calculator, MCP) with their
-// localStorage-backed state, and the request fields derived from them.
+// Per-model tool choices in the composer (web search, research, calculator, MCP) with their
+// localStorage-backed state, and the request fields derived from them. The library is a chat setting
+// (useChatSettings); this only knows whether anything is indexed.
 import { NATIVE_SEARCH_LABEL, type ModelInfo, type WebSearchMode } from "@myllama/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -11,7 +12,6 @@ const WEB_KEY = "myllama.web";
 const WEB_NATIVE_KEY = "myllama.webNative";
 const RESEARCH_KEY = "myllama.research";
 const WEB_HOW_KEY = "myllama.webHow";
-const LIBRARY_KEY = "myllama.library";
 
 type ModelRef = string | null | undefined;
 
@@ -36,7 +36,6 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
     setWebHow(h);
     storage.set(WEB_HOW_KEY, h);
   };
-  const [libraryOn, chooseLibrary] = useStoredFlag(LIBRARY_KEY);
   const libraryStatus = useQuery({ queryKey: ["library", "status"], queryFn: api.libraryStatus, staleTime: 30_000 });
   const libraryReady = (libraryStatus.data?.indexed ?? 0) > 0;
   const [researchOn, chooseResearch] = useStoredFlag(RESEARCH_KEY);
@@ -80,14 +79,11 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
     const web = webSearchOn && effectiveHow(ref) === "model" ? ["web_search", "web_fetch"] : [];
     return [...selectedTools.filter((t) => t === "calculator" || t.startsWith("mcp:")), ...web];
   };
-  const libraryFor = () => (libraryOn && libraryReady ? { library: true } : {});
 
   return {
     webSearchOn,
     chooseWebSearch,
     chooseWebHow,
-    libraryOn,
-    chooseLibrary,
     libraryReady,
     researchOn,
     chooseResearch,
@@ -100,6 +96,5 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
     researchFor,
     webSearchFor,
     toolsFor,
-    libraryFor,
   };
 }

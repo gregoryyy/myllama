@@ -54,8 +54,12 @@ export function useChatSettings(o: {
 
   // privacy (names, identifiers): per chat, else the project's default; a new chat sends them with its first message
   const [pendingPrivacy, setPendingPrivacy] = useState<PrivacySwitches>(NO_PRIVACY);
+  // the library: per chat, else the project's default (off outside projects)
+  const [pendingLibrary, setPendingLibrary] = useState<boolean | null>(null);
   useEffect(() => {
-    if (conversationId) setPendingPrivacy(NO_PRIVACY);
+    if (!conversationId) return;
+    setPendingPrivacy(NO_PRIVACY);
+    setPendingLibrary(null);
   }, [conversationId]);
   const projectQ = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId!), enabled: !!projectId });
   const privacyValue: PrivacySwitches = conversationId ? { pseudonymize: conversation?.pseudonymize ?? null, mask: conversation?.mask ?? null } : pendingPrivacy;
@@ -65,6 +69,15 @@ export function useChatSettings(o: {
       return;
     }
     const conv = await api.patchConversation(conversationId, patch);
+    patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
+  };
+  const libraryOn = (conversationId ? (conversation?.library ?? null) : pendingLibrary) ?? !!projectQ.data?.library;
+  const saveLibrary = async (v: boolean) => {
+    if (!conversationId) {
+      setPendingLibrary(v);
+      return;
+    }
+    const conv = await api.patchConversation(conversationId, { library: v });
     patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
   };
 
@@ -94,6 +107,9 @@ export function useChatSettings(o: {
     pendingPrivacy,
     privacyValue,
     savePrivacy,
+    pendingLibrary,
+    libraryOn,
+    saveLibrary,
     moveToProject,
   };
 }

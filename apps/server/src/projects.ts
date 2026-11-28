@@ -19,6 +19,7 @@ const ProjectYaml = z.looseObject({
   modules: z.array(z.looseObject({ file: z.string(), enabled: z.boolean().optional() })).optional(),
   pseudonymize: z.boolean().optional(),
   mask: z.boolean().optional(),
+  library: z.boolean().optional(),
 });
 type ProjectYaml = z.infer<typeof ProjectYaml>;
 
@@ -169,6 +170,7 @@ export class Projects {
       modules: modules.map(({ body: _b, ...m }) => m),
       pseudonymize: data.pseudonymize === true,
       mask: data.mask === true,
+      library: data.library === true,
       error,
     };
     return { detail, agents, modules };
@@ -222,7 +224,7 @@ export class Projects {
       const d = doc.get("defaults");
       if (d && typeof d === "object" && "items" in d && (d as { items: unknown[] }).items.length === 0) doc.delete("defaults");
     }
-    for (const k of ["pseudonymize", "mask"] as const) {
+    for (const k of ["pseudonymize", "mask", "library"] as const) {
       if (patch[k] === undefined) continue;
       if (patch[k]) doc.set(k, true);
       else doc.delete(k);

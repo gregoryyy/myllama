@@ -13,6 +13,7 @@ import {
   type Conversation,
   type Effort,
   type MessageNode,
+  type ReplyParams,
   type ServerChatEvent,
   type StopReason,
   type ToolCall,
@@ -93,12 +94,20 @@ class ReplyTurn {
   ) {
     const { store, providers, context } = ctx;
     const { userNode, rm } = args;
-    this.assistantNode = store.insertNode({ conversationId: args.conversation.id, parentId: userNode.id, role: "assistant", content: [], modelRef: rm.ref, effort: args.effort });
+    this.providerType = providers.typeOf(rm.providerId);
+    this.pseudo = ctx.privacy(args.conversation, rm.providerId);
+    this.agentMode = !!args.conversation.agent && AGENT_PROVIDERS.has(this.providerType ?? "");
+    this.assistantNode = store.insertNode({
+      conversationId: args.conversation.id,
+      parentId: userNode.id,
+      role: "assistant",
+      content: [],
+      modelRef: rm.ref,
+      effort: args.effort,
+      params: this.params(),
+    });
     this.conversation = store.updateConversation(args.conversation.id, { activeLeafId: this.assistantNode.id })!;
     this.path = activePath(store.visibleNodes(this.conversation), userNode.id);
-    this.providerType = providers.typeOf(rm.providerId);
-    this.pseudo = ctx.privacy(this.conversation, rm.providerId);
-    this.agentMode = !!this.conversation.agent && AGENT_PROVIDERS.has(this.providerType ?? "");
     this.skillsByTool = context.skillsByTool(rm.ref, rm.model.capabilities.tools);
     const prompts = context.promptParts(this.conversation, null, rm.ref, { skillsByTool: this.skillsByTool });
     const turnDocs = context.turnDocs(this.conversation, this.path, nodeText(userNode));
@@ -107,6 +116,28 @@ class ReplyTurn {
     const asked = skillCommand(nodeText(userNode));
     const askedSkill = asked && args.emitUser ? ctx.skills.get(asked.name, this.conversation.projectId) : undefined;
     if (askedSkill?.enabled) store.skillUsed(askedSkill.name);
+  }
+
+  /** How this answer is made: the model's settings and the choices that apply (tools are added once known). */
+  private params(tools?: string[]): ReplyParams {
+    const { providers } = this.ctx;
+    const { rm, args } = { rm: this.args.rm, args: this.args };
+    const o = providers.override(rm.ref);
+    const maxOutputTokens = o?.maxOutputTokens ?? (this.providerType === "anthropic" ? providers.config.maxOutputTokens : undefined);
+    const native = args.webSearch === "native" && !!rm.model.capabilities.nativeWebSearch;
+    return {
+      providerType: this.providerType,
+      ...(args.effort ? { effort: args.effort } : {}),
+      ...(o?.temperature !== undefined ? { temperature: o.temperature } : {}),
+      ...(rm.model.contextWindow ? { contextWindow: rm.model.contextWindow } : {}),
+      ...(maxOutputTokens ? { maxOutputTokens } : {}),
+      webSearch: args.webSearch ? (native ? "native" : true) : false,
+      research: !!args.research,
+      library: !!args.library,
+      ...(tools ? { tools } : {}),
+      ...(this.agentMode ? { agent: args.conversation.agent } : {}),
+      ...(this.pseudo ? { privacy: this.pseudo.parts } : {}),
+    };
   }
 
   async run(signal: AbortSignal, send: (e: ServerChatEvent) => Promise<void>): Promise<void> {
@@ -126,6 +157,7 @@ class ReplyTurn {
     const native = this.args.webSearch === "native" && !!rm.model.capabilities.nativeWebSearch;
     const attachments = this.path.flatMap((n) => attachmentsOf(n));
     const toolDefs = toolsForTurn(this.ctx, rm, [...(this.args.tools ?? []), ...(this.args.library ? ["library_search"] : [])], attachments.length > 0, native, this.conversation.projectId ?? null);
+    store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));
     const pre = await presearch({
       message: nodeText(this.args.userNode),
       // models that call tools search the library themselves

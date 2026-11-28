@@ -14,6 +14,7 @@ const Patch = z.object({
   modules: z.array(z.object({ file: z.string(), enabled: z.boolean() })).optional(),
   pseudonymize: z.boolean().optional(),
   mask: z.boolean().optional(),
+  library: z.boolean().optional(),
 });
 const AddModule = z.object({ title: z.string().min(1).max(120) });
 

@@ -74,6 +74,13 @@ export function effortFor(providers: Providers, model: ModelInfo, requested: Eff
 }
 
 /** Effort recorded on a node; M1–M2 rows stored a think flag instead. */
+/** Whether a chat searches the library: its own setting, else its project's; never with nothing indexed. */
+export function chatLibrary(ctx: Pick<ChatCtx, "projects" | "library">, conv: Pick<Conversation, "library" | "projectId">, asked?: boolean): boolean {
+  const project = conv.projectId && ctx.projects.exists(conv.projectId) ? ctx.projects.get(conv.projectId) : null;
+  const on = asked ?? conv.library ?? project?.library === true;
+  return on && ctx.library.status().indexed > 0;
+}
+
 export function nodeEffort(node: MessageNode): Effort | undefined {
   if (node.effort) return node.effort;
   if (node.think === false) return "off";

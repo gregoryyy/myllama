@@ -1,4 +1,4 @@
-import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ResearchState, type StopReason, type Usage } from "@myllama/core";
+import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type StopReason, type Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
@@ -22,6 +22,7 @@ import { ToolCallRow } from "./Tools.tsx";
 import { CitationPanel, VerdictBadge, citationSources, worstBySource } from "./Citations.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ResearchCard, type ResearchActions } from "./ResearchCard.tsx";
+import { useDismiss } from "../hooks/useDismiss.ts";
 
 const actionBtn =
   "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
@@ -293,6 +294,8 @@ interface AssistantProps {
   /** ms spent thinking before the first text token, when measured live */
   thinkingMs?: number;
   modelRef?: string;
+  /** how the answer was made (model settings, tools, library…) */
+  params?: ReplyParams;
   usage?: Usage;
   stopReason?: StopReason;
   error?: string;
@@ -387,6 +390,74 @@ function usageDetails(u: Usage, calls?: ConversationStats["perNode"][string]): s
     );
   }
   return lines.filter((l) => l !== "").join("\n");
+}
+
+const WEB_LABEL = (w: ReplyParams["webSearch"], provider?: string) =>
+  w === "native" ? `the provider's own search${provider ? ` (${providerLabel(provider)})` : ""}` : w ? "myllama's web search" : "off";
+
+/** What an answer was made with, as label/value rows. */
+export function paramRows(modelRef: string | undefined, params: ReplyParams | undefined, models?: ModelInfo[]): Array<[string, string]> {
+  const rows: Array<[string, string]> = [];
+  if (modelRef) {
+    const i = modelRef.indexOf(":");
+    const provider = modelRef.slice(0, i);
+    rows.push(["Model", models?.find((m) => m.ref === modelRef)?.displayName ?? modelRef.slice(i + 1)]);
+    rows.push(["Provider", `${providerLabel(provider)}${params?.providerType && params.providerType !== provider ? ` (${params.providerType})` : ""}`]);
+  }
+  if (!params) return rows;
+  rows.push(["Effort", params.effort ?? "model default"]);
+  if (params.temperature !== undefined) rows.push(["Temperature", String(params.temperature)]);
+  if (params.contextWindow) rows.push(["Context window", `${formatTokens(params.contextWindow)} tokens`]);
+  if (params.maxOutputTokens) rows.push(["Max output", `${formatTokens(params.maxOutputTokens)} tokens`]);
+  rows.push(["Web search", WEB_LABEL(params.webSearch, params.providerType)]);
+  rows.push(["Library", params.library ? "on" : "off"]);
+  if (params.research) rows.push(["Deep research", "on"]);
+  const tools = (params.tools ?? []).filter((t) => t !== "library_search");
+  if (params.tools) rows.push(["Tools", tools.length ? tools.map((t) => (t.startsWith("mcp__") ? t.replace(/^mcp__/, "MCP ") : t)).join(", ") : "none"]);
+  if (params.agent) rows.push(["Agent mode", `${params.agent.cwd} (${params.agent.approvals === "edits" ? "edits allowed" : "asks first"})`]);
+  if (params.privacy) rows.push(["Masked", [params.privacy.names && "names", params.privacy.mask && "identifiers"].filter(Boolean).join(", ")]);
+  return rows;
+}
+
+/** The answer's stats line; clicking it shows how the answer was made and what it used. */
+function ReplyDetails(p: { modelRef?: string; params?: ReplyParams; usage?: Usage; calls?: ConversationStats["perNode"][string]; models?: ModelInfo[]; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  // open below when there's no room above (an answer near the top of the window)
+  const [below, setBelow] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, open, () => setOpen(false));
+  const rows = paramRows(p.modelRef, p.params, p.models);
+  return (
+    <div ref={ref} className="relative ml-1 min-w-0">
+      <button
+        type="button"
+        onClick={() => {
+          setBelow((ref.current?.getBoundingClientRect().top ?? 1000) < 420);
+          setOpen((o) => !o);
+        }}
+        aria-expanded={open}
+        title="How this answer was made"
+        className="block max-w-full truncate rounded px-1 text-left text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-300"
+      >
+        {p.children}
+      </button>
+      {open && (
+        <div className={`absolute ${below ? "top-7" : "bottom-7"} left-0 z-30 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}>
+          <div className="mb-1.5 font-medium text-neutral-700 dark:text-neutral-200">How this answer was made</div>
+          <dl className="grid grid-cols-[7.5rem_1fr] gap-x-2 gap-y-1">
+            {rows.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-neutral-500">{k}</dt>
+                <dd className="min-w-0 break-words text-neutral-800 dark:text-neutral-200">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {!p.params && <p className="mt-1.5 text-neutral-500">Settings weren't recorded for answers from before this was added.</p>}
+          {p.usage && <pre className="mt-2 whitespace-pre-wrap border-t border-neutral-100 pt-2 font-sans text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">{usageDetails(p.usage, p.calls)}</pre>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function formatUsd(n: number): string {
@@ -505,14 +576,11 @@ export function AssistantMessage(p: AssistantProps) {
               <IconBranch size={15} />
             </ActionButton>
           )}
-          <span
-            className="ml-1 truncate text-xs text-neutral-500"
-            title={p.usage ? usageDetails(p.usage, p.calls) : undefined}
-          >
+          <ReplyDetails modelRef={p.modelRef} params={p.params} usage={p.usage} calls={p.calls} models={p.models}>
             {stats(p.modelRef, p.usage, p.stopReason)}
             {p.calls && p.calls.costUsd > 0 ? ` · ${formatUsd(p.calls.costUsd)}` : ""}
             {p.calls && p.calls.calls > 1 ? ` · ${p.calls.calls} calls` : ""}
-          </span>
+          </ReplyDetails>
         </div>
       )}
     </div>

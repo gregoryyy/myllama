@@ -231,6 +231,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE conversations ADD COLUMN mask INTEGER;
   UPDATE conversations SET mask = pseudonymize;
   `,
+  // v17: the library is a chat's setting (NULL: the project's default); how each answer was made
+  `
+  ALTER TABLE conversations ADD COLUMN library INTEGER;
+  ALTER TABLE nodes ADD COLUMN params TEXT;
+  `,
 ];
 
 export function newId(): string {
@@ -257,6 +262,7 @@ function toConversation(r: Row): Conversation {
     agent: json<AgentSettings>(r.agent) ?? null,
     pseudonymize: r.pseudonymize === null || r.pseudonymize === undefined ? null : r.pseudonymize === 1,
     mask: r.mask === null || r.mask === undefined ? null : r.mask === 1,
+    library: r.library === null || r.library === undefined ? null : r.library === 1,
     rootId: (r.root_id as string | null) ?? null,
     activeLeafId: (r.active_leaf_id as string | null) ?? null,
     branchedFrom: (r.branched_from as string | null) ?? null,
@@ -275,6 +281,7 @@ function toNode(r: Row): MessageNode {
     modelRef: (r.model_ref as string | null) ?? undefined,
     effort: (r.effort as MessageNode["effort"] | null) ?? undefined,
     providerState: json(r.provider_state),
+    params: json(r.params),
     contextEstimate: (r.context_estimate as number | null) ?? undefined,
     contextPredicted: (r.context_predicted as number | null) ?? undefined,
     think: json(r.think),
@@ -339,14 +346,14 @@ export class Store {
 
   createConversation(
     title: string,
-    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null } = {},
+    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null } = {},
   ): Conversation {
     const t = now();
     const id = newId();
     this.db
       .prepare(
-        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, pseudonymize, mask, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, pseudonymize, mask, library, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -359,6 +366,7 @@ export class Store {
         opts.agent ? JSON.stringify(opts.agent) : null,
         opts.pseudonymize === undefined || opts.pseudonymize === null ? null : opts.pseudonymize ? 1 : 0,
         opts.mask === undefined || opts.mask === null ? null : opts.mask ? 1 : 0,
+        opts.library === undefined || opts.library === null ? null : opts.library ? 1 : 0,
         t,
         t,
       );
@@ -378,6 +386,7 @@ export class Store {
       agent: from?.agent ?? null,
       pseudonymize: from?.pseudonymize ?? null,
       mask: from?.mask ?? null,
+      library: from?.library ?? null,
     });
   }
 
@@ -431,7 +440,7 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize" | "mask">>,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize" | "mask" | "library">>,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
@@ -441,7 +450,7 @@ export class Store {
     const next = { ...cur, ...defined };
     this.db
       .prepare(
-        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, mask = ?, updated_at = ? WHERE id = ?",
+        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, mask = ?, library = ?, updated_at = ? WHERE id = ?",
       )
       .run(
         next.title,
@@ -453,6 +462,7 @@ export class Store {
         next.agent ? JSON.stringify(next.agent) : null,
         next.pseudonymize === undefined || next.pseudonymize === null ? null : next.pseudonymize ? 1 : 0,
         next.mask === undefined || next.mask === null ? null : next.mask ? 1 : 0,
+        next.library === undefined || next.library === null ? null : next.library ? 1 : 0,
         opts.touch === false ? cur.updatedAt : now(),
         id,
       );
@@ -516,8 +526,8 @@ export class Store {
     const id = newId();
     this.db
       .prepare(
-        `INSERT INTO nodes (id, conversation_id, parent_id, role, content, model_ref, effort, think, usage, stop_reason, error, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO nodes (id, conversation_id, parent_id, role, content, model_ref, effort, think, usage, stop_reason, error, params, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -531,9 +541,15 @@ export class Store {
         n.usage ? JSON.stringify(n.usage) : null,
         n.stopReason ?? null,
         n.error ?? null,
+        n.params ? JSON.stringify(n.params) : null,
         now(),
       );
     return this.getNode(id)!;
+  }
+
+  /** Complete how an answer was made once the turn knows it (e.g. the tools it offered). */
+  setNodeParams(id: string, params: MessageNode["params"]): void {
+    this.db.prepare("UPDATE nodes SET params = ? WHERE id = ?").run(params ? JSON.stringify(params) : null, id);
   }
 
   /** Replace a node's content parts (e.g. to attach a citation check); everything else stays. */

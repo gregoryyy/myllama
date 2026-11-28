@@ -221,8 +221,16 @@ export function ChatView({
           ...tc.researchFor(modelRef),
           ...(attachments.length ? { attachments } : {}),
           tools: tc.toolsFor(modelRef),
-          ...tc.libraryFor(),
-          ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null, agent: pendingAgent, ...pendingPrivacy }),
+          ...(conversationId
+            ? {}
+            : {
+                projectId: newChatProject ?? null,
+                systemPrompt: pendingSystem || null,
+                agent: pendingAgent,
+                ...pendingPrivacy,
+                // the chat's library setting (otherwise the project's default applies)
+                ...(cs.pendingLibrary !== null ? { library: cs.pendingLibrary } : {}),
+              }),
         },
       },
       { optimisticText: text, restoreDraft: override === undefined ? text : undefined },
@@ -319,7 +327,7 @@ export function ChatView({
             nativeLabel: tc.abilities(modelRef).nativeLabel,
             provider: searchProvider,
           }}
-          library={{ on: tc.libraryOn, onChange: tc.chooseLibrary, ready: tc.libraryReady, byTool: tc.abilities(modelRef).tools }}
+          library={{ on: cs.libraryOn, onChange: (v) => void cs.saveLibrary(v), ready: tc.libraryReady, byTool: tc.abilities(modelRef).tools }}
           calculator={{
             on: tc.selectedTools.includes("calculator"),
             onChange: (v) => tc.setSelectedTools([...tc.selectedTools.filter((t) => t !== "calculator"), ...(v ? ["calculator"] : [])]),
@@ -521,6 +529,7 @@ export function ChatView({
                 streaming={!!l && l.stopReason === undefined}
                 thinkingMs={l?.firstTextAt && l.thinking ? Math.round(l.firstTextAt - l.startedAt) : undefined}
                 modelRef={n.modelRef}
+                params={n.params}
                 usage={l ? l.usage : n.usage}
                 stopReason={l ? l.stopReason : n.stopReason}
                 error={l ? l.error : n.error}

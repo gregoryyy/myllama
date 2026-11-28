@@ -38,7 +38,6 @@ export function useMessageActions(o: {
         effort: effortFor(modelRef),
         webSearch: tc.webSearchFor(modelRef),
         tools: tc.toolsFor(modelRef),
-        ...tc.libraryFor(),
         ...tc.researchFor(modelRef),
         ...(attachments.length ? { attachments } : {}),
       },
@@ -51,7 +50,7 @@ export function useMessageActions(o: {
       kind: "retry",
       nodeId: node.id,
       // same model: the server reuses the node's thinking setting; another model: use the composer's
-      body: { conversationId, modelRef: withModel, effort: withModel ? effortFor(withModel) : undefined, tools: tc.toolsFor(withModel ?? node.modelRef), ...tc.libraryFor() },
+      body: { conversationId, modelRef: withModel, effort: withModel ? effortFor(withModel) : undefined, tools: tc.toolsFor(withModel ?? node.modelRef) },
     });
   };
 

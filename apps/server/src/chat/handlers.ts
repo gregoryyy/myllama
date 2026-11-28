@@ -3,7 +3,7 @@
 //   POST /api/nodes/:id/edit      new sibling of a user message, then a reply   (DESIGN.md §4.2)
 //   POST /api/nodes/:id/retry     new sibling of an assistant message           (DESIGN.md §4.4)
 //   POST /api/nodes/:id/branch    a new chat sharing the history up to a node
-//   PATCH /api/conversations/:id  title, active leaf, project, prompt, documents, agent, privacy (names, masking)
+//   PATCH /api/conversations/:id  title, active leaf, project, prompt, documents, agent, privacy (names, masking), library
 //   POST /api/tool-approvals/:id  your answer to an "ask" tool call
 import type { Context } from "hono";
 import { z } from "zod";
@@ -12,7 +12,7 @@ import { agentFolder } from "../agentRoutes.ts";
 import { assembleContext, modelSwitchNote } from "../context.ts";
 import { answerApproval } from "../tools.ts";
 import { HttpError, liveConversation, parse, visibleNode, withErrors } from "./http.ts";
-import { effortFor, nodeEffort, resolveModel, type ChatCtx } from "./models.ts";
+import { chatLibrary, effortFor, nodeEffort, resolveModel, type ChatCtx } from "./models.ts";
 import { streamReply } from "./reply.ts";
 
 const EffortField = z.enum(EFFORTS).optional();
@@ -58,6 +58,7 @@ const PatchConversation = z
     agent: AgentField,
     pseudonymize: z.boolean().nullable().optional(),
     mask: z.boolean().nullable().optional(),
+    library: z.boolean().nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
@@ -99,6 +100,8 @@ async function userTurn(
       agent: args.agent ? { ...args.agent, cwd: agentFolder(args.agent.cwd) } : null,
       pseudonymize: args.pseudonymize ?? null,
       mask: args.mask ?? null,
+      // a new chat's library choice is its setting
+      library: args.library ?? null,
     });
   }
   const userNode = store.insertNode({ conversationId: conversation.id, parentId: args.parentId, role: "user", content: [{ type: "text", text: args.text }, ...attachmentParts] });
@@ -112,7 +115,7 @@ async function userTurn(
     research: !!args.research,
     emitUser: true,
     tools: args.tools,
-    library: args.library,
+    library: chatLibrary(ctx, conversation, args.library),
   });
 }
 
@@ -148,7 +151,6 @@ export const handleRetry = withErrors<ChatCtx>(async (c, ctx) => {
   const prior = node.content.find((p): p is Extract<ContentPart, { type: "sources" }> => p.type === "sources");
   const priorSearch: WebSearchMode = prior ? (Object.values(NATIVE_SEARCH_LABEL).includes(prior.provider ?? "") ? "native" : true) : false;
   const usedTools = [...new Set(node.content.flatMap((p) => (p.type === "tool_call" ? [p.call.name] : [])))];
-  const usedLibrary = node.content.some((p) => (p.type === "tool_call" && p.call.name === "library_search") || (p.type === "sources" && p.provider === "Library"));
   const effort: Effort | undefined = body.effort ?? (modelRef === node.modelRef ? nodeEffort(node) : undefined);
   return streamReply(c, ctx, {
     conversation,
@@ -159,7 +161,7 @@ export const handleRetry = withErrors<ChatCtx>(async (c, ctx) => {
     research: body.research ?? node.content.some((p) => p.type === "research"),
     emitUser: false,
     tools: body.tools ?? usedTools,
-    library: body.library ?? usedLibrary,
+    library: chatLibrary(ctx, conversation, body.library),
   });
 });
 

@@ -62,3 +62,26 @@ describe("Store branching", () => {
     expect(after.title).toBe("x");
   });
 });
+
+describe("chat settings and answer details", () => {
+  it("keeps a chat's library setting (also on branches) and how each answer was made", () => {
+    const s = new Store(":memory:");
+    const c = s.createConversation("lib", { library: true });
+    expect(s.getConversation(c.id)!.library).toBe(true);
+    expect(s.updateConversation(c.id, { library: null })!.library).toBeNull();
+    s.updateConversation(c.id, { library: false });
+    const u = s.insertNode({ conversationId: c.id, parentId: null, role: "user", content: [] });
+    const a = s.insertNode({
+      conversationId: c.id,
+      parentId: u.id,
+      role: "assistant",
+      content: [],
+      modelRef: "ollama:qwen3:8b",
+      params: { providerType: "ollama", effort: "low", temperature: 0.2, contextWindow: 32768, webSearch: false, library: false },
+    });
+    expect(a.params).toMatchObject({ effort: "low", temperature: 0.2, contextWindow: 32768 });
+    s.setNodeParams(a.id, { ...a.params, tools: ["calculator"] });
+    expect(s.getNode(a.id)!.params!.tools).toEqual(["calculator"]);
+    expect(s.branchConversation(a.id, "lib", s.getConversation(c.id)!).library).toBe(false);
+  });
+});

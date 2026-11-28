@@ -122,7 +122,12 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
         }`}
       >
         <IconTool size={14} />
-        {active.length === 1 ? active[0] : active.length ? `Tools · ${active.length}` : "Tools"}
+        Tools
+        {active.length > 0 && (
+          <span className="ml-0.5 rounded-full bg-blue-100 px-1.5 text-xs tabular-nums dark:bg-blue-900/60" aria-label={`${active.length} on`}>
+            {active.length}
+          </span>
+        )}
       </button>
       {open && (
         <div className="absolute bottom-full left-0 z-30 mb-2 w-[22rem] rounded-xl border border-neutral-200 bg-white p-2 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">

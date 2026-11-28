@@ -364,10 +364,12 @@ The composer's **Tools** menu has a switch each for **Web search**, the **Librar
 **Calculator**, so there is one place for everything the model can draw on. Each tool's calls can
 *run* right away, *ask first* (Allow / Deny in the answer), or be *off*; you set this in the same
 menu. Every call shows in the answer, and you can expand it to see what the model got back. An
-answer stops calling tools after 8 rounds and then answers from what it has. Click an answer's stats line (model · tokens) to see how it was made: model and provider, effort,
-temperature, context window, web search, library, the tools offered, agent folder and masking. Claude on the
+answer stops calling tools after 8 rounds and then answers from what it has. Claude on the
 subscription calls them through an in-process MCP server, Codex through a loopback MCP endpoint for
 the answer.
+
+Click an answer's stats line (model · tokens) to see how it was made: model and provider, effort,
+temperature, context window, web search, library, the tools offered, agent folder and masking.
 
 ## Skills
 

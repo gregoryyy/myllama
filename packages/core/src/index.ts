@@ -335,11 +335,34 @@ export interface MessageNode {
   error?: string;
   /** opaque per-provider state, e.g. the Claude Code session this answer lives in */
   providerState?: Record<string, unknown>;
+  /** how an answer was made: model settings and the choices that applied (assistant nodes) */
+  params?: ReplyParams;
   /** the meter's estimate of the context this answer was sent with (server-side bookkeeping) */
   contextEstimate?: number;
   /** what the meter showed for that context (exact count or calibrated estimate) */
   contextPredicted?: number;
   createdAt: string;
+}
+
+/** How an assistant answer was made (stored with it; shown in its details). */
+export interface ReplyParams {
+  /** provider kind: ollama, anthropic, openai, claude-code, codex… */
+  providerType?: string;
+  effort?: Effort;
+  temperature?: number;
+  /** context window the model ran with (models.yaml numCtx/contextWindow, else the model's own) */
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  /** "native": the provider's own search; true: myllama's search; false: none */
+  webSearch?: WebSearchMode;
+  research?: boolean;
+  library?: boolean;
+  /** tools offered to the model */
+  tools?: string[];
+  /** agent mode: the folder and how edits were approved */
+  agent?: AgentSettings | null;
+  /** what was hidden from an online model */
+  privacy?: { names: boolean; mask: boolean };
 }
 
 export interface Conversation {
@@ -356,6 +379,8 @@ export interface Conversation {
   pseudonymize?: boolean | null;
   /** mask identifiers (emails, phone numbers…) for non-local models; null: the project's default */
   mask?: boolean | null;
+  /** search the library when answering; null: the project's default (off outside projects) */
+  library?: boolean | null;
   rootId: string | null;
   activeLeafId: string | null;
   branchedFrom?: string | null;
@@ -666,6 +691,8 @@ export interface ProjectDetail extends ProjectSummary {
   pseudonymize?: boolean;
   /** new chats in this project mask identifiers for non-local models */
   mask?: boolean;
+  /** new chats in this project search the library */
+  library?: boolean;
   /** project.yaml problem; the last readable values are shown */
   error?: string;
 }
@@ -678,6 +705,7 @@ export interface ProjectPatch {
   modules?: Array<{ file: string; enabled: boolean }>;
   pseudonymize?: boolean | null;
   mask?: boolean | null;
+  library?: boolean | null;
 }
 
 // ---------- context assembly and meter (DESIGN.md §6.1, §6.2) ----------
