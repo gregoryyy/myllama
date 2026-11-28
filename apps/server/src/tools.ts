@@ -1,8 +1,7 @@
 // Built-in tools and the approval flow (DESIGN.md §5.5). The tool loop itself lives in chat.ts; this
 // module defines what each tool does. Policies come from config.yaml `tools:` (auto | ask | deny).
 import { randomUUID } from "node:crypto";
-import type { AttachmentRef, LibraryHit, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";
-import { hitLabel, hitSource } from "./library.ts";
+import type { AttachmentRef, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";
 import type { Skills } from "./skills.ts";
 
 export interface ToolContext {
@@ -16,15 +15,11 @@ export interface ToolContext {
   readAttachment: (sha: string) => string | null;
   /** sources found so far in this answer; web_search appends and numbers them */
   sources: WebSource[];
-  /** hybrid search over the document library */
-  library?: (query: string, signal: AbortSignal) => Promise<LibraryHit[]>;
   skills?: Skills;
   /** the chat's project (its own skills) */
   projectId?: string | null;
   /** a skill was loaded (usage tracking) */
   onSkill?: (name: string) => void;
-  /** save a memory; "project" only in a project's chat. Returns where it went and whether it was new */
-  remember?: (fact: string, scope: "all" | "project") => { where: string; added: boolean };
 }
 
 export interface ToolResult {
@@ -39,6 +34,10 @@ export interface BuiltIn {
   info: Omit<ToolInfo, "policy" | "unavailable">;
   def: ToolDef;
   run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
+  /** runs on this machine: with masking it gets the real values (web and MCP tools keep placeholders) */
+  local?: boolean;
+  /** why it can't be used right now (shown in the Tools menu) */
+  unavailable?: () => string | undefined;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -228,6 +227,7 @@ export const BUILT_IN: BuiltIn[] = [
     },
   },
   {
+    local: true,
     info: { name: "read_attachment", title: "Read attachments", description: "The model reads more of an attached file than fits into the message (by page)." },
     def: {
       name: "read_attachment",
@@ -264,36 +264,7 @@ export const BUILT_IN: BuiltIn[] = [
     },
   },
   {
-    info: { name: "library_search", title: "Library", description: "The model searches your indexed document folders and cites file and page." },
-    def: {
-      name: "library_search",
-      description:
-        "Search the user's document library (indexed folders of PDFs, Office files and notes). Returns numbered passages with file and page. Cite them as [n]. Search again with other words if the first results don't answer the question.",
-      parameters: { type: "object", properties: { query: { type: "string", description: "what to look for, in natural language" } }, required: ["query"] },
-    },
-    async run(args, ctx) {
-      const query = str(args.query);
-      if (!query) return { content: "Missing query.", summary: "Library search without a query", isError: true };
-      if (!ctx.library) return { content: "The library isn't available.", summary: "Library unavailable", isError: true };
-      const hits = await ctx.library(query, ctx.signal);
-      const lines: string[] = [];
-      for (const h of hits) {
-        const src = hitSource(h);
-        let n = ctx.sources.findIndex((s) => s.url === src.url && s.title === src.title) + 1;
-        if (!n) {
-          ctx.sources.push(src);
-          n = ctx.sources.length;
-        }
-        lines.push(`[${n}] ${hitLabel(h)}${h.heading ? ` — ${h.heading}` : ""}\n${h.text}`);
-      }
-      const files = new Set(hits.map((h) => h.rel)).size;
-      return {
-        content: lines.length ? lines.join("\n\n") : `Nothing in the library matches "${query}".`,
-        summary: `Searched the library for “${query}” · ${hits.length} passage${hits.length === 1 ? "" : "s"} from ${files} file${files === 1 ? "" : "s"}`,
-      };
-    },
-  },
-  {
+    local: true,
     info: { name: "load_skill", title: "Skills", description: "The model loads a skill's instructions when a task matches it." },
     def: {
       name: "load_skill",
@@ -310,6 +281,7 @@ export const BUILT_IN: BuiltIn[] = [
     },
   },
   {
+    local: true,
     info: { name: "read_skill_file", title: "Skill files", description: "The model reads a file that a loaded skill refers to." },
     def: {
       name: "read_skill_file",
@@ -329,32 +301,7 @@ export const BUILT_IN: BuiltIn[] = [
     },
   },
   {
-    info: { name: "remember", title: "Memory", description: "The model saves something you want remembered in later chats (Settings → Memory)." },
-    def: {
-      name: "remember",
-      description:
-        "Save one lasting fact about the user, their preferences or their work, for later chats: when they ask you to remember something, or tell you something that will clearly matter again. " +
-        "One short sentence in the third person (\"Prefers metric units\"). Not for passing details of this chat. scope \"project\" keeps it to this project's chats.",
-      parameters: {
-        type: "object",
-        properties: {
-          fact: { type: "string", description: "what to remember, one short sentence" },
-          scope: { type: "string", enum: ["all", "project"], description: "all chats (default), or only this project's" },
-        },
-        required: ["fact"],
-      },
-    },
-    async run(args, ctx) {
-      const fact = str(args.fact);
-      if (!fact) return { content: "Missing fact.", summary: "Nothing to remember", isError: true };
-      if (!ctx.remember) return { content: "Memory is turned off.", summary: "Memory is off", isError: true };
-      const r = ctx.remember(fact, args.scope === "project" ? "project" : "all");
-      return r.added
-        ? { content: `Saved to ${r.where}.`, summary: `Remembered (${r.where}): ${fact}` }
-        : { content: `Already remembered (${r.where}).`, summary: `Already remembered: ${fact}` };
-    },
-  },
-  {
+    local: true,
     info: { name: "calculator", title: "Calculator", description: "Exact arithmetic instead of mental math." },
     def: {
       name: "calculator",
@@ -374,21 +321,34 @@ export const BUILT_IN: BuiltIn[] = [
   },
 ];
 
-export function toolInfos(policies: Record<string, ToolPolicy>, available: { search: boolean; library: boolean }): ToolInfo[] {
-  return BUILT_IN.map((t) => ({
+/** Tools features added (library_search, remember…), after the ones defined here. */
+const registered: BuiltIn[] = [];
+
+/** Add a feature's tool (DESIGN.md §10.2). A name can only be registered once. */
+export function registerTool(t: BuiltIn): void {
+  if (builtIns().some((x) => x.def.name === t.def.name)) throw new Error(`tool ${t.def.name} is registered twice`);
+  registered.push(t);
+}
+
+/** Every built-in tool: the ones here and the ones features registered. */
+export function builtIns(): BuiltIn[] {
+  return [...BUILT_IN, ...registered];
+}
+
+/** The order the Tools menu lists them in; others after. */
+const ORDER = ["web_search", "web_fetch", "read_attachment", "library_search", "load_skill", "read_skill_file", "remember", "calculator"];
+const rank = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
+
+export function toolInfos(policies: Record<string, ToolPolicy>, available: { search: boolean }): ToolInfo[] {
+  return [...builtIns()].sort((a, b) => rank(a.def.name) - rank(b.def.name)).map((t) => ({
     ...t.info,
     policy: policies[t.info.name] ?? "auto",
-    unavailable:
-      t.info.name === "web_search" && !available.search
-        ? "no search provider is set up (Settings → Search)"
-        : t.info.name === "library_search" && !available.library
-          ? "nothing indexed yet (add folders on the Library page)"
-          : undefined,
+    unavailable: t.info.name === "web_search" && !available.search ? "no search provider is set up (Settings → Search)" : t.unavailable?.(),
   }));
 }
 
 export function findTool(name: string): BuiltIn | undefined {
-  return BUILT_IN.find((t) => t.def.name === name);
+  return builtIns().find((t) => t.def.name === name);
 }
 
 // ---------- approvals ("ask")

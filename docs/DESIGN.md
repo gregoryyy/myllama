@@ -7,8 +7,8 @@ context management. Everything runs on `localhost`; state lives in `~/.myllama/`
 Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are built, plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
-Built since: M13, name detection for masking. Planned: M14–M19 (§10.1) and M20–M27 (§10.3), starting
-with a modular core (§10.2), then context, research, agents and multimodal work. The sections describe the design; *As built* notes record where the implementation chose differently or
+Built since: M13 (name detection for masking) and M20 (the modular core, §10.2). Planned: M14–M19
+(§10.1) and M21–M27 (§10.3): hooks and rules, then context, research, agents and multimodal work. The sections describe the design; *As built* notes record where the implementation chose differently or
 went further. For users: the [User Guide](USER_GUIDE.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
 
@@ -151,8 +151,11 @@ nothing outside it needed them.
 | Privacy | `pseudonyms.ts` (names, the replace/restore map, the model-call wrapper), `masking.ts` (patterns), `pseudonymRoutes.ts` |
 | Data and settings | `db.ts` (store, migrations), `config.ts` (schema, YAML files), `secrets.ts`, `stats.ts` + `pricing.ts` + `usage.ts`, `events.ts` (SSE to all windows) |
 | Shared helpers | `jsonReply.ts` (JSON in model replies), `yamlFile.ts` (edit YAML keeping comments, watch a file), `security.ts` (loopback only) |
+| Kernel (M20) | `kernel/feature.ts` (the `Feature` contract, the `Kernel`, the loader), `kernel/hooks.ts` (the hook bus), `kernel/services.ts` (local services, `/api/services`) |
+| Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents) |
 
-`index.ts` builds the services and mounts the routes. The web app mirrors the split: `ChatView.tsx`
+`index.ts` builds the kernel (settings, store, providers, projects, documents, stats, the worker,
+uploads, the hook bus, the service registry) and loads the features (§10.2). The web app mirrors the split: `ChatView.tsx`
 composes hooks (`useChatStream`, `useModelChoice`, `useToolChoices`, `useChatSettings`, `useCanvas`,
 `useMessageActions`), and small shared pieces live in `components/ui.tsx` and `hooks/useDismiss.ts`.
 
@@ -1244,6 +1247,8 @@ steer               POST /nodes/:id/steer   (a running answer or research job; 4
 search              GET /chats/search?q=    (chats whose messages or title contain every word)
 memory              GET /memory?projectId= · POST /memory {text, projectId?}
 voice               GET /voice · POST /voice/transcribe (multipart audio → {text, model, ms})
+services            GET /services · POST /services/:id/restart   (local services, M20)
+features            GET /features   (each feature: on/off, optional, its hooks, tools and services)
                     POST /tool-approvals/:id · POST /context (meter and "View context")
 research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
 agent               POST /agent/folder · /agent/choose (macOS dialog) · GET /agent/recent
@@ -1466,7 +1471,7 @@ anywhere.
 
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
-| M20 | Modular core: feature modules, hook bus, service supervisor (no new behaviour) | §10.2 | 3–5 days | every feature loads from `features/`; masking, memory and the library run on the hook bus; all tests pass unchanged |
+| M20 ✓ | Modular core: feature modules, hook bus, service supervisor (no new behaviour) | §10.2 | 3–5 days | every feature loads from `features/`; masking, memory and the library run on the hook bus; all tests pass unchanged |
 | M21 | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, §6 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
 | M22 | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
 | M23 | Annotations and marks: highlights and notes on messages, tags and colours on chats | §4.4 (stars), §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
@@ -1476,6 +1481,23 @@ anywhere.
 | M27 | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
 
 #### M20 Modular core
+
+*As built (2026-11-28).* `index.ts` now builds a kernel and loads 17 features from `features/`
+(settings, projects, canvas, stats, uploads, library, skills, mcp, memory, privacy, voice, stars,
+chat-search, ollama, research, agents, chat), each declaring `init`, `hooks`, `tools`, `services` and
+`routes`; optional ones (memory, privacy, voice, stars, chat-search) can be left out with
+`features.disabled`. On the hook bus: masking answers `privacy` / `privacy_parts` (the chat, the
+context view, compaction, citation checks and research get their name map from it); memory adds to
+`context` and `offer_tools` and registers `remember`; the library registers `library_search`.
+Built-in tools can be registered by features (`registerTool`) and say themselves whether they run
+locally (`local`, which replaced the `LOCAL_TOOLS` list) and why they're unavailable. The chat calls
+`before_tool` (a block becomes a denied call the model is told about), `after_tool`, `after_answer`
+and `before_compact`; nothing subscribes to these yet (M18 will). Services: the Python worker and MCP
+(managed, restartable), whisper.cpp (command), Ollama, Claude Code, Codex and Vibe (external), shown
+in Settings → Services with the features list. Found on the way: a restarted worker's old process
+could null the new one when it exited (and leave orphans); fixed. Not done yet, still planned: each
+feature's config.yaml section and migrations living with it (the schema and migrations stay in
+`config.ts` and `db.ts`), the library's search-first step on a hook, and UI slots in the web app.
 
 Moves code without changing behaviour, feature by feature, each step with the full test suite.
 Order: the hook bus and `Feature` contract; then memory, voice, stars and search (small, self-contained);

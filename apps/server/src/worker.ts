@@ -46,13 +46,13 @@ export class Worker {
   private restarts = 0;
   private stopped = false;
   status: WorkerStatus = { state: "off" };
+  /** optional parts features need besides OCR (ner: GLiNER for name detection) */
+  private extraSources: Array<() => string[]> = [];
   readonly socket: string;
 
   constructor(
     dataDir: string,
     private readonly enabled: () => boolean,
-    /** optional parts to install and load besides OCR (ner: GLiNER for name detection) */
-    private readonly extras: () => string[] = () => [],
   ) {
     // Unix socket paths are limited to ~104 bytes (macOS); a long data folder falls back to the
     // per-user temp folder (private to this user on macOS)
@@ -91,6 +91,8 @@ export class Worker {
     let stderr = "";
     child.stderr?.on("data", (c: Buffer) => (stderr = (stderr + c.toString()).slice(-2000)));
     child.on("exit", (code) => {
+      // an old process ending after a restart isn't this one
+      if (this.child !== child) return;
       this.child = null;
       if (this.stopped) return;
       this.status = { state: "unavailable", detail: `stopped (exit ${code})${stderr ? `: ${stderr.trim().split("\n").pop()}` : ""}` };
@@ -125,6 +127,23 @@ export class Worker {
 
   handles(ext: string): boolean {
     return this.ready && !!this.status.capabilities?.extensions?.includes(ext.toLowerCase());
+  }
+
+  /** A feature needs optional parts installed and loaded (read at each start). */
+  addExtras(fn: () => string[]): void {
+    this.extraSources.push(fn);
+  }
+
+  /** the optional parts to start with now */
+  extras(): string[] {
+    return [...new Set(this.extraSources.flatMap((f) => f()))].sort();
+  }
+
+  /** Stop and start again (to load other optional parts). */
+  restart(): void {
+    this.stop();
+    this.restarts = 0;
+    this.start();
   }
 
   /** GLiNER is loaded in the worker (name detection) */

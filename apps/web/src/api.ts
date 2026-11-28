@@ -10,6 +10,8 @@ import type {
   PseudonymKind,
   PseudonymSuggestion,
   FoundName,
+  FeatureInfo,
+  ServiceInfo,
   NameDetectionStatus,
   AgentSettings,
   McpStatus,
@@ -116,6 +118,9 @@ export const api = {
     request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
   starred: () => request<StarredAnswer[]>("/api/starred"),
   searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
+  services: () => request<ServiceInfo[]>("/api/services"),
+  restartService: (id: string) => request<ServiceInfo[]>(`/api/services/${encodeURIComponent(id)}/restart`, { method: "POST" }),
+  features: () => request<FeatureInfo[]>("/api/features"),
   voice: () => request<VoiceStatus>("/api/voice"),
   transcribe: (audio: Blob, signal?: AbortSignal) => {
     const form = new FormData();

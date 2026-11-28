@@ -25,7 +25,7 @@ import type { Documents } from "./documents.ts";
 import type { ProjectDocs } from "./projectDocs.ts";
 import { costOf } from "./pricing.ts";
 import type { Skills } from "./skills.ts";
-import type { Memory } from "./memory.ts";
+import type { ContextContribution, ContextScope } from "./kernel/hooks.ts";
 import type { NameMap, PrivacyConv } from "./pseudonyms.ts";
 import type { Stats } from "./stats.ts";
 import type { Projects } from "./projects.ts";
@@ -468,7 +468,8 @@ export class ContextService {
       files?: FileResolver;
       skills?: Skills;
       privacy?: (conv: PrivacyConv, providerId: string) => NameMap | null;
-      memory?: Memory;
+      /** what features add to the prompt (the `context` hook: memory…) */
+      contribute?: (scope: ContextScope) => ContextContribution;
     },
   ) {}
 
@@ -565,7 +566,7 @@ export class ContextService {
       projectDocs,
       canvas: cfg.canvasAuto ? CANVAS_INSTRUCTIONS : null,
       skills: this.deps.skills?.indexBlock(opts.skillsByTool ?? true, conv?.projectId ?? projectId) ?? null,
-      memory: cfg.memoryEnabled ? (this.deps.memory?.block(pid) ?? null) : null,
+      memory: this.deps.contribute?.({ projectId: pid, conversationId: (conv as { id?: string } | null)?.id ?? null }).memory ?? null,
       chatSystem: conv?.systemPrompt ?? null,
     };
   }

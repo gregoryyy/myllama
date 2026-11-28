@@ -192,6 +192,7 @@ class ReplyTurn {
     content.push(...answer.parts);
     const finished = store.finishNode(this.assistantNode.id, { content, usage: answer.usage, stopReason: answer.stopReason, error: answer.error, providerState: answer.providerState });
     await send({ type: "final", node: finished, conversation: store.getConversation(this.conversation.id) ?? this.conversation });
+    await this.ctx.hooks.emit("after_answer", { conversation: this.conversation, nodeId: finished.id });
   }
 
   /** The context (DESIGN.md §6.1), compacting first when it would overflow (§6.5). */

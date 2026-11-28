@@ -5,7 +5,7 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 `~/.myllama/`. The [User Guide](docs/USER_GUIDE.md) describes what it does and how it works;
 [DESIGN.md](docs/DESIGN.md) has the full design.
 
-**Status: milestones M1–M13 in DESIGN.md are built; M14–M27 are planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M13 and M20 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -644,12 +644,21 @@ config.example      sample ~/.myllama files
   shared with the original, not copied. Deleting the original hides it; it is removed for good once
   no branch uses it any more.
 
+## Services and features
+
+Settings → **Services** lists the programs myllama works with: the Python worker and MCP servers
+(started by myllama, with a Restart button), whisper.cpp, Ollama, Claude Code, Codex and Vibe, each
+with its state. Below it, **Features** lists what myllama is made of (chats, library, memory,
+privacy, voice…) with the tools, hooks and services each adds. Optional ones (memory, privacy,
+voice, stars, chat search) can be turned off there or in config.yaml (`features.disabled`); that
+takes effect when myllama starts again.
+
 ## Roadmap
 
 Planned in [DESIGN.md §10.1–10.3](docs/DESIGN.md), in this order:
 
-1. **Modular core (M20):** features become modules on one set of hooks, with supervised local
-   services (no change in behaviour).
+1. ~~**Modular core (M20)**~~: built. Features are modules on one set of hooks, with supervised local
+   services (Settings → Services).
 2. **Hooks, rules and API tools (M18):** fixed rules before and after messages and tool calls; tools
    from OpenAPI specs.
 3. **Context engine (M21):** rules kept through compaction, summary preferences, documents pulled

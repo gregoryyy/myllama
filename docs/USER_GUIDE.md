@@ -586,7 +586,10 @@ Everything is in `~/.myllama/`:
 | `mcp.yaml`, `pseudonyms.yaml` | MCP servers; names and patterns to mask |
 
 **Settings** has tabs for General, Prompt, Memory, Voice, Providers, Models, Local models, Search,
-MCP, Privacy and Files. Each edits these same files, keeping your comments; you can also edit them by hand and the
+MCP, Privacy, Services and Files. **Services** shows the programs myllama works with (the Python
+worker, MCP servers, whisper.cpp, Ollama, the Claude, Codex and Vibe apps) and whether each is
+running, with a Restart button for the ones myllama starts; below them, the features myllama is made
+of, where optional ones (memory, privacy, voice, stars, chat search) can be turned off. Each edits these same files, keeping your comments; you can also edit them by hand and the
 app picks the change up at once. A file with a mistake isn't applied: the last good version stays in
 use and Settings shows the error.
 

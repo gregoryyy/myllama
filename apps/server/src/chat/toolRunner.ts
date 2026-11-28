@@ -5,11 +5,8 @@ import { webSearch } from "@myllama/search";
 import type { CanvasWriter } from "../canvasWriter.ts";
 import { fetchPageText } from "../pages.ts";
 import { stripPlaceholders, type NameMap } from "../pseudonyms.ts";
-import { BUILT_IN, findTool, requestApproval } from "../tools.ts";
+import { builtIns, findTool, requestApproval } from "../tools.ts";
 import type { ChatCtx, ResolvedModel } from "./models.ts";
-
-/** Tools that run on this machine: with pseudonymization they get the real values back. */
-const LOCAL_TOOLS = new Set(["read_attachment", "calculator", "library_search", "load_skill", "read_skill_file", "remember"]);
 
 /**
  * Tools offered this turn: the ones selected in the composer (if the model can call tools), plus
@@ -25,11 +22,12 @@ export function toolsForTurn(ctx: ChatCtx, rm: ResolvedModel, selected: string[]
     want.add("read_skill_file");
   }
   if (native) want.delete("web_search");
-  if (ctx.providers.config.memoryEnabled) want.add("remember");
+  // features add theirs (memory offers remember)
+  ctx.hooks.each("offer_tools", { projectId, want });
   const policies = ctx.providers.config.toolPolicies;
   // MCP: "mcp:<server>" selects a server's tools; full names (from a retried answer) select one tool
   const mcp = ctx.mcp.defs(want).filter((d) => (policies[d.name] ?? ctx.mcp.defaultPolicy(d.name)) !== "deny");
-  return [...BUILT_IN.filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny").map((t) => t.def), ...mcp];
+  return [...builtIns().filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny").map((t) => t.def), ...mcp];
 }
 
 export interface ToolTurn {
@@ -51,15 +49,20 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   const { ctx, pseudo } = t;
   // with pseudonymization the model writes placeholders: tools on this machine get the real values,
   // tools that send things out (web, MCP servers) keep the placeholders
+  const tool = findTool(call.name) ?? ctx.mcp.tool(call.name);
   const realArgs = pseudo ? pseudo.mapStrings(call.arguments, (s) => pseudo.restore(s)) : call.arguments;
-  const runArgs = pseudo && !LOCAL_TOOLS.has(call.name) ? call.arguments : realArgs;
+  const runArgs = pseudo && !tool?.local ? call.arguments : realArgs;
   const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: realArgs, status: "running" };
   t.writer.parts.push({ type: "tool_call", call: rec });
-  const tool = findTool(call.name) ?? ctx.mcp.tool(call.name);
   const policy = ctx.providers.config.toolPolicies[call.name] ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
   let out: { content: string; summary: string; isError?: boolean };
+  // rules and guardrails (hooks) may stop a call before its policy is even asked
+  const gate = tool && t.toolDefs.some((d) => d.name === call.name) ? await ctx.hooks.gate("before_tool", { conversation: t.conversation, call: { ...call, arguments: realArgs } }) : null;
   if (!tool || !t.toolDefs.some((d) => d.name === call.name)) {
     out = { content: `There is no tool named ${call.name}.`, summary: `Unknown tool ${call.name}`, isError: true };
+  } else if (gate) {
+    out = { content: `This call was blocked by a rule: ${gate.block}`, summary: `${tool.info.title}: blocked (${gate.block})`, isError: true };
+    rec.status = "denied";
   } else if (policy === "deny") {
     out = { content: "This tool is turned off.", summary: `${tool.info.title}: turned off`, isError: true };
     rec.status = "denied";
@@ -79,16 +82,9 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
         attachments: t.attachments,
         readAttachment: (sha) => ctx.uploads.text(sha),
-        library: (q, signal) => ctx.library.search(q, { signal }),
         skills: ctx.skills,
         projectId: t.conversation.projectId,
         onSkill: (name) => ctx.store.skillUsed(name),
-        remember: ctx.providers.config.memoryEnabled
-          ? (fact, scope) => {
-              const pid = scope === "project" ? (t.conversation.projectId ?? null) : null;
-              return { where: pid ? "this project's memory" : "memory", added: ctx.memory.add(fact, pid) };
-            }
-          : undefined,
         sources: t.sources,
       });
     } catch (err) {
@@ -102,6 +98,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   rec.result = shown.length > 4000 ? `${shown.slice(0, 4000)}…` : shown;
   if (out.isError && rec.status === "error") rec.error = shown.slice(0, 300);
   await t.send({ type: "tool", call: { ...rec } });
+  await ctx.hooks.emit("after_tool", { conversation: t.conversation, call: { ...call, arguments: realArgs }, content: out.content, isError: out.isError });
   return { content: pseudo ? pseudo.pseudonymize(out.content) : out.content, isError: out.isError };
 }
 

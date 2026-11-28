@@ -1,0 +1,117 @@
+// Chats (DESIGN.md §4, §6): conversations, sending and the reply loop, tools and their policies, the
+// context meter and compaction. Last in the list: it uses what the other features set up, and steps
+// into them only through the hook bus.
+import type { AppInfo, ConversationDetail } from "@myllama/core";
+import { handleApproval, handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend, handleSteer } from "../chat/index.ts";
+import type { ChatCtx } from "../chat/models.ts";
+import { handleCheckCitations } from "../citationRoutes.ts";
+import { handleCompact, handleContext } from "../compactRoutes.ts";
+import { HOME, readGlobalAgentsMd } from "../config.ts";
+import { ContextService } from "../context.ts";
+import type { Feature, Kernel } from "../kernel/feature.ts";
+import { promptVars, renderVars, stripComments } from "../projects.ts";
+import type { PrivacyConv } from "../pseudonyms.ts";
+import { researchBudgetFrom } from "../research.ts";
+import { activeSearchProvider, searchSettings } from "../search.ts";
+import { toolInfos } from "../tools.ts";
+
+export function chatFeature(): Feature {
+  let ctx: ChatCtx;
+  return {
+    id: "chat",
+    title: "Chats",
+    init(k: Kernel) {
+      const { settings, secrets, hooks } = k;
+      const privacy = (conv: PrivacyConv, providerId: string) => hooks.first("privacy", { conv, providerId });
+      k.context = new ContextService({
+        skills: k.skills,
+        privacy,
+        contribute: (scope) => hooks.collect("context", scope),
+        store: k.store,
+        providers: k.providers,
+        projects: k.projects,
+        documents: k.documents,
+        projectDocs: k.projectDocs,
+        stats: k.stats,
+        files: k.uploads,
+        config: () => settings.config,
+        globalPrompt: () => {
+          const text = readGlobalAgentsMd();
+          return text ? renderVars(stripComments(text).trim(), promptVars({ userName: settings.config.userName })) || null : null;
+        },
+      });
+      ctx = {
+        store: k.store,
+        providers: k.providers,
+        projects: k.projects,
+        documents: k.documents,
+        projectDocs: k.projectDocs,
+        uploads: k.uploads,
+        library: k.library,
+        skills: k.skills,
+        mcp: k.mcp,
+        hooks,
+        privacy,
+        context: k.context,
+        research: k.research,
+        search: () => searchSettings(settings, secrets),
+        researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
+        researchReviewPlan: () => ((settings.data("config") as { research?: { reviewPlan?: unknown } }).research?.reviewPlan ?? false) === true,
+      };
+    },
+    routes(app, k) {
+      const { store, providers, settings } = k;
+      app.get("/api/info", async (c) => {
+        const info: AppInfo = {
+          version: k.version,
+          home: HOME,
+          defaultModel: settings.config.defaultModel,
+          defaultEffort: settings.config.defaultEffort,
+          providers: await providers.statuses(),
+          search: { provider: activeSearchProvider(ctx.search()) },
+        };
+        return c.json(info);
+      });
+      const tools = () => toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()) });
+      app.get("/api/tools", (c) => c.json(tools()));
+      app.put("/api/tools/:name/policy", async (c) => {
+        const body = (await c.req.json().catch(() => null)) as { policy?: string } | null;
+        const name = c.req.param("name");
+        if (!body?.policy || !["auto", "ask", "deny"].includes(body.policy) || !/^[A-Za-z0-9_-]{1,64}$/.test(name))
+          return c.json({ error: "policy must be auto, ask or deny" }, 400);
+        try {
+          settings.apply("config", [{ path: ["tools", name], value: body.policy }]);
+        } catch (err) {
+          return c.json({ error: (err as Error).message }, 400);
+        }
+        return c.json(tools());
+      });
+      app.post("/api/tool-approvals/:id", (c) => handleApproval(c, ctx));
+      app.post("/api/context", (c) => handleContext(c, ctx));
+      app.post("/api/conversations/:id/compact", (c) => handleCompact(c, ctx));
+      app.get("/api/models", async (c) => c.json(await providers.models(c.req.query("refresh") === "1")));
+      app.get("/api/conversations", (c) => c.json(store.listConversations()));
+      app.get("/api/conversations/:id", (c) => {
+        const conversation = store.getConversation(c.req.param("id"));
+        if (!conversation) return c.json({ error: "not found" }, 404);
+        let origin: ConversationDetail["origin"] = null;
+        if (conversation.branchedFrom) {
+          const node = store.getNode(conversation.branchedFrom);
+          const originConv = node ? store.getConversation(node.conversationId) : undefined;
+          origin = node ? { conversationId: node.conversationId, title: originConv?.title ?? null, nodeId: node.id } : null;
+        }
+        const detail: ConversationDetail = { conversation, nodes: store.visibleNodes(conversation), origin };
+        return c.json(detail);
+      });
+      app.patch("/api/conversations/:id", (c) => handlePatchConversation(c, ctx));
+      app.delete("/api/conversations/:id", (c) => (store.deleteConversation(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not found" }, 404)));
+      app.get("/api/conversations/:id/usage", (c) => c.json(store.usageTotals(c.req.param("id"))));
+      app.post("/api/messages", (c) => handleSend(c, ctx));
+      app.post("/api/nodes/:id/edit", (c) => handleEdit(c, ctx));
+      app.post("/api/nodes/:id/retry", (c) => handleRetry(c, ctx));
+      app.post("/api/nodes/:id/branch", (c) => handleBranch(c, ctx));
+      app.post("/api/nodes/:id/steer", (c) => handleSteer(c, ctx));
+      app.post("/api/nodes/:id/check-citations", (c) => handleCheckCitations(c, ctx));
+    },
+  };
+}

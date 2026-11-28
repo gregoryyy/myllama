@@ -374,6 +374,33 @@ export interface MemoryView {
   project: { file: string; items: string[] } | null;
 }
 
+/** A process myllama starts, watches or relies on (GET /api/services, DESIGN.md §10.2). */
+export interface ServiceInfo {
+  id: string;
+  title: string;
+  /** the feature it belongs to */
+  feature: string;
+  /** managed: myllama starts and restarts it; external: runs on its own (Ollama); command: run per use (whisper-cli) */
+  kind: "managed" | "external" | "command";
+  state: "ready" | "starting" | "stopped" | "unavailable" | "off";
+  detail?: string;
+  /** what it can do now (e.g. "pdf", "ocr", "ner") */
+  capabilities?: string[];
+  canRestart: boolean;
+}
+
+/** A feature module and what it adds (GET /api/features). */
+export interface FeatureInfo {
+  id: string;
+  title: string;
+  /** can be turned off (config.yaml features.disabled) */
+  optional: boolean;
+  enabled: boolean;
+  hooks: string[];
+  tools: string[];
+  services: string[];
+}
+
 /** Voice (GET /api/voice): dictation runs whisper.cpp on this machine. */
 export interface VoiceStatus {
   dictation: {

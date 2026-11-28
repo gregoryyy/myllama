@@ -11,6 +11,7 @@ import type { Providers } from "./providers.ts";
 import type { Uploads } from "./uploads.ts";
 import { privacyChat, type NameMap } from "./pseudonyms.ts";
 import { usageEvent } from "./usage.ts";
+import type { HookBus } from "./kernel/hooks.ts";
 
 interface Ctx {
   store: Store;
@@ -18,6 +19,7 @@ interface Ctx {
   context: ContextService;
   /** pseudonymization for a chat and provider (none: off) */
   privacy?: (conv: Conversation, providerId: string) => NameMap | null;
+  hooks?: HookBus;
 }
 
 /**
@@ -25,7 +27,7 @@ interface Ctx {
  * summary node. Returns null when there is nothing old enough to compact.
  */
 export async function runCompaction(
-  { store, providers, context, privacy }: Ctx,
+  { store, providers, context, privacy, hooks }: Ctx,
   conv: Conversation,
   path: MessageNode[],
   opts: { auto: boolean; modelRef?: string; chatModelRef?: string; focus?: string },
@@ -36,6 +38,7 @@ export async function runCompaction(
   const history = prev ? path.slice(prev.cut + 1) : path;
   const prefix = compactablePrefix(history, cfg.keepTurns);
   if (!prefix.length) return null;
+  await hooks?.emit("before_compact", { conversationId: conv.id });
 
   const lastModel = [...path].reverse().find((n) => n.role === "assistant" && n.modelRef)?.modelRef;
   const ref = opts.modelRef ?? cfg.model ?? opts.chatModelRef ?? lastModel;

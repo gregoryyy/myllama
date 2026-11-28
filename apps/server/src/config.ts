@@ -123,6 +123,15 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Memory" }),
+  features: z
+    .looseObject({
+      disabled: z
+        .array(z.string())
+        .default([])
+        .meta({ title: "Features turned off", description: "Optional features to leave out (memory, privacy, voice, stars, chat-search). Takes effect after a restart." }),
+    })
+    .prefault({})
+    .meta({ title: "Features" }),
   privacy: z
     .looseObject({
       detectNames: z
@@ -254,6 +263,8 @@ export interface AppConfig {
   memoryEnabled: boolean;
   /** dictation: the whisper.cpp model (null: look for one) and the spoken language */
   voice: { model: string | null; language: string };
+  /** optional features left out (config.yaml features.disabled) */
+  disabledFeatures: string[];
   /** finding names to mask that aren't on the list */
   nameDetection: { setting: "auto" | "worker" | "model" | "off"; model: string | null; places: boolean };
   budgets: Budget[];
@@ -325,6 +336,7 @@ function derive(
     canvasAuto: cfg.canvas.auto === "auto",
     memoryEnabled: cfg.memory.enabled !== false,
     voice: { model: cfg.voice.model?.trim() || null, language: cfg.voice.language.trim() || "auto" },
+    disabledFeatures: cfg.features.disabled,
     nameDetection: { setting: cfg.privacy.detectNames, model: cfg.privacy.detectModel?.trim() || null, places: cfg.privacy.detectPlaces },
     budgets: cfg.budgets,
     workerEnabled: cfg.extraction.worker === "auto",
