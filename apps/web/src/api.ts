@@ -1,6 +1,10 @@
 import type {
   AppInfo,
   BranchBody,
+  LibraryFileInfo,
+  LibraryHit,
+  LibraryRootConfig,
+  LibraryStatus,
   ToolInfo,
   ToolPolicy,
   UploadInfo,
@@ -187,6 +191,18 @@ export const api = {
   tools: () => request<ToolInfo[]>("/api/tools"),
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
   approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
+
+  // ----- library (DESIGN.md §5.4)
+  libraryStatus: () => request<LibraryStatus>("/api/library/status"),
+  libraryFiles: (q: { root?: string; status?: string; q?: string } = {}) =>
+    request<LibraryFileInfo[]>(`/api/library/files?${new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString()}`),
+  libraryFile: (id: number) => request<LibraryFileInfo>(`/api/library/files/${id}`),
+  libraryFileText: (id: number) => fetch(`/api/library/files/${id}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+  libraryReveal: (id: number) => request<{ ok: boolean }>(`/api/library/files/${id}/reveal`, { method: "POST" }),
+  libraryQuery: (query: string, k = 8) => request<LibraryHit[]>("/api/library/query", json("POST", { query, k })),
+  libraryReindex: (full = false) => request<LibraryStatus>("/api/library/reindex", json("POST", { full })),
+  librarySetRoots: (roots: LibraryRootConfig[]) => request<LibraryStatus>("/api/library/roots", json("PUT", { roots })),
+  librarySetEmbedModel: (model: string | null) => request<LibraryStatus>("/api/library/embed-model", json("PUT", { model })),
 
   settings: () => request<SettingsView>("/api/settings"),
   patchSettings: (file: ConfigFileName, ops: SettingsOp[]) => request<SettingsView>(`/api/settings/${file}`, json("PATCH", { ops })),

@@ -1,7 +1,8 @@
 // Built-in tools and the approval flow (DESIGN.md §5.5). The tool loop itself lives in chat.ts; this
 // module defines what each tool does. Policies come from config.yaml `tools:` (auto | ask | deny).
 import { randomUUID } from "node:crypto";
-import type { AttachmentRef, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";
+import type { AttachmentRef, LibraryHit, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";
+import { hitLabel, hitSource } from "./library.ts";
 
 export interface ToolContext {
   signal: AbortSignal;
@@ -14,6 +15,8 @@ export interface ToolContext {
   readAttachment: (sha: string) => string | null;
   /** sources found so far in this answer; web_search appends and numbers them */
   sources: WebSource[];
+  /** hybrid search over the document library */
+  library?: (query: string, signal: AbortSignal) => Promise<LibraryHit[]>;
 }
 
 export interface ToolResult {
@@ -253,6 +256,36 @@ export const BUILT_IN: BuiltIn[] = [
     },
   },
   {
+    info: { name: "library_search", title: "Library", description: "The model searches your indexed document folders and cites file and page." },
+    def: {
+      name: "library_search",
+      description:
+        "Search the user's document library (indexed folders of PDFs, Office files and notes). Returns numbered passages with file and page. Cite them as [n]. Search again with other words if the first results don't answer the question.",
+      parameters: { type: "object", properties: { query: { type: "string", description: "what to look for, in natural language" } }, required: ["query"] },
+    },
+    async run(args, ctx) {
+      const query = str(args.query);
+      if (!query) return { content: "Missing query.", summary: "Library search without a query", isError: true };
+      if (!ctx.library) return { content: "The library isn't available.", summary: "Library unavailable", isError: true };
+      const hits = await ctx.library(query, ctx.signal);
+      const lines: string[] = [];
+      for (const h of hits) {
+        const src = hitSource(h);
+        let n = ctx.sources.findIndex((s) => s.url === src.url && s.title === src.title) + 1;
+        if (!n) {
+          ctx.sources.push(src);
+          n = ctx.sources.length;
+        }
+        lines.push(`[${n}] ${hitLabel(h)}${h.heading ? ` — ${h.heading}` : ""}\n${h.text}`);
+      }
+      const files = new Set(hits.map((h) => h.rel)).size;
+      return {
+        content: lines.length ? lines.join("\n\n") : `Nothing in the library matches "${query}".`,
+        summary: `Searched the library for “${query}” · ${hits.length} passage${hits.length === 1 ? "" : "s"} from ${files} file${files === 1 ? "" : "s"}`,
+      };
+    },
+  },
+  {
     info: { name: "calculator", title: "Calculator", description: "Exact arithmetic instead of mental math." },
     def: {
       name: "calculator",
@@ -272,11 +305,16 @@ export const BUILT_IN: BuiltIn[] = [
   },
 ];
 
-export function toolInfos(policies: Record<string, ToolPolicy>, available: { search: boolean }): ToolInfo[] {
+export function toolInfos(policies: Record<string, ToolPolicy>, available: { search: boolean; library: boolean }): ToolInfo[] {
   return BUILT_IN.map((t) => ({
     ...t.info,
     policy: policies[t.info.name] ?? "auto",
-    unavailable: t.info.name === "web_search" && !available.search ? "no search provider is set up (Settings → Search)" : undefined,
+    unavailable:
+      t.info.name === "web_search" && !available.search
+        ? "no search provider is set up (Settings → Search)"
+        : t.info.name === "library_search" && !available.library
+          ? "nothing indexed yet (add folders on the Library page)"
+          : undefined,
   }));
 }
 

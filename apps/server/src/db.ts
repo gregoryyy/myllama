@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import * as sqliteVec from "sqlite-vec";
 import type { ContentPart, Conversation, MessageNode, UsageEvent } from "@myllama/core";
 import { DATA_DIR } from "./config.ts";
 
@@ -157,6 +158,40 @@ const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL
   );
   `,
+  // v9 (M9): the library index. Vectors live in library_vec (sqlite-vec), created by the indexer
+  // with the embedding model's dimensions; library_meta records which model built it.
+  `
+  CREATE TABLE library_files (
+    id INTEGER PRIMARY KEY,
+    root TEXT NOT NULL,
+    path TEXT NOT NULL UNIQUE,      -- absolute
+    rel TEXT NOT NULL,              -- relative to the root
+    size INTEGER NOT NULL,
+    mtime REAL NOT NULL,
+    sha TEXT,
+    status TEXT NOT NULL,           -- pending | indexed | error
+    error TEXT,
+    title TEXT,
+    pages INTEGER,
+    chunks INTEGER,
+    extractor TEXT,
+    indexed_at TEXT
+  );
+  CREATE INDEX library_files_root ON library_files(root);
+  CREATE TABLE library_chunks (
+    id INTEGER PRIMARY KEY,
+    file_id INTEGER NOT NULL REFERENCES library_files(id) ON DELETE CASCADE,
+    ord INTEGER NOT NULL,
+    page_from INTEGER,
+    page_to INTEGER,
+    heading TEXT,
+    text TEXT NOT NULL,
+    tokens INTEGER NOT NULL
+  );
+  CREATE INDEX library_chunks_file ON library_chunks(file_id, ord);
+  CREATE VIRTUAL TABLE library_fts USING fts5(text, heading, title, tokenize = 'porter unicode61 remove_diacritics 2');
+  CREATE TABLE library_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
 ];
 
 export function newId(): string {
@@ -213,9 +248,20 @@ export class Store {
   /** cost of an API call at today's prices (set by the server; snapshotted into each row) */
   pricer: ((e: Omit<UsageEvent, "id" | "ts">) => number | null) | null = null;
 
+  /** sqlite-vec is loaded (vector search for the library); without it search is keyword-only */
+  readonly vec: boolean;
+
   constructor(path = join(DATA_DIR, "myllama.db")) {
-    this.db = new DatabaseSync(path);
+    this.db = new DatabaseSync(path, { allowExtension: true });
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
+    let vec = false;
+    try {
+      this.db.loadExtension(sqliteVec.getLoadablePath());
+      vec = true;
+    } catch {
+      /* no prebuilt sqlite-vec for this platform */
+    }
+    this.vec = vec;
     this.migrate();
   }
 

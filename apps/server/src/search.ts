@@ -81,9 +81,9 @@ export function queryFrom(text: string): string {
 }
 
 /** System-prompt block with numbered sources; the model cites them as [n]. */
-export function sourcesBlock(query: string, results: WebSource[], now = new Date()): string {
+export function sourcesBlock(query: string, results: WebSource[], now = new Date(), offset = 0): string {
   const list = results
-    .map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${r.snippet}`)
+    .map((r, i) => `[${i + 1 + offset}] ${r.title}\n${r.url}\n${r.snippet}`)
     .join("\n\n");
   return (
     `Web search results for the user's latest message (query: "${query}", retrieved ${now.toISOString().slice(0, 10)}).\n` +

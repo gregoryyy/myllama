@@ -3,6 +3,7 @@ import { Markdown, copyText } from "@myllama/markdown";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
 import {
+  IconBooks,
   IconCanvas,
   IconAlert,
   IconBranch,
@@ -237,8 +238,14 @@ function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; 
         className="flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
       >
         <IconChevronRight size={14} className={`transition-transform ${open ? "rotate-90" : ""}`} />
-        <IconGlobe size={14} />
-        {n ? `${n} web source${n === 1 ? "" : "s"}` : "No web results"}
+        {sources.provider?.startsWith("Library") ? <IconBooks size={14} /> : <IconGlobe size={14} />}
+        {sources.provider === "Library"
+          ? n
+            ? `${n} passage${n === 1 ? "" : "s"} from your library`
+            : "Nothing found in the library"
+          : n
+            ? `${n} ${sources.provider?.startsWith("Library") ? "" : "web "}source${n === 1 ? "" : "s"}`
+            : "No web results"}
         {sources.provider && <span className="text-neutral-400">· {sources.provider}</span>}
       </button>
       {open && n > 0 && (

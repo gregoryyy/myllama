@@ -13,7 +13,9 @@ export type ServerEvent =
   /** installed models changed (pull, delete, copy, create) */
   | { type: "models_changed" }
   /** an upload finished extracting (or failed) */
-  | { type: "upload_ready"; sha: string };
+  | { type: "upload_ready"; sha: string }
+  /** the library index changed (scan, file indexed) */
+  | { type: "library_status" };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

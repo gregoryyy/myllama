@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -26,6 +26,8 @@ import { mountOllamaRoutes } from "./ollamaRoutes.ts";
 import { mountUploadRoutes } from "./uploadRoutes.ts";
 import { Uploads } from "./uploads.ts";
 import { Worker } from "./worker.ts";
+import { Library } from "./library.ts";
+import { mountLibraryRoutes } from "./libraryRoutes.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
 import { researchBudgetFrom } from "./research.ts";
@@ -60,6 +62,17 @@ for (const sig of ["SIGINT", "SIGTERM", "exit"] as const) process.on(sig, () => 
   if (sig !== "exit") process.exit(0);
 });
 const uploads = new Uploads(store.db, DATA_DIR, worker);
+const library = new Library({ store, worker, providers, config: () => settings.config, cacheDir: join(DATA_DIR, "files") });
+library.start();
+// folders or the embedding model edited in config.yaml: rescan
+let libraryKey = JSON.stringify(settings.config.library);
+settings.on("change", () => {
+  const k = JSON.stringify(settings.config.library);
+  if (k !== libraryKey) {
+    libraryKey = k;
+    library.start();
+  }
+});
 const context = new ContextService({
   store,
   providers,
@@ -82,6 +95,7 @@ const ctx = {
   documents,
   projectDocs,
   uploads,
+  library,
   context,
   search: () => searchSettings(settings, secrets),
   researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
@@ -109,7 +123,8 @@ mountDocumentRoutes(app, { store, documents, projectDocs, projects });
 mountStatsRoutes(app, { store, stats, settings });
 mountOllamaRoutes(app, providers);
 mountUploadRoutes(app, uploads, worker);
-app.get("/api/tools", (c) => c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()) })));
+mountLibraryRoutes(app, library, settings);
+app.get("/api/tools", (c) => c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()), library: library.ready() })));
 app.put("/api/tools/:name/policy", async (c) => {
   const body = (await c.req.json().catch(() => null)) as { policy?: string } | null;
   const name = c.req.param("name");
@@ -119,7 +134,7 @@ app.put("/api/tools/:name/policy", async (c) => {
   } catch (err) {
     return c.json({ error: (err as Error).message }, 400);
   }
-  return c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()) }));
+  return c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()), library: library.ready() }));
 });
 app.post("/api/tool-approvals/:id", (c) => handleApproval(c, ctx));
 app.post("/api/context", (c) => handleContext(c, ctx));

@@ -63,15 +63,17 @@ Environment: `OLLAMA_HOST` (default `http://127.0.0.1:11434`), `MYLLAMA_PORT`, `
 
 ## Web search
 
-Turn on **Web** in the composer and myllama searches the web with your message before the model
-answers. The results go to the model as numbered sources it cites as [1], [2]…, and the answer shows
-a collapsible source list. Because the search runs before the model, it works with every model,
-including small local ones without tool calling. Retrying an answer that used search searches again.
+Turn on **Web search** in the composer's **Tools** menu. The answer cites numbered sources as [1],
+[2]… and shows a collapsible source list. Below the switch you choose *how* it searches; options a
+model can't use are hidden, and the choice is remembered:
 
-With a Claude or OpenAI model selected, the ⌄ next to **Web** offers the provider's own search
-instead (Claude's `web_search` tool, OpenAI's `web_search` tool): the model searches as often as it
-needs and cites what it used; its sources appear in the same list. This is the default for those
-models; the choice is remembered. Native search is billed by the provider per search.
+- **The model's own search** (Claude and OpenAI models): Claude's or OpenAI's `web_search` tool. The
+  model searches as often as it needs. The provider bills it per search.
+- **The model searches with your provider** (models that can call tools): the model calls
+  `web_search` and `web_fetch` itself, with the provider set in Settings → Search.
+- **Search first, then answer**: myllama searches with your message before the model answers. This
+  works with every model, including small local ones without tool calling. Retrying the answer
+  searches again.
 
 With a **Claude subscription** model (Claude Code provider), native search uses Claude Code's
 WebSearch and WebFetch tools, so it counts against your Pro/Max plan instead of API billing. These two
@@ -245,10 +247,33 @@ Models that can call tools (most Ollama models, Claude API, OpenAI) can use:
 - `calculator`: exact arithmetic.
 - `read_attachment`: reads pages of an attached file that didn't fit.
 
-Pick them in the composer's **Tools** menu. The same menu sets each tool to *runs*, *asks first*
-(Allow / Deny in the answer) or *off*. Every call shows in the answer, and you can expand it to see
-what the model got back. An answer stops calling tools after 8 rounds and then answers from what it
-has. Claude on the subscription uses Claude Code's own web tools instead (the Web toggle).
+The composer's **Tools** menu has a switch each for **Web search**, the **Library** and the
+**Calculator**, so there is one place for everything the model can draw on. Each tool's calls can
+*run* right away, *ask first* (Allow / Deny in the answer), or be *off*; you set this in the same
+menu. Every call shows in the answer, and you can expand it to see what the model got back. An
+answer stops calling tools after 8 rounds and then answers from what it has. Claude on the
+subscription can't call these tools; it searches with Claude Code's own web tools, and gets library
+passages with the message.
+
+## Library
+
+The **Library** page (sidebar) indexes folders of documents so models can search them and cite
+**file and page**. Add a folder, for example `~/Documents/Papers`. Every PDF, Office file, note and
+text file in it is read where it is, nothing is copied, using the same extraction as attachments.
+
+- **Index:** files are split into passages by page and heading (about 800 tokens, tables kept whole)
+  and indexed twice: by keywords (SQLite FTS5) and by meaning (vectors from a local Ollama embedding
+  model such as `qwen3-embedding:0.6b`, stored with sqlite-vec). The index lives in your myllama
+  database.
+- **Changes:** files added, changed or deleted in these folders are picked up automatically.
+  Changing the embedding model rebuilds the index.
+- **Search:** both rankings are fused (reciprocal rank fusion). *Try a search* on the page shows what
+  a model would get, with each passage's keyword and meaning rank.
+- **In a chat:** turn on **Library** in the Tools menu. Models that call tools search the library
+  themselves (`library_search`). Others, including Claude on the subscription, get the best passages
+  with your message. Either way, citations like [2] say "report.pdf, p. 3", and clicking one opens
+  the file's text at that page. **Show in Finder** opens the file itself.
+- **Without an embedding model:** search is by keywords only. Pull one in Settings → Local models.
 
 ## Local models (Ollama)
 
@@ -348,8 +373,10 @@ config.example      sample ~/.myllama files
   `models.yaml`. The meter learns it from Ollama once the model has been loaded.
 - Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
   not built yet (the config files keep their plain text editor in Settings → Files).
-- Files: indexing large files for search (RAG) comes with M9; until then long files are cut and read
-  by page through `read_attachment`. Audio transcription isn't built. MCP servers come with M10.
+- Files: long attachments are cut and read by page through `read_attachment`; they aren't indexed
+  like library files. Audio transcription isn't built. MCP servers come with M10.
+- Library: no reranker yet (fused keyword + vector ranks only), no per-folder scopes in the composer,
+  and project documents' "indexed" mode still isn't built.
 - Local models: there's no search of the Ollama library (it has no public API; the tab links to
   ollama.com/library), and pushing models to a registry isn't built.
 - Stats: OpenAI prices aren't built in (set them per model). Costs haven't been compared against the

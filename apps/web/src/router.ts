@@ -6,7 +6,7 @@ const emit = () => listeners.forEach((l) => l());
 window.addEventListener("popstate", emit);
 
 export function navigate(path: string, opts: { replace?: boolean } = {}): void {
-  if (location.pathname === path) return;
+  if (location.pathname + location.search === path) return;
   if (opts.replace) history.replaceState(null, "", path);
   else history.pushState(null, "", path);
   emit();
@@ -23,13 +23,21 @@ export type Route =
   | { page: "project"; projectId: string }
   /** a canvas document in its own window */
   | { page: "document"; documentId: string }
-  | { page: "stats" };
+  | { page: "stats" }
+  | { page: "library"; fileId: number | null; page_: number | null };
 
 export function useRoute(): Route {
-  const path = useSyncExternalStore(subscribe, () => location.pathname);
+  // the query matters too (/library/f/3?page=2)
+  useSyncExternalStore(subscribe, () => location.pathname + location.search);
+  const path = location.pathname;
   const settings = /^\/settings(?:\/([\w-]+))?/.exec(path);
   if (settings) return { page: "settings", tab: settings[1] ?? null };
   if (/^\/stats\/?$/.test(path)) return { page: "stats" };
+  const lib = /^\/library(?:\/f\/(\d+))?\/?$/.exec(path);
+  if (lib) {
+    const pg = Number(new URLSearchParams(location.search).get("page"));
+    return { page: "library", fileId: lib[1] ? Number(lib[1]) : null, page_: Number.isFinite(pg) && pg > 0 ? pg : null };
+  }
   const doc = /^\/d\/([\w-]+)\/?$/.exec(path);
   if (doc) return { page: "document", documentId: doc[1]! };
   const project = /^\/p\/([a-z0-9][a-z0-9-]*)(\/new)?\/?$/.exec(path);

@@ -39,6 +39,7 @@ import type { Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
 import type { ProjectDocs } from "./projectDocs.ts";
 import type { Uploads } from "./uploads.ts";
+import { hitSource, libraryBlock, type Library } from "./library.ts";
 import { answerApproval, BUILT_IN, findTool, requestApproval } from "./tools.ts";
 
 /** most rounds of tool calls in one answer */
@@ -81,6 +82,7 @@ const SendBody = z.object({
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
   research: z.boolean().optional(),
+  library: z.boolean().optional(),
   tools: z.array(z.string().max(40)).max(20).optional(),
   projectId: z.string().nullable().optional(),
   systemPrompt: z.string().max(200_000).nullable().optional(),
@@ -88,6 +90,7 @@ const SendBody = z.object({
 });
 const EditBody = z.object({
   conversationId: z.string(),
+  library: z.boolean().optional(),
   tools: z.array(z.string().max(40)).max(20).optional(),
   text: z.string().min(1).max(1_000_000),
   attachments: z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional(),
@@ -99,6 +102,7 @@ const EditBody = z.object({
 });
 const RetryBody = z.object({
   conversationId: z.string(),
+  library: z.boolean().optional(),
   tools: z.array(z.string().max(40)).max(20).optional(),
   modelRef: z.string().min(3).optional(),
   effort: EffortField,
@@ -140,6 +144,7 @@ interface Ctx {
   documents: Documents;
   projectDocs: ProjectDocs;
   uploads: Uploads;
+  library: Library;
 }
 
 interface ResolvedModel {
@@ -224,6 +229,7 @@ async function userTurn(
     systemPrompt?: string | null;
     attachments?: Array<{ sha: string; name: string }>;
     tools?: string[];
+    library?: boolean;
   },
 ): Promise<Response> {
   const { store, providers } = ctx;
@@ -254,6 +260,7 @@ async function userTurn(
     research: !!args.research,
     emitUser: true,
     tools: args.tools,
+    library: args.library,
   });
 }
 
@@ -277,6 +284,7 @@ export const handleSend = withErrors(async (c, ctx) => {
     systemPrompt: body.systemPrompt,
     attachments: body.attachments,
     tools: body.tools,
+    library: body.library,
   });
 });
 
@@ -295,6 +303,7 @@ export const handleEdit = withErrors(async (c, ctx) => {
     research: body.research,
     attachments: body.attachments,
     tools: body.tools,
+    library: body.library,
   });
 });
 
@@ -314,7 +323,10 @@ export const handleRetry = withErrors(async (c, ctx) => {
   const research = body.research ?? node.content.some((p) => p.type === "research");
   // a retry uses the tools selected now; without a selection, the ones the retried answer used
   const usedTools = [...new Set(node.content.flatMap((p) => (p.type === "tool_call" ? [p.call.name] : [])))];
-  return streamReply(c, ctx, { conversation, userNode, rm, effort, webSearch: webSearchFlag, research, emitUser: false, tools: body.tools ?? usedTools });
+  return streamReply(c, ctx, { conversation, userNode, rm, effort, webSearch: webSearchFlag, research, emitUser: false,
+    tools: body.tools ?? usedTools,
+    library: body.library ?? node.content.some((p) => (p.type === "tool_call" && p.call.name === "library_search") || (p.type === "sources" && p.provider === "Library")),
+  });
 });
 
 /** Create an assistant node under `userNode`, make it the active leaf, and stream the reply into it. */
@@ -330,6 +342,7 @@ function streamReply(
     research?: boolean;
     emitUser: boolean;
     tools?: string[];
+    library?: boolean;
   },
 ): Response {
   const { store, providers, search, researchBudget, context } = ctx;
@@ -533,15 +546,39 @@ function streamReply(
     const native = args.webSearch === "native" && !!rm.model.capabilities.nativeWebSearch;
     const nativeLabel = NATIVE_SEARCH_LABEL[providerType ?? ""] ?? "web search";
     let sources: Extract<ContentPart, { type: "sources" }> | null = null;
+    // ---- library (DESIGN.md §5.4): models that call tools search it themselves; others get the best
+    // passages with the message, numbered as sources so [n] links to file and page
+    const pathAttachments = path.flatMap((n) => attachmentsOf(n));
+    const toolDefs = toolsForTurn(ctx, rm, [...(args.tools ?? []), ...(args.library ? ["library_search"] : [])], pathAttachments.length > 0, native);
+    const blocks: string[] = [];
+    let libSources: WebSource[] = [];
+    if (args.library && !toolDefs.some((t) => t.name === "library_search")) {
+      const query = nodeText(userNode).slice(0, 2000);
+      await send({ type: "search", status: "searching", query, provider: "Library" });
+      try {
+        const hits = await ctx.library.search(query, { signal: abort.signal });
+        libSources = hits.map(hitSource);
+        sources = { type: "sources", query, provider: "Library", results: [...libSources] };
+        await send({ type: "search", status: "done", query, provider: "Library", results: sources.results });
+        if (hits.length) blocks.push(libraryBlock(hits));
+      } catch (err) {
+        await send({ type: "search", status: "error", query, provider: "Library", error: (err as Error).message });
+      }
+      if (blocks.length) {
+        assembled = assembleContext({ ...fileOpts, prompts, path, summary, modelRef: rm.ref, turnDocs, sourcesBlock: blocks.join("\n\n") });
+        messages = assembled.messages;
+      }
+    }
     if (args.webSearch && !native) {
       const query = queryFrom(nodeText(userNode));
       await send({ type: "search", status: "searching", query });
       try {
         const r = await webSearch(query, search(), { limit: 6, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]) });
-        sources = { type: "sources", query, provider: r.provider, results: r.results };
-        await send({ type: "search", status: "done", query, provider: r.provider, results: r.results });
+        sources = { type: "sources", query, provider: libSources.length ? `Library + ${r.provider}` : r.provider, results: [...libSources, ...r.results] };
+        await send({ type: "search", status: "done", query, provider: sources.provider, results: sources.results });
         if (r.results.length) {
-          assembled = assembleContext({ ...fileOpts, prompts, path, summary, modelRef: rm.ref, turnDocs, sourcesBlock: sourcesBlock(query, r.results) });
+          blocks.push(sourcesBlock(query, r.results, undefined, libSources.length));
+          assembled = assembleContext({ ...fileOpts, prompts, path, summary, modelRef: rm.ref, turnDocs, sourcesBlock: blocks.join("\n\n") });
           messages = assembled.messages;
         }
       } catch (err) {
@@ -578,8 +615,6 @@ function streamReply(
     let providerState: Record<string, unknown> | undefined;
 
     // ---- tool loop (DESIGN.md §5.5): the model calls tools, we run them and send the results back
-    const pathAttachments = path.flatMap((n) => attachmentsOf(n));
-    const toolDefs = toolsForTurn(ctx, rm, args.tools ?? [], pathAttachments.length > 0, native);
     const policies = providers.config.toolPolicies;
     let loopMessages = messages;
     const toolSources: WebSource[] = sources?.results ?? [];
@@ -740,6 +775,7 @@ function streamReply(
                   fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
                   attachments: pathAttachments,
                   readAttachment: (sha) => ctx.uploads.text(sha),
+                  library: (q, signal) => ctx.library.search(q, { signal }),
                   sources: toolSources,
                 });
               } catch (err) {
@@ -757,8 +793,12 @@ function streamReply(
         }
         // web_search results become this answer's sources (for citation chips)
         if (toolSources.length) {
-          sources ??= { type: "sources", query: "", provider: "web search (tool)", results: toolSources };
-          const queries = calls.filter((c) => c.name === "web_search").map((c) => String(c.arguments.query ?? ""));
+          sources ??= { type: "sources", query: "", provider: "", results: toolSources };
+          const used = new Set(writer.parts.flatMap((p) => (p.type === "tool_call" ? [p.call.name] : [])));
+          const lib = used.has("library_search");
+          const web = used.has("web_search") || used.has("web_fetch");
+          sources.provider = lib && web ? "Library + web search" : lib ? "Library" : (sources.provider || "web search (tool)");
+          const queries = calls.filter((c) => c.name === "web_search" || c.name === "library_search").map((c) => String(c.arguments.query ?? ""));
           if (queries.length) sources.query = [sources.query, ...queries].filter(Boolean).join("; ");
           await send({ type: "search", status: "done", query: sources.query, provider: sources.provider, results: toolSources });
         }

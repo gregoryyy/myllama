@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M8 are implemented (see README.md); M9 onward is not.
+project documents, token statistics). M1–M9 are implemented (see README.md); M10 onward is not.
 
 ---
 
@@ -457,6 +457,20 @@ Budgets (max sources, max cost, max minutes) are set per run and default from co
 - Library page in the UI: roots, index status (files, chunks, errors), reindex, test-query box that
   shows retrieved chunks and scores.
 - Changing the embedding model triggers a full reindex (the index records which model built it).
+
+*As built (M9):* the index is in `myllama.db` (`library_files`, `library_chunks`, FTS5
+`library_fts`, sqlite-vec `library_vec` created with the model's dimensions; `library_meta` records
+the model). Node's `fs.watch` (recursive) replaces chokidar. Extraction reuses the upload pipeline
+and caches markdown by content hash. Chunks never span pages (unless a page is nearly empty), so
+citations name one page. Queries get the embedding model's instruction prefix (qwen3-embedding,
+nomic, embeddinggemma, mxbai). Retrieval is BM25 + cosine KNN, 40 each, fused with RRF (k = 60); no
+reranker yet. Mode is chosen per model, not by setting: `library_search` for models that call tools,
+injected passages ("Library context") for others. Library sources link to an in-app viewer
+(`/library/f/<id>?page=N`) that scrolls to the page; Finder reveal is a button there.
+
+*Composer (M9):* the Web, Library and Calculator switches share one Tools menu. Web search has one
+switch and a "how" choice (provider's own search / model calls web tools / search first), limited to
+what the selected model supports.
 
 ### 5.5 Tool runtime and MCP
 

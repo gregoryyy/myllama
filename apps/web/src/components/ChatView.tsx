@@ -1,4 +1,5 @@
 import {
+  NATIVE_SEARCH_LABEL,
   activePath,
   isToggleEffort,
   latestLeaf,
@@ -32,7 +33,7 @@ import { Composer } from "./Composer.tsx";
 import { ContextPanel, ContextRing } from "./ContextMeter.tsx";
 import { Canvas, type CanvasLayout, type LiveDoc, type SelectionActions } from "./Canvas.tsx";
 import { DocumentsMenu } from "./DocumentsMenu.tsx";
-import { ToolsMenu, useToolSelection } from "./Tools.tsx";
+import { ToolsMenu, useToolSelection, type WebHow } from "./Tools.tsx";
 import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx";
 import { IconBranch, IconChevronRight, IconLayers } from "./icons.tsx";
 import { AssistantMessage, UserMessage, type SiblingNav, type SourcesPart } from "./Message.tsx";
@@ -77,6 +78,8 @@ const EFFORT_KEY = "myllama.effort";
 const WEB_KEY = "myllama.web";
 const WEB_NATIVE_KEY = "myllama.webNative";
 const RESEARCH_KEY = "myllama.research";
+const WEB_HOW_KEY = "myllama.webHow";
+const LIBRARY_KEY = "myllama.library";
 
 export function ChatView({
   conversationId,
@@ -117,10 +120,33 @@ export function ChatView({
     setWebSearchOn(v);
     storage.set(WEB_KEY, v ? "on" : "off");
   };
-  const [preferNative, setPreferNative] = useState(() => storage.get(WEB_NATIVE_KEY) !== "off");
-  const choosePreferNative = (v: boolean) => {
-    setPreferNative(v);
-    storage.set(WEB_NATIVE_KEY, v ? "on" : "off");
+  // how to search the web: the provider's own search, the model calling web_search/web_fetch, or
+  // myllama searching first; the choice falls back to what the current model can do
+  const [webHow, setWebHow] = useState<WebHow>(() => (storage.get(WEB_HOW_KEY) as WebHow | null) ?? (storage.get(WEB_NATIVE_KEY) === "off" ? "model" : "native"));
+  const chooseWebHow = (h: WebHow) => {
+    setWebHow(h);
+    storage.set(WEB_HOW_KEY, h);
+  };
+  const [libraryOn, setLibraryOn] = useState(() => storage.get(LIBRARY_KEY) === "on");
+  const chooseLibrary = (v: boolean) => {
+    setLibraryOn(v);
+    storage.set(LIBRARY_KEY, v ? "on" : "off");
+  };
+  const libraryStatus = useQuery({ queryKey: ["library", "status"], queryFn: api.libraryStatus, staleTime: 30_000 });
+  const libraryReady = (libraryStatus.data?.indexed ?? 0) > 0;
+  /** What a model can do: its own search, calling tools (not on the subscription), myllama's search. */
+  const abilities = (ref: string | null | undefined) => {
+    const m = chatModels.find((x) => x.ref === ref);
+    const tools = !!m?.capabilities.tools && m.provider !== "claude-code";
+    return { native: !!m?.capabilities.nativeWebSearch, tools, provider: !!searchProvider, nativeLabel: m ? (NATIVE_SEARCH_LABEL[m.provider] ?? null) : null };
+  };
+  const webModesFor = (ref: string | null | undefined): WebHow[] => {
+    const a = abilities(ref);
+    return [...(a.native ? (["native"] as const) : []), ...(a.tools && a.provider ? (["model"] as const) : []), ...(a.provider ? (["first"] as const) : [])];
+  };
+  const effectiveHow = (ref: string | null | undefined): WebHow | null => {
+    const modes = webModesFor(ref);
+    return modes.includes(webHow) ? webHow : (modes[0] ?? null);
   };
   const [researchOn, setResearchOn] = useState(() => storage.get(RESEARCH_KEY) === "on");
   const chooseResearch = (v: boolean) => {
@@ -132,14 +158,13 @@ export function ChatView({
     if (!researchOn) return {};
     const native = !!chatModels.find((m) => m.ref === ref)?.capabilities.nativeWebSearch;
     if (!native && !searchProvider) return {};
-    return { research: true, webSearch: native && (preferNative || !searchProvider) ? "native" : true };
+    return { research: true, webSearch: native && (effectiveHow(ref) === "native" || !searchProvider) ? "native" : true };
   };
   /** How to search for a model: its own tool when it has one (and that's preferred or the only option). */
   const webSearchFor = (ref: string | null | undefined): WebSearchMode => {
     if (!webSearchOn) return false;
-    const native = !!chatModels.find((m) => m.ref === ref)?.capabilities.nativeWebSearch;
-    if (native && (preferNative || !searchProvider)) return "native";
-    return searchProvider ? true : false;
+    const how = effectiveHow(ref);
+    return how === "native" ? "native" : how === "first" ? true : false; // "model": the web tools do it
   };
 
   const nodes = detail.data?.nodes;
@@ -203,9 +228,11 @@ export function ChatView({
   const [selectedTools, setSelectedTools] = useToolSelection();
   /** tools for a model: only models that call tools (the Claude subscription uses its own) */
   const toolsFor = (ref: string | null | undefined): string[] | undefined => {
-    const m = chatModels.find((x) => x.ref === ref);
-    return m?.capabilities.tools && m.provider !== "claude-code" ? selectedTools : undefined;
+    if (!abilities(ref).tools) return undefined;
+    const web = webSearchOn && effectiveHow(ref) === "model" ? ["web_search", "web_fetch"] : [];
+    return [...selectedTools.filter((t) => t === "calculator"), ...web];
   };
+  const libraryFor = () => (libraryOn && libraryReady ? { library: true } : {});
   const [viewing, setViewing] = useState<{ sha: string; name: string } | null>(null);
   const convStats = useQuery({
     queryKey: ["convStats", conversationId, conversation?.activeLeafId],
@@ -532,6 +559,7 @@ export function ChatView({
           ...researchFor(modelRef),
           ...(attachments.length ? { attachments } : {}),
           tools: toolsFor(modelRef),
+          ...libraryFor(),
           ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null }),
         },
       },
@@ -611,6 +639,7 @@ export function ChatView({
         effort: effortFor(modelRef),
         webSearch: webSearchFor(modelRef),
         tools: toolsFor(modelRef),
+        ...libraryFor(),
         ...researchFor(modelRef),
         ...(attachments.length ? { attachments } : {}),
       },
@@ -623,7 +652,7 @@ export function ChatView({
       kind: "retry",
       nodeId: node.id,
       // same model: the server reuses the node's thinking setting; another model: use the composer's
-      body: { conversationId, modelRef: withModel, effort: withModel ? effortFor(withModel) : undefined, tools: toolsFor(withModel ?? node.modelRef) },
+      body: { conversationId, modelRef: withModel, effort: withModel ? effortFor(withModel) : undefined, tools: toolsFor(withModel ?? node.modelRef), ...libraryFor() },
     });
   };
 
@@ -746,11 +775,7 @@ export function ChatView({
       onEffortChange={chooseEffort}
       think={think}
       onThinkChange={chooseThink}
-      webSearch={webSearchOn}
-      onWebSearchChange={chooseWebSearch}
       searchProvider={searchProvider}
-      preferNativeSearch={preferNative}
-      onPreferNativeSearchChange={choosePreferNative}
       research={researchOn}
       onResearchChange={chooseResearch}
       unavailable={unavailable}
@@ -760,9 +785,20 @@ export function ChatView({
       onAttach={(list) => void files.add(list)}
       hasAttachments={files.ready.length > 0}
       tools={
-        toolsFor(modelRef) ? (
-          <ToolsMenu selected={selectedTools} onChange={setSelectedTools} attachments={files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment"))} />
-        ) : null
+        <ToolsMenu
+          web={{
+            on: webSearchOn,
+            onChange: chooseWebSearch,
+            how: effectiveHow(modelRef),
+            onHow: chooseWebHow,
+            modes: webModesFor(modelRef),
+            nativeLabel: abilities(modelRef).nativeLabel,
+            provider: searchProvider,
+          }}
+          library={{ on: libraryOn, onChange: chooseLibrary, ready: libraryReady, byTool: abilities(modelRef).tools }}
+          calculator={{ on: selectedTools.includes("calculator"), onChange: (v) => setSelectedTools(v ? ["calculator"] : []), available: abilities(modelRef).tools }}
+          attachments={abilities(modelRef).tools && (files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment")))}
+        />
       }
       attachments={
         files.files.length ? (

@@ -128,29 +128,7 @@ export class Uploads {
     const info = this.get(sha)!;
     const path = this.blobPath(sha, info.name);
     const ext = extname(info.name).toLowerCase();
-    let out: { markdown: string; pages: number | null; tables: number; title: string | null; quality: string; extractor: string };
-    // a worker that is still starting reads PDFs and Office files much better than the fallback
-    if (WORKER_EXT.has(ext)) await this.worker.settled(120_000);
-    if (this.worker.handles(ext)) {
-      out = await this.worker.extract(path);
-    } else if (ext === ".pdf") {
-      out = await pdfText(path);
-    } else if (ext === ".docx") {
-      const mammoth = (await import("mammoth")).default;
-      const r = await (mammoth as unknown as { convertToMarkdown: (i: { path: string }) => Promise<{ value: string }> }).convertToMarkdown({ path });
-      out = { markdown: r.value, pages: null, tables: 0, title: null, quality: "text", extractor: "mammoth" };
-    } else if (ext === ".html" || ext === ".htm") {
-      const h = htmlToText(readFileSync(path, "utf8"));
-      out = { markdown: h.text, pages: null, tables: 0, title: h.title || null, quality: "text", extractor: "html" };
-    } else if (TEXT.has(ext) || info.mime.startsWith("text/")) {
-      const text = new TextDecoder("utf-8", { fatal: false }).decode(readFileSync(path));
-      if (text.includes("\u0000")) throw new Error("this looks like a binary file");
-      out = { markdown: text, pages: null, tables: 0, title: null, quality: "text", extractor: "text" };
-    } else if ([".pptx", ".xlsx", ".xls", ".epub", ".rtf", ".odt"].includes(ext)) {
-      throw new Error(`${ext} files need the extraction worker (install uv: brew install uv, then restart myllama)`);
-    } else {
-      throw new Error(`can't read ${ext || "this kind of"} file`);
-    }
+    const out = await extractPath(this.worker, path, info.name, info.mime);
     writeFileSync(join(this.dir, `${sha}.md`), out.markdown);
     this.db
       .prepare("UPDATE uploads SET status = 'ready', extractor = ?, pages = ?, tables = ?, tokens = ?, quality = ?, title = ?, error = NULL WHERE sha = ?")
@@ -185,6 +163,56 @@ export class Uploads {
     if (!i) return null;
     return { sha, name, mime: i.mime, size: i.size, kind: i.kind, pages: i.pages, tokens: i.tokens };
   }
+}
+
+export interface Extracted {
+  markdown: string;
+  pages: number | null;
+  tables: number;
+  title: string | null;
+  quality: string;
+  extractor: string;
+}
+
+/** Text files and code that are read as they are. */
+export function isTextFile(name: string): boolean {
+  return TEXT.has(extname(name).toLowerCase());
+}
+
+/** Kinds of file that can be read: with the worker, or with the built-in fallback. */
+export function canExtract(name: string, worker: Worker): boolean {
+  const ext = extname(name).toLowerCase();
+  return TEXT.has(ext) || [".pdf", ".docx", ".html", ".htm"].includes(ext) || worker.handles(ext) || (WORKER_EXT.has(ext) && worker.status.state === "starting");
+}
+
+/**
+ * A file → markdown with page markers. PDF and Office go to the Python worker when it runs (tables,
+ * OCR); otherwise the built-in fallback reads PDF text, Word, HTML and text files.
+ */
+export async function extractPath(worker: Worker, path: string, name: string, mime = "application/octet-stream"): Promise<Extracted> {
+  const ext = extname(name).toLowerCase();
+  // a worker that is still starting reads PDFs and Office files much better than the fallback
+  if (WORKER_EXT.has(ext)) await worker.settled(120_000);
+  if (worker.handles(ext)) return worker.extract(path);
+  if (ext === ".pdf") return pdfText(path);
+  if (ext === ".docx") {
+    const mammoth = (await import("mammoth")).default;
+    const r = await (mammoth as unknown as { convertToMarkdown: (i: { path: string }) => Promise<{ value: string }> }).convertToMarkdown({ path });
+    return { markdown: r.value, pages: null, tables: 0, title: null, quality: "text", extractor: "mammoth" };
+  }
+  if (ext === ".html" || ext === ".htm") {
+    const h = htmlToText(readFileSync(path, "utf8"));
+    return { markdown: h.text, pages: null, tables: 0, title: h.title || null, quality: "text", extractor: "html" };
+  }
+  if (TEXT.has(ext) || mime.startsWith("text/")) {
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(readFileSync(path));
+    if (text.includes("\u0000")) throw new Error("this looks like a binary file");
+    return { markdown: text, pages: null, tables: 0, title: null, quality: "text", extractor: "text" };
+  }
+  if ([".pptx", ".xlsx", ".xls", ".epub", ".rtf", ".odt"].includes(ext)) {
+    throw new Error(`${ext} files need the extraction worker (install uv: brew install uv, then restart myllama)`);
+  }
+  throw new Error(`can't read ${ext || "this kind of"} file`);
 }
 
 /** PDF text layer with pdfjs (no tables, no OCR): the fallback without the worker. */

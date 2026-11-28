@@ -8,7 +8,8 @@ export type ServerEvent =
   | { type: "document_changed"; id: string; versionId?: string }
   | { type: "ollama_pull"; job: OllamaPullJob }
   | { type: "models_changed" }
-  | { type: "upload_ready"; sha: string };
+  | { type: "upload_ready"; sha: string }
+  | { type: "library_status" };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

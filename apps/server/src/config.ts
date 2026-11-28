@@ -73,6 +73,17 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Files" }),
+  library: z
+    .looseObject({
+      roots: z
+        .array(z.object({ path: z.string().min(1), name: z.string().optional(), include: z.array(z.string()).optional(), exclude: z.array(z.string()).optional() }))
+        .default([])
+        .meta({ title: "Library folders", description: "Folders whose documents are indexed for search. Edit them on the Library page." }),
+      embedModel: z.string().optional().meta({ title: "Embedding model", description: "An Ollama embedding model, e.g. ollama:qwen3-embedding:0.6b. Default: the first one installed. Changing it rebuilds the index." }),
+      topK: z.number().int().min(1).max(40).default(8).meta({ title: "Passages per search" }),
+    })
+    .prefault({})
+    .meta({ title: "Library" }),
   tools: z
     .record(z.string(), z.enum(["auto", "ask", "deny"]))
     .default({})
@@ -191,6 +202,7 @@ export interface AppConfig {
   budgets: Budget[];
   workerEnabled: boolean;
   toolPolicies: Record<string, "auto" | "ask" | "deny">;
+  library: { roots: Array<{ path: string; name?: string; include?: string[]; exclude?: string[] }>; embedModel: string | null; topK: number };
   inlineShare: number;
   providers: ProviderConfig[];
   modelOverrides: Record<string, ModelOverride>;
@@ -251,6 +263,7 @@ function derive(
     budgets: cfg.budgets,
     workerEnabled: cfg.extraction.worker === "auto",
     toolPolicies: cfg.tools,
+    library: { roots: cfg.library.roots, embedModel: cfg.library.embedModel ?? null, topK: cfg.library.topK },
     inlineShare: cfg.extraction.inlineShare,
     compaction: { auto: cfg.compaction.auto, threshold: cfg.compaction.threshold, keepTurns: cfg.compaction.keepTurns, model: cfg.compaction.model ?? null },
     providers,

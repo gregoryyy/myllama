@@ -1,8 +1,7 @@
-import { NATIVE_SEARCH_LABEL, type Effort, type ModelInfo, type ProviderStatus } from "@myllama/core";
+import { type Effort, type ModelInfo, type ProviderStatus } from "@myllama/core";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { EffortControl } from "./EffortControl.tsx";
 import { IconFlask, IconPaperclip, IconSend, IconStop } from "./icons.tsx";
-import { WebSearchControl } from "./WebSearchControl.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 
 interface Props {
@@ -21,12 +20,8 @@ interface Props {
   onEffortChange: (e: Effort) => void;
   think: boolean;
   onThinkChange: (v: boolean) => void;
-  webSearch: boolean;
-  onWebSearchChange: (v: boolean) => void;
   /** search provider that would be used, or null when none is set up */
   searchProvider: string | null;
-  preferNativeSearch: boolean;
-  onPreferNativeSearchChange: (v: boolean) => void;
   research: boolean;
   onResearchChange: (v: boolean) => void;
   /** providers that offer no models right now (no key, unreachable) */
@@ -139,14 +134,6 @@ export function Composer(p: Props) {
             onEffortChange={p.onEffortChange}
             thinkOn={p.think}
             onThinkChange={p.onThinkChange}
-          />
-          <WebSearchControl
-            on={p.webSearch}
-            onChange={p.onWebSearchChange}
-            searchProvider={p.searchProvider}
-            nativeLabel={model?.capabilities.nativeWebSearch ? (NATIVE_SEARCH_LABEL[model.provider] ?? `${model.provider} web search`) : null}
-            preferNative={p.preferNativeSearch}
-            onPreferNativeChange={p.onPreferNativeSearchChange}
           />
           {p.tools}
           {(() => {

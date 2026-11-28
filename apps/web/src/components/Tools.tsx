@@ -1,20 +1,21 @@
-// Tools (DESIGN.md §5.5): the composer's Tools menu (which built-in tools the model may call, and how
-// each is approved) and the tool-call rows shown in an answer.
+// Tools (DESIGN.md §4.3, §5.5): one menu in the composer for everything the model can draw on while
+// answering — web search, the library, the calculator — and how each tool call is approved. The
+// tool-call rows shown in an answer live here too.
 import type { ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
+import { navigate } from "../router.ts";
 import { storage } from "../util.ts";
 import { IconChevronRight, IconTool } from "./icons.tsx";
 
 const KEY = "myllama.tools";
-const DEFAULT = ["web_search", "web_fetch", "calculator"];
 
-/** The tools selected in the composer (stored per browser). */
+/** The tools switched on in the composer (stored per browser). Web search and the library have their own switches. */
 export function useToolSelection(): [string[], (names: string[]) => void] {
   const [sel, setSel] = useState<string[]>(() => {
     const s = storage.get(KEY);
-    return s === null ? DEFAULT : s.split(",").filter(Boolean);
+    return s === null ? ["calculator"] : s.split(",").filter(Boolean);
   });
   return [
     sel,
@@ -25,70 +26,174 @@ export function useToolSelection(): [string[], (names: string[]) => void] {
   ];
 }
 
+/** native: the provider's own search tool · model: the model calls web_search/web_fetch · first: myllama searches before answering */
+export type WebHow = "native" | "model" | "first";
+
 const POLICY_LABEL: Record<ToolPolicy, string> = { auto: "runs", ask: "asks first", deny: "off" };
 
-export function ToolsMenu({ selected, onChange, attachments }: { selected: string[]; onChange: (names: string[]) => void; attachments: boolean }) {
+interface Props {
+  web: {
+    on: boolean;
+    onChange: (v: boolean) => void;
+    /** what will be used for the current model (null: no way to search) */
+    how: WebHow | null;
+    onHow: (h: WebHow) => void;
+    modes: WebHow[];
+    nativeLabel: string | null;
+    provider: string | null;
+  };
+  library: { on: boolean; onChange: (v: boolean) => void; ready: boolean; byTool: boolean };
+  calculator: { on: boolean; onChange: (v: boolean) => void; available: boolean };
+  attachments: boolean;
+}
+
+function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40 ${on ? "bg-neutral-900 dark:bg-neutral-100" : "bg-neutral-300 dark:bg-neutral-600"}`}
+    >
+      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all dark:bg-neutral-900 ${on ? "left-[18px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
+function Row({ title, detail, children, control }: { title: string; detail: ReactNode; children?: ReactNode; control: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 rounded-lg px-1 py-2">
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">{title}</div>
+        <div className="text-xs text-neutral-500">{detail}</div>
+        {children}
+      </div>
+      {control}
+    </div>
+  );
+}
+
+function PolicySelect({ tools, names, title }: { tools: ToolInfo[]; names: string[]; title: string }) {
   const qc = useQueryClient();
+  const policy = tools.find((t) => t.name === names[0])?.policy ?? "auto";
+  return (
+    <label className="mt-1 flex items-center gap-1 text-xs text-neutral-500">
+      Each call
+      <select
+        value={policy}
+        aria-label={`${title}: approval`}
+        onChange={async (e) => {
+          let latest: ToolInfo[] = tools;
+          for (const n of names) latest = await api.setToolPolicy(n, e.target.value as ToolPolicy);
+          qc.setQueryData(["tools"], latest);
+        }}
+        className="rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 dark:border-neutral-700"
+      >
+        {(["auto", "ask", "deny"] as const).map((p) => (
+          <option key={p} value={p}>
+            {POLICY_LABEL[p]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function ToolsMenu({ web, library, calculator, attachments }: Props) {
   const tools = useQuery<ToolInfo[]>({ queryKey: ["tools"], queryFn: api.tools, staleTime: 60_000 });
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [open]);
-  const list = (tools.data ?? []).filter((t) => t.name !== "read_attachment");
-  const active = list.filter((t) => selected.includes(t.name) && !t.unavailable && t.policy !== "deny");
+
+  const webActive = web.on && !!web.how;
+  const libActive = library.on && library.ready;
+  const calcActive = calculator.on && calculator.available;
+  const active = [webActive && "Web", libActive && "Library", calcActive && "Calculator"].filter(Boolean) as string[];
+  const howLabel: Record<WebHow, string> = {
+    native: `${web.nativeLabel ?? "the model's own search"}`,
+    model: `the model searches with ${web.provider ?? "your search provider"}`,
+    first: `search with ${web.provider ?? "your search provider"} first, then answer`,
+  };
+  const list = tools.data ?? [];
+
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        title="Tools the model may use while answering"
+        title={active.length ? `On: ${active.join(", ")}` : "Web search, library and other tools"}
         className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-sm ${
-          active.length ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          active.length ? "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
         }`}
       >
         <IconTool size={14} />
-        Tools{active.length ? ` · ${active.length}` : ""}
+        {active.length === 1 ? active[0] : active.length ? `Tools · ${active.length}` : "Tools"}
       </button>
       {open && (
-        <div className="absolute bottom-full left-0 z-30 mb-2 w-80 rounded-xl border border-neutral-200 bg-white p-2 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-          <p className="px-1 pb-2 text-xs text-neutral-500">The model decides when to call these. Each call shows in the answer.</p>
-          {list.map((t) => (
-            <div key={t.name} className="flex items-start gap-2 rounded-lg px-1 py-1.5">
-              <input
-                type="checkbox"
-                className="mt-1"
-                disabled={!!t.unavailable}
-                checked={selected.includes(t.name) && !t.unavailable}
-                onChange={(e) => onChange(e.target.checked ? [...selected, t.name] : selected.filter((n) => n !== t.name))}
-                aria-label={t.title}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">{t.title}</div>
-                <div className="text-xs text-neutral-500">{t.unavailable ?? t.description}</div>
-              </div>
+        <div className="absolute bottom-full left-0 z-30 mb-2 w-[22rem] rounded-xl border border-neutral-200 bg-white p-2 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+          <Row
+            title="Web search"
+            detail={web.how ? `Using ${howLabel[web.how]}.` : "No search provider is set up (Settings → Search)."}
+            control={<Switch on={webActive} onChange={web.onChange} disabled={!web.how} label="Web search" />}
+          >
+            {web.on && web.modes.length > 1 && (
               <select
-                value={t.policy}
-                aria-label={`${t.title}: approval`}
-                title="auto: runs right away · ask: you approve each call · off: never"
-                onChange={async (e) => {
-                  qc.setQueryData(["tools"], await api.setToolPolicy(t.name, e.target.value as ToolPolicy));
-                }}
-                className="rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 text-xs dark:border-neutral-700"
+                value={web.how ?? ""}
+                onChange={(e) => web.onHow(e.target.value as WebHow)}
+                aria-label="How to search"
+                className="mt-1 w-full rounded-md border border-neutral-200 bg-transparent px-1.5 py-1 text-xs dark:border-neutral-700"
               >
-                {(["auto", "ask", "deny"] as const).map((p) => (
-                  <option key={p} value={p}>
-                    {POLICY_LABEL[p]}
+                {web.modes.map((m) => (
+                  <option key={m} value={m}>
+                    {howLabel[m][0]!.toUpperCase() + howLabel[m].slice(1)}
                   </option>
                 ))}
               </select>
-            </div>
-          ))}
-          {attachments && <p className="px-1 pt-1 text-xs text-neutral-500">With files attached, the model can also read more of them (pages that didn't fit).</p>}
+            )}
+            {web.on && web.how === "model" && <PolicySelect tools={list} names={["web_search", "web_fetch"]} title="Web search" />}
+          </Row>
+          <Row
+            title="Library"
+            detail={
+              library.ready ? (
+                library.byTool ? (
+                  "The model searches your indexed folders and cites file and page."
+                ) : (
+                  "The best passages from your indexed folders go with your message, cited by file and page."
+                )
+              ) : (
+                <>
+                  Nothing indexed yet.{" "}
+                  <button type="button" className="underline" onClick={() => navigate("/library")}>
+                    Add folders
+                  </button>
+                </>
+              )
+            }
+            control={<Switch on={libActive} onChange={library.onChange} disabled={!library.ready} label="Library" />}
+          >
+            {libActive && library.byTool && <PolicySelect tools={list} names={["library_search"]} title="Library" />}
+          </Row>
+          {calculator.available && (
+            <Row title="Calculator" detail="Exact arithmetic instead of mental math." control={<Switch on={calcActive} onChange={calculator.onChange} label="Calculator" />}>
+              {calcActive && <PolicySelect tools={list} names={["calculator"]} title="Calculator" />}
+            </Row>
+          )}
+          {attachments && <p className="px-1 pt-1 text-xs text-neutral-500">With files attached, the model can also read pages that didn't fit into the message.</p>}
         </div>
       )}
     </div>
@@ -105,11 +210,13 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
       ? `Searching the web for “${String(call.arguments.query ?? "")}”`
       : call.name === "web_fetch"
         ? `Reading ${String(call.arguments.url ?? "")}`
-        : call.name === "calculator"
-          ? `Calculating ${String(call.arguments.expression ?? "")}`
-          : call.name === "read_attachment"
-            ? `Reading ${String(call.arguments.name ?? "the attachment")}${call.arguments.pages ? `, pages ${String(call.arguments.pages)}` : ""}`
-            : call.name);
+        : call.name === "library_search"
+          ? `Searching the library for “${String(call.arguments.query ?? "")}”`
+          : call.name === "calculator"
+            ? `Calculating ${String(call.arguments.expression ?? "")}`
+            : call.name === "read_attachment"
+              ? `Reading ${String(call.arguments.name ?? "the attachment")}${call.arguments.pages ? `, pages ${String(call.arguments.pages)}` : ""}`
+              : call.name);
   return (
     <div className="mb-2 text-sm">
       <div className="flex items-center gap-2">

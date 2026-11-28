@@ -8,6 +8,7 @@ import { ProjectPage } from "./components/ProjectPage.tsx";
 import { EditableTitle } from "./components/RenameChat.tsx";
 import { DocumentWindow } from "./components/DocumentWindow.tsx";
 import { StatsPage } from "./components/StatsPage.tsx";
+import { LibraryPage } from "./components/LibraryPage.tsx";
 import { IconSidebar } from "./components/icons.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -37,6 +38,7 @@ function useLiveConfig() {
             void qc.invalidateQueries({ queryKey: ["projectDocs"] });
           }
           if (ev.type === "document_changed") void qc.invalidateQueries({ queryKey: ["document", ev.id] });
+          if (ev.type === "library_status") void qc.invalidateQueries({ queryKey: ["library"] });
           if (ev.type === "models_changed") {
             void qc.invalidateQueries({ queryKey: ["models"] });
             void qc.invalidateQueries({ queryKey: ["ollama"] });
@@ -94,6 +96,8 @@ export function App() {
       ? "Settings"
       : route.page === "stats"
         ? "Stats"
+        : route.page === "library"
+          ? "Library"
       : route.page === "project"
         ? projects?.find((p) => p.id === route.projectId)?.name
         : conversations?.find((c) => c.id === conversationId)?.title;
@@ -115,7 +119,8 @@ export function App() {
           <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
             <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"}
-              statsActive={route.page === "stats"} onClose={() => toggleSidebar(false)} />
+              statsActive={route.page === "stats"}
+              libraryActive={route.page === "library"} onClose={() => toggleSidebar(false)} />
           </div>
         </>
       )}
@@ -142,6 +147,8 @@ export function App() {
             <SettingsPage tab={route.tab} models={models.data ?? []} />
           ) : route.page === "stats" ? (
             <StatsPage />
+          ) : route.page === "library" ? (
+            <LibraryPage fileId={route.fileId} page={route.page_} models={models.data ?? []} />
           ) : route.page === "project" ? (
             <ProjectPage projectId={route.projectId} models={models.data ?? []} defaultModel={info.data?.defaultModel ?? null} />
           ) : (
