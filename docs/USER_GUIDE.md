@@ -1,4 +1,4 @@
-# myllama: a guide for users
+# Myllama: User Guide
 
 myllama is a chat app that runs on your own computer. It puts every model you use in one window:
 local models through Ollama, the Claude, ChatGPT/Codex and Mistral plans you already pay for, and

@@ -8,7 +8,7 @@ Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are bui
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers. The
 sections describe the design; *As built* notes record where the implementation chose differently or
-went further. For users: `docs/GUIDE.md` describes what the app does and how it works; README.md
+went further. For users: the User Guide (`docs/USER_GUIDE.md`) describes what the app does and how it works; README.md
 covers setup and reference.
 
 ---
