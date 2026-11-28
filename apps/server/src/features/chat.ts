@@ -52,6 +52,7 @@ export function chatFeature(): Feature {
         mcp: k.mcp,
         hooks,
         scratch: k.scratch,
+        workflows: k.workflows,
         privacy,
         context: k.context,
         research: k.research,
@@ -90,6 +91,7 @@ export function chatFeature(): Feature {
       app.post("/api/tool-approvals/:id", (c) => handleApproval(c, ctx));
       app.post("/api/context", (c) => handleContext(c, ctx));
       app.post("/api/conversations/:id/compact", (c) => handleCompact(c, ctx));
+      app.get("/api/workflows", (c) => c.json(k.workflows.list(c.req.query("projectId") || null)));
       app.get("/api/models", async (c) => c.json(await providers.models(c.req.query("refresh") === "1")));
       app.get("/api/conversations", (c) => c.json(store.listConversations()));
       app.get("/api/conversations/:id", (c) => {

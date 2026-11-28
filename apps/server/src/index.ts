@@ -21,6 +21,7 @@ import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
 import { Stats } from "./stats.ts";
 import { Scratch } from "./scratch.ts";
+import { Workflows } from "./workflows.ts";
 import { Uploads } from "./uploads.ts";
 import { Worker } from "./worker.ts";
 
@@ -60,6 +61,7 @@ const kernel = {
   hooks: new HookBus(),
   services: new ServiceRegistry(),
   scratch: new Scratch(store.db),
+  workflows: new Workflows(),
 } as Kernel;
 
 const app = new Hono();

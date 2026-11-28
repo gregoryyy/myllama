@@ -89,3 +89,64 @@ export function delegateTool(): BuiltIn {
     },
   };
 }
+
+/** Run `fn` over `items`, at most `limit` at a time, keeping the order of the results. */
+export async function pool<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!, i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+/** The delegate_each tool: one helper per item (a file, a document, a question), a few at a time. */
+export function delegateEachTool(): BuiltIn {
+  return {
+    local: true,
+    info: { name: "delegate_each", title: "Sub-agents", description: "The model runs the same task over many items (files, documents), one helper each, and gets back each result." },
+    def: {
+      name: "delegate_each",
+      description:
+        "Run the same task once per item, each by a helper with its own empty context, several at a time: for example summarize each of 50 files. " +
+        'Write the task with {item} where the item goes ("Read {item} and summarize it in three sentences, with its parties and amounts"). ' +
+        "You get back each item's result; the readings stay out of your context.",
+      parameters: {
+        type: "object",
+        properties: {
+          task: { type: "string", description: "the task, with {item} for the item" },
+          items: { type: "array", items: { type: "string" }, description: "file paths, document ids or other items (at most 100)" },
+        },
+        required: ["task", "items"],
+      },
+    },
+    async run(args, ctx) {
+      const task = str(args.task);
+      const items = (Array.isArray(args.items) ? args.items : []).filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 100);
+      if (!task || !items.length) return { content: "Give a task and the items.", summary: "No task or items", isError: true };
+      if (!ctx.delegate) return { content: "Sub-agents aren't available here.", summary: "No sub-agents here", isError: true };
+      const run = ctx.delegate;
+      const results = await pool(items, 3, async (item) => {
+        const t = task.includes("{item}") ? task.replaceAll("{item}", item) : `${task}\n\nItem: ${item}`;
+        try {
+          return { item, ok: true, text: (await run(t, ctx.signal)).text };
+        } catch (err) {
+          return { item, ok: false, text: `(failed: ${(err as Error).message})` };
+        }
+      });
+      const failed = results.filter((r) => !r.ok).length;
+      const body = results.map((r) => `## ${r.item}\n${r.text}`).join("\n\n");
+      // the whole set is also kept in the chat's scratch store, to read again later
+      const kept = ctx.saveScratch?.({ kind: "result", title: `Sub-agents: ${task.slice(0, 80)}`, text: body });
+      return {
+        content: `${results.length} results${failed ? ` (${failed} failed)` : ""}${kept ? `; also kept as scratch:${kept.id}` : ""}:\n\n${body}`,
+        summary: `Sub-agents: ${results.length} item${results.length === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""} · ${task.length > 60 ? `${task.slice(0, 57)}…` : task}`,
+        isError: failed === results.length,
+      };
+    },
+  };
+}

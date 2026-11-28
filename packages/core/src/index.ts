@@ -272,6 +272,19 @@ export interface ApiInfo {
   operations: Array<{ id: string; tool: string; method: string; path: string; summary: string; chosen: boolean; policy: ToolPolicy }>;
 }
 
+/** A workflow file (GET /api/workflows). */
+export interface WorkflowInfo {
+  name: string;
+  title: string;
+  description?: string;
+  inputs: Array<{ name: string; description?: string; default?: string }>;
+  /** the step ids, in order */
+  steps: string[];
+  /** workflows/<name>.yaml or projects/<id>/workflows/<name>.yaml */
+  source: string;
+  error?: string;
+}
+
 /** Settings → Rules (GET /api/rules). */
 export interface RuleInfo {
   rules: Array<{
@@ -526,6 +539,8 @@ export interface ReplyParams {
   agent?: AgentSettings | null;
   /** what was hidden from an online model */
   privacy?: { names: boolean; mask: boolean };
+  /** a workflow run: which, with what inputs, and its steps in order (M22) */
+  workflow?: { name: string; inputs: Record<string, string>; steps: Array<{ id: string; kind: "tool" | "prompt"; items?: number }> };
   /** how documents reached the model, and what this answer read by handle (M21) */
   retrieval?: { mode: RetrievalMode; budget: number; pulled: number };
 }

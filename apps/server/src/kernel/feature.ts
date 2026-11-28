@@ -20,6 +20,7 @@ import { registerTool, type BuiltIn } from "../tools.ts";
 import type { Uploads } from "../uploads.ts";
 import type { Worker } from "../worker.ts";
 import type { Scratch } from "../scratch.ts";
+import type { Workflows } from "../workflows.ts";
 import type { HookBus, HookMap, HookName } from "./hooks.ts";
 import type { Service, ServiceRegistry } from "./services.ts";
 
@@ -40,6 +41,8 @@ export interface Kernel {
   services: ServiceRegistry;
   /** each chat's scratch store (M21) */
   scratch: Scratch;
+  /** workflow files (M22) */
+  workflows: Workflows;
   /** set by their features as they start (in list order, so later features can use them) */
   library: Library;
   skills: Skills;

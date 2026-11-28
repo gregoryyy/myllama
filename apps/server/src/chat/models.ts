@@ -2,6 +2,7 @@
 import { clampEffort, parseModelRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
 import type { HookBus } from "../kernel/hooks.ts";
 import type { Scratch } from "../scratch.ts";
+import type { Workflows } from "../workflows.ts";
 import type { SearchSettings } from "@myllama/search";
 import type { ContextService } from "../context.ts";
 import type { Store } from "../db.ts";
@@ -50,6 +51,8 @@ export interface ChatCtx {
   hooks: HookBus;
   /** each chat's scratch store (M21) */
   scratch: Scratch;
+  /** workflow files (M22) */
+  workflows: Workflows;
 }
 
 export interface ResolvedModel {

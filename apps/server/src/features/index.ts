@@ -11,10 +11,10 @@ import { rulesFeature } from "./rules.ts";
 import type { Feature as F } from "../kernel/feature.ts";
 import { retrievalTools } from "../retrieval.ts";
 import { scratchTools } from "../scratch.ts";
-import { delegateTool } from "../chat/subchat.ts";
+import { delegateEachTool, delegateTool } from "../chat/subchat.ts";
 
 /** Reading documents by handle (M21): list_documents, outline, read_section, read_pages. */
-const retrievalFeature: F = { id: "retrieval", title: "Reading by handle", tools: (k) => [...retrievalTools(), ...scratchTools(k.scratch), delegateTool()] };
+const retrievalFeature: F = { id: "retrieval", title: "Reading by handle", tools: (k) => [...retrievalTools(), ...scratchTools(k.scratch), delegateTool(), delegateEachTool()] };
 import {
   agentsFeature,
   canvasFeature,

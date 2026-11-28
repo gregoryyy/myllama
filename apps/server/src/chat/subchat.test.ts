@@ -1,6 +1,6 @@
 import type { ChatEvent, ChatRequest } from "@myllama/core";
 import { describe, expect, it } from "vitest";
-import { delegateTool, runSubchat, SUBCHAT_PROMPT } from "./subchat.ts";
+import { delegateEachTool, delegateTool, pool, runSubchat, SUBCHAT_PROMPT } from "./subchat.ts";
 
 describe("sub-chats", () => {
   it("runs its own rounds with tools and returns only the result", async () => {
@@ -51,5 +51,39 @@ describe("sub-chats", () => {
     expect(out.content).toContain("Two contracts.");
     expect(out.summary).toBe("Sub-chat: Read the contracts. · 2 steps (Listed 3 documents; Read §2 of a.md)");
     expect((await delegateTool().run({ task: "x" }, { signal: AbortSignal.timeout(1000) } as never)).isError).toBe(true);
+  });
+
+  it("runs one helper per item, a few at a time, keeping the order", async () => {
+    let running = 0;
+    let most = 0;
+    const out = await pool([5, 1, 3, 2], 2, async (n) => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise((r) => setTimeout(r, n * 5));
+      running--;
+      return n * 10;
+    });
+    expect(out).toEqual([50, 10, 30, 20]);
+    expect(most).toBe(2);
+    const tasks: string[] = [];
+    const kept: string[] = [];
+    const r = await delegateEachTool().run(
+      { task: "Summarize {item} in one line.", items: ["a.md", "b.md", "bad.md"] },
+      {
+        signal: AbortSignal.timeout(1000),
+        delegate: async (t: string) => {
+          tasks.push(t);
+          if (t.includes("bad")) throw new Error("model failed");
+          return { text: `summary of ${t.split(" ")[1]}`, steps: [] };
+        },
+        saveScratch: (i: { text: string }) => (kept.push(i.text), { id: 9, tokens: 10 }),
+      } as never,
+    );
+    expect(tasks.sort()).toEqual(["Summarize a.md in one line.", "Summarize b.md in one line.", "Summarize bad.md in one line."]);
+    expect(r.content).toContain("3 results (1 failed); also kept as scratch:9");
+    expect(r.content).toContain("## a.md\nsummary of a.md");
+    expect(r.content).toContain("## bad.md\n(failed: model failed)");
+    expect(r.summary).toBe("Sub-agents: 3 items, 1 failed · Summarize {item} in one line.");
+    expect(kept[0]).toContain("## b.md");
   });
 });

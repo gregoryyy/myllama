@@ -108,6 +108,7 @@ export function ChatView({
   const cs = useChatSettings({ conversationId, conversation, newChatProject, patchDetail, touchList, setActionError });
   const { projectId, pendingSystem, pendingAgent, pendingPrivacy, agent, systemPrompt, saveSystemPrompt } = cs;
   const skillsQ = useQuery({ queryKey: ["skills", "chat", projectId], queryFn: () => api.skills(projectId), staleTime: 60_000 });
+  const workflowsQ = useQuery({ queryKey: ["workflows", projectId], queryFn: () => api.workflows(projectId), staleTime: 60_000 });
   const [systemOpen, setSystemOpen] = useState(false);
   // reading aloud stops when you leave the chat
   useEffect(() => () => stopSpeaking(), [conversationId]);
@@ -529,6 +530,7 @@ export function ChatView({
       onAttach={(list) => void files.add(list)}
       hasAttachments={files.ready.length > 0}
       skills={skillsQ.data?.filter((s) => s.enabled)}
+      workflows={workflowsQ.data?.filter((w) => !w.error)}
       tools={
         <ToolsMenu
           web={{

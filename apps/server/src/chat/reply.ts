@@ -16,6 +16,8 @@ import {
   type ReplyParams,
   type ServerChatEvent,
   type ChatEvent,
+  type ToolDef,
+  type ToolCallRecord,
   type AttachmentRef,
   type StopReason,
   type ToolCall,
@@ -41,7 +43,7 @@ import { pseudonymizedChat, type NameMap } from "../pseudonyms.ts";
 import { activeSearchProvider } from "../search.ts";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent } from "../usage.ts";
-import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, type ChatCtx, type ResolvedModel } from "./models.ts";
+import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, resolveModel, type ChatCtx, type ResolvedModel } from "./models.ts";
 import { WORKSPACE_TOOLS } from "../workspace.ts";
 import { overBudget } from "../guardrails.ts";
 import { costOf } from "../pricing.ts";
@@ -50,7 +52,9 @@ import { answerSkillRequest } from "./skillRequests.ts";
 import { openInbox, steerNote, type SteerInbox } from "./steering.ts";
 import { AgentRows, runToolCall, toolsForTurn, type ToolTurn } from "./toolRunner.ts";
 import { docSource, RETRIEVAL_TOOLS, type RetrievalScope } from "../retrieval.ts";
-import { runSubchat } from "./subchat.ts";
+import { pool, runSubchat } from "./subchat.ts";
+import { builtIns } from "../tools.ts";
+import { lines, parseInvocation, render, renderDeep, type StepOutput, type Workflow } from "../workflows.ts";
 
 export interface ReplyArgs {
   conversation: Conversation;
@@ -195,7 +199,7 @@ class ReplyTurn {
         ...(this.args.library ? ["library_search"] : []),
         ...(retrieval ? RETRIEVAL_TOOLS : []),
         // sub-chats for models that run our tool loop (agents have their own sub-agents)
-        ...(retrieval && !AGENT_PROVIDERS.has(this.providerType ?? "") ? ["delegate"] : []),
+        ...((retrieval || this.workspace) && !AGENT_PROVIDERS.has(this.providerType ?? "") ? ["delegate", "delegate_each"] : []),
         // agent mode for models that call tools (M22): the chat's folder is their workspace
         ...(this.workspace ? WORKSPACE_TOOLS : []),
       ],
@@ -205,6 +209,9 @@ class ReplyTurn {
     );
     this.retrieval = retrieval;
     store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));
+    // `/workflow name key=value…`: the workflow's steps run instead of a model answer (M22)
+    const invocation = parseInvocation(nodeText(this.args.userNode));
+    if (invocation) return this.finish(await this.runWorkflow(invocation, attachments), toolDefs);
     const pre = await presearch({
       message: nodeText(this.args.userNode),
       // models that call tools search the library themselves
@@ -220,6 +227,13 @@ class ReplyTurn {
     for (const d of this.contextArgs.turnDocs ?? []) if (d.kind === "open" && d.id && d.versionId) this.ctx.documents.setModelSeen(d.id, d.versionId);
 
     const answer = await this.rounds({ messages: assembled.messages, toolDefs, attachments, native, sources: pre.sources, sent, resume: this.resumeState(summary) });
+    await this.finish(answer, toolDefs);
+  }
+
+  /** Save the answer (with the notes of rules on it) and send it. */
+  private async finish(answer: Awaited<ReturnType<ReplyTurn["rounds"]>>, toolDefs: ToolDef[]): Promise<void> {
+    const { store } = this.ctx;
+    const send = this.send;
     const content: ContentPart[] = [];
     if (answer.sources) content.push(answer.sources);
     if (answer.thinking) content.push({ type: "thinking", text: answer.thinking });
@@ -231,6 +245,133 @@ class ReplyTurn {
     for (const firing of await this.ctx.hooks.afterAnswer({ conversation: this.conversation, nodeId: this.assistantNode.id, text })) content.push({ type: "rule", firing });
     const finished = store.finishNode(this.assistantNode.id, { content, usage: answer.usage, stopReason: answer.stopReason, error: answer.error, providerState: answer.providerState });
     await send({ type: "final", node: finished, conversation: store.getConversation(this.conversation.id) ?? this.conversation });
+  }
+
+  /**
+   * A workflow run (M22): its steps in order, each a row in the answer; prompt steps run as helpers with
+   * their own context (temperature 0, so a re-run does the same), tool steps through the usual policies,
+   * rules and guardrails. The last step's output is the answer.
+   */
+  private async runWorkflow(inv: { name: string; inputs: Record<string, string> }, attachments: AttachmentRef[]): Promise<Awaited<ReturnType<ReplyTurn["rounds"]>>> {
+    const { ctx, conversation, assistantNode, pseudo, send, signal } = this;
+    const { store, providers } = ctx;
+    const writer = new CanvasWriter({
+      documents: ctx.documents,
+      conversationId: conversation.id,
+      nodeId: assistantNode.id,
+      modelRef: this.args.rm.ref,
+      pathIds: new Set([...this.path.map((n) => n.id), assistantNode.id]),
+      send,
+      onCreate: () => undefined,
+      onChange: (id, versionId, content) => documentChanged(ctx, id, versionId, content),
+    });
+    const fail = async (message: string) => {
+      await send({ type: "done", stopReason: "error", error: message });
+      return { parts: writer.parts, usage: undefined, stopReason: "error" as StopReason, error: message, providerState: undefined, sources: null, thinking: "" };
+    };
+    let wf: Workflow;
+    try {
+      wf = ctx.workflows.get(inv.name, conversation.projectId ?? null);
+    } catch (err) {
+      return fail((err as Error).message);
+    }
+    const inputs: Record<string, string> = {};
+    for (const i of wf.inputs) {
+      const v = inv.inputs[i.name] ?? i.default;
+      if (v === undefined) return fail(`The workflow “${wf.title}” needs ${i.name}= (${i.description ?? "an input"}).`);
+      inputs[i.name] = v;
+    }
+    // the tools its steps name, and the reading tools for its helpers
+    const reading = [...(this.workspace ? ["list_files", "read_file", "search_files"] : []), ...(this.retrieval ? RETRIEVAL_TOOLS.filter((t) => !t.startsWith("save")) : [])];
+    const want = new Set([...wf.steps.flatMap((s) => (s.tool ? [s.tool] : (s.tools ?? reading))), ...reading]);
+    const defs = [...builtIns().filter((b) => want.has(b.def.name)).map((b) => b.def), ...ctx.mcp.defs(want), ...ctx.hooks.extraTools(want)];
+    const turn: ToolTurn = { ctx, conversation, toolDefs: defs, writer, send, signal, pseudo, attachments, sources: [], retrieval: this.retrieval ?? undefined, workspace: this.workspace ?? undefined };
+    const chatFor = async (ref: string) => {
+      const rm = await resolveModel(providers, ref);
+      const map = ctx.privacy(conversation, rm.providerId);
+      const chat = (r: ChatRequest, s: AbortSignal) => rm.provider.chat(r, s);
+      return { rm, chat: map ? pseudonymizedChat(chat, map) : chat };
+    };
+    const outputs: Record<string, StepOutput> = {};
+    const trace: NonNullable<ReplyParams["workflow"]>["steps"] = [];
+    const usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: this.args.rm.providerId, modelRef: this.args.rm.ref, billing: providers.billingOf(this.args.rm.providerId) };
+    const row = async (rec: ToolCallRecord) => {
+      const at = writer.parts.findIndex((p) => p.type === "tool_call" && p.call.id === rec.id);
+      if (at >= 0) writer.parts[at] = { type: "tool_call", call: rec };
+      else writer.parts.push({ type: "tool_call", call: rec });
+      await send({ type: "tool", call: { ...rec } });
+    };
+    try {
+      for (const [n, step] of wf.steps.entries()) {
+        if (signal.aborted) break;
+        const scope = { inputs, steps: outputs };
+        const items = step.each === undefined ? null : Array.isArray(step.each) ? step.each.map((x) => render(x, scope)) : lines(render(step.each, scope));
+        const label = `Step ${n + 1} of ${wf.steps.length} · ${step.id}`;
+        if (step.tool) {
+          // a tool step: through the usual policies, rules and guardrails (its own row)
+          const results: string[] = [];
+          for (const [i, item] of (items ?? [null]).entries()) {
+            const args = renderDeep(step.args ?? {}, { ...scope, item: item ?? undefined });
+            const id = `wf-${step.id}${items ? `-${i}` : ""}`;
+            const out = await runToolCall(turn, { id, name: step.tool, arguments: args });
+            const rec = writer.parts.findLast((p) => p.type === "tool_call" && p.call.id === id);
+            if (rec?.type === "tool_call") await row({ ...rec.call, summary: `${label}: ${rec.call.summary ?? step.tool}` });
+            if (out.isError && !items) throw new Error(`step ${step.id} failed: ${out.content.slice(0, 300)}`);
+            results.push(items ? `## ${item}\n${out.content}` : out.content);
+          }
+          outputs[step.id] = { output: results.join("\n\n") };
+          trace.push({ id: step.id, kind: "tool", ...(items ? { items: items.length } : {}) });
+        } else {
+          // a prompt step: a helper with its own context, the same every run (temperature 0)
+          const { rm, chat } = await chatFor(step.model ?? wf.model ?? this.args.rm.ref);
+          const stepDefs = defs.filter((d) => (step.tools ?? reading).includes(d.name));
+          const rec: ToolCallRecord = { id: `wf-${step.id}`, name: `workflow:${step.id}`, arguments: { prompt: step.prompt!.slice(0, 500), ...(items ? { items: items.length } : {}) }, status: "running", summary: `${label}…` };
+          await row(rec);
+          const t0 = performance.now();
+          const runOne = (task: string) =>
+            runSubchat({
+              chat,
+              request: { model: rm.modelId, options: { temperature: 0 } },
+              task,
+              toolDefs: stepDefs,
+              runTool: async (call) => {
+                const sub: ToolTurn = { ...turn, toolDefs: stepDefs, writer: { parts: [] } as unknown as ToolTurn["writer"], send: async () => undefined };
+                return runToolCall(sub, call);
+              },
+              signal,
+              onUsage: (u) => store.insertUsage(usageEvent({ ...usageBase, provider: rm.providerId, modelRef: rm.ref, billing: providers.billingOf(rm.providerId), kind: "tool_loop" }, u)),
+            });
+          let output: string;
+          let steps = 0;
+          if (items) {
+            const res = await pool(items, 3, async (item) => {
+              const r = await runOne(render(step.prompt!, { ...scope, item }));
+              steps += r.steps.length;
+              return `## ${item}\n${r.text}`;
+            });
+            output = res.join("\n\n");
+          } else {
+            const r = await runOne(render(step.prompt!, scope));
+            steps = r.steps.length;
+            output = r.text;
+          }
+          outputs[step.id] = { output };
+          trace.push({ id: step.id, kind: "prompt", ...(items ? { items: items.length } : {}) });
+          await row({ ...rec, status: "done", ms: Math.round(performance.now() - t0), result: output.slice(0, 4000), summary: `${label}: ${items ? `${items.length} items` : "done"}${steps ? ` · ${steps} tool call${steps === 1 ? "" : "s"}` : ""} (${rm.model.displayName ?? rm.ref})` });
+        }
+      }
+    } catch (err) {
+      return fail((err as Error).message);
+    }
+    store.setNodeParams(assistantNode.id, { ...this.params(defs.map((d) => d.name)), workflow: { name: wf.name, inputs, steps: trace } });
+    const last = outputs[wf.steps.at(-1)!.id]?.output ?? "";
+    const text = await writer.feed(last);
+    if (text) await send({ type: "text_delta", text });
+    const rest = await writer.finish();
+    if (rest) await send({ type: "text_delta", text: rest });
+    const stopReason: StopReason = signal.aborted ? "aborted" : "end";
+    await send({ type: "done", stopReason });
+    return { parts: writer.parts, usage: undefined, stopReason, error: undefined, providerState: undefined, sources: null, thinking: "" };
   }
 
   /**

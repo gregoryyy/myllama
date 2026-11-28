@@ -11,6 +11,7 @@ import type {
   PseudonymSuggestion,
   FoundName,
   FeatureInfo,
+  WorkflowInfo,
   RetrievalMode,
   ApiInfo,
   RuleInfo,
@@ -123,6 +124,7 @@ export const api = {
   keepNode: (nodeId: string, kept: boolean) => request<MessageNode>(`/api/nodes/${nodeId}/keep`, json("PUT", { kept })),
   searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
   rules: () => request<RuleInfo>("/api/rules"),
+  workflows: (projectId?: string | null) => request<WorkflowInfo[]>(`/api/workflows${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
   apis: () => request<{ file: string; error: string | null; apis: ApiInfo[] }>("/api/apis"),
   saveApi: (body: { name: string; spec: string; baseUrl?: string | null; auth?: { type: ApiInfo["auth"]; name?: string }; key?: string }) =>
     request<{ file: string; error: string | null; apis: ApiInfo[] }>("/api/apis", json("POST", body)),

@@ -43,6 +43,8 @@ interface Props {
   tools?: ReactNode;
   /** skills for `/skill name` (suggested while typing it) */
   skills?: Array<{ name: string; description: string }>;
+  /** workflows for `/workflow name` (suggested while typing it) */
+  workflows?: Array<{ name: string; title: string; description?: string; inputs: Array<{ name: string; default?: string }> }>;
   /** while an answer runs: send the text after it (Enter) */
   onQueue?: () => void;
   /** while an answer runs: add the text to it (⌘/Ctrl+Enter) */
@@ -51,6 +53,12 @@ interface Props {
   queued?: ReactNode;
   /** the Compare control (other models answering side by side) */
   compare?: ReactNode;
+}
+
+/** `/wo…`, `/workflow na…` at the start: the part of a workflow name typed so far */
+function workflowQuery(v: string): string | null {
+  const m = /^\/w(?:o(?:r(?:k(?:f(?:l(?:o(?:w)?)?)?)?)?)?)?$/.exec(v) ?? /^\/workflow\s+([\w-]*)$/.exec(v);
+  return m ? (m[1] ?? "") : null;
 }
 
 /** `/`, `/sk…`, `/skill par…` at the start: the part of a skill name typed so far */
@@ -97,19 +105,32 @@ export function Composer(p: Props) {
   };
 
   const sq = p.skills?.length ? skillQuery(p.value) : null;
-  const matches =
-    sq === null
+  const wq = p.workflows?.length ? workflowQuery(p.value) : null;
+  // skills and workflows share the list: `/skill name` and `/workflow name key=default…`
+  const matches = [
+    ...(sq === null
       ? []
       : (p.skills ?? [])
           .filter((s) => s.name.includes(sq.toLowerCase()))
           .sort((a, b) => Number(!a.name.startsWith(sq.toLowerCase())) - Number(!b.name.startsWith(sq.toLowerCase())))
-          .slice(0, 8);
+          .map((s) => ({ name: s.name, description: s.description, insert: `/skill ${s.name} `, label: `/skill ${s.name}` }))),
+    ...(wq === null
+      ? []
+      : (p.workflows ?? [])
+          .filter((w) => w.name.includes(wq.toLowerCase()))
+          .map((w) => ({
+            name: w.name,
+            description: w.description ?? w.title,
+            insert: `/workflow ${w.name} ${w.inputs.map((i) => `${i.name}=${i.default ?? ""}`).join(" ")}`.trimEnd() + " ",
+            label: `/workflow ${w.name}`,
+          }))),
+  ].slice(0, 8);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const showSkills = matches.length > 0 && dismissed !== p.value;
   useEffect(() => setPick(0), [sq]);
-  const choose = (name: string) => {
-    p.onChange(`/skill ${name} `);
+  const choose = (insert: string) => {
+    p.onChange(insert);
     ref.current?.focus();
   };
 
@@ -132,19 +153,19 @@ export function Composer(p: Props) {
           aria-label="Skills"
           className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <div className="px-2 py-1 text-xs text-neutral-500">Use a skill for this message</div>
+          <div className="px-2 py-1 text-xs text-neutral-500">{wq !== null && sq === null ? "Run a workflow" : "Use a skill or run a workflow"}</div>
           {matches.map((s, i) => (
             <button
-              key={s.name}
+              key={s.label}
               type="button"
               role="option"
               aria-selected={i === pick}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(s.name)}
+              onClick={() => choose(s.insert)}
               onMouseEnter={() => setPick(i)}
               className={`flex w-full flex-col items-start rounded-lg px-2 py-1.5 text-left ${i === pick ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
             >
-              <span className="font-medium">/skill {s.name}</span>
+              <span className="font-medium">{s.label}</span>
               <span className="line-clamp-1 text-xs text-neutral-500">{s.description}</span>
             </button>
           ))}
@@ -185,7 +206,7 @@ export function Composer(p: Props) {
               }
               if (e.key === "Enter" || e.key === "Tab") {
                 e.preventDefault();
-                choose(matches[pick]?.name ?? matches[0]!.name);
+                choose(matches[pick]?.insert ?? matches[0]!.insert);
                 return;
               }
               if (e.key === "Escape") {
