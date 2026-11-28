@@ -17,6 +17,7 @@
 import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
+import { TextBreaks } from "./textBreaks.ts";
 import type { AccountInfo, HookJSONOutput, ModelInfo as SdkModelInfo, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, ToolCallRecord, WebSource } from "@myllama/core";
 import { HOST_SERVER, hostMcpServer } from "./hostMcp.ts";
@@ -363,6 +364,7 @@ export class ClaudeCodeProvider implements Provider {
     };
 
     let streamedText = false;
+    const breaks = new TextBreaks();
     let finalText = "";
     let error: string | undefined;
     let stopReason: StopReason = "end";
@@ -392,6 +394,7 @@ export class ClaudeCodeProvider implements Provider {
               const u = ev.message.usage as { input_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
               firstContext = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) || undefined;
             }
+            if (ev.type === "content_block_start" && ev.content_block.type !== "text" && ev.content_block.type !== "thinking") breaks.interrupt();
             if (ev.type === "content_block_start" && ev.content_block.type === "tool_use" && !ev.content_block.name.startsWith(hostPrefix)) {
               toolInput.set(ev.index, { id: ev.content_block.id, name: ev.content_block.name, json: "" });
             } else if (ev.type === "content_block_delta" && ev.delta.type === "input_json_delta" && toolInput.has(ev.index)) {
@@ -419,7 +422,7 @@ export class ClaudeCodeProvider implements Provider {
               if (ev.delta.type === "text_delta" && ev.delta.text) {
                 firstTokenAt ??= performance.now();
                 streamedText = true;
-                yield { type: "text_delta", text: ev.delta.text };
+                yield { type: "text_delta", text: breaks.text(ev.delta.text) };
               } else if (ev.delta.type === "thinking_delta" && ev.delta.thinking) {
                 firstTokenAt ??= performance.now();
                 yield { type: "thinking_delta", text: ev.delta.thinking };

@@ -5,6 +5,7 @@
 // here and can be overridden per model in models.yaml (contextWindow, effortLevels).
 import OpenAI from "openai";
 import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, Usage, WebSource } from "@myllama/core";
+import { TextBreaks } from "./textBreaks.ts";
 
 export interface OpenAIOptions {
   id?: string;
@@ -161,11 +162,15 @@ export class OpenAIProvider implements Provider {
     let error: string | undefined;
     let calledTools = false;
     const sources: WebSource[] = [];
+    const breaks = new TextBreaks();
     try {
       for await (const ev of stream) {
         switch (ev.type) {
           case "response.web_search_call.searching":
             yield { type: "search", status: "searching" };
+            break;
+          case "response.output_item.added":
+            if (ev.item.type !== "message" && ev.item.type !== "reasoning") breaks.interrupt();
             break;
           case "response.output_item.done":
             if (ev.item.type === "function_call") {
@@ -195,7 +200,7 @@ export class OpenAIProvider implements Provider {
           }
           case "response.output_text.delta":
             firstTokenAt ??= performance.now();
-            yield { type: "text_delta", text: ev.delta };
+            yield { type: "text_delta", text: breaks.text(ev.delta) };
             break;
           case "response.reasoning_summary_text.delta":
             firstTokenAt ??= performance.now();

@@ -9,9 +9,24 @@ import type { Store } from "./db.ts";
 
 const StarBody = z.object({ starred: z.boolean() });
 
+/** Markdown as plain text for a short preview: no markers, links as their text, no citation numbers. */
+export function plainText(md: string): string {
+  return md
+    .replace(/```[\s\S]*?```/g, " ") // code blocks
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ") // images
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1") // links → their text
+    .replace(/[ \t]*\[\d+(?:[,–-]\s*\d+)*\]/g, "") // citation markers [1], [2,3]
+    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "") // headings, quotes, list markers
+    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*$/gm, " ") // table rules
+    .replace(/\|/g, " ")
+    .replace(/(\*\*|__|~~|`)/g, "")
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s.,;:!?)]|$)/gm, "$1$2") // *emphasis*
+    .replace(/<[^>]+>/g, " ");
+}
+
 /** The first characters of a text, cut at a word, for the list. */
 function excerpt(text: string, max: number): string {
-  const t = text.replace(/\s+/g, " ").trim();
+  const t = plainText(text).replace(/\s+/g, " ").trim();
   if (t.length <= max) return t;
   const cut = t.slice(0, max);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 20)).trimEnd()}…`;

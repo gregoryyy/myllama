@@ -103,10 +103,17 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
   const calcActive = calculator.on && calculator.available;
   const mcpActive = mcp.available ? mcpServers.filter((s) => s.status === "ready" && mcp.on.includes(s.name)).map((s) => s.name) : [];
   const active = [webActive && "Web", libActive && "Library", calcActive && "Calculator", ...mcpActive].filter(Boolean) as string[];
+  const provider = searchProviderName(web.provider);
   const howLabel: Record<WebHow, string> = {
     native: `${web.nativeLabel ?? "the model's own search"}`,
-    model: `the model searches with ${web.provider ?? "your search provider"}`,
-    first: `search with ${web.provider ?? "your search provider"} first, then answer`,
+    model: `the model searches with ${provider}`,
+    first: `search with ${provider} first, then answer`,
+  };
+  // the same choices as a sentence, under the switch
+  const howSentence: Record<WebHow, string> = {
+    native: `The model searches with ${web.nativeLabel ?? "its provider's own search"}.`,
+    model: `The model searches with ${provider} when it needs to.`,
+    first: `myllama searches with ${provider} first, then the model answers.`,
   };
   const list = tools.data ?? [];
 
@@ -133,7 +140,7 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
         <div className="absolute bottom-full left-0 z-30 mb-2 w-[22rem] rounded-xl border border-neutral-200 bg-white p-2 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
           <Row
             title="Web search"
-            detail={web.how ? `Using ${howLabel[web.how]}.` : "No search provider is set up (Settings → Search)."}
+            detail={web.how ? howSentence[web.how] : "No search provider is set up (Settings → Search)."}
             control={<Switch className="mt-0.5" on={webActive} onChange={web.onChange} disabled={!web.how} label="Web search" />}
           >
             {web.on && web.modes.length > 1 && (
@@ -314,4 +321,12 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
       )}
     </div>
   );
+}
+
+const SEARCH_PROVIDER_NAMES: Record<string, string> = { searxng: "SearXNG", brave: "Brave", tavily: "Tavily", duckduckgo: "DuckDuckGo", wikipedia: "Wikipedia" };
+
+/** A search provider's name as written ("duckduckgo" → "DuckDuckGo"). */
+function searchProviderName(id: string | null | undefined): string {
+  if (!id) return "your search provider";
+  return SEARCH_PROVIDER_NAMES[id.toLowerCase()] ?? id;
 }

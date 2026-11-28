@@ -599,7 +599,7 @@ export function AssistantMessage(p: AssistantProps) {
         </div>
       )}
       {!p.streaming && (
-        <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
+        <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
           <Siblings nav={p.siblings} />
           {p.text && <CopyIcon text={p.text} />}
           {p.text && (

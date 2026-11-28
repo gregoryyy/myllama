@@ -8,6 +8,7 @@
 //   allowed and avoids the history-editing check when a chat mixes models.
 // - Refusal fallbacks (server-side, beta) for the models that support them, when enabled.
 import Anthropic from "@anthropic-ai/sdk";
+import { TextBreaks } from "./textBreaks.ts";
 import type {
   ChatMessage, ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
 
@@ -190,6 +191,7 @@ export class AnthropicProvider implements Provider {
             )
           : this.client.messages.stream({ ...params, messages: turn }, { signal });
 
+        const breaks = new TextBreaks();
         for await (const ev of stream as AsyncIterable<Anthropic.RawMessageStreamEvent>) {
           switch (ev.type) {
             case "message_start": {
@@ -201,6 +203,7 @@ export class AnthropicProvider implements Provider {
             }
             case "content_block_start": {
               const b = ev.content_block as { type: string; name?: string; content?: unknown; id?: string };
+              if (b.type !== "text" && b.type !== "thinking" && b.type !== "redacted_thinking") breaks.interrupt();
               if (b.type === "tool_use" && b.name) clientTools.set(ev.index, { id: b.id ?? "", name: b.name, json: "" });
               else if (b.type === "server_tool_use" && b.name === "web_search") toolInput.set(ev.index, "");
               else if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
@@ -218,7 +221,7 @@ export class AnthropicProvider implements Provider {
             case "content_block_delta":
               if (ev.delta.type === "text_delta" && ev.delta.text) {
                 firstTokenAt ??= performance.now();
-                yield { type: "text_delta", text: ev.delta.text };
+                yield { type: "text_delta", text: breaks.text(ev.delta.text) };
               } else if (ev.delta.type === "thinking_delta" && ev.delta.thinking) {
                 firstTokenAt ??= performance.now();
                 yield { type: "thinking_delta", text: ev.delta.thinking };
