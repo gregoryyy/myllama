@@ -356,8 +356,8 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
             <p className="text-sm text-neutral-500">
               Uses your Codex login (ChatGPT plan), not an API key, so answers count toward your plan's Codex limits. Install it with{" "}
               <code>npm install -g @openai/codex</code> and run <code>codex login</code>. In a chat it runs in a read-only sandbox; with Agent on, it edits files
-              inside the chat's folder (no network) without asking per command, and myllama shows each command and change. myllama's tools aren't offered to
-              Codex yet.
+              inside the chat's folder (no network) without asking per command, and myllama shows each command and change. myllama's own tools (library,
+              skills, your MCP servers) are offered to it like to Claude, each call approved by myllama.
             </p>
           )}
           {p.type === "anthropic" && (

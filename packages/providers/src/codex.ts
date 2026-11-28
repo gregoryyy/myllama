@@ -16,7 +16,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Codex, type CodexOptions as SdkOptions, type ModelReasoningEffort, type ThreadEvent, type ThreadItem, type ThreadOptions } from "@openai/codex-sdk";
 import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, ToolCallRecord } from "@myllama/core";
+import { randomUUID } from "node:crypto";
 import { transcriptPrompt } from "./claudeCode.ts";
+import { HOST_SERVER, serveHostTools } from "./hostMcp.ts";
 
 export interface CodexProviderOptions {
   id?: string;
@@ -177,7 +179,7 @@ export class CodexProvider implements Provider {
         capabilities: {
           chat: true,
           vision: (m.input_modalities ?? []).includes("image"),
-          tools: false, // myllama's tools can't reach `codex exec` yet
+          tools: true, // myllama's tools, over a loopback MCP endpoint per answer
           nativeWebSearch: m.supports_search_tool !== false,
           thinking: true,
           embedding: false,
@@ -206,10 +208,18 @@ export class CodexProvider implements Provider {
       /* effort as asked */
     }
     const bin = await this.binary();
+    // myllama's tools (library, skills, MCP servers…): Codex only takes MCP servers by URL, so they're
+    // served for this answer on a private loopback endpoint; the host runs and approves each call
+    const host = req.hostTools?.defs.length ? await serveHostTools(req.hostTools, randomUUID) : null;
     const sdkOpts: SdkOptions = {
       ...(bin ? { codexPathOverride: bin } : {}),
       env: cleanEnv(),
-      config: { developer_instructions: [agent ? AGENT_PROMPT : `${DEFAULT_SYSTEM} ${CHAT_MODE}`, system || null].filter(Boolean).join("\n\n") },
+      config: {
+        developer_instructions: [agent ? AGENT_PROMPT : `${DEFAULT_SYSTEM} ${CHAT_MODE}`, system || null].filter(Boolean).join("\n\n"),
+        // Codex asks for MCP tools by default (refused with approvalPolicy "never"); myllama approves each
+        // call itself, by the tool's own policy
+        ...(host ? { mcp_servers: { [HOST_SERVER]: { url: host.url, tool_timeout_sec: 900, default_tools_approval_mode: "approve" } } } : {}),
+      },
     };
     const codex = this.opts.codex ? this.opts.codex(sdkOpts) : new Codex(sdkOpts);
     mkdirSync(this.opts.cwd, { recursive: true });
@@ -275,6 +285,9 @@ export class CodexProvider implements Provider {
               if (ev.type === "item.started") yield { type: "search", status: "searching", query: item.query };
             } else if (item.type === "error") {
               /* non-fatal notices */
+            } else if (item.type === "mcp_tool_call" && item.server === HOST_SERVER) {
+              // myllama's own tool: the host shows and records the call
+              multi = true;
             } else {
               const rec = itemRecord(item, done);
               if (rec) {
@@ -307,6 +320,7 @@ export class CodexProvider implements Provider {
       if (ok) break;
     }
     if (imageDir) rmSync(imageDir, { recursive: true, force: true });
+    await host?.close();
     if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
 
     const ended = performance.now();

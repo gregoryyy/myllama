@@ -139,8 +139,11 @@ as "subscription".
   prompt as Codex's developer instructions. Models and effort levels come from `codex debug models`.
 - **History:** each path has a Codex thread. A follow-up resumes the thread; a retry, edit or branch
   can't fork a Codex thread, so it starts a new one with the history as a transcript.
-- myllama's tools (library, skills, MCP servers) aren't offered to Codex yet; skills work through the
-  `LOAD_SKILL` reply. `providers.yaml` → `codex: { binary: /path/to/codex }` picks the binary.
+- **myllama's tools** (library, skills, calculator, web search, your MCP servers) work as they do for
+  Claude: Codex only connects to MCP servers by URL, so for each answer myllama serves the tools on a
+  private loopback address (random port and path, closed when the answer ends). Each call is approved
+  by myllama under that tool's policy and shows in the answer.
+- `providers.yaml` → `codex: { binary: /path/to/codex }` picks the binary.
 
 ## Agent mode
 
@@ -329,8 +332,8 @@ The composer's **Tools** menu has a switch each for **Web search**, the **Librar
 *run* right away, *ask first* (Allow / Deny in the answer), or be *off*; you set this in the same
 menu. Every call shows in the answer, and you can expand it to see what the model got back. An
 answer stops calling tools after 8 rounds and then answers from what it has. Claude on the
-subscription calls them through an in-process MCP server; Codex can't call them yet and gets library
-passages with the message.
+subscription calls them through an in-process MCP server, Codex through a loopback MCP endpoint for
+the answer.
 
 ## Skills
 
@@ -511,8 +514,8 @@ config.example      sample ~/.myllama files
 - MCP: tools only. MCP resources, prompts, sampling and OAuth sign-in aren't built (HTTP servers that
   need OAuth can use a token header instead).
 - Codex: answers arrive per message rather than token by token (`codex exec` reports whole messages),
-  myllama's tools aren't offered to it, and agent mode can't ask before a command (the sandbox is the
-  limit). Codex reads your `~/.codex/config.toml`, including its MCP servers.
+  and agent mode can't ask before a command (the sandbox is the limit). Codex reads your
+  `~/.codex/config.toml`, including its MCP servers.
 - Deep research: it runs on the chat's model (no separate cheaper worker model yet), the optional
   review pass (checking every claim) isn't automatic (use **Check claims** on the answer), and the
   clarifying questions step isn't built.

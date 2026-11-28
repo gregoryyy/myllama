@@ -256,7 +256,12 @@ matched to the streamed `tool_use` by `toolUseID`. After M12 the agent's tool se
 on Haiku, the first call's context went from 35.2k (the full `claude_code` preset) to 9.0k, keeping
 Claude Code's own system prompt (a short custom prompt would save another 3k but lose its guidance). Its own tool calls are reported as `agent_tool`
 events (started on `content_block_stop`, finished from the `tool_result`). Sessions carry the folder in
-provider state and resume only in the same folder. Codex uses `@openai/codex-sdk` with the installed
+provider state and resume only in the same folder. Codex gets the same host tools: `codex exec` only
+takes MCP servers by URL, so `serveHostTools` runs the host MCP server over streamable HTTP on
+127.0.0.1 (random port, secret path, stateless) for the answer and passes it as
+`mcp_servers.myllama` with `default_tools_approval_mode = "approve"` (Codex would otherwise ask, and
+with `approvalPolicy: never` refuse); myllama's own policy approves each call. Codex's
+`mcp_tool_call` items for that server aren't shown again. Codex uses `@openai/codex-sdk` with the installed
 binary: models from `codex debug models`, `read-only` sandbox in chat mode, `workspace-write` (no
 network, `approvalPolicy: never`) in agent mode, myllama's system prompt as `developer_instructions`.
 `codex exec` has no approval callback and no token deltas, so Codex rows are reported after the fact

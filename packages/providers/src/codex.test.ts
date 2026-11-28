@@ -152,3 +152,29 @@ describe("CodexProvider", () => {
     expect(codexEffort(undefined, [])).toBeUndefined();
   });
 });
+
+describe("CodexProvider with myllama's tools", () => {
+  it("points Codex at a loopback MCP endpoint for the answer and leaves the rows to the host", async () => {
+    const runs: Run[] = [];
+    const p = fake(
+      () => [
+        { type: "item.completed", item: { id: "t1", type: "mcp_tool_call", server: "myllama", tool: "calculator", arguments: { expression: "2+2" }, status: "completed" } },
+        { type: "item.completed", item: { id: "t2", type: "mcp_tool_call", server: "rea", tool: "x", arguments: {}, status: "completed" } },
+        done("m", "4"),
+        usage,
+      ],
+      runs,
+    );
+    const evs = await collect(
+      p.chat({ model: "gpt-5.5", messages: history, hostTools: { defs: [{ name: "calculator", description: "math", parameters: { type: "object" } }], run: async () => ({ content: "4" }) } }, new AbortController().signal),
+    );
+    const servers = runs[0]!.sdk.config?.mcp_servers as Record<string, { url: string; default_tools_approval_mode: string }>;
+    expect(servers.myllama!.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/.+\/mcp$/);
+    expect(servers.myllama!.default_tools_approval_mode).toBe("approve");
+    // the endpoint is gone after the answer
+    await expect(fetch(servers.myllama!.url, { method: "POST" })).rejects.toThrow();
+    // the user's own Codex MCP servers still show as rows; myllama's are shown by the host
+    expect(evs.flatMap((e) => (e.type === "agent_tool" ? [e.call.name] : []))).toEqual(["rea · x"]);
+    expect((await p.listModels())[0]!.capabilities.tools).toBe(true);
+  });
+});
