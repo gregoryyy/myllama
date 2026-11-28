@@ -341,7 +341,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
 
 /** Providers whose next turn resumes a session that keeps earlier thinking (so it counts as input). */
 export function keepsThinking(providerType: string | undefined): boolean {
-  return providerType === "claude-code" || providerType === "codex";
+  return providerType === "claude-code" || providerType === "codex" || providerType === "vibe";
 }
 
 /** Total heuristic tokens of an assembled context. */
@@ -365,7 +365,9 @@ export function overheadLabel(providerType: string | undefined): string {
     ? "Claude Code's own prompt and tools"
     : providerType === "codex"
       ? "Codex's own prompt and tools"
-      : "Added by the provider (templates, tools)";
+      : providerType === "vibe"
+        ? "Vibe's own prompt and tools"
+        : "Added by the provider (templates, tools)";
 }
 
 export function heuristicTotal(a: Assembled): number {
@@ -674,7 +676,7 @@ export class ContextService {
         args.draft ?? (path.at(-1)?.role === "user" ? nodeText(path.at(-1)!) : null),
       ),
     });
-    const agent = !!conv?.agent && ["claude-code", "codex"].includes(this.deps.providers.typeOf(model.provider) ?? "");
+    const agent = !!conv?.agent && ["claude-code", "codex", "vibe"].includes(this.deps.providers.typeOf(model.provider) ?? "");
     const pseudo = this.deps.privacy?.(conv ?? { projectId: args.projectId ?? null, pseudonymize: args.pseudonymize ?? null, mask: args.mask ?? null }, model.provider) ?? null;
     const [measured, win] = await Promise.all([this.measure(assembled, model, provider, { agent }), this.windowInfo(model, provider)]);
     const segments: ContextSegment[] = assembled.segments.map((s) => ({

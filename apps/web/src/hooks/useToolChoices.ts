@@ -51,7 +51,7 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
   /** models that can work in a folder (agent mode) */
   const agentCapable = (ref: ModelRef) => {
     const p = chatModels.find((x) => x.ref === ref)?.provider;
-    return p === "claude-code" || p === "codex";
+    return p === "claude-code" || p === "codex" || p === "vibe";
   };
   const webModesFor = (ref: ModelRef): WebHow[] => {
     const a = abilities(ref);

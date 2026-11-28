@@ -10,7 +10,7 @@ import { webSearch } from "@myllama/search";
 import { searchSettings, searchView } from "./search.ts";
 import { SECRET_NAME, type Secrets } from "./secrets.ts";
 
-const KEYED_TYPES = new Set(["anthropic", "openai"]);
+const KEYED_TYPES = new Set(["anthropic", "openai", "mistral"]);
 const KEYCHAIN_REF = /^\$\{keychain:([a-z0-9][a-z0-9_-]*)\}$/;
 
 const Op = z.union([

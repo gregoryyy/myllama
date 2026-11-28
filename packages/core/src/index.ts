@@ -583,7 +583,7 @@ export interface SecretStatus {
 
 export interface ProviderSettingsView {
   id: string;
-  type: "ollama" | "anthropic" | "openai" | "claude-code" | "codex";
+  type: "ollama" | "anthropic" | "openai" | "mistral" | "claude-code" | "codex" | "vibe";
   enabled: boolean;
   baseUrl?: string;
   /** "responses" | "chat" for openai-type providers */

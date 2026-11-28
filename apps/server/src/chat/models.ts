@@ -20,7 +20,7 @@ import { HttpError } from "./http.ts";
 export const MAX_TOOL_ROUNDS = 8;
 
 /** Providers that run their own tool loop: myllama's tools go to them as host tools. */
-export const AGENT_PROVIDERS = new Set(["claude-code", "codex"]);
+export const AGENT_PROVIDERS = new Set(["claude-code", "codex", "vibe"]);
 
 export interface ChatCtx {
   store: Store;

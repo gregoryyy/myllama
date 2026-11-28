@@ -255,8 +255,8 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
   const set = (path: (string | number)[], value: unknown) =>
     run(() => api.patchSettings("providers", [value === undefined ? { path: ["providers", p.id, ...path], delete: true } : { path: ["providers", p.id, ...path], value }]));
   const keyStatus = keyStatusText(p, backend);
-  const showBaseUrl = p.type === "ollama" || p.type === "openai" || !!p.baseUrl;
-  const supported = ["ollama", "anthropic", "openai", "claude-code", "codex"].includes(p.type);
+  const showBaseUrl = p.type === "ollama" || p.type === "openai" || p.type === "mistral" || !!p.baseUrl;
+  const supported = ["ollama", "anthropic", "openai", "mistral", "claude-code", "codex", "vibe"].includes(p.type);
 
   const runTest = async () => {
     setTesting(true);
@@ -293,12 +293,21 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
       {supported && p.enabled && (
         <div className="mt-4 space-y-3">
           {showBaseUrl && (
-            <Field label="Base URL" description={p.type === "ollama" ? "Where Ollama listens." : p.builtIn ? "Leave empty for api.openai.com." : "The server's OpenAI-compatible endpoint."}>
+            <Field label="Base URL" description={
+                p.type === "ollama"
+                  ? "Where Ollama listens."
+                  : p.type === "mistral"
+                    ? "Leave empty for api.mistral.ai; https://api.eu.mistral.ai for the EU endpoint."
+                    : p.builtIn
+                      ? "Leave empty for api.openai.com."
+                      : "The server's OpenAI-compatible endpoint."
+              }
+            >
               <CommitInput
                 ariaLabel={`${p.id} base URL`}
                 type="url"
                 value={p.baseUrl ?? ""}
-                placeholder={p.type === "ollama" ? "http://127.0.0.1:11434" : "https://api.openai.com/v1"}
+                placeholder={p.type === "ollama" ? "http://127.0.0.1:11434" : p.type === "mistral" ? "https://api.mistral.ai" : "https://api.openai.com/v1"}
                 onCommit={(v) => void set(["baseUrl"], v.trim() || undefined)}
               />
             </Field>
@@ -357,6 +366,21 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
               <code>npm install -g @openai/codex</code> and run <code>codex login</code>. In a chat it runs in a read-only sandbox; with Agent on, it edits files
               inside the chat's folder (no network) without asking per command, and myllama shows each command and change. myllama's own tools (library,
               skills, your MCP servers) are offered to it like to Claude, each call approved by myllama.
+            </p>
+          )}
+          {p.type === "vibe" && (
+            <p className="text-sm text-neutral-500">
+              Uses your Mistral Vibe login (Le Chat Pro or Team), not an API key, so answers count toward your plan's limits. Install it with{" "}
+              <code>uv tool install --python 3.14 mistral-vibe</code> and run <code>vibe</code> once to sign in. Answers arrive in one piece when Vibe is done.
+              In a chat Vibe's own tools are off; with Agent on it works in the chat's folder, and since nobody can approve a call while it runs, calls that need
+              approval are denied and listed in the answer ("ask"), or file edits are let through ("edits"). myllama's own tools (library, skills, your MCP
+              servers) are offered to it through Vibe's agent socket. Models: <code>default</code> is Vibe's own choice; add aliases under{" "}
+              <code>models:</code> in providers.yaml.
+            </p>
+          )}
+          {p.type === "mistral" && (
+            <p className="text-sm text-neutral-500">
+              Mistral's API (La Plateforme), billed per token. Prices aren't built in: add them per model in models.yaml (<code>pricing:</code>) to see costs in Stats.
             </p>
           )}
           {p.type === "anthropic" && (

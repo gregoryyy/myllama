@@ -125,10 +125,10 @@ export const ConfigSchema = z.looseObject({
     .meta({ title: "Canvas" }),
 });
 
-const BUILT_IN_IDS = new Set(["ollama", "anthropic", "openai", "claude-code", "codex"]);
+const BUILT_IN_IDS = new Set(["ollama", "anthropic", "openai", "mistral", "claude-code", "codex", "vibe"]);
 
 const ProviderEntry = z.looseObject({
-  /** required for added providers; built-ins (ollama, anthropic, openai) may override just some fields */
+  /** required for added providers; built-ins (ollama, anthropic, openai, mistral…) may override just some fields */
   type: z.string().min(1).optional(),
   enabled: z.boolean().optional(),
   baseUrl: z.string().url().optional(),
@@ -143,7 +143,7 @@ export const ProvidersSchema = z.looseObject({
     .prefault({})
     .superRefine((providers, ctx) => {
       for (const [id, p] of Object.entries(providers)) {
-        if (!BUILT_IN_IDS.has(id) && !p.type) ctx.addIssue({ code: "custom", path: [id, "type"], message: "type is required (ollama, anthropic or openai)" });
+        if (!BUILT_IN_IDS.has(id) && !p.type) ctx.addIssue({ code: "custom", path: [id, "type"], message: "type is required (ollama, anthropic, openai or mistral)" });
       }
     }),
 });
@@ -228,10 +228,13 @@ function builtInProviders(): Record<string, z.infer<typeof ProviderEntry>> {
     ollama: { type: "ollama", enabled: true, baseUrl: normalizeOllamaHost(process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434") },
     anthropic: { type: "anthropic", enabled: true, apiKey: "${keychain:anthropic}", refusalFallbacks: "default", promptCaching: true },
     openai: { type: "openai", enabled: true, apiKey: "${keychain:openai}", api: "responses" },
+    mistral: { type: "mistral", enabled: true, apiKey: "${keychain:mistral}" },
     // Claude through the local Claude Code login (claude.ai subscription); chat mode only
     "claude-code": { type: "claude-code", enabled: true },
     // Codex through the local `codex` login (ChatGPT plan)
     codex: { type: "codex", enabled: true },
+    // Mistral through the local `vibe` login (Le Chat Pro/Team plan)
+    vibe: { type: "vibe", enabled: true, models: ["mistral-medium-3.5"] },
   };
 }
 

@@ -5,7 +5,8 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are built, plus privacy
-(pseudonymization and masking, §5.5a) and the changes listed after M12. The sections describe the
+(pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
+changes listed after M12. The sections describe the
 design; *As built* notes record where the implementation chose differently or went further. README.md
 is the user's guide.
 
@@ -62,8 +63,10 @@ flowchart LR
     Ollama[(Ollama :11434)]
     Anth[Anthropic Messages API]
     OAI[OpenAI Responses / Chat API]
+    Mis[Mistral API]
     CC[Claude Code via Agent SDK]
     Cx[Codex via Codex SDK]
+    Vb[Mistral Vibe CLI]
   end
 
   subgraph Py["py-worker (Python, optional)"]
@@ -100,7 +103,8 @@ flowchart LR
 | Python worker | FastAPI on a Unix socket, managed by the server; `uv` for env | best document extraction libs are Python |
 | Extraction libs | `pymupdf4llm` (PDF text and tables), `markitdown` (Office), `ocrmac` (Apple Vision OCR for scans); web pages are read by the server's own HTML-to-text | quality first, fast fallback second |
 | Embeddings | Ollama `/api/embed` (e.g. `qwen3-embedding:0.6b`; the first installed embedding model by default) | offline by default |
-| Agents and MCP | `@anthropic-ai/claude-agent-sdk` (Claude subscription), `@openai/codex-sdk` (Codex), `@modelcontextprotocol/sdk` (MCP client and the host-tool servers) | §3.5, §5.5 |
+| Provider SDKs | `@anthropic-ai/sdk`, `openai`, `@mistralai/mistralai` (APIs); `@anthropic-ai/claude-agent-sdk` (Claude subscription), `@openai/codex-sdk` (Codex); the `vibe` CLI run headless (Mistral subscription) | §3 |
+| MCP | `@modelcontextprotocol/sdk` (MCP client and the host-tool servers) | §5.5 |
 | Packaging | `pnpm dev` (server + Vite) or `pnpm start` (build, then the server serves the UI); a `myllama` CLI and a Tauri shell are not built | the browser is the app first |
 
 The Python worker is **optional**: without it, extraction falls back to TypeScript (`pdfjs-dist`,
@@ -136,7 +140,7 @@ nothing outside it needed them.
 |---|---|
 | Chat | `chat/handlers.ts` (endpoints), `chat/reply.ts` (one streamed reply: context and compaction, research, search first, the model's rounds), `chat/toolRunner.ts` (tools for the turn, running a call, an agent's rows and approvals), `chat/presearch.ts`, `chat/skillRequests.ts`, `chat/models.ts`, `chat/http.ts` |
 | Context | `context.ts` (assembly, meter, calibration), `compaction.ts` + `compactRoutes.ts` |
-| Providers | `providers.ts` (config → adapters, billing), `packages/providers` |
+| Providers | `providers.ts` (config → adapters, billing), `packages/providers`: `ollama.ts`, `anthropic.ts`, `openai.ts`, `mistral.ts`, `claudeCode.ts`, `codex.ts`, `vibe.ts`, `hostMcp.ts` (myllama's tools for agents) |
 | Tools | `tools.ts` (built-ins, approvals), `mcp.ts` + `mcpRoutes.ts`, `skills.ts` + `skillRoutes.ts`, `agentRoutes.ts` |
 | Documents | `documents.ts`, `canvasWriter.ts` + `docstream.ts` (the `<document>`/`<edit>` convention), `documentRoutes.ts`, `projectDocs.ts`, `files.ts` (in-app file editor) |
 | Knowledge | `uploads.ts` + `worker.ts` (extraction), `library.ts` + `chunk.ts` (index, hybrid search), `search.ts` + `pages.ts` (web), `citationCheck.ts` |
@@ -253,7 +257,24 @@ Official `openai` SDK, Responses API, streaming.
 - Also usable for **any OpenAI-compatible server** (LM Studio, vLLM, OpenRouter, llama.cpp) by
   adding another `openai`-type provider with a different `baseUrl` (Chat Completions mode).
 
-### 3.5 Subscriptions: Claude Code and Codex on this machine
+### 3.4a Mistral API (added after M12)
+
+Official `@mistralai/mistralai` SDK, Chat Completions, streaming (`mistral.ts`; provider type
+`mistral`, key `${keychain:mistral}`, optional `baseUrl` such as `https://api.eu.mistral.ai`).
+
+- Models: `GET /v1/models` reports chat, function calling, vision, reasoning and the context length.
+  It lists each alias of a model as its own entry; `foldMistralModels` folds them into one model,
+  named by its `-latest` alias, and drops non-chat and deprecated models.
+- Reasoning: `reasoning_effort` (Off → `none`, Low/Medium/High as named, Max → `high`); the thinking
+  streams as `thinking` content chunks. A model that rejects the field (400/422) is asked again
+  without it, and remembered.
+- Tools (`tools`, `tool_choice`), images (`image_url` data URLs), usage from the final chunk.
+- No built-in prices (published prices differed between sources when this was built); models.yaml
+  `pricing:` prices any model for Stats.
+- Tested against a fake server (request shape, thinking/tool-call streaming, alias folding, the
+  effort retry, a rejected key); not yet against the live API.
+
+### 3.5 Subscriptions: Claude Code, Codex and Mistral Vibe on this machine
 
 These reuse the user's own logged-in CLI, so usage counts against their subscription instead of
 API billing. They are **agents**, not plain completion endpoints, which changes a few things.
@@ -267,6 +288,23 @@ API billing. They are **agents**, not plain completion endpoints, which changes 
 | Tools | **Chat mode** (default): built-in tools disabled, myllama tools exposed as an in-process MCP server. **Agent mode**: SDK's own tools (Read/Edit/Bash…) allowed, scoped to a chosen working directory, with myllama showing permission prompts | sandbox mode `read-only` in chat mode; `workspace-write` in agent mode |
 | Context | the agent manages its own window; myllama shows usage from the SDK's reported usage and disables myllama-side compaction (the agent compacts itself) | same |
 | AGENTS.md | passed as system prompt append; in agent mode the CLI also reads `CLAUDE.md` / `AGENTS.md` in the working directory natively | Codex reads `AGENTS.md` natively in the working directory |
+
+*Mistral Vibe (added after M12, `vibe.ts`, provider type `vibe`):* the `vibe` CLI with the Mistral
+account it is signed in with (Le Chat Pro/Team limits), run headless per answer:
+`vibe --prompt-file … --output text --output-dir … --system-prompt-file …` in `~/.myllama/vibe` (chat)
+or the agent's folder. `MISTRAL_API_KEY` is removed from its environment so it can't bill the API.
+
+| | Mistral Vibe |
+|---|---|
+| Detection | `vibe` on PATH (`vibe --version`); sign-in can't be checked headless, so a signed-out run fails with a hint |
+| Models | `default` (Vibe's own choice) plus aliases from providers.yaml `models:` (`--model`, only when a session starts); effort → `--thinking` |
+| Sessions | the run's `export.json` gives `session_id`, usage, steps and the outcome; the next turn passes `--resume` while the answer is still the session's latest, else a new session seeded with the transcript (also when a resume fails before answering) |
+| Tools | chat mode: `--disabled-tools '*'`, myllama's tools through the experimental agent socket (`--agent-socket`, a Unix socket myllama serves per run; `agent/initialize` declares them with `modelAccess: "direct"`, `tools/call` comes back to the host); agent mode: Vibe's own tools in the folder with `--approval-policy accept-edits` ("edits") or `ask` |
+| Approvals | a headless run can't ask: calls needing approval are denied, and the export's "Tool call denied" warnings are added to the answer |
+| Output | the reply arrives whole when the run ends (no token stream, no thinking, no per-call rows) |
+
+Built from Vibe 3.1.5's documented programmatic mode; tested with a fake `vibe` and a socket client
+acting as Vibe, not against an installed, signed-in Vibe yet.
 
 Status on this machine (checked 2026-11-28): `ollama` 0.40.x, `claude` 2.1.x and `codex` 0.172 are
 installed and logged in.
@@ -304,13 +342,13 @@ OpenAI consumer terms before relying on this; the providers are off by default a
 
 The composer shows one effort control; each adapter maps it.
 
-| myllama | Ollama (`think`) | Anthropic (`output_config.effort`) | OpenAI (`reasoning.effort`) | Claude Code / Codex |
-|---|---|---|---|---|
-| Off | `false` | `low` (thinking can't be disabled on current Claude models) | `minimal`/`none` if supported | lowest supported |
-| Low | `"low"` or `true` | `low` | `low` | low |
-| Medium | `"medium"` or `true` | `medium` | `medium` | medium |
-| High | `"high"` or `true` | `high` | `high` | high |
-| Max | `"high"` / `true` | `xhigh` or `max` | `high` / `xhigh` if supported | highest supported |
+| myllama | Ollama (`think`) | Anthropic (`output_config.effort`) | OpenAI (`reasoning.effort`) | Mistral (`reasoning_effort`) | Claude Code / Codex | Vibe (`--thinking`) |
+|---|---|---|---|---|---|---|
+| Off | `false` | `low` (thinking can't be disabled on current Claude models) | `minimal`/`none` if supported | `none` | lowest supported | `off` |
+| Low | `"low"` or `true` | `low` | `low` | `low` | low | `low` |
+| Medium | `"medium"` or `true` | `medium` | `medium` | `medium` | medium | `medium` |
+| High | `"high"` or `true` | `high` | `high` | `high` | high | `high` |
+| Max | `"high"` / `true` | `xhigh` or `max` | `high` / `xhigh` if supported | `high` | highest supported | `max` |
 
 Levels the selected model does not support are greyed out (from `capabilities.effortLevels`).
 Ollama models that report `thinking` but not levels get a simple on/off switch.
@@ -590,7 +628,12 @@ the same way. Tool calls arrive with placeholders: local tools (`read_attachment
 the placeholders (web search queries drop them), and results go back pseudonymized while the answer's
 rows show real names. Names are suggested by a local model only (`POST /api/pseudonyms/suggest`, in
 8k-character chunks, JSON reply, kept only when the name occurs in the text). Not covered: images,
-and files an agent (Claude Code, Codex) reads itself.
+and files an agent (Claude Code, Codex, Vibe) reads itself.
+
+In the chat header the **Mask** menu holds both switches, **Names** and **Identifiers**, each falling
+back to the project's default (the project page sets `pseudonymize` and `mask` for new chats); the
+button reads Mask, Names masked, IDs masked or Masked, and is highlighted only when an online model
+is chosen and something would be replaced.
 
 Pattern masking (`masking.ts`) runs before names: emails, phone numbers (7–15 digits, not dates, not
 the tail of an account number), IBANs (mod-97), card numbers (Luhn), optionally IPv4, and custom
@@ -1026,7 +1069,7 @@ against the default model's context window.
   AGENTS.md            # global system prompt
   projects/<slug>/...  # see §6.3 (project.yaml, AGENTS.md, prompts/, docs/, skills/)
   skills/<name>/SKILL.md
-  claude-code/ codex/  # empty working folders for the subscription providers' chat sessions
+  claude-code/ codex/ vibe/  # empty working folders for the subscription providers' chat sessions
   data/
     myllama.db         # conversations, nodes, documents + versions, usage events, library index,
                        #   research jobs, skill usage, masked values
@@ -1119,6 +1162,8 @@ All built and verified against their "done when" (see each section's *As built* 
 | Agent mode: Claude Code limited to its core tools (35k → 9k tokens per call) | §3.5 |
 | Codex gets myllama's tools through a loopback MCP endpoint | §3.5 |
 | Privacy: pseudonymized names and masked identifiers for online models | §5.5a |
+| Privacy: separate per-chat switches for names and identifiers (migration v16), project defaults for both | §5.5a |
+| Mistral: the API (`mistral`) and the Vibe subscription (`vibe`), with myllama's tools over Vibe's agent socket | §3.4a, §3.5 |
 | Refactor: the chat module split into `chat/`, shared helpers, the chat view split into hooks | §2.3 |
 
 ---

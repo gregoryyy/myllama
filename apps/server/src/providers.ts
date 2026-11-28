@@ -3,14 +3,16 @@
 // models.yaml overrides (context window, effort levels).
 import type { ModelInfo, Provider, ProviderStatus } from "@myllama/core";
 import { join } from "node:path";
-import { AnthropicProvider, ClaudeCodeProvider, CodexProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
+import { AnthropicProvider, ClaudeCodeProvider, CodexProvider, MistralProvider, OllamaProvider, OpenAIProvider, VibeProvider } from "@myllama/providers";
 import { builtInPricing, type Pricing } from "./pricing.ts";
 import { HOME, type AppConfig, type ModelOverride, type ProviderConfig } from "./config.ts";
 import type { Secrets } from "./secrets.ts";
 
 const TTL_MS: Record<string, number> = { ollama: 15_000 };
 const REMOTE_TTL_MS = 10 * 60_000;
-const SUPPORTED_TYPES = new Set(["ollama", "anthropic", "openai", "claude-code", "codex"]);
+const SUPPORTED_TYPES = new Set(["ollama", "anthropic", "openai", "mistral", "claude-code", "codex", "vibe"]);
+/** Providers that run on the user's own plan through a local CLI login. */
+export const SUBSCRIPTION_TYPES = new Set(["claude-code", "codex", "vibe"]);
 
 interface Entry {
   config: ProviderConfig;
@@ -51,6 +53,12 @@ export class Providers {
       const binary = typeof pc.options.binary === "string" && pc.options.binary ? pc.options.binary : undefined;
       return { config: pc, provider: new CodexProvider({ id: pc.id, cwd: join(HOME, "codex"), executable: binary }) };
     }
+    if (pc.type === "vibe") {
+      const binary = typeof pc.options.binary === "string" && pc.options.binary ? pc.options.binary : undefined;
+      const models = Array.isArray(pc.options.models) ? pc.options.models.filter((m): m is string => typeof m === "string" && !!m.trim()).map((m) => m.trim()) : undefined;
+      const contextWindow = typeof pc.options.contextWindow === "number" ? pc.options.contextWindow : undefined;
+      return { config: pc, provider: new VibeProvider({ id: pc.id, cwd: join(HOME, "vibe"), executable: binary, models, contextWindow }) };
+    }
 
     const key = this.secrets.resolve(pc.apiKey);
     if (pc.type === "anthropic") {
@@ -66,6 +74,10 @@ export class Providers {
         }),
       };
     }
+    if (pc.type === "mistral") {
+      if (!key.value) return { config: pc, provider: null, unavailable: "no API key" };
+      return { config: pc, provider: new MistralProvider({ id: pc.id, apiKey: key.value, baseUrl: pc.baseUrl }) };
+    }
     // openai: a key is required for api.openai.com; local compatible servers often need none
     if (!key.value && !pc.baseUrl) return { config: pc, provider: null, unavailable: "no API key" };
     return { config: pc, provider: new OpenAIProvider({ id: pc.id, apiKey: key.value ?? "", baseUrl: pc.baseUrl, api: pc.api }) };
@@ -79,11 +91,11 @@ export class Providers {
     return this.entries.get(id)?.config.type;
   }
 
-  /** "local" for Ollama and servers on this machine, "subscription" for Claude Code, "api" for paid APIs. */
+  /** "local" for Ollama and servers on this machine, "subscription" for Claude Code, Codex and Vibe, "api" for paid APIs. */
   billingOf(id: string): "local" | "api" | "subscription" {
     const c = this.entries.get(id)?.config;
     if (!c || c.type === "ollama") return "local";
-    if (c.type === "claude-code" || c.type === "codex") return "subscription";
+    if (SUBSCRIPTION_TYPES.has(c.type)) return "subscription";
     try {
       const host = c.baseUrl ? new URL(c.baseUrl).hostname : "";
       if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) return "local";

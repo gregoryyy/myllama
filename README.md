@@ -1,7 +1,7 @@
 # myllama
 
-A local chat app for Ollama, your Claude and Codex subscriptions (through Claude Code and the Codex
-CLI), Anthropic, OpenAI and OpenAI-compatible servers. Everything runs on this machine; state lives in
+A local chat app for Ollama, your Claude, Codex and Mistral subscriptions (through Claude Code, the
+Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-compatible servers. Everything runs on this machine; state lives in
 `~/.myllama/`. See [DESIGN.md](DESIGN.md) for the full design.
 
 **Status: all milestones in DESIGN.md (M1–M12) are built.** What it does:
@@ -17,7 +17,7 @@ CLI), Anthropic, OpenAI and OpenAI-compatible servers. Everything runs on this m
   by file and page.
 - **Files** (PDF, Office, images) attached to messages, **tools** with per-call approval,
   **skills** in the Claude Code format, and **MCP servers**.
-- **Agent mode**: Claude or Codex works in a folder you pick, with edits and commands shown (and, for
+- **Agent mode**: Claude, Codex or Mistral Vibe works in a folder you pick, with edits and commands shown (and, for
   Claude, approved) in the answer.
 - **Local models**: pull, inspect and manage Ollama models. **Stats**: tokens, cost, speed and
   budgets per model, project and chat.
@@ -27,8 +27,9 @@ CLI), Anthropic, OpenAI and OpenAI-compatible servers. Everything runs on this m
 - Node 24 or newer (uses the built-in `node:sqlite`)
 - pnpm
 - At least one of: Ollama running locally with a chat model pulled, Claude Code logged in with a
-  Claude plan (`claude`), the Codex CLI logged in with a ChatGPT plan (`codex login`), an Anthropic
-  API key, an OpenAI API key, or an OpenAI-compatible server (LM Studio, vLLM, llama.cpp…)
+  Claude plan (`claude`), the Codex CLI logged in with a ChatGPT plan (`codex login`), Mistral Vibe
+  signed in with a Mistral account (`vibe`), an Anthropic, OpenAI or Mistral API key, or an
+  OpenAI-compatible server (LM Studio, vLLM, llama.cpp…)
 - Optional: [uv](https://docs.astral.sh/uv/) for the Python extraction service (better PDF tables,
   Office files, OCR); without it a built-in fallback reads PDFs and Word files.
 
@@ -63,11 +64,12 @@ Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 - `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`,
   `user.name`, `compaction.*`, `canvas.auto`, `extraction.*`, `tools` (approval per tool), `library.*`,
   `skills.*`, `research.*`, `budgets`.
-- `providers.yaml` — per provider: `type` (ollama | anthropic | openai | claude-code | codex),
+- `providers.yaml` — per provider: `type` (ollama | anthropic | openai | mistral | claude-code | codex | vibe),
   `enabled`, `baseUrl`, `apiKey` (a reference such as `${keychain:anthropic}` or `${env:MY_KEY}`), `api`
-  (responses | chat), `refusalFallbacks`, `promptCaching`, `binary` (claude-code, codex). Ollama,
-  Anthropic, OpenAI, Claude (subscription) and Codex (subscription) are built in; entries here
-  override them or add OpenAI-compatible servers.
+  (responses | chat), `refusalFallbacks`, `promptCaching`, `binary` (claude-code, codex, vibe),
+  `models` and `contextWindow` (vibe). Ollama, Anthropic, OpenAI, Mistral, Claude (subscription),
+  Codex (subscription) and Mistral Vibe (subscription) are built in; entries here override them or add
+  OpenAI-compatible servers.
 - `models.yaml` — `overrides.<provider:model>`: `numCtx`, `keepAlive`, `contextWindow`,
   `maxOutputTokens`, `temperature`, `effortLevels`, `pricing`.
 
@@ -146,9 +148,35 @@ as "subscription".
   by myllama under that tool's policy and shows in the answer.
 - `providers.yaml` → `codex: { binary: /path/to/codex }` picks the binary.
 
+## Mistral
+
+**Mistral** (API): paste a key from console.mistral.ai in Settings → Providers. Models come from
+Mistral's model list (each model once, under its `-latest` name), with their context length, vision,
+tools and reasoning; Effort sets `reasoning_effort` on reasoning models, and their thinking shows like
+other models'. Set the base URL to `https://api.eu.mistral.ai` for the EU endpoint. Prices aren't built
+in: add them in `models.yaml` (`overrides.<mistral:model>.pricing`) to see costs in Stats.
+
+**Mistral Vibe** (subscription): install Mistral's coding CLI with
+`uv tool install --python 3.14 mistral-vibe` and run `vibe` once to sign in with your Mistral account;
+answers then count toward your Le Chat Pro or Team plan. `MISTRAL_API_KEY` is removed from its
+environment so it never bills the API.
+
+- **Models:** `default` is Vibe's own choice; add aliases under `vibe: { models: [...] }` in
+  providers.yaml (`mistral-medium-3.5` is listed by default). Effort sets Vibe's thinking level.
+- **In a chat:** Vibe's own tools are off and myllama's tools (library, skills, your MCP servers) are
+  offered through Vibe's agent socket, a private Unix socket for each answer. The answer arrives in one
+  piece when Vibe is done (no token stream or visible thinking).
+- **History:** a follow-up continues Vibe's session; a retry, edit or branch starts a new one with the
+  history as a transcript.
+- **Agent mode** works in the chat's folder, but Vibe can't ask while it runs: with *ask*, calls that need
+  approval (edits, most commands) are denied and listed at the end of the answer; *accept edits* lets
+  file edits through.
+- Built and tested against Vibe 3.1.5's documented headless mode with a stand-in `vibe`; not yet tried
+  with a signed-in Vibe. The agent socket is marked experimental by Mistral.
+
 ## Agent mode
 
-The **Agent** control in a chat's header lets Claude (subscription) or Codex work in a folder you pick
+The **Agent** control in a chat's header lets Claude (subscription), Codex or Mistral Vibe work in a folder you pick
 (type a path, **Choose…** for the macOS folder dialog, or a recent folder). The folder's `CLAUDE.md` /
 `AGENTS.md` and project settings apply, and the composer says where it's working.
 
@@ -160,6 +188,7 @@ The **Agent** control in a chat's header lets Claude (subscription) or Codex wor
 - **Codex** has no per-command approval in `codex exec`: it runs in its `workspace-write` sandbox, which
   can only change files inside the folder and has no network. Each command and file change shows in the
   answer as it happens.
+- **Mistral Vibe** can't ask while it runs; see Mistral above.
 - Sessions resume per folder; changing the folder starts a fresh session with the history as a
   transcript. Claude's agent sessions are stored by Claude Code with that folder's own sessions.
 - Agent mode is per chat and kept on branches; turn it off in the same menu.
@@ -410,7 +439,7 @@ project page sets them for a project's new chats. Both are off by default.
 - **Finding names:** a local model (Ollama) reads a chat (**Find names in this chat…** in the switch's
   menu), a pasted text or a document (PDF, Word…) in Settings → Privacy, and suggests the names it
   finds. You tick the ones to add. This text never goes to an online model.
-- **What is replaced:** everything myllama sends to Anthropic, OpenAI, Claude (subscription) and Codex
+- **What is replaced:** everything myllama sends to Anthropic, OpenAI, Mistral, Claude (subscription), Codex and Vibe
   for that chat: messages and history, system prompts, attachments, open documents, library passages,
   tool results, compaction summaries, deep research and claim checks. **View context** shows the
   request with the placeholders. Local models get the real text.
@@ -419,7 +448,7 @@ project page sets them for a project's new chats. Both are off by default.
   wrote "Frau Schmidt".
 - **Tools:** tools on this machine (library search, attachments, skills, calculator) get the real names;
   web searches and MCP servers get the placeholders, and web search queries leave them out.
-- **Not covered:** images, and in agent mode the files Claude or Codex read themselves. Names that are
+- **Not covered:** images, and in agent mode the files Claude, Codex or Vibe read themselves. Names that are
   not in the list are sent as they are.
 
 ## Library
@@ -510,8 +539,8 @@ apps/web            React UI: sidebar, chat, composer, model picker (⌘K), canv
                     skills, stats, settings
 packages/core       shared types (provider interface, chat events, conversation tree, usage, settings)
 packages/providers  provider adapters: Ollama (native API), Claude subscription (Agent SDK), Codex
-                    subscription (Codex SDK), Anthropic (Messages API), OpenAI (Responses / Chat
-                    Completions)
+                    subscription (Codex SDK), Mistral Vibe subscription (vibe CLI), Anthropic
+                    (Messages API), OpenAI (Responses / Chat Completions), Mistral (Chat Completions)
 packages/search     web search providers (SearXNG, Brave, Tavily, DuckDuckGo, Wikipedia)
 packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)
 packages/editor     markdown editor (CodeMirror 6) used for every prompt file
@@ -556,6 +585,9 @@ config.example      sample ~/.myllama files
 - Codex: answers arrive per message rather than token by token (`codex exec` reports whole messages),
   and agent mode can't ask before a command (the sandbox is the limit). Codex reads your
   `~/.codex/config.toml`, including its MCP servers.
+- Mistral: not yet tried against the live API or a signed-in Vibe (built from the SDK's types and Vibe's
+  docs, tested with fakes). Vibe answers arrive whole, without thinking or per-call rows, and its
+  agent mode can't ask before a call.
 - Deep research: it runs on the chat's model (no separate cheaper worker model yet), the optional
   review pass (checking every claim) isn't automatic (use **Check claims** on the answer), and the
   clarifying questions step isn't built.

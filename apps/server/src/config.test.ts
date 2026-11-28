@@ -26,7 +26,7 @@ describe("Settings", () => {
     expect(s.config.defaultEffort).toBe("low");
     expect(s.config.skills).toEqual({ claude: "off", disabled: [] }); // only myllama's own skills by default
     expect(s.config.maxOutputTokens).toBe(64_000);
-    expect(s.config.providers.map((p) => p.id)).toEqual(["ollama", "anthropic", "openai", "claude-code", "codex"]);
+    expect(s.config.providers.map((p) => p.id)).toEqual(["ollama", "anthropic", "openai", "mistral", "claude-code", "codex", "vibe"]);
     expect(s.config.providers.find((p) => p.id === "anthropic")).toMatchObject({ apiKey: "${keychain:anthropic}", builtIn: true });
   });
 

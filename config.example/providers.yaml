@@ -18,6 +18,12 @@ providers:
     apiKey: ${keychain:openai}
     api: responses                      # responses | chat
 
+  mistral:                              # Mistral's API (La Plateforme)
+    type: mistral
+    enabled: true
+    apiKey: ${keychain:mistral}         # or ${env:MISTRAL_API_KEY}
+    # baseUrl: https://api.eu.mistral.ai  # the EU endpoint
+
   lmstudio:                             # any OpenAI-compatible server
     type: openai
     enabled: false
@@ -37,3 +43,10 @@ providers:
     binary: codex
     mode: chat                          # chat (read-only sandbox) | agent (workspace-write)
     workingDirectory: ~/Documents/devel
+
+  vibe:                                 # uses your local `vibe` login (Le Chat Pro/Team plan)
+    type: vibe
+    enabled: false
+    binary: vibe
+    models: [mistral-medium-3.5]        # model aliases besides Vibe's default
+    # contextWindow: 128000             # Vibe doesn't report it headless

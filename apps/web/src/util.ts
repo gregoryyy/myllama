@@ -61,6 +61,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   openai: "OpenAI",
   "claude-code": "Claude (subscription)",
   codex: "Codex (subscription)",
+  mistral: "Mistral",
+  vibe: "Mistral Vibe (subscription)",
 };
 
 export function providerLabel(id: string): string {
