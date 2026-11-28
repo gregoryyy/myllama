@@ -5,6 +5,7 @@ import { api } from "./api.ts";
 import { emitServerEvent, type ServerEvent } from "./events.ts";
 import { ChatView } from "./components/ChatView.tsx";
 import { ProjectPage } from "./components/ProjectPage.tsx";
+import { EditableTitle } from "./components/RenameChat.tsx";
 import { DocumentWindow } from "./components/DocumentWindow.tsx";
 import { StatsPage } from "./components/StatsPage.tsx";
 import { IconSidebar } from "./components/icons.tsx";
@@ -130,7 +131,9 @@ export function App() {
               <IconSidebar size={18} />
             </button>
           )}
-          <div className="min-w-0 flex-1 truncate text-sm font-medium text-neutral-600 dark:text-neutral-300">{title ?? ""}</div>
+          <div className="flex min-w-0 flex-1 text-sm font-medium text-neutral-600 dark:text-neutral-300">
+            {route.page === "chat" && conversationId && title ? <EditableTitle key={conversationId} id={conversationId} title={title} className="w-full max-w-xl" /> : <span className="truncate">{title ?? ""}</span>}
+          </div>
           {/* chat actions (project, system prompt) are portaled in by ChatView */}
           <div id="header-actions" className="flex shrink-0 items-center gap-1" />
         </header>

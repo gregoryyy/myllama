@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
+import { TitleInput, useRenameChat } from "./RenameChat.tsx";
 import { dateBucket, storage, type DateBucket } from "../util.ts";
-import { IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
+import { IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
 
 const OPEN_KEY = "myllama.openProjects";
 
@@ -36,6 +37,8 @@ export function Sidebar({
       storage.set(OPEN_KEY, [...next].join(","));
       return next;
     });
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const rename = useRenameChat();
   const projectIds = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
   const activeConv = conversations.find((c) => c.id === activeId);
   const newProject = async () => {
@@ -68,7 +71,19 @@ export function Sidebar({
     return ORDER.filter((b) => m.has(b)).map((b) => [b, m.get(b)!] as const);
   }, [conversations, projectIds]);
 
-  const chatRow = (c: Conversation, indent = false) => (
+  const chatRow = (c: Conversation, indent = false) =>
+    renaming === c.id ? (
+      <div key={c.id} className={`px-1 py-0.5 ${indent ? "ml-4" : ""}`}>
+        <TitleInput
+          initial={c.title}
+          className="w-full text-sm"
+          onDone={(t) => {
+            setRenaming(null);
+            if (t && t !== c.title) void rename(c.id, t).catch((err: Error) => alert(`Couldn't rename: ${err.message}`));
+          }}
+        />
+      </div>
+    ) : (
     <div
       key={c.id}
       className={`group flex items-center rounded-lg ${indent ? "ml-4" : ""} ${
@@ -88,6 +103,15 @@ export function Sidebar({
         {c.branchedFrom && <IconBranch size={13} className="shrink-0 text-neutral-400" aria-label="branch" />}
         <span className="truncate">{c.title}</span>
       </a>
+      <button
+        type="button"
+        title="Rename chat"
+        aria-label={`Rename ${c.title}`}
+        onClick={() => setRenaming(c.id)}
+        className="hidden rounded p-1 text-neutral-500 hover:text-neutral-900 group-hover:block dark:hover:text-white"
+      >
+        <IconPencil size={13} />
+      </button>
       <button
         type="button"
         title="Delete chat"
