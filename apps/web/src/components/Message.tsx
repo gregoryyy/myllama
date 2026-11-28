@@ -1,4 +1,4 @@
-import { checkCitations, citationBasis, type CitationCheckResult, type ContentPart, type ConversationStats, type DocumentRef, type ModelInfo, type ResearchState, type StopReason, type Usage } from "@myllama/core";
+import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ResearchState, type StopReason, type Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
@@ -16,6 +16,8 @@ import {
   IconPencil,
   IconRetry,
 } from "./icons.tsx";
+import { AttachmentChip } from "./Attachments.tsx";
+import { ToolCallRow } from "./Tools.tsx";
 import { CitationPanel, VerdictBadge, citationSources, worstBySource } from "./Citations.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ResearchCard } from "./ResearchCard.tsx";
@@ -94,6 +96,8 @@ interface UserProps {
   /** omit to hide editing; busy disables it */
   onEdit?: (text: string) => void;
   busy?: boolean;
+  attachments?: AttachmentRef[];
+  onOpenAttachment?: (a: AttachmentRef) => void;
 }
 
 function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () => void; onSave: (t: string) => void }) {
@@ -147,7 +151,7 @@ function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () 
   );
 }
 
-export function UserMessage({ text, pending, siblings, onEdit, busy }: UserProps) {
+export function UserMessage({ text, pending, siblings, onEdit, busy, attachments, onOpenAttachment }: UserProps) {
   const [editing, setEditing] = useState(false);
   if (editing && onEdit) {
     return (
@@ -163,6 +167,13 @@ export function UserMessage({ text, pending, siblings, onEdit, busy }: UserProps
   }
   return (
     <div className="group flex flex-col items-end gap-1">
+      {attachments && attachments.length > 0 && (
+        <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
+          {attachments.map((a) => (
+            <AttachmentChip key={`${a.sha}-${a.name}`} a={a} onOpen={() => onOpenAttachment?.(a)} />
+          ))}
+        </div>
+      )}
       <div
         className={`max-w-[85%] whitespace-pre-wrap break-words rounded-3xl bg-neutral-100 px-4 py-2.5 leading-7 dark:bg-neutral-800 ${
           pending ? "opacity-70" : ""
@@ -286,6 +297,11 @@ interface AssistantProps {
   checkingCitations?: boolean;
   /** canvas documents this answer created or changed */
   documents?: DocumentRef[];
+  /** tools the model called while answering */
+  toolCalls?: ToolCallRecord[];
+  /** a call waiting for your approval */
+  approval?: { id: string; callId: string } | null;
+  onApprove?: (id: string, ok: boolean) => void;
   /** every call behind this answer (DESIGN.md §6.6), from the chat's stats */
   calls?: ConversationStats["perNode"][string];
   onOpenDocument?: (ref: DocumentRef) => void;
@@ -405,6 +421,9 @@ export function AssistantMessage(p: AssistantProps) {
       {p.research && <ResearchCard state={p.research} />}
       <Sources sources={p.sources} searching={p.research ? undefined : p.searching} cited={cited} check={basis.fromAnswer ? undefined : p.citationCheck} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
+      {p.toolCalls?.map((c) => (
+        <ToolCallRow key={c.id} call={c} approvalId={p.approval?.callId === c.id ? p.approval.id : undefined} onApprove={p.onApprove} />
+      ))}
       {waiting && (
         <div className="dots py-2 text-2xl leading-none text-neutral-400" aria-label="Waiting for the model">
           <span>•</span>

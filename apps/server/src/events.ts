@@ -11,7 +11,9 @@ export type ServerEvent =
   /** Ollama pull progress (M7) */
   | { type: "ollama_pull"; job: OllamaPullJob }
   /** installed models changed (pull, delete, copy, create) */
-  | { type: "models_changed" };
+  | { type: "models_changed" }
+  /** an upload finished extracting (or failed) */
+  | { type: "upload_ready"; sha: string };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

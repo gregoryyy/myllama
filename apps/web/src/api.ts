@@ -1,6 +1,10 @@
 import type {
   AppInfo,
   BranchBody,
+  ToolInfo,
+  ToolPolicy,
+  UploadInfo,
+  WorkerStatus,
   OllamaInstalled,
   OllamaModelDetail,
   OllamaPullJob,
@@ -167,6 +171,22 @@ export const api = {
   ollamaCreate: (name: string, modelfile: string) => request<{ ok: boolean }>("/api/ollama/create", json("POST", { name, modelfile })),
   ollamaLoad: (name: string) => request<{ ok: boolean }>("/api/ollama/load", json("POST", { name })),
   ollamaUnload: (name: string) => request<{ ok: boolean }>("/api/ollama/unload", json("POST", { name })),
+
+  // ----- uploads (DESIGN.md §5.1)
+  uploadFiles: (files: File[]) => {
+    const form = new FormData();
+    for (const f of files) form.append("file", f);
+    return fetch("/api/uploads", { method: "POST", body: form }).then(async (r) => (await r.json()) as { files?: UploadInfo[]; errors?: string[]; error?: string });
+  },
+  upload: (sha: string) => request<UploadInfo>(`/api/uploads/${sha}`),
+  uploadText: (sha: string) => fetch(`/api/uploads/${sha}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+  uploadRawUrl: (sha: string) => `/api/uploads/${sha}/raw`,
+  worker: () => request<WorkerStatus>("/api/worker"),
+
+  // ----- tools (DESIGN.md §5.5)
+  tools: () => request<ToolInfo[]>("/api/tools"),
+  setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
+  approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
 
   settings: () => request<SettingsView>("/api/settings"),
   patchSettings: (file: ConfigFileName, ops: SettingsOp[]) => request<SettingsView>(`/api/settings/${file}`, json("PATCH", { ops })),

@@ -1,0 +1,18 @@
+[project]
+name = "myllama-worker"
+version = "0.1.0"
+description = "Document extraction for myllama (PDF with tables, Office, HTML), served over a Unix socket"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
+  "pymupdf4llm>=0.0.17",
+  "markitdown[docx,pptx,xlsx]>=0.1",
+]
+
+[project.optional-dependencies]
+# macOS text recognition for scanned pages (Apple Vision)
+ocr = ["ocrmac>=1.0; sys_platform == 'darwin'"]
+
+[tool.uv]
+package = false

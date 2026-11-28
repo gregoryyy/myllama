@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M7 are implemented (see README.md); M8 onward is not.
+project documents, token statistics). M1–M8 are implemented (see README.md); M9 onward is not.
 
 ---
 
@@ -404,6 +404,16 @@ flowchart LR
   conversation-scoped mini-index and the `file_search` tool is enabled automatically.
 - The file chip shows type, pages, tokens and "inline" vs "indexed"; click opens the extracted text.
 
+*As built (M8):* the worker is FastAPI over a Unix socket (`services/py-worker`, `uv run`), with
+pymupdf4llm (PDF text + tables, page markers), markitdown (Office/HTML) and ocrmac (Apple Vision)
+for pages without a text layer, rows grouped by position so tables stay readable. docling is not used
+(heavy; pymupdf4llm handled the table tests). The fallback is pdfjs-dist / mammoth / HTML-to-text.
+Uploads are keyed by sha256 in an `uploads` table; extraction runs in the background and the send
+waits for it. Images are scaled down with macOS `sips` above 4.5 MB. Native PDF input to providers
+isn't used: every PDF is extracted, so all models get the same text. Above the inline limit a file is
+cut at a page boundary and `read_attachment` reads the rest (the index comes with M9). Audio is not
+built.
+
 ### 5.2 Web search
 
 - Native search when the model has it (Anthropic `web_search_20260209`, OpenAI `web_search`) and the
@@ -457,6 +467,15 @@ Budgets (max sources, max cost, max minutes) are set per run and default from co
   tools selector. Same format as Claude Desktop's `mcpServers` so configs can be copied over.
 - The tool loop runs server-side for Ollama/OpenAI/Anthropic (client tools), with a max-iterations
   cap and per-tool approval policy: `auto`, `ask` (UI prompt), `deny`.
+
+*As built (M8):* built-in tools are `web_search`, `web_fetch`, `read_attachment` and `calculator`
+(a parser, not eval); policies live in `config.yaml` `tools:`. Adapters emit `tool_call` events and
+the provider's raw assistant turn (Anthropic thinking blocks, OpenAI reasoning items with
+`reasoning.encrypted_content`), which the loop sends back unchanged with the results. After 8 rounds
+the model gets one more turn with `tool_choice: none` and must answer. `web_search` results are
+numbered into the answer's sources, so citation chips work. Later turns see a one-line note per
+call, not its result. Canvas documents still use the tag convention (§7.2); MCP, `run_python`,
+`library_search`, `project_search` and `load_skill` come later.
 
 ### 5.6 Model behavior policy: routing and source verification
 

@@ -8,7 +8,8 @@
 //   allowed and avoids the history-editing check when a chat mixes models.
 // - Refusal fallbacks (server-side, beta) for the models that support them, when enabled.
 import Anthropic from "@anthropic-ai/sdk";
-import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
+import type {
+  ChatMessage, ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
 
 export interface AnthropicOptions {
   id?: string;
@@ -116,7 +117,7 @@ export class AnthropicProvider implements Provider {
       .join("\n\n");
     const messages = req.messages
       .filter((m) => m.role !== "system")
-      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+      .reduce<Anthropic.MessageParam[]>(toAnthropicMessages, []);
     const r = await this.client.messages.countTokens({ model: req.model, messages, ...(system ? { system } : {}) }, { signal });
     return r.input_tokens;
   }
@@ -132,7 +133,7 @@ export class AnthropicProvider implements Provider {
       .join("\n\n");
     const messages: Anthropic.MessageParam[] = req.messages
       .filter((m) => m.role !== "system")
-      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+      .reduce<Anthropic.MessageParam[]>(toAnthropicMessages, []);
 
     const maxTokens = Math.min(req.options?.maxOutputTokens ?? 64_000, t.maxOutput);
     const params: Anthropic.MessageCreateParamsNonStreaming = {
@@ -155,6 +156,15 @@ export class AnthropicProvider implements Provider {
           : { type: "web_search_20250305", name: "web_search", max_uses: 5 },
       ];
     }
+    if (req.tools?.length) {
+      params.tools = [
+        ...(params.tools ?? []),
+        ...req.tools.filter((t) => !(req.nativeWebSearch && t.name === "web_search")).map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters as Anthropic.Tool.InputSchema })),
+      ];
+    }
+    if (req.tools?.length && req.toolChoice === "none") params.tool_choice = { type: "none" };
+    // client tool calls being streamed: block index → id, name, partial JSON
+    const clientTools = new Map<number, { id: string; name: string; json: string }>();
 
     const useFallbacks = this.opts.refusalFallbacks !== false && FALLBACK_MODELS.test(req.model);
 
@@ -190,8 +200,9 @@ export class AnthropicProvider implements Provider {
               break;
             }
             case "content_block_start": {
-              const b = ev.content_block as { type: string; name?: string; content?: unknown };
-              if (b.type === "server_tool_use" && b.name === "web_search") toolInput.set(ev.index, "");
+              const b = ev.content_block as { type: string; name?: string; content?: unknown; id?: string };
+              if (b.type === "tool_use" && b.name) clientTools.set(ev.index, { id: b.id ?? "", name: b.name, json: "" });
+              else if (b.type === "server_tool_use" && b.name === "web_search") toolInput.set(ev.index, "");
               else if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
                 const found: WebSource[] = [];
                 for (const r of b.content as Array<{ type: string; url: string; title: string; page_age?: string | null }>) {
@@ -211,6 +222,8 @@ export class AnthropicProvider implements Provider {
               } else if (ev.delta.type === "thinking_delta" && ev.delta.thinking) {
                 firstTokenAt ??= performance.now();
                 yield { type: "thinking_delta", text: ev.delta.thinking };
+              } else if (ev.delta.type === "input_json_delta" && clientTools.has(ev.index)) {
+                clientTools.get(ev.index)!.json += ev.delta.partial_json;
               } else if (ev.delta.type === "input_json_delta" && toolInput.has(ev.index)) {
                 toolInput.set(ev.index, toolInput.get(ev.index)! + ev.delta.partial_json);
               } else if (ev.delta.type === "citations_delta" && ev.delta.citation.type === "web_search_result_location") {
@@ -220,6 +233,17 @@ export class AnthropicProvider implements Provider {
               }
               break;
             case "content_block_stop": {
+              const ct = clientTools.get(ev.index);
+              if (ct) {
+                let args: Record<string, unknown> = {};
+                try {
+                  args = (JSON.parse(ct.json || "{}") as Record<string, unknown>) ?? {};
+                } catch {
+                  /* malformed: the tool reports missing arguments */
+                }
+                clientTools.delete(ev.index);
+                yield { type: "tool_call", call: { id: ct.id, name: ct.name, arguments: args } };
+              }
               if (toolInput.has(ev.index)) {
                 let query = "";
                 try {
@@ -260,6 +284,7 @@ export class AnthropicProvider implements Provider {
         }
 
         const final = await stream.finalMessage();
+        if (final.stop_reason === "tool_use") yield { type: "turn_raw", raw: final.content };
         // A long server-tool turn can pause; continue it by sending the partial assistant turn back.
         if (final.stop_reason === "pause_turn" && round < MAX_CONTINUATIONS) {
           turn = [...turn, { role: "assistant", content: final.content as Anthropic.ContentBlockParam[] }];
@@ -288,6 +313,46 @@ export class AnthropicProvider implements Provider {
     };
     yield { type: "done", stopReason, ...(refusal ? { error: refusal } : {}) };
   }
+}
+
+/**
+ * Our messages → Anthropic's: images as image blocks; an assistant turn from the tool loop as its raw
+ * blocks (thinking signatures must go back unchanged) or as text + tool_use; consecutive tool results
+ * as one user message of tool_result blocks.
+ */
+function toAnthropicMessages(out: Anthropic.MessageParam[], m: ChatMessage): Anthropic.MessageParam[] {
+  if (m.role === "tool") {
+    const block: Anthropic.ToolResultBlockParam = { type: "tool_result", tool_use_id: m.toolCallId ?? "", content: m.content };
+    const last = out.at(-1);
+    if (last?.role === "user" && Array.isArray(last.content) && last.content.every((b) => (b as { type: string }).type === "tool_result")) {
+      (last.content as Anthropic.ContentBlockParam[]).push(block);
+    } else out.push({ role: "user", content: [block] });
+    return out;
+  }
+  if (m.role === "assistant" && Array.isArray(m.raw)) {
+    out.push({ role: "assistant", content: m.raw as Anthropic.ContentBlockParam[] });
+    return out;
+  }
+  if (m.role === "assistant" && m.toolCalls?.length) {
+    out.push({
+      role: "assistant",
+      content: [
+        ...(m.content ? [{ type: "text" as const, text: m.content }] : []),
+        ...m.toolCalls.map((c) => ({ type: "tool_use" as const, id: c.id, name: c.name, input: c.arguments })),
+      ],
+    });
+    return out;
+  }
+  out.push({
+    role: m.role as "user" | "assistant",
+    content: m.images?.length
+      ? [
+          ...m.images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mime as "image/png", data: i.data } })),
+          { type: "text" as const, text: m.content },
+        ]
+      : m.content,
+  });
+  return out;
 }
 
 function mapStopReason(r: string | null | undefined): StopReason {

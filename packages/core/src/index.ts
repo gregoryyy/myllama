@@ -72,15 +72,41 @@ export interface ProviderStatus {
 
 /** Message as sent to a provider (already flattened from the tree). */
 export interface ChatMessage {
-  role: "system" | "user" | "assistant";
+  role: "system" | "user" | "assistant" | "tool";
   content: string;
+  /** assistant: the tools it called in this turn (tool loop, DESIGN.md §5.5) */
+  toolCalls?: ToolCall[];
+  /** assistant turn exactly as the provider returned it (thinking signatures, reasoning items), replayed in a tool loop */
+  raw?: unknown;
+  /** tool: which call this is the result of */
+  toolCallId?: string;
+  toolName?: string;
+  /** images attached to a user message (base64), for models that can see */
+  images?: Array<{ mime: string; data: string; name?: string }>;
   /** reasoning text from an earlier assistant turn, if any */
   thinking?: string;
+}
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  /** JSON Schema of the arguments */
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
 }
 
 export interface ChatRequest {
   model: string;
   messages: ChatMessage[];
+  /** tools the model may call; the caller runs them and sends the results back */
+  tools?: ToolDef[];
+  /** "none": the tools stay defined (history may refer to them) but the model must answer in text */
+  toolChoice?: "auto" | "none";
   /** already clamped to the model's levels; each adapter maps it (DESIGN.md §3.6) */
   effort?: Effort;
   /** let the model use the provider's own web search tool */
@@ -119,6 +145,10 @@ export type ChatEvent =
   | { type: "search"; status: "searching" | "done"; query?: string; results?: WebSource[] }
   /** state to store with this answer and hand back as `resume` on the next turn */
   | { type: "provider_state"; state: Record<string, unknown> }
+  /** the model wants to call a tool (complete arguments); the turn ends with stopReason "tool_use" */
+  | { type: "tool_call"; call: ToolCall }
+  /** the provider's raw assistant turn, to send back with the tool results */
+  | { type: "turn_raw"; raw: unknown }
   | { type: "done"; stopReason: StopReason; error?: string };
 
 export interface Provider {
@@ -158,7 +188,37 @@ export type ContentPart =
   /** on a summary node: what this compaction covers (DESIGN.md §6.5) */
   | { type: "compaction"; info: CompactionInfo }
   /** a canvas document this answer created or changed (DESIGN.md §7.2) */
-  | { type: "document"; ref: DocumentRef };
+  | { type: "document"; ref: DocumentRef }
+  /** a file attached to a user message (DESIGN.md §5.1) */
+  | { type: "attachment"; file: AttachmentRef }
+  /** a tool the model called while answering (DESIGN.md §5.5) */
+  | { type: "tool_call"; call: ToolCallRecord };
+
+export interface ToolCallRecord {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  status: "running" | "done" | "error" | "denied";
+  /** short description for the UI, e.g. "Searched the web for “…”" */
+  summary?: string;
+  /** what the model got back (truncated for display) */
+  result?: string;
+  error?: string;
+  ms?: number;
+}
+
+export interface AttachmentRef {
+  /** sha256 of the content (uploads are stored once per content) */
+  sha: string;
+  /** the name it was attached under */
+  name: string;
+  mime: string;
+  size: number;
+  kind: "image" | "document";
+  pages?: number | null;
+  /** tokens of the extracted text (documents) */
+  tokens?: number | null;
+}
 
 export interface DocumentRef {
   documentId: string;
@@ -321,10 +381,14 @@ export interface SendMessageBody {
   webSearch?: WebSearchMode;
   /** run deep research instead of a single answer; searches with the webSearch engine choice */
   research?: boolean;
+  /** built-in tools the model may call (models with tool support) */
+  tools?: string[];
   /** project for a new conversation */
   projectId?: string | null;
   /** chat-level system prompt for a new conversation */
   systemPrompt?: string | null;
+  /** uploaded files to attach (POST /api/uploads first) */
+  attachments?: Array<{ sha: string; name: string }>;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -337,9 +401,11 @@ export type ServerChatEvent =
   /** a canvas document is being written (streaming) or was saved by this answer */
   | { type: "document"; status: "streaming" | "done"; document: CanvasDocument; version: DocumentVersionMeta; ref?: DocumentRef; content?: string }
   | { type: "document_delta"; documentId: string; text: string }
+  /** a tool call started, finished, or waits for your approval */
+  | { type: "tool"; call: ToolCallRecord; approval?: { id: string } }
   /** the history is being compacted before this answer (auto compaction) */
   | { type: "compaction"; status: "running" | "done" | "error"; node?: MessageNode; error?: string }
-  | Exclude<ChatEvent, { type: "search" | "provider_state" }>
+  | Exclude<ChatEvent, { type: "search" | "provider_state" | "tool_call" | "turn_raw" }>
   | { type: "final"; node: MessageNode; conversation: Conversation };
 
 export interface ConversationDetail {
@@ -356,6 +422,7 @@ export interface ConversationDetail {
 
 export interface RetryBody {
   conversationId: string;
+  tools?: string[];
   /** defaults to the model of the node being retried */
   modelRef?: string;
   /** defaults to the effort of the node being retried */
@@ -369,6 +436,8 @@ export interface RetryBody {
 export interface EditBody {
   conversationId: string;
   text: string;
+  tools?: string[];
+  attachments?: Array<{ sha: string; name: string }>;
   modelRef: string;
   effort?: Effort;
   webSearch?: WebSearchMode;
@@ -623,6 +692,8 @@ export interface ContextRequest {
   includeMessages?: boolean;
   /** chat-level system prompt of a chat not created yet */
   systemPrompt?: string | null;
+  /** files attached to the draft */
+  attachments?: Array<{ sha: string; name: string }>;
 }
 
 export interface CompactBody {
@@ -845,4 +916,44 @@ export interface OllamaPullJob {
   startedAt: string;
   finishedAt?: string;
   error?: string;
+}
+
+// ---------- uploads (DESIGN.md §5.1) ----------
+
+export interface UploadInfo {
+  sha: string;
+  /** the name it was first uploaded under */
+  name: string;
+  mime: string;
+  size: number;
+  kind: "image" | "document";
+  status: "pending" | "ready" | "error";
+  /** pymupdf4llm, markitdown, pdfjs, mammoth, text… */
+  extractor?: string | null;
+  pages?: number | null;
+  tables?: number | null;
+  tokens?: number | null;
+  /** "text" (text layer), "ocr" or "mixed" */
+  quality?: string | null;
+  title?: string | null;
+  error?: string | null;
+}
+
+export interface WorkerStatus {
+  state: "off" | "starting" | "ready" | "unavailable";
+  detail?: string;
+  capabilities?: { pdf?: string; office?: string; ocr?: string | null; extensions?: string[] };
+}
+
+// ---------- tools (DESIGN.md §5.5) ----------
+
+export type ToolPolicy = "auto" | "ask" | "deny";
+
+export interface ToolInfo {
+  name: string;
+  title: string;
+  description: string;
+  policy: ToolPolicy;
+  /** why it can't be used right now (e.g. no search provider) */
+  unavailable?: string;
 }

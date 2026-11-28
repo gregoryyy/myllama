@@ -93,7 +93,35 @@ export class OpenAIProvider implements Provider {
       .join("\n\n");
     const input: OpenAI.Responses.ResponseInputItem[] = req.messages
       .filter((m) => m.role !== "system")
-      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+      .flatMap((m): OpenAI.Responses.ResponseInputItem[] => {
+        if (m.role === "tool") return [{ type: "function_call_output", call_id: m.toolCallId ?? "", output: m.content }];
+        // an assistant turn from the tool loop: its output items as returned (reasoning + function calls)
+        if (m.role === "assistant" && Array.isArray(m.raw)) return m.raw as OpenAI.Responses.ResponseInputItem[];
+        if (m.role === "assistant" && m.toolCalls?.length) {
+          return [
+            ...(m.content ? [{ role: "assistant" as const, content: m.content }] : []),
+            ...m.toolCalls.map((c) => ({ type: "function_call" as const, call_id: c.id, name: c.name, arguments: JSON.stringify(c.arguments) })),
+          ];
+        }
+        if (m.images?.length && m.role === "user") {
+          return [
+            {
+              role: "user",
+              content: [
+                { type: "input_text", text: m.content },
+                ...m.images.map((i) => ({ type: "input_image" as const, image_url: `data:${i.mime};base64,${i.data}`, detail: "auto" as const })),
+              ],
+            },
+          ];
+        }
+        return [{ role: m.role as "user" | "assistant", content: m.content }];
+      });
+    const tools: OpenAI.Responses.Tool[] = [
+      ...(req.nativeWebSearch ? [{ type: "web_search" as const }] : []),
+      ...(req.tools ?? [])
+        .filter((t) => !(req.nativeWebSearch && t.name === "web_search"))
+        .map((t) => ({ type: "function" as const, name: t.name, description: t.description, parameters: t.parameters, strict: false })),
+    ];
 
     const build = (withSummary: boolean): OpenAI.Responses.ResponseCreateParamsStreaming => ({
       model: req.model,
@@ -101,7 +129,9 @@ export class OpenAIProvider implements Provider {
       stream: true,
       store: false,
       ...(instructions ? { instructions } : {}),
-      ...(req.nativeWebSearch ? { tools: [{ type: "web_search" as const }] } : {}),
+      ...(tools.length ? { tools, ...(req.toolChoice === "none" ? { tool_choice: "none" as const } : {}) } : {}),
+      // without storage, reasoning must travel with the function calls to the next request
+      ...(req.tools?.length && req.effort ? { include: ["reasoning.encrypted_content" as const] } : {}),
       ...(req.options?.maxOutputTokens ? { max_output_tokens: req.options.maxOutputTokens } : {}),
       ...(req.effort
         ? { reasoning: { effort: EFFORT_MAP[req.effort], ...(withSummary ? { summary: "auto" as const } : {}) } }
@@ -129,6 +159,7 @@ export class OpenAIProvider implements Provider {
     let usage: OpenAI.Responses.ResponseUsage | undefined;
     let stopReason: StopReason = "end";
     let error: string | undefined;
+    let calledTools = false;
     const sources: WebSource[] = [];
     try {
       for await (const ev of stream) {
@@ -137,7 +168,17 @@ export class OpenAIProvider implements Provider {
             yield { type: "search", status: "searching" };
             break;
           case "response.output_item.done":
-            if (ev.item.type === "web_search_call") {
+            if (ev.item.type === "function_call") {
+              const fc = ev.item as { call_id: string; name: string; arguments: string };
+              let args: Record<string, unknown> = {};
+              try {
+                args = JSON.parse(fc.arguments || "{}") as Record<string, unknown>;
+              } catch {
+                /* malformed arguments: the tool reports what's missing */
+              }
+              calledTools = true;
+              yield { type: "tool_call", call: { id: fc.call_id, name: fc.name, arguments: args } };
+            } else if (ev.item.type === "web_search_call") {
               const action = (ev.item as { action?: { type?: string; query?: string; queries?: string[] } }).action;
               const query = action?.query ?? action?.queries?.join("; ");
               if (query) yield { type: "search", status: "searching", query };
@@ -165,6 +206,7 @@ export class OpenAIProvider implements Provider {
             break;
           case "response.completed":
             usage = ev.response.usage ?? undefined;
+            if (calledTools) yield { type: "turn_raw", raw: ev.response.output };
             break;
           case "response.incomplete":
             usage = ev.response.usage ?? undefined;
@@ -206,7 +248,7 @@ export class OpenAIProvider implements Provider {
         ),
       };
     }
-    yield { type: "done", stopReason, ...(error ? { error } : {}) };
+    yield { type: "done", stopReason: calledTools && stopReason === "end" ? "tool_use" : stopReason, ...(error ? { error } : {}) };
   }
 
   private async *chatCompletions(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
@@ -217,7 +259,28 @@ export class OpenAIProvider implements Provider {
       stream = await this.client.chat.completions.create(
         {
           model: req.model,
-          messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+          messages: req.messages.map((m): OpenAI.Chat.ChatCompletionMessageParam => {
+            if (m.role === "tool") return { role: "tool", tool_call_id: m.toolCallId ?? "", content: m.content };
+            if (m.role === "assistant" && m.toolCalls?.length) {
+              return {
+                role: "assistant",
+                content: m.content || null,
+                tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: JSON.stringify(c.arguments) } })),
+              };
+            }
+            return m.images?.length && m.role === "user"
+              ? {
+                  role: "user",
+                  content: [{ type: "text", text: m.content }, ...m.images.map((i) => ({ type: "image_url" as const, image_url: { url: `data:${i.mime};base64,${i.data}` } }))],
+                }
+              : ({ role: m.role, content: m.content } as OpenAI.Chat.ChatCompletionMessageParam);
+          }),
+          ...(req.tools?.length
+            ? {
+                tools: req.tools.map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.parameters } })),
+                ...(req.toolChoice === "none" ? { tool_choice: "none" as const } : {}),
+              }
+            : {}),
           stream: true,
           stream_options: { include_usage: true },
           ...(req.options?.maxOutputTokens ? { max_completion_tokens: req.options.maxOutputTokens } : {}),
@@ -233,6 +296,8 @@ export class OpenAIProvider implements Provider {
 
     let usage: OpenAI.CompletionUsage | undefined;
     let stopReason: StopReason = "end";
+    // tool calls arrive in pieces, by index
+    const calls = new Map<number, { id: string; name: string; args: string }>();
     try {
       for await (const chunk of stream) {
         const choice = chunk.choices[0];
@@ -246,6 +311,13 @@ export class OpenAIProvider implements Provider {
           firstTokenAt ??= performance.now();
           yield { type: "text_delta", text: delta.content };
         }
+        for (const tc of delta?.tool_calls ?? []) {
+          const cur = calls.get(tc.index) ?? { id: "", name: "", args: "" };
+          if (tc.id) cur.id = tc.id;
+          if (tc.function?.name) cur.name += tc.function.name;
+          if (tc.function?.arguments) cur.args += tc.function.arguments;
+          calls.set(tc.index, cur);
+        }
         if (choice?.finish_reason === "length") stopReason = "max_tokens";
         else if (choice?.finish_reason === "content_filter") stopReason = "refusal";
         if (chunk.usage) usage = chunk.usage;
@@ -254,6 +326,16 @@ export class OpenAIProvider implements Provider {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: describeError(err, this.official) };
     }
+    for (const [i, c] of [...calls.entries()].sort((a, b) => a[0] - b[0])) {
+      let args: Record<string, unknown> = {};
+      try {
+        args = JSON.parse(c.args || "{}") as Record<string, unknown>;
+      } catch {
+        /* malformed */
+      }
+      yield { type: "tool_call", call: { id: c.id || `call_${i}`, name: c.name, arguments: args } };
+    }
+    if (calls.size) stopReason = "tool_use";
     if (usage) {
       yield {
         type: "usage",

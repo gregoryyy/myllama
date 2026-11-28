@@ -8,6 +8,7 @@ import {
   nodeText,
   type ChatMessage,
   type CompactionInfo,
+  type AttachmentRef,
   type ContextItem,
   type ContextSegment,
   type ContextView,
@@ -65,6 +66,72 @@ export interface AssembleArgs {
   draft?: string | null;
   /** documents for this turn, put in front of the current message */
   turnDocs?: TurnDoc[];
+  /** reads attached files (extracted text, image bytes); without it attachments are only named */
+  files?: FileResolver;
+  /** the model can see images */
+  vision?: boolean;
+  /** most tokens of one attached document sent inline (the rest is cut, with a note) */
+  inlineLimit?: number;
+  /** files attached to the draft (meter only) */
+  draftAttachments?: AttachmentRef[];
+}
+
+export interface FileResolver {
+  text(sha: string): string | null;
+  image(sha: string): { mime: string; data: string } | null;
+}
+
+/** rough token cost of one image (providers charge roughly this for a typical photo or screenshot) */
+export const IMAGE_TOKENS = 1200;
+
+/**
+ * A user message as the model sees it: attached documents (extracted markdown, page markers kept)
+ * before the text; images as image parts for models that can see, a short note otherwise.
+ */
+export function userMessage(
+  text: string,
+  attachments: AttachmentRef[],
+  opts: { files?: FileResolver; vision?: boolean; inlineLimit?: number },
+): { message: ChatMessage; tokens: number } {
+  const blocks: string[] = [];
+  const images: NonNullable<ChatMessage["images"]> = [];
+  let tokens = 0;
+  for (const a of attachments) {
+    if (a.kind === "image") {
+      const img = opts.vision ? opts.files?.image(a.sha) : null;
+      if (img) {
+        images.push({ ...img, name: a.name });
+        tokens += IMAGE_TOKENS;
+      } else blocks.push(`[Image attached: ${a.name}${opts.vision ? "" : " (this model can't see images)"}]`);
+      continue;
+    }
+    let body = opts.files?.text(a.sha);
+    const totalChars = body?.length ?? 0;
+    if (body === null || body === undefined) {
+      blocks.push(`[File attached: ${a.name} (its text isn't available)]`);
+      continue;
+    }
+    const full = estimateTokens(body);
+    let note = "";
+    if (opts.inlineLimit && full > opts.inlineLimit) {
+      // keep whole pages where possible
+      const cut = Math.floor((body.length * opts.inlineLimit) / full);
+      const pageBreak = body.lastIndexOf("<!-- page ", cut);
+      const end = pageBreak > cut * 0.6 ? pageBreak : cut;
+      const shownPages = (body.slice(0, end).match(/<!-- page \d+ -->/g) ?? []).length;
+      body = body.slice(0, end).trimEnd();
+      note = `\n[Truncated: this is the first ${shownPages ? `${shownPages} of ${a.pages ?? "?"} pages` : `${Math.round((end / (totalChars || 1)) * 100)}%`} of the file (≈${opts.inlineLimit.toLocaleString()} of ${full.toLocaleString()} tokens). Say which part you need if the answer isn't here.]`;
+    }
+    const attrs = [`name="${a.name.replace(/"/g, "'")}"`, a.pages ? `pages="${a.pages}"` : ""].filter(Boolean).join(" ");
+    blocks.push(`<attachment ${attrs}>\n${body.trim()}${note}\n</attachment>`);
+  }
+  const content = blocks.length ? `${blocks.join("\n\n")}\n\n${text}` : text;
+  tokens += estimateTokens(content) + MESSAGE_OVERHEAD_TOKENS;
+  return { message: { role: "user", content, ...(images.length ? { images } : {}) }, tokens };
+}
+
+export function attachmentsOf(n: Pick<MessageNode, "content">): AttachmentRef[] {
+  return n.content.flatMap((p) => (p.type === "attachment" ? [p.file] : []));
 }
 
 export interface Assembled {
@@ -103,7 +170,10 @@ export function assistantText(n: MessageNode): string {
   let out = "";
   for (const p of n.content) {
     if (p.type === "text") out += p.text;
-    else if (p.type === "document") {
+    else if (p.type === "tool_call") {
+      // the call is remembered, not its full result (which can be long)
+      out += `${out && !out.endsWith("\n") ? "\n" : ""}[Tool: ${p.call.summary ?? p.call.name}${p.call.status === "denied" ? " (declined)" : p.call.status === "error" ? " (failed)" : ""}]\n`;
+    } else if (p.type === "document") {
       const r = p.ref;
       const what =
         r.action === "created"
@@ -201,8 +271,11 @@ export function assembleContext(a: AssembleArgs): Assembled {
   for (const n of history) {
     const text = nodeText(n);
     if (n.role === "user") {
-      messages.push({ role: "user", content: text });
-      turn = { label: preview(text) || "(empty)", tokens: estimateTokens(text) + MESSAGE_OVERHEAD_TOKENS, nodeId: n.id };
+      const atts = attachmentsOf(n);
+      const u = userMessage(text, atts, a);
+      messages.push(u.message);
+      const label = preview(text) || "(empty)";
+      turn = { label: atts.length ? `${label} (+${atts.length} file${atts.length === 1 ? "" : "s"})` : label, tokens: u.tokens, nodeId: n.id };
       turns.push(turn);
     } else if (n.role === "assistant" && assistantText(n)) {
       const text = assistantText(n);
@@ -221,9 +294,14 @@ export function assembleContext(a: AssembleArgs): Assembled {
       items: [...turns].sort((x, y) => y.tokens - x.tokens),
     });
   }
-  if (a.draft?.trim()) {
-    messages.push({ role: "user", content: a.draft });
-    segments.push({ kind: "draft", label: "Your message", tokens: estimateTokens(a.draft) + MESSAGE_OVERHEAD_TOKENS });
+  if (a.draft?.trim() || a.draftAttachments?.length) {
+    const u = userMessage(a.draft ?? "", a.draftAttachments ?? [], a);
+    messages.push(u.message);
+    segments.push({
+      kind: "draft",
+      label: a.draftAttachments?.length ? `Your message (+${a.draftAttachments.length} file${a.draftAttachments.length === 1 ? "" : "s"})` : "Your message",
+      tokens: u.tokens,
+    });
   }
   // open and @-mentioned documents go in front of the current message, so they never stay in history
   const docs = a.turnDocs ?? [];
@@ -337,8 +415,15 @@ export class ContextService {
       documents?: Documents;
       projectDocs?: ProjectDocs;
       stats?: Stats;
+      files?: FileResolver;
     },
   ) {}
+
+  /** How attachments are sent to this model: images if it can see, documents up to a share of the window. */
+  fileOptions(model: ModelInfo, window: number | null): Pick<AssembleArgs, "files" | "vision" | "inlineLimit"> {
+    const share = this.deps.config().inlineShare;
+    return { files: this.deps.files, vision: model.capabilities.vision, inlineLimit: Math.floor((window ?? 32_000) * share) };
+  }
 
   /**
    * Documents for this turn: the chat's open canvas documents (the version on this branch, with a note
@@ -497,12 +582,16 @@ export class ContextService {
     systemPrompt?: string | null;
     model: ModelInfo;
     draft?: string;
+    draftAttachments?: AttachmentRef[];
     includeMessages?: boolean;
   }): Promise<ContextView> {
     const { conv, path, model } = args;
     const provider = this.deps.providers.get(model.provider);
     const summary = this.summaryOn(conv, path);
+    const win0 = await this.windowInfo(model, provider);
     const assembled = assembleContext({
+      ...this.fileOptions(model, win0.window),
+      draftAttachments: args.draftAttachments,
       prompts: this.promptParts(conv ?? { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt ?? null }, args.projectId, model.ref),
       path,
       summary,

@@ -215,6 +215,41 @@ page, writing a new one there, or saving from the canvas. Each has a context mod
 PDF and Word files need the extraction pipeline (M8), and search over large documents needs the
 index (M9); for now documents are plain text files.
 
+## Files
+
+Attach files with the paperclip, by dropping them on the composer, or by pasting (screenshots work).
+Each file is stored once in `~/.myllama/data/files/` (by content) and read once:
+
+- **PDF:** text and tables as markdown, with page markers. Scanned pages are read with macOS text
+  recognition.
+- **Word, PowerPoint, Excel, HTML:** converted to markdown, tables included.
+- **Text and code:** as they are.
+- **Images:** sent as images to models that can see (Claude, vision models in Ollama, OpenAI).
+  Other models are told an image was attached.
+
+The chip shows pages, tables and tokens; click it to see exactly the text the model gets. A
+document longer than a quarter of the model's window (`extraction.inlineShare`) is cut at a page
+boundary, with a note. Models that can call tools can then read the rest by page.
+
+PDF tables, Office files and text recognition come from the **extraction worker**, a small Python
+service in `services/py-worker` that the server starts with `uv` (install with `brew install uv`;
+its packages install on the first start). Without uv, or with `extraction.worker: off`, a built-in
+fallback reads PDF text (no table structure, no scans), Word, HTML and text files.
+
+## Tools
+
+Models that can call tools (most Ollama models, Claude API, OpenAI) can use:
+
+- `web_search`: searches with your search provider and cites the results as [n].
+- `web_fetch`: reads a public web page.
+- `calculator`: exact arithmetic.
+- `read_attachment`: reads pages of an attached file that didn't fit.
+
+Pick them in the composer's **Tools** menu. The same menu sets each tool to *runs*, *asks first*
+(Allow / Deny in the answer) or *off*. Every call shows in the answer, and you can expand it to see
+what the model got back. An answer stops calling tools after 8 rounds and then answers from what it
+has. Claude on the subscription uses Claude Code's own web tools instead (the Web toggle).
+
 ## Local models (Ollama)
 
 **Settings → Local models** does what you'd otherwise do with the `ollama` CLI:
@@ -284,6 +319,7 @@ packages/providers  provider adapters: Ollama (native API), Claude subscription 
 packages/search     web search providers (SearXNG, Brave, Tavily, DuckDuckGo, Wikipedia)
 packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)
 packages/editor     markdown editor (CodeMirror 6) used for every prompt file
+services/py-worker  optional Python extraction service (PDF tables, Office, OCR), started with uv
 config.example      sample ~/.myllama files
 ```
 
@@ -312,6 +348,8 @@ config.example      sample ~/.myllama files
   `models.yaml`. The meter learns it from Ollama once the model has been loaded.
 - Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
   not built yet (the config files keep their plain text editor in Settings → Files).
+- Files: indexing large files for search (RAG) comes with M9; until then long files are cut and read
+  by page through `read_attachment`. Audio transcription isn't built. MCP servers come with M10.
 - Local models: there's no search of the Ollama library (it has no public API; the tab links to
   ollama.com/library), and pushing models to a registry isn't built.
 - Stats: OpenAI prices aren't built in (set them per model). Costs haven't been compared against the

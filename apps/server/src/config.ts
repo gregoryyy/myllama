@@ -58,6 +58,25 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Compaction" }),
+  extraction: z
+    .looseObject({
+      worker: z
+        .enum(["auto", "off"])
+        .default("auto")
+        .meta({ title: "Python extraction worker", description: "auto: start services/py-worker with uv for PDF tables, Office files and OCR. off: built-in text extraction only. Takes effect after a restart." }),
+      inlineShare: z
+        .number()
+        .min(0.05)
+        .max(0.9)
+        .default(0.25)
+        .meta({ title: "Attachment size", description: "Largest share of the model's window one attached document may use; longer files are cut, with a note." }),
+    })
+    .prefault({})
+    .meta({ title: "Files" }),
+  tools: z
+    .record(z.string(), z.enum(["auto", "ask", "deny"]))
+    .default({})
+    .meta({ title: "Tool approval", description: "Per tool: auto (run), ask (you approve each call), deny. Edit in the composer's Tools menu." }),
   budgets: z
     .array(
       z.object({
@@ -170,6 +189,9 @@ export interface AppConfig {
   /** models write deliverables as canvas documents */
   canvasAuto: boolean;
   budgets: Budget[];
+  workerEnabled: boolean;
+  toolPolicies: Record<string, "auto" | "ask" | "deny">;
+  inlineShare: number;
   providers: ProviderConfig[];
   modelOverrides: Record<string, ModelOverride>;
 }
@@ -227,6 +249,9 @@ function derive(
     userName: cfg.user.name ?? null,
     canvasAuto: cfg.canvas.auto === "auto",
     budgets: cfg.budgets,
+    workerEnabled: cfg.extraction.worker === "auto",
+    toolPolicies: cfg.tools,
+    inlineShare: cfg.extraction.inlineShare,
     compaction: { auto: cfg.compaction.auto, threshold: cfg.compaction.threshold, keepTurns: cfg.compaction.keepTurns, model: cfg.compaction.model ?? null },
     providers,
     modelOverrides: models.overrides,

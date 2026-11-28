@@ -138,6 +138,25 @@ const MIGRATIONS: string[] = [
   CREATE INDEX usage_node ON usage_events(node_id);
   CREATE INDEX usage_model ON usage_events(model_ref);
   `,
+  // v8 (M8): uploaded files, stored once per content
+  `
+  CREATE TABLE uploads (
+    sha TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    kind TEXT NOT NULL,           -- image | document
+    status TEXT NOT NULL,         -- pending | ready | error
+    extractor TEXT,
+    pages INTEGER,
+    tables INTEGER,
+    tokens INTEGER,
+    quality TEXT,
+    title TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL
+  );
+  `,
 ];
 
 export function newId(): string {

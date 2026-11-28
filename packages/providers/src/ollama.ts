@@ -29,7 +29,7 @@ interface ShowResponse {
 }
 
 interface ChatChunk {
-  message?: { role: string; content?: string; thinking?: string };
+  message?: { role: string; content?: string; thinking?: string; tool_calls?: Array<{ function?: { name?: string; arguments?: Record<string, unknown> | string } }> };
   done: boolean;
   done_reason?: string;
   error?: string;
@@ -168,10 +168,15 @@ export class OllamaProvider implements Provider {
       messages: req.messages.map((m) => ({
         role: m.role,
         content: m.content,
+        ...(m.toolCalls?.length ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.name, arguments: c.arguments } })) } : {}),
+        ...(m.role === "tool" ? { tool_name: m.toolName } : {}),
+        ...(m.images?.length ? { images: m.images.map((i) => i.data) } : {}),
         ...(m.thinking ? { thinking: m.thinking } : {}),
       })),
     };
     if (req.effort !== undefined) body.think = req.effort !== "off";
+    if (req.tools?.length && req.toolChoice !== "none") body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
+    let calledTools = false;
     if (req.keepAlive) body.keep_alive = req.keepAlive;
     const options: Record<string, unknown> = {};
     if (req.options?.numCtx) options.num_ctx = req.options.numCtx;
@@ -210,6 +215,12 @@ export class OllamaProvider implements Provider {
         if ((thinking || content) && firstTokenAt === undefined) firstTokenAt = performance.now();
         if (thinking) yield { type: "thinking_delta", text: thinking };
         if (content) yield { type: "text_delta", text: content };
+        for (const tc of chunk.message?.tool_calls ?? []) {
+          if (!tc.function?.name) continue;
+          const args = typeof tc.function.arguments === "string" ? safeJson(tc.function.arguments) : (tc.function.arguments ?? {});
+          calledTools = true;
+          yield { type: "tool_call", call: { id: `call_${Math.random().toString(36).slice(2, 10)}`, name: tc.function.name, arguments: args } };
+        }
         if (chunk.done) {
           const outputTokens = chunk.eval_count ?? 0;
           const evalSec = (chunk.eval_duration ?? 0) / 1e9;
@@ -224,7 +235,7 @@ export class OllamaProvider implements Provider {
               outputTokensPerSec: evalSec > 0 ? Math.round((outputTokens / evalSec) * 10) / 10 : undefined,
             },
           };
-          return yield { type: "done", stopReason: mapDoneReason(chunk.done_reason) };
+          return yield { type: "done", stopReason: calledTools ? "tool_use" : mapDoneReason(chunk.done_reason) };
         }
       }
       // stream ended without done:true
@@ -233,6 +244,15 @@ export class OllamaProvider implements Provider {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       yield { type: "done", stopReason: "error", error: errMessage(err) };
     }
+  }
+}
+
+function safeJson(s: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(s) as unknown;
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
   }
 }
 

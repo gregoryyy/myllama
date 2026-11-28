@@ -8,6 +8,7 @@ import { compactionStats, summarize } from "./compaction.ts";
 import { compactablePrefix, summaryFor, summaryText, type ContextService } from "./context.ts";
 import type { Store } from "./db.ts";
 import type { Providers } from "./providers.ts";
+import type { Uploads } from "./uploads.ts";
 
 interface Ctx {
   store: Store;
@@ -99,9 +100,10 @@ const ContextBody = z.object({
   includeMessages: z.boolean().optional(),
   /** chat-level system prompt of a chat not created yet */
   systemPrompt: z.string().max(200_000).nullable().optional(),
+  attachments: z.array(z.object({ sha: z.string(), name: z.string() })).max(20).optional(),
 });
 
-export async function handleContext(c: Context, { store, providers, context }: Ctx): Promise<Response> {
+export async function handleContext(c: Context, { store, providers, context, uploads }: Ctx & { uploads?: Uploads }): Promise<Response> {
   const parsed = ContextBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid body" }, 400);
   const b = parsed.data;
@@ -117,7 +119,19 @@ export async function handleContext(c: Context, { store, providers, context }: C
     path = leaf ? activePath(store.visibleNodes(conv), leaf) : [];
   }
   return c.json(
-    await context.view({ conv, path, projectId: b.projectId, systemPrompt: b.systemPrompt, model, draft: b.draft, includeMessages: b.includeMessages }),
+    await context.view({
+      conv,
+      path,
+      projectId: b.projectId,
+      systemPrompt: b.systemPrompt,
+      model,
+      draft: b.draft,
+      draftAttachments: (b.attachments ?? []).flatMap((a) => {
+        const r = uploads?.ref(a.sha, a.name);
+        return r ? [r] : [];
+      }),
+      includeMessages: b.includeMessages,
+    }),
   );
 }
 

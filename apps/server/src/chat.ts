@@ -22,6 +22,10 @@ import {
   type StopReason,
   type Usage,
   type WebSearchMode,
+  type ToolCall,
+  type ToolCallRecord,
+  type ToolDef,
+  type WebSource,
   type ResearchState,
   NATIVE_SEARCH_LABEL,
 } from "@myllama/core";
@@ -34,7 +38,31 @@ import { CanvasWriter } from "./canvasWriter.ts";
 import type { Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
 import type { ProjectDocs } from "./projectDocs.ts";
-import { assembleContext, compactablePrefix, heuristicTotal, keepsThinking, modelSwitchNote, previousSample, type ContextService } from "./context.ts";
+import type { Uploads } from "./uploads.ts";
+import { answerApproval, BUILT_IN, findTool, requestApproval } from "./tools.ts";
+
+/** most rounds of tool calls in one answer */
+const MAX_TOOL_ROUNDS = 8;
+
+/** Tools offered this turn: the ones selected in the composer (if the model can call tools), plus
+ * read_attachment whenever files are attached. Native web search replaces our web_search. */
+function toolsForTurn(ctx: Ctx, rm: ResolvedModel, selected: string[], hasAttachments: boolean, native: boolean): ToolDef[] {
+  if (!rm.model.capabilities.tools || ctx.providers.typeOf(rm.providerId) === "claude-code") return [];
+  const want = new Set(selected);
+  if (hasAttachments) want.add("read_attachment");
+  if (native) want.delete("web_search");
+  const policies = ctx.providers.config.toolPolicies;
+  return BUILT_IN.filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny").map((t) => t.def);
+}
+
+const ApprovalBody = z.object({ approve: z.boolean() });
+
+/** POST /api/tool-approvals/:id — your answer to an "ask" tool call. */
+export const handleApproval = withErrors(async (c) => {
+  const body = await parse(c, ApprovalBody);
+  return answerApproval(c.req.param("id")!, body.approve) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
+});
+import { attachmentsOf, assembleContext, compactablePrefix, heuristicTotal, keepsThinking, modelSwitchNote, previousSample, type ContextService } from "./context.ts";
 import type { Projects } from "./projects.ts";
 import { fetchPageText } from "./pages.ts";
 import { runResearch, type ResearchBudget } from "./research.ts";
@@ -53,12 +81,17 @@ const SendBody = z.object({
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
   research: z.boolean().optional(),
+  tools: z.array(z.string().max(40)).max(20).optional(),
   projectId: z.string().nullable().optional(),
   systemPrompt: z.string().max(200_000).nullable().optional(),
+  attachments: z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional(),
 });
 const EditBody = z.object({
   conversationId: z.string(),
+  tools: z.array(z.string().max(40)).max(20).optional(),
   text: z.string().min(1).max(1_000_000),
+  attachments: z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional(),
+
   modelRef: z.string().min(3),
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
@@ -66,6 +99,7 @@ const EditBody = z.object({
 });
 const RetryBody = z.object({
   conversationId: z.string(),
+  tools: z.array(z.string().max(40)).max(20).optional(),
   modelRef: z.string().min(3).optional(),
   effort: EffortField,
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
@@ -105,6 +139,7 @@ interface Ctx {
   projects: Projects;
   documents: Documents;
   projectDocs: ProjectDocs;
+  uploads: Uploads;
 }
 
 interface ResolvedModel {
@@ -187,17 +222,27 @@ async function userTurn(
     research?: boolean;
     projectId?: string | null;
     systemPrompt?: string | null;
+    attachments?: Array<{ sha: string; name: string }>;
+    tools?: string[];
   },
 ): Promise<Response> {
   const { store, providers } = ctx;
   const rm = await resolveModel(providers, args.modelRef);
+  // attached files: wait for extraction (usually done while you typed)
+  const attachmentParts: ContentPart[] = [];
+  for (const a of args.attachments ?? []) {
+    const info = await ctx.uploads.ready(a.sha);
+    if (!info) throw new HttpError(400, `file ${a.name} wasn't uploaded`);
+    if (info.status === "error") throw new HttpError(400, `couldn't read ${a.name}: ${info.error}`);
+    attachmentParts.push({ type: "attachment", file: ctx.uploads.ref(a.sha, a.name)! });
+  }
   if (!args.conversation && args.projectId && !ctx.projects.exists(args.projectId)) throw new HttpError(404, "project not found");
   let conversation = args.conversation ?? store.createConversation(titleFrom(args.text), { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt?.trim() || null });
   const userNode = store.insertNode({
     conversationId: conversation.id,
     parentId: args.parentId,
     role: "user",
-    content: [{ type: "text", text: args.text }],
+    content: [{ type: "text", text: args.text }, ...attachmentParts],
   });
   if (!conversation.rootId) conversation = store.updateConversation(conversation.id, { rootId: userNode.id })!;
   return streamReply(c, ctx, {
@@ -208,6 +253,7 @@ async function userTurn(
     webSearch: args.webSearch ?? false,
     research: !!args.research,
     emitUser: true,
+    tools: args.tools,
   });
 }
 
@@ -229,6 +275,8 @@ export const handleSend = withErrors(async (c, ctx) => {
     research: body.research,
     projectId: body.projectId,
     systemPrompt: body.systemPrompt,
+    attachments: body.attachments,
+    tools: body.tools,
   });
 });
 
@@ -237,7 +285,17 @@ export const handleEdit = withErrors(async (c, ctx) => {
   const conversation = liveConversation(ctx.store, body.conversationId);
   const node = visibleNode(ctx.store, conversation, c.req.param("id")!);
   if (node.role !== "user") throw new HttpError(400, "only user messages can be edited");
-  return userTurn(c, ctx, { conversation, parentId: node.parentId, text: body.text, modelRef: body.modelRef, effort: body.effort, webSearch: body.webSearch, research: body.research });
+  return userTurn(c, ctx, {
+    conversation,
+    parentId: node.parentId,
+    text: body.text,
+    modelRef: body.modelRef,
+    effort: body.effort,
+    webSearch: body.webSearch,
+    research: body.research,
+    attachments: body.attachments,
+    tools: body.tools,
+  });
 });
 
 export const handleRetry = withErrors(async (c, ctx) => {
@@ -254,7 +312,9 @@ export const handleRetry = withErrors(async (c, ctx) => {
   const priorMode: WebSearchMode = prior ? (Object.values(NATIVE_SEARCH_LABEL).includes(prior.provider ?? "") ? "native" : true) : false;
   const webSearchFlag = body.webSearch ?? priorMode;
   const research = body.research ?? node.content.some((p) => p.type === "research");
-  return streamReply(c, ctx, { conversation, userNode, rm, effort, webSearch: webSearchFlag, research, emitUser: false });
+  // a retry uses the tools selected now; without a selection, the ones the retried answer used
+  const usedTools = [...new Set(node.content.flatMap((p) => (p.type === "tool_call" ? [p.call.name] : [])))];
+  return streamReply(c, ctx, { conversation, userNode, rm, effort, webSearch: webSearchFlag, research, emitUser: false, tools: body.tools ?? usedTools });
 });
 
 /** Create an assistant node under `userNode`, make it the active leaf, and stream the reply into it. */
@@ -269,6 +329,7 @@ function streamReply(
     webSearch: WebSearchMode;
     research?: boolean;
     emitUser: boolean;
+    tools?: string[];
   },
 ): Response {
   const { store, providers, search, researchBudget, context } = ctx;
@@ -310,8 +371,9 @@ function streamReply(
     const turnDocs = context.turnDocs(conversation, path, nodeText(userNode));
     const provider = providers.get(rm.providerId);
     const win = await context.windowInfo(rm.model, provider);
+    const fileOpts = context.fileOptions(rm.model, win.window);
     {
-      const pre = assembleContext({ prompts, path, summary, modelRef: rm.ref, turnDocs });
+      const pre = assembleContext({ ...fileOpts, prompts, path, summary, modelRef: rm.ref, turnDocs });
       const m = await context.measure(pre, rm.model, provider, { signal: abort.signal });
       const keep = providers.config.compaction.keepTurns;
       if (win.autoCompactAt && m.total > win.autoCompactAt && compactablePrefix(pre.history, keep).length) {
@@ -325,7 +387,7 @@ function streamReply(
         }
       }
     }
-    let assembled = assembleContext({ prompts, path, summary, modelRef: rm.ref, turnDocs });
+    let assembled = assembleContext({ ...fileOpts, prompts, path, summary, modelRef: rm.ref, turnDocs });
     let messages = assembled.messages;
     // Provider state of the answer this turn continues (same model only), e.g. a Claude Code session to fork.
     // A session from before a compaction still holds the full history, so it isn't resumed.
@@ -479,7 +541,7 @@ function streamReply(
         sources = { type: "sources", query, provider: r.provider, results: r.results };
         await send({ type: "search", status: "done", query, provider: r.provider, results: r.results });
         if (r.results.length) {
-          assembled = assembleContext({ prompts, path, summary, modelRef: rm.ref, turnDocs, sourcesBlock: sourcesBlock(query, r.results) });
+          assembled = assembleContext({ ...fileOpts, prompts, path, summary, modelRef: rm.ref, turnDocs, sourcesBlock: sourcesBlock(query, r.results) });
           messages = assembled.messages;
         }
       } catch (err) {
@@ -515,50 +577,200 @@ function streamReply(
     let error: string | undefined;
     let providerState: Record<string, unknown> | undefined;
 
+    // ---- tool loop (DESIGN.md §5.5): the model calls tools, we run them and send the results back
+    const pathAttachments = path.flatMap((n) => attachmentsOf(n));
+    const toolDefs = toolsForTurn(ctx, rm, args.tools ?? [], pathAttachments.length > 0, native);
+    const policies = providers.config.toolPolicies;
+    let loopMessages = messages;
+    const toolSources: WebSource[] = sources?.results ?? [];
+    const billing = providers.billingOf(rm.providerId);
+    const record = (u: Usage, kind: "chat" | "tool_loop", withSegments: boolean) =>
+      store.insertUsage({
+        conversationId: conversation.id,
+        nodeId: assistantNode.id,
+        provider: rm.providerId,
+        modelRef: rm.ref,
+        kind,
+        billing,
+        inputTokens: u.inputTokens,
+        outputTokens: u.outputTokens,
+        reasoningTokens: u.reasoningTokens,
+        cacheReadTokens: u.cacheReadTokens,
+        cacheWriteTokens: u.cacheWriteTokens,
+        contextWindow: rm.model.contextWindow,
+        contextUsedAtSend: u.inputTokens,
+        ttftMs: u.ttftMs,
+        durationMs: u.durationMs,
+        outputTokensPerSec: u.outputTokensPerSec,
+        estimated: u.estimated ?? false,
+        segments: withSegments ? sent.segments : undefined,
+      });
+
+    let finalRound = false;
     try {
-      for await (const ev of rm.provider.chat(
-        {
-          model: rm.modelId,
-          messages,
-          effort,
-          nativeWebSearch: native || undefined,
-          keepAlive: override?.keepAlive,
-          options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
-          resume,
-        },
-        abort.signal,
-      )) {
-        if (ev.type === "provider_state") {
-          providerState = ev.state; // server-side only
-          continue;
+      for (let round = 0; ; round++) {
+        const calls: ToolCall[] = [];
+        let raw: unknown;
+        let roundText = "";
+        let roundUsage: Usage | undefined;
+        let roundStop: StopReason = "error";
+        let roundError: string | undefined;
+        for await (const ev of rm.provider.chat(
+          {
+            model: rm.modelId,
+            messages: loopMessages,
+            effort,
+            nativeWebSearch: native || undefined,
+            tools: toolDefs.length ? toolDefs : undefined,
+            toolChoice: finalRound ? "none" : undefined,
+            keepAlive: override?.keepAlive,
+            options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
+            resume: round === 0 ? resume : undefined,
+          },
+          abort.signal,
+        )) {
+          if (ev.type === "provider_state") {
+            providerState = ev.state; // server-side only
+            continue;
+          }
+          if (ev.type === "tool_call") {
+            calls.push(ev.call);
+            continue;
+          }
+          if (ev.type === "turn_raw") {
+            raw = ev.raw;
+            continue;
+          }
+          if (ev.type === "search") {
+            // native search progress: merge into one sources part and relay in the same shape as ours
+            sources ??= { type: "sources", query: "", provider: nativeLabel, results: toolSources };
+            if (ev.query) sources.query = sources.query ? `${sources.query}; ${ev.query}` : ev.query;
+            for (const r of ev.results ?? []) if (!sources.results.some((x) => x.url === r.url)) sources.results.push(r);
+            await send({
+              type: "search",
+              status: ev.status,
+              query: ev.query ?? sources.query,
+              provider: nativeLabel,
+              ...(ev.status === "done" ? { results: sources.results } : {}),
+            });
+            continue;
+          }
+          if (ev.type === "text_delta") {
+            // chat text passes through; <document>/<edit> blocks go to the canvas
+            const t = await writer.feed(ev.text);
+            roundText += ev.text;
+            await relay(t);
+            continue;
+          }
+          if (ev.type === "thinking_delta") {
+            thinking += ev.text;
+            await send(ev);
+            continue;
+          }
+          if (ev.type === "usage") {
+            roundUsage = ev.usage;
+            continue;
+          }
+          if (ev.type === "done") {
+            roundStop = ev.stopReason;
+            roundError = ev.error;
+          }
         }
-        if (ev.type === "search") {
-          // native search progress: merge into one sources part and relay in the same shape as ours
-          sources ??= { type: "sources", query: "", provider: nativeLabel, results: [] };
-          if (ev.query) sources.query = sources.query ? `${sources.query}; ${ev.query}` : ev.query;
-          for (const r of ev.results ?? []) if (!sources.results.some((x) => x.url === r.url)) sources.results.push(r);
-          await send({
-            type: "search",
-            status: ev.status,
-            query: ev.query ?? sources.query,
-            provider: nativeLabel,
-            ...(ev.status === "done" ? { results: sources.results } : {}),
-          });
-          continue;
+        if (roundUsage) {
+          record(roundUsage, round === 0 ? "chat" : "tool_loop", round === 0);
+          if (round === 0 && !roundUsage.estimated && roundUsage.inputTokens > 0)
+            store.recordCalibration(rm.ref, { heuristic: sent.heuristic, reported: roundUsage.inputTokens, prev: sent.prev });
+          usage = usage
+            ? {
+                ...roundUsage,
+                inputTokens: usage.inputTokens + roundUsage.inputTokens,
+                outputTokens: usage.outputTokens + roundUsage.outputTokens,
+                reasoningTokens: (usage.reasoningTokens ?? 0) + (roundUsage.reasoningTokens ?? 0) || undefined,
+                cacheReadTokens: (usage.cacheReadTokens ?? 0) + (roundUsage.cacheReadTokens ?? 0) || undefined,
+                cacheWriteTokens: (usage.cacheWriteTokens ?? 0) + (roundUsage.cacheWriteTokens ?? 0) || undefined,
+                ttftMs: usage.ttftMs,
+                durationMs: (usage.durationMs ?? 0) + (roundUsage.durationMs ?? 0),
+              }
+            : roundUsage;
+          await send({ type: "usage", usage });
         }
-        if (ev.type === "text_delta") {
-          // chat text passes through; <document>/<edit> blocks go to the canvas
-          await relay(await writer.feed(ev.text));
-          continue;
-        }
-        if (ev.type === "thinking_delta") thinking += ev.text;
-        else if (ev.type === "usage") usage = ev.usage;
-        else if (ev.type === "done") {
-          stopReason = ev.stopReason;
-          error = ev.error;
+        stopReason = roundStop;
+        error = roundError;
+        const more = roundStop === "tool_use" && calls.length > 0 && !abort.signal.aborted && !finalRound;
+        if (!more) {
+          if (roundStop === "tool_use") stopReason = "end"; // calls in the final round are ignored
           await relay(await writer.finish());
+          await send({ type: "done", stopReason, ...(error ? { error } : {}) });
+          break;
         }
-        await send(ev);
+
+        // run the calls (in order), each one approved by its policy
+        const results: ChatMessage[] = [];
+        for (const call of calls) {
+          const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: call.arguments, status: "running" };
+          writer.parts.push({ type: "tool_call", call: rec });
+          const tool = findTool(call.name);
+          const policy = policies[call.name] ?? "auto";
+          let out: { content: string; summary: string; isError?: boolean };
+          if (!tool || !toolDefs.some((d) => d.name === call.name)) {
+            out = { content: `There is no tool named ${call.name}.`, summary: `Unknown tool ${call.name}`, isError: true };
+          } else if (policy === "deny") {
+            out = { content: "This tool is turned off.", summary: `${tool.info.title}: turned off`, isError: true };
+            rec.status = "denied";
+          } else {
+            let allowed = true;
+            if (policy === "ask") {
+              const a = requestApproval(abort.signal);
+              await send({ type: "tool", call: { ...rec }, approval: { id: a.id } });
+              allowed = await a.decision;
+            }
+            if (!allowed) {
+              rec.status = "denied";
+              out = { content: "The user declined this tool call. Answer without it, or ask the user.", summary: `${tool.info.title}: declined` };
+            } else {
+              await send({ type: "tool", call: { ...rec } });
+              const t0 = performance.now();
+              try {
+                out = await tool.run(call.arguments, {
+                  signal: abort.signal,
+                  search: async (q, signal) => {
+                    const r = await webSearch(q, search(), { limit: 6, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+                    return { provider: r.provider, results: r.results };
+                  },
+                  fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
+                  attachments: pathAttachments,
+                  readAttachment: (sha) => ctx.uploads.text(sha),
+                  sources: toolSources,
+                });
+              } catch (err) {
+                out = { content: `Error: ${(err as Error).message}`, summary: `${tool.info.title} failed: ${(err as Error).message}`, isError: true };
+              }
+              rec.ms = Math.round(performance.now() - t0);
+            }
+          }
+          if (rec.status === "running") rec.status = out.isError ? "error" : "done";
+          rec.summary = out.summary;
+          rec.result = out.content.length > 4000 ? `${out.content.slice(0, 4000)}…` : out.content;
+          if (out.isError && rec.status === "error") rec.error = out.content.slice(0, 300);
+          await send({ type: "tool", call: { ...rec } });
+          results.push({ role: "tool", toolCallId: call.id, toolName: call.name, content: out.content });
+        }
+        // web_search results become this answer's sources (for citation chips)
+        if (toolSources.length) {
+          sources ??= { type: "sources", query: "", provider: "web search (tool)", results: toolSources };
+          const queries = calls.filter((c) => c.name === "web_search").map((c) => String(c.arguments.query ?? ""));
+          if (queries.length) sources.query = [sources.query, ...queries].filter(Boolean).join("; ");
+          await send({ type: "search", status: "done", query: sources.query, provider: sources.provider, results: toolSources });
+        }
+        loopMessages = [...loopMessages, { role: "assistant", content: roundText, toolCalls: calls, raw }, ...results];
+        // out of rounds: one more turn that has to answer from what it found
+        if (round + 1 >= MAX_TOOL_ROUNDS) {
+          finalRound = true;
+          loopMessages = [
+            ...loopMessages,
+            { role: "user", content: "You have used all the tool calls available for this answer. Answer now from the results above, without calling tools; say what you couldn't find." },
+          ];
+        }
       }
     } catch (err) {
       stopReason = abort.signal.aborted ? "aborted" : "error";
@@ -566,6 +778,8 @@ function streamReply(
     }
     if (abort.signal.aborted && stopReason !== "end") stopReason = "aborted";
     await relay(await writer.finish()).catch(() => undefined); // stopped mid-document: keep what was written
+    // a call still marked running was interrupted
+    for (const p of writer.parts) if (p.type === "tool_call" && p.call.status === "running") p.call.status = "error";
     text = writer.text();
 
     const content: ContentPart[] = [];
@@ -573,30 +787,6 @@ function streamReply(
     if (thinking) content.push({ type: "thinking", text: thinking });
     content.push(...writer.parts);
     const finished = store.finishNode(assistantNode.id, { content, usage, stopReason, error, providerState });
-
-    if (usage && !usage.estimated && usage.inputTokens > 0) store.recordCalibration(rm.ref, { heuristic: sent.heuristic, reported: usage.inputTokens, prev: sent.prev });
-    if (usage) {
-      store.insertUsage({
-        conversationId: conversation.id,
-        nodeId: assistantNode.id,
-        provider: rm.providerId,
-        modelRef: rm.ref,
-        kind: "chat",
-        billing: providers.billingOf(rm.providerId),
-        inputTokens: usage.inputTokens,
-        outputTokens: usage.outputTokens,
-        reasoningTokens: usage.reasoningTokens,
-        cacheReadTokens: usage.cacheReadTokens,
-        cacheWriteTokens: usage.cacheWriteTokens,
-        contextWindow: rm.model.contextWindow,
-        contextUsedAtSend: usage.inputTokens,
-        ttftMs: usage.ttftMs,
-        durationMs: usage.durationMs,
-        outputTokensPerSec: usage.outputTokensPerSec,
-        estimated: usage.estimated ?? false,
-        segments: sent.segments,
-      });
-    }
 
     await send({ type: "final", node: finished, conversation: store.getConversation(conversation.id) ?? conversation });
   });

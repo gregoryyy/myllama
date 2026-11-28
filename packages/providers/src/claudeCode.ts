@@ -187,7 +187,7 @@ export class ClaudeCodeProvider implements Provider {
         contextWindow: /\[1m\]/i.test(m.value) ? 1_000_000 : 200_000,
         capabilities: {
           chat: true,
-          vision: false, // attachments arrive with M8
+          vision: true,
           tools: false, // chat mode
           nativeWebSearch: true, // WebSearch/WebFetch on the subscription
           thinking: m.supportsAdaptiveThinking !== false,
@@ -226,7 +226,24 @@ export class ClaudeCodeProvider implements Provider {
       .map((m) => m.content)
       .join("\n\n");
     const lastUser = [...req.messages].reverse().find((m) => m.role === "user");
-    const prompt = resume ? (lastUser?.content ?? "") : transcriptPrompt(req.messages);
+    const text = resume ? (lastUser?.content ?? "") : transcriptPrompt(req.messages);
+    // images of the latest message go along as image blocks (streaming-input mode)
+    const images = lastUser?.images ?? [];
+    const prompt: string | AsyncIterable<SDKUserMessage> = images.length
+      ? (async function* () {
+          yield {
+            type: "user",
+            parent_tool_use_id: null,
+            message: {
+              role: "user",
+              content: [
+                ...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mime as "image/png", data: i.data } })),
+                { type: "text" as const, text },
+              ],
+            },
+          } as SDKUserMessage;
+        })()
+      : text;
 
     const ac = new AbortController();
     const onAbort = () => ac.abort();

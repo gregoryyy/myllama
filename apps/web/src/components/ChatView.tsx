@@ -16,6 +16,7 @@ import {
   type WebSearchMode,
   type ResearchState,
   type CompactionInfo,
+  type ToolCallRecord,
   formatTokens,
 } from "@myllama/core";
 import { CodeActionsContext, Markdown } from "@myllama/markdown";
@@ -31,6 +32,8 @@ import { Composer } from "./Composer.tsx";
 import { ContextPanel, ContextRing } from "./ContextMeter.tsx";
 import { Canvas, type CanvasLayout, type LiveDoc, type SelectionActions } from "./Canvas.tsx";
 import { DocumentsMenu } from "./DocumentsMenu.tsx";
+import { ToolsMenu, useToolSelection } from "./Tools.tsx";
+import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx";
 import { IconBranch, IconChevronRight, IconLayers } from "./icons.tsx";
 import { AssistantMessage, UserMessage, type SiblingNav, type SourcesPart } from "./Message.tsx";
 
@@ -49,6 +52,8 @@ interface Live {
   research?: ResearchState;
   /** auto compaction running before this answer */
   compacting?: boolean;
+  tools?: ToolCallRecord[];
+  approval?: { id: string; callId: string } | null;
 }
 
 interface Props {
@@ -194,6 +199,14 @@ export function ChatView({
     return () => clearTimeout(t);
   }, [draft]);
   const [contextOpen, setContextOpen] = useState(false);
+  const files = useAttachments();
+  const [selectedTools, setSelectedTools] = useToolSelection();
+  /** tools for a model: only models that call tools (the Claude subscription uses its own) */
+  const toolsFor = (ref: string | null | undefined): string[] | undefined => {
+    const m = chatModels.find((x) => x.ref === ref);
+    return m?.capabilities.tools && m.provider !== "claude-code" ? selectedTools : undefined;
+  };
+  const [viewing, setViewing] = useState<{ sha: string; name: string } | null>(null);
   const convStats = useQuery({
     queryKey: ["convStats", conversationId, conversation?.activeLeafId],
     queryFn: () => api.conversationStats(conversationId!, conversation?.activeLeafId),
@@ -224,6 +237,7 @@ export function ChatView({
         systemPrompt: conversationId ? undefined : pendingSystem || null,
         modelRef,
         draft: meterDraft.startsWith("/") ? "" : meterDraft,
+        attachments: files.ready.length ? files.ready : undefined,
       }
     : null;
   const contextQ = useQuery({
@@ -238,6 +252,7 @@ export function ChatView({
       pendingSystem,
       modelRef,
       contextReq?.draft,
+      files.ready.map((f) => f.sha).join(","),
     ],
     queryFn: ({ signal }) => api.context(contextReq!, signal),
     enabled: !!contextReq && !busy && (!conversationId || !!detail.data),
@@ -374,6 +389,15 @@ export function ChatView({
             }
             break;
           }
+          case "tool":
+            setLive((l) => {
+              if (!l) return l;
+              const list = l.tools ?? [];
+              const tools = list.some((t) => t.id === ev.call.id) ? list.map((t) => (t.id === ev.call.id ? ev.call : t)) : [...list, ev.call];
+              const approval = ev.approval ? { id: ev.approval.id, callId: ev.call.id } : l.approval?.callId === ev.call.id ? null : l.approval;
+              return { ...l, tools, approval };
+            });
+            break;
           case "document_delta":
             setLiveDocs((m) => (m[ev.documentId] ? { ...m, [ev.documentId]: { ...m[ev.documentId]!, content: m[ev.documentId]!.content + ev.text } } : m));
             break;
@@ -485,19 +509,29 @@ export function ChatView({
 
   const send = (override?: string) => {
     const text = override ?? draft;
-    if (!text.trim() || !modelRef) return;
+    const attachments = override === undefined ? files.ready : [];
+    if ((!text.trim() && !attachments.length) || !modelRef) return;
+    if (files.busy && override === undefined) {
+      setActionError("Wait for the files to finish uploading.");
+      return;
+    }
     if (override === undefined && command(text)) return;
-    if (override === undefined) setDraft("");
+    if (override === undefined) {
+      setDraft("");
+      files.clear();
+    }
     void run(
       {
         kind: "send",
         body: {
           conversationId: conversationId ?? undefined,
-          text,
+          text: text.trim() ? text : attachments.length === 1 ? `(attached ${attachments[0]!.name})` : `(attached ${attachments.length} files)`,
           modelRef,
           effort: effortFor(modelRef),
           webSearch: webSearchFor(modelRef),
           ...researchFor(modelRef),
+          ...(attachments.length ? { attachments } : {}),
+          tools: toolsFor(modelRef),
           ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null }),
         },
       },
@@ -565,7 +599,22 @@ export function ChatView({
 
   const edit = (node: MessageNode, text: string) => {
     if (!conversationId || !modelRef) return;
-    void run({ kind: "edit", nodeId: node.id, body: { conversationId, text, modelRef, effort: effortFor(modelRef), webSearch: webSearchFor(modelRef), ...researchFor(modelRef) } });
+    // an edited message keeps its files
+    const attachments = node.content.flatMap((p) => (p.type === "attachment" ? [{ sha: p.file.sha, name: p.file.name }] : []));
+    void run({
+      kind: "edit",
+      nodeId: node.id,
+      body: {
+        conversationId,
+        text,
+        modelRef,
+        effort: effortFor(modelRef),
+        webSearch: webSearchFor(modelRef),
+        tools: toolsFor(modelRef),
+        ...researchFor(modelRef),
+        ...(attachments.length ? { attachments } : {}),
+      },
+    });
   };
 
   const retry = (node: MessageNode, withModel?: string) => {
@@ -574,7 +623,7 @@ export function ChatView({
       kind: "retry",
       nodeId: node.id,
       // same model: the server reuses the node's thinking setting; another model: use the composer's
-      body: { conversationId, modelRef: withModel, effort: withModel ? effortFor(withModel) : undefined },
+      body: { conversationId, modelRef: withModel, effort: withModel ? effortFor(withModel) : undefined, tools: toolsFor(withModel ?? node.modelRef) },
     });
   };
 
@@ -708,6 +757,22 @@ export function ChatView({
       autoFocusKey={`${conversationId ?? newChatProject ?? "new"}-${composerFocus}`}
       notice={notice}
       placeholder={newProject.data && !conversationId ? `Message in ${newProject.data.name}` : undefined}
+      onAttach={(list) => void files.add(list)}
+      hasAttachments={files.ready.length > 0}
+      tools={
+        toolsFor(modelRef) ? (
+          <ToolsMenu selected={selectedTools} onChange={setSelectedTools} attachments={files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment"))} />
+        ) : null
+      }
+      attachments={
+        files.files.length ? (
+          <div className="flex flex-wrap gap-1.5 px-1 pb-1">
+            {files.files.map((f) => (
+              <PendingChip key={f.id} f={f} onRemove={() => files.remove(f.id)} onOpen={() => f.info && setViewing({ sha: f.info.sha, name: f.name })} />
+            ))}
+          </div>
+        ) : null
+      }
       meter={<ContextRing view={contextQ.data} open={contextOpen} onClick={() => setContextOpen((o) => !o)} />}
       overlay={
         contextOpen && contextQ.data ? (
@@ -746,7 +811,12 @@ export function ChatView({
         headerEl,
       )
     : null;
-  const systemDialog = systemOpen ? <SystemPromptDialog value={systemPrompt} onSave={saveSystemPrompt} onClose={() => setSystemOpen(false)} /> : null;
+  const systemDialog = (
+    <>
+      {systemOpen && <SystemPromptDialog value={systemPrompt} onSave={saveSystemPrompt} onClose={() => setSystemOpen(false)} />}
+      {viewing && <AttachmentViewer sha={viewing.sha} name={viewing.name} onClose={() => setViewing(null)} />}
+    </>
+  );
 
   // compactions hang off the last node they summarize; show a divider after that node
   const summariesAfter = useMemo(() => {
@@ -848,7 +918,15 @@ export function ChatView({
             const compacted = summariesAfter.get(n.id)?.map((s) => <CompactionDivider key={s.id} node={s} />) ?? null;
             if (n.role === "user") {
               return [
-                <UserMessage key={n.id} text={nodeText(n)} siblings={siblingNav(n)} onEdit={(t) => edit(n, t)} busy={busy} />,
+                <UserMessage
+                  key={n.id}
+                  text={nodeText(n)}
+                  siblings={siblingNav(n)}
+                  onEdit={(t) => edit(n, t)}
+                  busy={busy}
+                  attachments={n.content.flatMap((p) => (p.type === "attachment" ? [p.file] : []))}
+                  onOpenAttachment={(a) => setViewing({ sha: a.sha, name: a.name })}
+                />,
                 divider,
                 compacted,
               ];
@@ -885,6 +963,12 @@ export function ChatView({
                 checkingCitations={checkingId === n.id}
                 documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
                 calls={convStats.data?.perNode[n.id]}
+                toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
+                approval={l?.approval}
+                onApprove={(id, ok) => {
+                  setLive((x) => (x ? { ...x, approval: null } : x));
+                  void api.approveTool(id, ok).catch((err: Error) => setActionError(err.message));
+                }}
                 onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
                 onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
               />,

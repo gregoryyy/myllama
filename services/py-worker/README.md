@@ -1,0 +1,18 @@
+# myllama extraction worker
+
+Optional Python service that turns uploaded files into markdown for the models (DESIGN.md §5.1):
+
+- PDF: pymupdf4llm (text, tables as markdown tables, `<!-- page N -->` markers)
+- pages without a text layer: macOS text recognition (ocrmac), table rows kept together
+- Word, PowerPoint, Excel, HTML: markitdown
+
+The myllama server starts it with `uv run --project services/py-worker --extra ocr python -m myllama_worker --socket <path>`
+and talks to it over a Unix socket (`GET /health`, `POST /extract {path}`). Nothing here touches the network.
+
+Development:
+
+```
+uv sync --extra ocr
+uv run python tests/make_fixture.py      # rebuild the test PDFs
+uv run python -m unittest discover tests
+```

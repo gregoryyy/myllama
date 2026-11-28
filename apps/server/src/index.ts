@@ -6,8 +6,9 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import type { AppInfo, ConversationDetail } from "@myllama/core";
 import { handleCheckCitations } from "./citationRoutes.ts";
-import { handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend } from "./chat.ts";
-import { FILE_NAMES, HOME, Settings, ensureDataDir, readGlobalAgentsMd } from "./config.ts";
+import { handleApproval, handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend } from "./chat.ts";
+import { toolInfos } from "./tools.ts";
+import { DATA_DIR, FILE_NAMES, HOME, Settings, ensureDataDir, readGlobalAgentsMd } from "./config.ts";
 import { handleCompact, handleContext } from "./compactRoutes.ts";
 import { ContextService } from "./context.ts";
 import { mountFileRoutes, watchHome } from "./files.ts";
@@ -22,6 +23,9 @@ import { costOf } from "./pricing.ts";
 import { Stats } from "./stats.ts";
 import { mountStatsRoutes } from "./statsRoutes.ts";
 import { mountOllamaRoutes } from "./ollamaRoutes.ts";
+import { mountUploadRoutes } from "./uploadRoutes.ts";
+import { Uploads } from "./uploads.ts";
+import { Worker } from "./worker.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
 import { researchBudgetFrom } from "./research.ts";
@@ -49,6 +53,13 @@ const projects = new Projects();
 const documents = new Documents(store.db);
 const projectDocs = new ProjectDocs(PROJECTS_DIR);
 const stats = new Stats(store.db);
+const worker = new Worker(DATA_DIR, () => settings.config.workerEnabled);
+worker.start();
+for (const sig of ["SIGINT", "SIGTERM", "exit"] as const) process.on(sig, () => {
+  worker.stop();
+  if (sig !== "exit") process.exit(0);
+});
+const uploads = new Uploads(store.db, DATA_DIR, worker);
 const context = new ContextService({
   store,
   providers,
@@ -56,6 +67,7 @@ const context = new ContextService({
   documents,
   projectDocs,
   stats,
+  files: uploads,
   config: () => settings.config,
   globalPrompt: () => {
     const text = readGlobalAgentsMd();
@@ -69,6 +81,7 @@ const ctx = {
   projects,
   documents,
   projectDocs,
+  uploads,
   context,
   search: () => searchSettings(settings, secrets),
   researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
@@ -95,6 +108,20 @@ mountFileRoutes(app, store);
 mountDocumentRoutes(app, { store, documents, projectDocs, projects });
 mountStatsRoutes(app, { store, stats, settings });
 mountOllamaRoutes(app, providers);
+mountUploadRoutes(app, uploads, worker);
+app.get("/api/tools", (c) => c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()) })));
+app.put("/api/tools/:name/policy", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { policy?: string } | null;
+  const name = c.req.param("name");
+  if (!body?.policy || !["auto", "ask", "deny"].includes(body.policy) || !/^[a-z_]{1,40}$/.test(name)) return c.json({ error: "policy must be auto, ask or deny" }, 400);
+  try {
+    settings.apply("config", [{ path: ["tools", name], value: body.policy }]);
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 400);
+  }
+  return c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()) }));
+});
+app.post("/api/tool-approvals/:id", (c) => handleApproval(c, ctx));
 app.post("/api/context", (c) => handleContext(c, ctx));
 app.post("/api/conversations/:id/compact", (c) => handleCompact(c, ctx));
 
