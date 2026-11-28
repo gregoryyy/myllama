@@ -23,6 +23,8 @@ export interface ToolContext {
   projectId?: string | null;
   /** a skill was loaded (usage tracking) */
   onSkill?: (name: string) => void;
+  /** save a memory; "project" only in a project's chat. Returns where it went and whether it was new */
+  remember?: (fact: string, scope: "all" | "project") => { where: string; added: boolean };
 }
 
 export interface ToolResult {
@@ -324,6 +326,32 @@ export const BUILT_IN: BuiltIn[] = [
       if (!ctx.skills) return { content: "Skills aren't available.", summary: "Skills unavailable", isError: true };
       const r = ctx.skills.readFile(skill, path, ctx.projectId);
       return r.ok ? { content: r.text, summary: `Read ${path} from the skill “${skill}”` } : { content: r.text, summary: `Couldn't read ${path} from “${skill}”`, isError: true };
+    },
+  },
+  {
+    info: { name: "remember", title: "Memory", description: "The model saves something you want remembered in later chats (Settings → Memory)." },
+    def: {
+      name: "remember",
+      description:
+        "Save one lasting fact about the user, their preferences or their work, for later chats: when they ask you to remember something, or tell you something that will clearly matter again. " +
+        "One short sentence in the third person (\"Prefers metric units\"). Not for passing details of this chat. scope \"project\" keeps it to this project's chats.",
+      parameters: {
+        type: "object",
+        properties: {
+          fact: { type: "string", description: "what to remember, one short sentence" },
+          scope: { type: "string", enum: ["all", "project"], description: "all chats (default), or only this project's" },
+        },
+        required: ["fact"],
+      },
+    },
+    async run(args, ctx) {
+      const fact = str(args.fact);
+      if (!fact) return { content: "Missing fact.", summary: "Nothing to remember", isError: true };
+      if (!ctx.remember) return { content: "Memory is turned off.", summary: "Memory is off", isError: true };
+      const r = ctx.remember(fact, args.scope === "project" ? "project" : "all");
+      return r.added
+        ? { content: `Saved to ${r.where}.`, summary: `Remembered (${r.where}): ${fact}` }
+        : { content: `Already remembered (${r.where}).`, summary: `Already remembered: ${fact}` };
     },
   },
   {

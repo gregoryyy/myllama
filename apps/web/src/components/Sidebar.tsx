@@ -5,7 +5,7 @@ import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { TitleInput, useRenameChat } from "./RenameChat.tsx";
 import { dateBucket, storage, type DateBucket } from "../util.ts";
-import { IconBooks, IconStar, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
+import { IconBooks, IconSearch, IconStar, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
 
 const OPEN_KEY = "myllama.openProjects";
 
@@ -143,14 +143,25 @@ export function Sidebar({
         >
           <IconSidebar size={18} />
         </button>
-        <button
-          type="button"
-          onClick={() => navigate("/")}
-          title="New chat"
-          className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
-        >
-          <IconPlus size={18} />
-        </button>
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => navigate("/search")}
+            title="Search chats (⌘⇧F)"
+            aria-label="Search chats"
+            className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
+          >
+            <IconSearch size={17} />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/")}
+            title="New chat"
+            className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
+          >
+            <IconPlus size={18} />
+          </button>
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto px-2 pb-4">
         <div className="mb-3">

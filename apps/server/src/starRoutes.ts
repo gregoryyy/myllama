@@ -6,23 +6,11 @@ import { z } from "zod";
 import { nodeText, type StarredAnswer } from "@myllama/core";
 import { parse, withErrors, HttpError } from "./chat/http.ts";
 import type { Store } from "./db.ts";
+import { plainText } from "./plainText.ts";
+
+export { plainText };
 
 const StarBody = z.object({ starred: z.boolean() });
-
-/** Markdown as plain text for a short preview: no markers, links as their text, no citation numbers. */
-export function plainText(md: string): string {
-  return md
-    .replace(/```[\s\S]*?```/g, " ") // code blocks
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ") // images
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1") // links → their text
-    .replace(/[ \t]*\[\d+(?:[,–-]\s*\d+)*\]/g, "") // citation markers [1], [2,3]
-    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "") // headings, quotes, list markers
-    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*$/gm, " ") // table rules
-    .replace(/\|/g, " ")
-    .replace(/(\*\*|__|~~|`)/g, "")
-    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s.,;:!?)]|$)/gm, "$1$2") // *emphasis*
-    .replace(/<[^>]+>/g, " ");
-}
 
 /** The first characters of a text, cut at a word, for the list. */
 function excerpt(text: string, max: number): string {

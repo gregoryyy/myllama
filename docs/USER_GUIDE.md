@@ -165,6 +165,28 @@ ends, and the answer goes on from there.
 
 *The answer shows where it took your message and changed course.*
 
+### Finding old chats
+
+The magnifier at the top of the sidebar (or ⌘⇧F) searches every message and chat title. Type a few
+words: every one must occur, and the last may be the start of a word ("sourdough sched"). Results
+are chats, best match first, each with up to three matching messages and the words highlighted.
+Opening a message takes you to it in its chat, on the right version.
+
+### Memory
+
+myllama can remember things about you across chats: that you prefer metric units, what you work on,
+how you like answers. They live in `~/.myllama/memory.md`, one per line, and every chat gets them as
+its own part of the context (Memory, in the meter). A project has its own memory for its chats.
+
+- **Ask the model:** "remember that I'm vegetarian". Models that can call tools save it and show a
+  "Remembered" row in the answer. Something that only matters for a project goes to the project's
+  memory.
+- **Yourself:** type `/remember we travel with a toddler` in the composer (in a project's chat it goes
+  to the project), or edit the lists in Settings → Memory and on the project's settings page.
+- **Off:** Settings → Memory turns it off; then nothing is sent and nothing is added.
+
+Memory is sent to online models like the rest of the chat, masked if the chat masks names.
+
 ### Starring answers
 
 The ☆ under an answer bookmarks it. **Starred** in the sidebar lists every starred answer with its
@@ -360,7 +382,7 @@ Every request is built in the same order, stable parts first:
 
 1. your global instructions (`~/.myllama/AGENTS.md`, Settings → Prompt);
 2. the project's instructions, its enabled modules and its pinned documents;
-3. the skills index;
+3. the skills index, then your memory (and the project's);
 4. the chat's system prompt;
 5. a summary of compacted history, if any;
 6. sources (library passages, then web results), then the history;
@@ -509,6 +531,7 @@ Everything is in `~/.myllama/`:
 | `data/myllama.db` | chats, documents, usage, the library index, research jobs, stars |
 | `data/files/` | attachments (stored once by content) and their extracted text |
 | `AGENTS.md` | your global instructions |
+| `memory.md` | what every chat knows about you (projects have their own) |
 | `projects/<name>/` | a project: `project.yaml`, `AGENTS.md`, `prompts/`, `docs/`, `skills/` |
 | `skills/` | your skills |
 | `config.yaml`, `providers.yaml`, `models.yaml` | general settings, providers, per-model overrides |
@@ -559,6 +582,8 @@ the browser.
 ## 14. Limits worth knowing
 
 - Only one answer streams at a time; queue or steer the next message while it runs.
+- Memory is only what you or the model saved; it doesn't draw on past chats by itself. Search finds
+  words, not meaning.
 - Codex answers arrive a message at a time and Vibe answers in one piece, without visible thinking.
 - Agent mode for Codex and Vibe can't ask before each command.
 - The Mistral API and Vibe were built against their documentation and tested with stand-ins, not yet

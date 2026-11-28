@@ -3,8 +3,14 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
-import type { AgentSettings, ContentPart, Conversation, MessageNode, UsageEvent } from "@myllama/core";
+import { plainText } from "./plainText.ts";
+import type { AgentSettings, ChatSearchResult, ContentPart, Conversation, MessageNode, UsageEvent } from "@myllama/core";
 import { DATA_DIR } from "./config.ts";
+
+/** A message's text for the search index (its text parts), selected as (text, node_id, conversation_id). */
+const NODE_TEXT_SELECT = `SELECT t, id, conversation_id FROM (SELECT n.id, n.conversation_id, n.role,
+  (SELECT group_concat(json_extract(j.value, '$.text'), char(10)) FROM json_each(n.content) j WHERE json_extract(j.value, '$.type') = 'text') AS t
+  FROM nodes n) n`;
 
 const MIGRATIONS: string[] = [
   // v1
@@ -241,6 +247,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE nodes ADD COLUMN starred_at TEXT;
   CREATE INDEX nodes_starred ON nodes (starred_at) WHERE starred_at IS NOT NULL;
   `,
+  // v19: search across chats: the text of every message, by keyword
+  `
+  CREATE VIRTUAL TABLE nodes_fts USING fts5(text, node_id UNINDEXED, conversation_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
+  INSERT INTO nodes_fts (text, node_id, conversation_id) ${NODE_TEXT_SELECT} WHERE n.role IN ('user', 'assistant') AND t <> '';
+  `,
 ];
 
 export function newId(): string {
@@ -274,6 +285,13 @@ function toConversation(r: Row): Conversation {
     createdAt: r.created_at as string,
     updatedAt: r.updated_at as string,
   };
+}
+
+/** Words of a search as an FTS5 query: every word must occur; the last may be the start of a word. */
+export function ftsQuery(q: string): string | null {
+  const words = q.match(/[\p{L}\p{N}]+/gu);
+  if (!words?.length) return null;
+  return words.map((w, i) => `"${w}"${i === words.length - 1 ? "*" : ""}`).join(" ");
 }
 
 function toNode(r: Row): MessageNode {
@@ -550,7 +568,54 @@ export class Store {
         n.params ? JSON.stringify(n.params) : null,
         now(),
       );
+    this.indexNode(id);
     return this.getNode(id)!;
+  }
+
+  /** Keep a message's text in the search index (after it was written or changed). */
+  private indexNode(id: string): void {
+    this.db.prepare("DELETE FROM nodes_fts WHERE node_id = ?").run(id);
+    this.db.prepare(`INSERT INTO nodes_fts (text, node_id, conversation_id) ${NODE_TEXT_SELECT} WHERE n.id = ? AND n.role IN ('user', 'assistant') AND t <> ''`).run(id);
+  }
+
+  /**
+   * Chats whose messages (or titles) contain every word of `q`, best match first, each shown in a live
+   * chat (its own, or a branch that still shows it after the original was deleted).
+   */
+  searchChats(q: string, limit = 30): ChatSearchResult[] {
+    const match = ftsQuery(q);
+    if (!match) return [];
+    const rows = this.db
+      .prepare(
+        `SELECT node_id, conversation_id, snippet(nodes_fts, 0, char(1), char(2), '…', 16) AS snip, bm25(nodes_fts) AS rank
+         FROM nodes_fts WHERE nodes_fts MATCH ? ORDER BY rank LIMIT 400`,
+      )
+      .all(match) as Array<{ node_id: string; conversation_id: string; snip: string; rank: number }>;
+    const live = this.listConversations();
+    const byId = new Map(live.map((c) => [c.id, c]));
+    const branches = live.filter((c) => c.branchedFrom);
+    const words = (q.match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => w.toLowerCase());
+    const titleHit = (t: string) => words.every((w) => t.toLowerCase().includes(w));
+    const out = new Map<string, ChatSearchResult & { score: number }>();
+    for (const r of rows) {
+      const node = this.getNode(r.node_id);
+      if (!node || (node.role !== "user" && node.role !== "assistant")) continue;
+      const conv = byId.get(r.conversation_id) ?? branches.find((b) => this.isVisible(b, node.id));
+      if (!conv) continue;
+      let entry = out.get(conv.id);
+      if (!entry) {
+        const titleMatch = titleHit(conv.title);
+        entry = { conversation: { id: conv.id, title: conv.title, projectId: conv.projectId ?? null, updatedAt: conv.updatedAt }, titleMatch, hits: [], score: r.rank - (titleMatch ? 5 : 0) };
+        out.set(conv.id, entry);
+      }
+      if (entry.hits.length < 3) entry.hits.push({ nodeId: node.id, role: node.role, snippet: plainText(r.snip).replace(/\s+/g, " ").trim(), createdAt: node.createdAt });
+    }
+    // chats that match only by title
+    for (const c of live) if (!out.has(c.id) && titleHit(c.title)) out.set(c.id, { conversation: { id: c.id, title: c.title, projectId: c.projectId ?? null, updatedAt: c.updatedAt }, titleMatch: true, hits: [], score: 0 });
+    return [...out.values()]
+      .sort((a, b) => a.score - b.score)
+      .slice(0, limit)
+      .map(({ score: _s, ...r }) => r);
   }
 
   /** Star or unstar an answer. */
@@ -582,6 +647,7 @@ export class Store {
   /** Replace a node's content parts (e.g. to attach a citation check); everything else stays. */
   setNodeContent(id: string, content: ContentPart[]): MessageNode | undefined {
     this.db.prepare("UPDATE nodes SET content = ? WHERE id = ?").run(JSON.stringify(content), id);
+    this.indexNode(id);
     return this.getNode(id);
   }
 
@@ -596,6 +662,7 @@ export class Store {
         patch.providerState ? JSON.stringify(patch.providerState) : null,
         id,
       );
+    this.indexNode(id);
     return this.getNode(id)!;
   }
 

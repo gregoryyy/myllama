@@ -15,6 +15,7 @@ const SEGMENT_COLOR: Record<ContextSegment["kind"], string> = {
   project_docs: "#c084fc",
   canvas: "#64748b",
   skills: "#78716c",
+  memory: "#d97706",
   documents: "#0ea5e9",
   chat_system: "#ec4899",
   note: "#94a3b8",

@@ -9,7 +9,7 @@ import { BUILT_IN, findTool, requestApproval } from "../tools.ts";
 import type { ChatCtx, ResolvedModel } from "./models.ts";
 
 /** Tools that run on this machine: with pseudonymization they get the real values back. */
-const LOCAL_TOOLS = new Set(["read_attachment", "calculator", "library_search", "load_skill", "read_skill_file"]);
+const LOCAL_TOOLS = new Set(["read_attachment", "calculator", "library_search", "load_skill", "read_skill_file", "remember"]);
 
 /**
  * Tools offered this turn: the ones selected in the composer (if the model can call tools), plus
@@ -25,6 +25,7 @@ export function toolsForTurn(ctx: ChatCtx, rm: ResolvedModel, selected: string[]
     want.add("read_skill_file");
   }
   if (native) want.delete("web_search");
+  if (ctx.providers.config.memoryEnabled) want.add("remember");
   const policies = ctx.providers.config.toolPolicies;
   // MCP: "mcp:<server>" selects a server's tools; full names (from a retried answer) select one tool
   const mcp = ctx.mcp.defs(want).filter((d) => (policies[d.name] ?? ctx.mcp.defaultPolicy(d.name)) !== "deny");
@@ -82,6 +83,12 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         skills: ctx.skills,
         projectId: t.conversation.projectId,
         onSkill: (name) => ctx.store.skillUsed(name),
+        remember: ctx.providers.config.memoryEnabled
+          ? (fact, scope) => {
+              const pid = scope === "project" ? (t.conversation.projectId ?? null) : null;
+              return { where: pid ? "this project's memory" : "memory", added: ctx.memory.add(fact, pid) };
+            }
+          : undefined,
         sources: t.sources,
       });
     } catch (err) {

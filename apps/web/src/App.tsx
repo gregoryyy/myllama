@@ -11,10 +11,11 @@ import { StatsPage } from "./components/StatsPage.tsx";
 import { LibraryPage } from "./components/LibraryPage.tsx";
 import { SkillsPage } from "./components/SkillsPage.tsx";
 import { StarredPage } from "./components/StarredPage.tsx";
+import { SearchPage } from "./components/SearchPage.tsx";
 import { IconSidebar } from "./components/icons.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
-import { useRoute } from "./router.ts";
+import { navigate, useRoute } from "./router.ts";
 import { storage } from "./util.ts";
 
 const SIDEBAR_KEY = "myllama.sidebar";
@@ -43,6 +44,10 @@ function useLiveConfig() {
           if (ev.type === "library_status") void qc.invalidateQueries({ queryKey: ["library"] });
           if (ev.type === "mcp_changed") void qc.invalidateQueries({ queryKey: ["mcp"] });
           if (ev.type === "pseudonyms_changed") void qc.invalidateQueries({ queryKey: ["pseudonyms"] });
+          if (ev.type === "memory_changed") {
+            void qc.invalidateQueries({ queryKey: ["memory"] });
+            void qc.invalidateQueries({ queryKey: ["context"] });
+          }
           if (ev.type === "research_changed") void qc.invalidateQueries({ queryKey: ["conversation", ev.conversationId] });
           if (ev.type === "skills_changed") {
             void qc.invalidateQueries({ queryKey: ["skills"] });
@@ -107,6 +112,8 @@ export function App() {
         ? "Stats"
         : route.page === "starred"
           ? "Starred"
+          : route.page === "search"
+            ? "Search"
         : route.page === "library"
           ? "Library"
         : route.page === "skills"
@@ -117,6 +124,17 @@ export function App() {
   useEffect(() => {
     document.title = title ? `${title} · myllama` : "myllama";
   }, [title]);
+  // ⌘⇧F / Ctrl+Shift+F: search across chats
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        navigate("/search");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   if (route.page === "document") return <DocumentWindow documentId={route.documentId} />;
 
@@ -162,6 +180,8 @@ export function App() {
             <StatsPage />
           ) : route.page === "starred" ? (
             <StarredPage />
+          ) : route.page === "search" ? (
+            <SearchPage />
           ) : route.page === "skills" ? (
             <SkillsPage name={route.name} />
           ) : route.page === "library" ? (

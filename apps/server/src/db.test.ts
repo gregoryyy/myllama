@@ -103,3 +103,23 @@ describe("starred answers", () => {
     expect(s.starredNodes()).toEqual([expect.objectContaining({ conversation: expect.objectContaining({ id: b.id }) })]);
   });
 });
+
+describe("search across chats", () => {
+  it("finds messages by every word (the last as a prefix), keeps the index current, and matches titles", () => {
+    const s = new Store(":memory:");
+    const a = s.createConversation("Lisbon trip");
+    const t1 = turn(s, a.id, null, "Where should we stay in Lisbon?", "Alfama is quiet and close to the Sé.");
+    const b = s.createConversation("Bread");
+    turn(s, b.id, null, "A sourdough schedule please", "Feed the starter at 8, mix at noon.");
+    expect(s.searchChats("alfama").map((r) => r.conversation.id)).toEqual([a.id]);
+    expect(s.searchChats("sourdough sched")[0]!.hits[0]!.snippet).toContain("\u0001sourdough\u0002");
+    expect(s.searchChats("alfama bread")).toEqual([]);
+    // an answer that changes is searchable by its new text
+    s.finishNode(t1.r.id, { content: [{ type: "text", text: "Try Graça for the views." }], usage: undefined, stopReason: "end", error: undefined, providerState: undefined });
+    expect(s.searchChats("graça").map((r) => r.conversation.id)).toEqual([a.id]);
+    expect(s.searchChats("alfama")).toEqual([]);
+    // a title alone is a match
+    expect(s.searchChats("lisbon trip")[0]).toMatchObject({ titleMatch: true });
+    expect(s.searchChats("   ")).toEqual([]);
+  });
+});

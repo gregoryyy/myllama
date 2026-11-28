@@ -93,6 +93,8 @@ function Siblings({ nav }: { nav?: SiblingNav }) {
 // ---------- user ----------
 
 interface UserProps {
+  /** element id, so a link can scroll to this message */
+  anchorId?: string;
   text: string;
   pending?: boolean;
   siblings?: SiblingNav;
@@ -154,7 +156,7 @@ function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () 
   );
 }
 
-export function UserMessage({ text, pending, siblings, onEdit, busy, attachments, onOpenAttachment }: UserProps) {
+export function UserMessage({ text, pending, siblings, onEdit, busy, attachments, onOpenAttachment, anchorId }: UserProps) {
   const [editing, setEditing] = useState(false);
   if (editing && onEdit) {
     return (
@@ -169,7 +171,7 @@ export function UserMessage({ text, pending, siblings, onEdit, busy, attachments
     );
   }
   return (
-    <div className="group flex flex-col items-end gap-1">
+    <div id={anchorId} className="group flex flex-col items-end gap-1">
       {attachments && attachments.length > 0 && (
         <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
           {attachments.map((a) => (

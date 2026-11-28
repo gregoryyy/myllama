@@ -2,7 +2,18 @@
 import type { ContextView } from "@myllama/core";
 import { navigate } from "../router.ts";
 
-export function ChatNotice({ ollamaError, context, actionError }: { ollamaError?: string; context: ContextView | undefined; actionError: string | null }) {
+export function ChatNotice({
+  ollamaError,
+  context,
+  actionError,
+  info,
+}: {
+  ollamaError?: string;
+  context: ContextView | undefined;
+  actionError: string | null;
+  /** a short confirmation (e.g. what /remember saved) */
+  info?: string | null;
+}) {
   return (
     <>
       {ollamaError && (
@@ -21,6 +32,11 @@ export function ChatNotice({ ollamaError, context, actionError }: { ollamaError?
           <a href="/stats" onClick={(e) => (e.preventDefault(), navigate("/stats"))} className="underline">
             Budgets
           </a>
+        </div>
+      )}
+      {info && !actionError && (
+        <div className="mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+          {info}
         </div>
       )}
       {actionError && (

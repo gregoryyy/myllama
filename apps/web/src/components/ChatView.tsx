@@ -189,10 +189,13 @@ export function ChatView({
 
   /** /compact [focus] and /system [text] run here instead of being sent */
   const command = (text: string): boolean => {
-    const m = /^\/(compact|system|canvas)(?:\s+([\s\S]*))?$/.exec(text.trim());
+    const m = /^\/(compact|system|canvas|remember)(?:\s+([\s\S]*))?$/.exec(text.trim());
     if (!m) return false;
     setDraft("");
-    if (m[1] === "canvas") void newDocument({ title: m[2]?.trim() || "Untitled", type: "markdown", content: "" });
+    if (m[1] === "remember") {
+      if (!m[2]?.trim()) navigate("/settings/memory");
+      else void rememberNow(m[2].trim());
+    } else if (m[1] === "canvas") void newDocument({ title: m[2]?.trim() || "Untitled", type: "markdown", content: "" });
     else if (m[1] === "compact") {
       if (!conversationId) setActionError("Nothing to compact in a new chat.");
       else void compactNow(m[2]);
@@ -306,6 +309,25 @@ export function ChatView({
     return () => clearTimeout(t);
   }, [conversationId, detail.data, path]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // /remember: one line into memory (a project chat's goes to the project's memory)
+  const [info, setInfo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!info) return;
+    const t = setTimeout(() => setInfo(null), 4000);
+    return () => clearTimeout(t);
+  }, [info]);
+  const rememberNow = async (text: string) => {
+    const pid = conversation?.projectId ?? newChatProject ?? null;
+    try {
+      const r = await api.remember(text, pid);
+      if (!r.enabled) setActionError("Saved, but memory is turned off (Settings → Memory), so chats don't get it.");
+      else setInfo(r.added ? `Remembered${pid ? " for this project" : ""}: ${text}` : `Already remembered: ${text}`);
+      void qc.invalidateQueries({ queryKey: ["context"] });
+    } catch (err) {
+      setActionError(`Couldn't remember that: ${(err as Error).message}`);
+    }
+  };
+
   const toggleStar = async (n: MessageNode) => {
     if (!conversationId) return;
     try {
@@ -321,7 +343,7 @@ export function ChatView({
   const empty = !conversationId && !pendingHere;
   const origin = detail.data?.origin;
 
-  const notice = <ChatNotice ollamaError={ollamaError} context={contextQ.data} actionError={actionError} />;
+  const notice = <ChatNotice ollamaError={ollamaError} context={contextQ.data} actionError={actionError} info={info} />;
 
   const composer = (
     <Composer
@@ -555,6 +577,7 @@ export function ChatView({
               return [
                 <UserMessage
                   key={n.id}
+                  anchorId={`node-${n.id}`}
                   text={nodeText(n)}
                   siblings={siblingNav(n)}
                   onEdit={(t) => edit(n, t)}

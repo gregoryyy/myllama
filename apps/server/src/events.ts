@@ -23,7 +23,9 @@ export type ServerEvent =
   /** a deep research run made progress or finished */
   | { type: "research_changed"; conversationId: string; nodeId: string }
   /** the pseudonyms list changed */
-  | { type: "pseudonyms_changed" };
+  | { type: "pseudonyms_changed" }
+  /** a memory was saved (memory.md, a project's memory.md) */
+  | { type: "memory_changed" };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

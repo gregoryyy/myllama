@@ -18,6 +18,8 @@ import { writeAtomic } from "./projects.ts";
 
 const ALLOWED = [
   /^AGENTS\.md$/,
+  /^memory\.md$/,
+  /^projects\/[a-z0-9][a-z0-9-]{0,63}\/memory\.md$/,
   /^mcp\.yaml$/,
   /^pseudonyms\.yaml$/,
   /^projects\/[a-z0-9][a-z0-9-]{0,63}\/AGENTS\.md$/,

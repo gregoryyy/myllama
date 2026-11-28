@@ -40,6 +40,8 @@ import type {
   ProjectDetail,
   ProjectPatch,
   StarredAnswer,
+  ChatSearchResult,
+  MemoryView,
   ProjectSummary,
   RawFile,
   ConversationDetail,
@@ -109,6 +111,10 @@ export const api = {
   starNode: (nodeId: string, starred: boolean) =>
     request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
   starred: () => request<StarredAnswer[]>("/api/starred"),
+  searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
+  memory: (projectId?: string | null) => request<MemoryView>(`/api/memory${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
+  remember: (text: string, projectId?: string | null) =>
+    request<MemoryView & { added: boolean }>("/api/memory", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, projectId: projectId ?? null }) }),
   /** a message for an answer that is still running (steering) */
   steer: (nodeId: string, text: string) =>
     request<{ ok: true; to: "answer" | "research" }>(`/api/nodes/${nodeId}/steer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }),

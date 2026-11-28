@@ -356,6 +356,24 @@ export interface MessageNode {
   createdAt: string;
 }
 
+/** Chats matching a search (GET /api/chats/search), best match first. */
+export interface ChatSearchResult {
+  conversation: { id: string; title: string; projectId: string | null; updatedAt: string };
+  /** the title matches too */
+  titleMatch: boolean;
+  /** matching messages; the snippet marks matches with \u0001 … \u0002 */
+  hits: Array<{ nodeId: string; role: "user" | "assistant"; snippet: string; createdAt: string }>;
+}
+
+/** Memory: what chats are told about you (GET /api/memory). */
+export interface MemoryView {
+  enabled: boolean;
+  /** ~/.myllama/memory.md, for all chats */
+  global: { file: string; items: string[] };
+  /** the project's memory.md, for its chats */
+  project: { file: string; items: string[] } | null;
+}
+
 /** A starred answer on the Starred page (GET /api/starred). */
 export interface StarredAnswer {
   nodeId: string;
@@ -745,6 +763,8 @@ export type ContextSegmentKind =
   | "project_docs"
   | "canvas"
   | "skills"
+  /** what the user asked to be remembered (memory.md, a project's memory.md) */
+  | "memory"
   | "chat_system"
   | "note"
   | "summary"

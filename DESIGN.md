@@ -884,6 +884,17 @@ counted in `skill_usage` (migration v10). Verified: `spec-gist` from `~/.claude/
 loaded and followed with its lens files by qwen3.6 (tools) and by Haiku on the subscription
 (`LOAD_SKILL`).
 
+### 6.4a Memory (added after M12)
+
+`memory.ts`: `~/.myllama/memory.md` (all chats) and `projects/<id>/memory.md` (that project's chats),
+one memory per line, HTML comments ignored. When `memory.enabled` (default on), `ContextService`
+adds a `memory` segment after the skills index ("# Memory" with "About the user" and "This project"),
+so the meter shows it and prompt caching keeps it in the stable prefix. Models that call tools get a
+local `remember` tool (`{fact, scope: all | project}`, policy `auto`, real values even when masked);
+`/remember text` in the composer and `POST /api/memory` add a line; the editor opens both files
+(Settings → Memory, project settings). Lines are de-duplicated case-insensitively. Not built: memory
+from past chats without being asked (ChatGPT's "reference chat history"), and a per-chat switch.
+
 ### 6.5 Compaction
 
 - **Auto**: when the assembled context would exceed `compaction.autoThreshold` (default 80% of the
@@ -1162,6 +1173,8 @@ conversations       GET list · GET/PATCH/DELETE :id · GET :id/documents · GET
 messages            POST /messages (SSE) · POST /nodes/:id/edit (SSE) · /retry (SSE) · /branch · /check-citations
 starred             PUT /nodes/:id/star · GET /starred
 steer               POST /nodes/:id/steer   (a running answer or research job; 409 when it isn't running)
+search              GET /chats/search?q=    (chats whose messages or title contain every word)
+memory              GET /memory?projectId= · POST /memory {text, projectId?}
                     POST /tool-approvals/:id · POST /context (meter and "View context")
 research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
 agent               POST /agent/folder · /agent/choose (macOS dialog) · GET /agent/recent
@@ -1227,6 +1240,8 @@ All built and verified against their "done when" (see each section's *As built* 
 | Library on or off per chat and per project; each answer records its model and parameters | §5.4 |
 | Starred answers and a Starred page | §4.4 |
 | Queue and steer messages while an answer runs | §4.3 |
+| Memory (memory.md, a project's memory.md, the remember tool, /remember) | §6.4a |
+| Search across chats: SQLite FTS5 over message text (`nodes_fts`, migration v19), the Search page | §4.5 |
 
 ---
 

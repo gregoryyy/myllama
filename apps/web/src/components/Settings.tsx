@@ -9,6 +9,7 @@ import { formatTokens, providerLabel } from "../util.ts";
 import { IconAlert, IconCheck, IconKey } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { PromptTab } from "./PromptTab.tsx";
+import { MemoryTab } from "./MemoryTab.tsx";
 import { OllamaTab } from "./OllamaTab.tsx";
 import { McpTab } from "./McpTab.tsx";
 import { PrivacyTab } from "./Privacy.tsx";
@@ -17,6 +18,7 @@ import { btn, btnPrimary } from "./ui.tsx";
 const TABS = [
   { id: "general", label: "General" },
   { id: "prompt", label: "Prompt" },
+  { id: "memory", label: "Memory" },
   { id: "providers", label: "Providers" },
   { id: "models", label: "Models" },
   { id: "ollama", label: "Local models" },
@@ -947,6 +949,7 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
           <>
             {active === "general" && <GeneralTab view={settings.data} models={models} />}
             {active === "prompt" && <PromptTab />}
+            {active === "memory" && <MemoryTab />}
             {active === "ollama" && <OllamaTab />}
             {active === "providers" && <ProvidersTab view={settings.data} />}
             {active === "models" && <ModelsTab view={settings.data} models={models} />}

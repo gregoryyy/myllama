@@ -26,6 +26,7 @@ export type Route =
   | { page: "document"; documentId: string }
   | { page: "stats" }
   | { page: "starred" }
+  | { page: "search" }
   | { page: "skills"; name: string | null }
   | { page: "library"; fileId: number | null; page_: number | null };
 
@@ -37,6 +38,7 @@ export function useRoute(): Route {
   if (settings) return { page: "settings", tab: settings[1] ?? null };
   if (/^\/stats\/?$/.test(path)) return { page: "stats" };
   if (/^\/starred\/?$/.test(path)) return { page: "starred" };
+  if (/^\/search\/?$/.test(path)) return { page: "search" };
   const skills = /^\/skills(?:\/([^/]+))?\/?$/.exec(path);
   if (skills) return { page: "skills", name: skills[1] ? decodeURIComponent(skills[1]) : null };
   const lib = /^\/library(?:\/f\/(\d+))?\/?$/.exec(path);

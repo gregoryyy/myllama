@@ -28,6 +28,7 @@ import { costOf } from "./pricing.ts";
 import { Stats } from "./stats.ts";
 import { mountStatsRoutes } from "./statsRoutes.ts";
 import { mountStarRoutes } from "./starRoutes.ts";
+import { Memory, mountMemoryRoutes } from "./memory.ts";
 import { mountOllamaRoutes } from "./ollamaRoutes.ts";
 import { mountUploadRoutes } from "./uploadRoutes.ts";
 import { Uploads } from "./uploads.ts";
@@ -116,9 +117,11 @@ const privacy = (conv: PrivacyConv, providerId: string) => {
 };
 const mcp = new Mcp({ resolve: (ref) => secrets.resolve(ref).value, onChange: () => broadcast({ type: "mcp_changed" }) });
 void mcp.load().then(() => mcp.watch());
+const memory = new Memory(undefined, () => broadcast({ type: "memory_changed" }));
 const context = new ContextService({
   skills,
   privacy,
+  memory,
   store,
   providers,
   projects,
@@ -143,6 +146,7 @@ const ctx = {
   library,
   skills,
   mcp,
+  memory,
   privacy,
   context,
   search: () => searchSettings(settings, secrets),
@@ -202,6 +206,8 @@ mountFileRoutes(app, store);
 mountDocumentRoutes(app, { store, documents, projectDocs, projects });
 mountStatsRoutes(app, { store, stats, settings });
 mountStarRoutes(app, { store });
+mountMemoryRoutes(app, { memory, enabled: () => settings.config.memoryEnabled, projectExists: (id) => projects.exists(id) });
+app.get("/api/chats/search", (c) => c.json(store.searchChats(c.req.query("q") ?? "")));
 mountOllamaRoutes(app, providers);
 mountUploadRoutes(app, uploads, worker);
 mountLibraryRoutes(app, library, settings);

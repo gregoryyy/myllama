@@ -114,6 +114,15 @@ export const ConfigSchema = z.looseObject({
     )
     .default([])
     .meta({ title: "Budgets", description: "Daily or monthly cost limits; the composer warns before a send that would go over one. Edit them on the Stats page." }),
+  memory: z
+    .looseObject({
+      enabled: z
+        .boolean()
+        .default(true)
+        .meta({ title: "Use memory", description: "Chats get what's in ~/.myllama/memory.md (and a project's memory.md), and models can add to it with the remember tool." }),
+    })
+    .prefault({})
+    .meta({ title: "Memory" }),
   canvas: z
     .looseObject({
       auto: z
@@ -213,6 +222,8 @@ export interface AppConfig {
   compaction: CompactionConfig;
   /** models write deliverables as canvas documents */
   canvasAuto: boolean;
+  /** memory files go into chats, and models may add to them */
+  memoryEnabled: boolean;
   budgets: Budget[];
   workerEnabled: boolean;
   toolPolicies: Record<string, "auto" | "ask" | "deny">;
@@ -280,6 +291,7 @@ function derive(
     maxOutputTokens: cfg.defaults.maxOutputTokens,
     userName: cfg.user.name ?? null,
     canvasAuto: cfg.canvas.auto === "auto",
+    memoryEnabled: cfg.memory.enabled !== false,
     budgets: cfg.budgets,
     workerEnabled: cfg.extraction.worker === "auto",
     toolPolicies: cfg.tools,

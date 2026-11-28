@@ -25,6 +25,7 @@ import type { Documents } from "./documents.ts";
 import type { ProjectDocs } from "./projectDocs.ts";
 import { costOf } from "./pricing.ts";
 import type { Skills } from "./skills.ts";
+import type { Memory } from "./memory.ts";
 import type { NameMap, PrivacyConv } from "./pseudonyms.ts";
 import type { Stats } from "./stats.ts";
 import type { Projects } from "./projects.ts";
@@ -40,6 +41,8 @@ export interface PromptParts {
   canvas?: string | null;
   /** the skills index (DESIGN.md §6.4) */
   skills?: string | null;
+  /** what the user asked to be remembered (DESIGN.md §6.7) */
+  memory?: { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null;
 }
 
 /** A document sent with this turn: open in the canvas, or @-mentioned from the project. */
@@ -265,6 +268,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
   }
   if (a.prompts.canvas) add("canvas", "Canvas instructions", a.prompts.canvas);
   if (a.prompts.skills) add("skills", "Skills index", a.prompts.skills);
+  if (a.prompts.memory) add("memory", "Memory", a.prompts.memory.text, a.prompts.memory.items);
   if (a.prompts.chatSystem?.trim()) add("chat_system", "Chat system prompt", a.prompts.chatSystem.trim());
 
   const cut = a.summary ? a.path.findIndex((n) => n.id === a.summary!.parentId) : -1;
@@ -464,6 +468,7 @@ export class ContextService {
       files?: FileResolver;
       skills?: Skills;
       privacy?: (conv: PrivacyConv, providerId: string) => NameMap | null;
+      memory?: Memory;
     },
   ) {}
 
@@ -560,6 +565,7 @@ export class ContextService {
       projectDocs,
       canvas: cfg.canvasAuto ? CANVAS_INSTRUCTIONS : null,
       skills: this.deps.skills?.indexBlock(opts.skillsByTool ?? true, conv?.projectId ?? projectId) ?? null,
+      memory: cfg.memoryEnabled ? (this.deps.memory?.block(pid) ?? null) : null,
       chatSystem: conv?.systemPrompt ?? null,
     };
   }

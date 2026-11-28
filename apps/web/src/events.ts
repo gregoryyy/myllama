@@ -13,7 +13,8 @@ export type ServerEvent =
   | { type: "skills_changed" }
   | { type: "mcp_changed" }
   | { type: "research_changed"; conversationId: string; nodeId: string }
-  | { type: "pseudonyms_changed" };
+  | { type: "pseudonyms_changed" }
+  | { type: "memory_changed" };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

@@ -1,5 +1,6 @@
 // What a chat turn works with: the services it needs (ChatCtx) and the model it runs on.
 import { clampEffort, parseModelRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
+import type { Memory } from "../memory.ts";
 import type { SearchSettings } from "@myllama/search";
 import type { ContextService } from "../context.ts";
 import type { Store } from "../db.ts";
@@ -42,6 +43,7 @@ export interface ChatCtx {
   library: Library;
   skills: Skills;
   mcp: Mcp;
+  memory: Memory;
 }
 
 export interface ResolvedModel {

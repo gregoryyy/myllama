@@ -62,6 +62,8 @@ Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 - `skills/<name>/SKILL.md` — your own skills (see Skills).
 - `mcp.yaml` — MCP servers, in the same shape as Claude Desktop's `mcpServers` (see MCP servers).
 - `pseudonyms.yaml` — names to replace before text goes to online models (see Privacy).
+- `memory.md` — what every chat is told about you (see Memory and search); a project's
+  `memory.md` is for its chats.
 - `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`,
   `user.name`, `compaction.*`, `canvas.auto`, `extraction.*`, `tools` (approval per tool), `library.*`,
   `skills.*`, `research.*`, `budgets`.
@@ -397,6 +399,28 @@ use for coding work.
 - **The Skills page** (sidebar) lists them with a switch each, their size when loaded, and how often
   and when they were last used. Your skills and project skills open in the editor (Claude's, when
   used directly, are read-only). **New skill** creates one for all chats or for a project.
+
+## Memory and search
+
+**Memory** is what every chat is told about you: `~/.myllama/memory.md`, one thing per line, plus a
+project's own `memory.md` for its chats. It goes into the context as its own part (Memory in the
+meter), after the instructions. Things get into it three ways:
+
+- **The model saves them:** models that call tools (local ones with tools, the APIs, Claude, Codex and
+  Vibe on your plans) get a `remember` tool. Say "remember that I prefer metric units" and the answer
+  shows a "Remembered" row; it saves to the project's memory when it's only about the project.
+- **`/remember text`** in the composer adds a line yourself (in a project's chat, to the project's
+  memory).
+- **By hand:** Settings → Memory and the project's settings page open the files in the editor.
+
+Turn it off in Settings → Memory (`memory.enabled` in config.yaml): nothing is sent or added then.
+Memory goes to online models too, masked like the rest of a chat that masks names.
+
+**Search across chats** (the magnifier in the sidebar, or ⌘⇧F) finds words in every message and
+chat title. Every word must occur; the last one may be the start of a word. Results are chats, best
+match first, with up to three matching messages; opening one jumps to it in its chat, switching to its
+version if needed. The index is SQLite FTS5 in the myllama database, kept current as messages are
+written.
 
 ## MCP servers
 
