@@ -1,0 +1,520 @@
+# myllama: a guide for users
+
+myllama is a chat app that runs on your own computer. It puts every model you use in one window:
+local models through Ollama, the Claude, ChatGPT/Codex and Mistral plans you already pay for, and
+the Anthropic, OpenAI and Mistral APIs. Around the chat it adds what you need for real work:
+projects with their own instructions and documents, web search and deep research with checked
+citations, a searchable library of your own files, a canvas for documents, tools, agents that work in
+a folder, privacy masking for online models, and an honest account of what every answer cost.
+
+This guide describes what the app does and how it works, and why it works that way. For installing
+and the full list of settings, see the [README](../README.md); for the technical design, see
+[DESIGN.md](../DESIGN.md).
+
+---
+
+## Contents
+
+1. [The ideas behind it](#1-the-ideas-behind-it)
+2. [A tour of the window](#2-a-tour-of-the-window)
+3. [Models and providers](#3-models-and-providers)
+4. [Chatting](#4-chatting)
+5. [What an answer can draw on](#5-what-an-answer-can-draw-on)
+6. [Projects](#6-projects)
+7. [Context: what the model sees](#7-context-what-the-model-sees)
+8. [Documents and the canvas](#8-documents-and-the-canvas)
+9. [Agent mode](#9-agent-mode)
+10. [Privacy and masking](#10-privacy-and-masking)
+11. [Usage, cost and budgets](#11-usage-cost-and-budgets)
+12. [Your data and settings](#12-your-data-and-settings)
+13. [How it's built](#13-how-its-built)
+14. [Limits worth knowing](#14-limits-worth-knowing)
+15. [Glossary](#15-glossary)
+
+---
+
+## 1. The ideas behind it
+
+**Local first.** The app is a small server on your machine (`127.0.0.1`) with a web page as its
+window. Chats, files, the library index, settings and statistics live in one folder,
+`~/.myllama/`. Nothing goes to an online service unless you pick an online model or turn on a tool
+that needs the web. The server accepts requests only from this computer.
+
+**One place for every model.** A local model, your Claude plan and a paid API look the same in the
+chat. You can switch model in the middle of a conversation, retry an answer with another model, and
+compare. Where models differ (whether they can call tools, see images, think, search the web), the
+app adapts and tells you.
+
+**Use what you already pay for.** If you have a Claude, ChatGPT or Mistral plan, myllama can chat
+through it (via Claude Code, the Codex CLI or Mistral Vibe on your machine) instead of charging an
+API key. These answers count toward your plan's limits and are recorded as "subscription" with no
+dollar cost.
+
+**Nothing hidden about context.** Every request is assembled from parts you can see and change:
+global and project instructions, the chat's own system prompt, documents, sources, history. A meter
+shows how full the model's window is before you send, and you can view the exact request.
+
+**Answers you can check.** Sources are numbered and linked; citations are checked for consistency,
+and you can ask a model to verify that each cited page really supports the sentence citing it. Each
+answer records the model and settings it was made with.
+
+**Plain files you own.** Prompts, skills, project instructions and configuration are Markdown and
+YAML files. You can edit them in the app's editor or in any editor; changes on either side show up
+live.
+
+---
+
+## 2. A tour of the window
+
+```
+┌ sidebar ─────────┬─ header: title · Canvas · Mask · Agent · System prompt · Project ─┐
+│ + New chat       │                                                                 │
+│ Projects  +      │                      Your question            ✎ ⧉              │
+│   Travel Planner │                                                                 │
+│ Today            │  ▸ Thoughts                                                     │
+│   chat A         │  The answer, with sources [1][2] …                             │
+│   chat B         │  ‹ 1/2 › ⧉ ⤓ ↻ ⌄ ▣ ☆ ⑂  Claude · opus · 4.1k in · 380 out      │
+│ Yesterday …      │                                                                 │
+│                  ├─────────────────────────────────────────────────────────────────┤
+│ ☆ Starred        │ 📎  Ask anything…                                               │
+│ Library          │ [model ▾] [effort ▾] [Tools 2] [Research]            ◔ 12%  ➤ │
+│ Skills           │                                                                 │
+│ Stats            │                                                                 │
+│ Settings         │                                                                 │
+└──────────────────┴─────────────────────────────────────────────────────────────────┘
+```
+
+- **Sidebar:** new chat, your projects (each with its chats underneath), all chats by date, and the
+  app's pages: **Starred**, **Library**, **Skills**, **Stats** and **Settings**. It can be hidden.
+- **Chat:** your messages on the right, answers on the left, rendered as Markdown with code, math,
+  tables and diagrams. Under each answer is a row of actions and a stats line.
+- **Header:** the chat's title (click to rename) and the chat's own settings: its canvas documents,
+  **Mask** (privacy), **Agent** (a folder to work in), its **System prompt**, and its **Project**.
+- **Composer:** the model picker (⌘K), thinking effort, the **Tools** menu, **Research**, the
+  context meter (the ring), and attachments (paperclip, drag and drop, paste).
+- **Canvas:** when an answer writes a document, it opens in a panel to the right of the chat (see
+  [§8](#8-documents-and-the-canvas)).
+
+---
+
+## 3. Models and providers
+
+### Kinds of provider
+
+| Kind | Examples | You pay | Notes |
+|---|---|---|---|
+| **Local** | Ollama, LM Studio, other OpenAI-compatible servers on this machine | nothing | Your data stays on the machine. Speed and quality depend on your hardware and the model. |
+| **API** | Anthropic, OpenAI, Mistral | per token, to the provider | You add a key in Settings → Providers. Costs show per answer. |
+| **Subscription** | Claude (via Claude Code), Codex (via the Codex CLI), Mistral Vibe | your plan | Uses the program's login on this machine. Counts toward the plan's limits; no per-token cost. |
+
+The model picker groups models by provider, shows what each can do (images, tools, thinking, context
+size) and greys out providers that aren't available, with the reason ("no API key", "not logged
+in"). Local models are managed in **Settings → Local models**: see what's loaded, pull new models,
+load or unload them, and make variants (for example with a larger context).
+
+### How the subscriptions are used
+
+myllama starts the provider's own program on your machine and talks to it. To keep a chat a chat,
+those programs' own tools, settings and skills are switched off, and myllama's instructions replace
+theirs. myllama's own tools (library, skills, calculator, web search, your MCP servers) are offered
+to them instead. API-key environment variables are removed, so a subscription answer never falls
+back to API billing.
+
+- **Claude:** answers stream with visible thinking. Each answer continues the previous answer's
+  Claude Code session, so follow-ups keep Claude's earlier reasoning; retries, edits and branches
+  pick up the right point in the conversation.
+- **Codex:** answers arrive a message at a time. Follow-ups continue a Codex thread.
+- **Mistral Vibe:** answers arrive in one piece when Vibe is done. Follow-ups continue Vibe's session.
+
+When an answer came from another model, the history is sent as a transcript instead, so switching
+models always works.
+
+### Thinking effort
+
+Models that think show a **Think** switch (on/off models such as most local ones) or an **effort**
+menu from Low to Max (Claude, OpenAI and Mistral reasoning models, Codex, Vibe). Levels a model
+doesn't support are greyed out. Thinking streams into a collapsible "Thoughts" block above the
+answer.
+
+---
+
+## 4. Chatting
+
+### Messages, versions and branches
+
+A conversation is a tree, not a list. That is what makes these safe to use:
+
+- **Edit** a message: you get a new version of it, answered again. The old version stays.
+- **Retry** an answer: a new version, with the same model or another (the ⌄ next to retry).
+- **‹ 1/3 ›** arrows switch between versions. Switching shows that version's latest continuation.
+- **Branch** (⑂): opens a new chat that continues from that answer. The history is shared, not
+  copied; deleting the original only hides it until no branch needs it.
+
+### Starring answers
+
+The ☆ under an answer bookmarks it. **Starred** in the sidebar lists every starred answer with its
+question, a few lines of the answer, and the chat it's in, newest first and searchable. Opening one
+takes you to it in its chat, switches to its version if needed, and highlights it.
+
+### What an answer tells you
+
+The stats line under an answer shows the model, tokens in and out, speed, time to the first token
+and, for API models, the cost. **Click it** to see how the answer was made:
+
+- model and provider, effort, temperature, context window and output limit;
+- whether web search, the library and deep research were on, and which tools were offered;
+- the agent folder, if any, and what was masked;
+- the full token breakdown (cached, reasoning) and every other call behind the answer, such as a
+  citation check.
+
+These details are stored with each answer, so you can always tell later how a result came about.
+
+### Chat settings in the header
+
+- **System prompt:** instructions for this chat only (also `/system your text`).
+- **Project:** move the chat into or out of a project.
+- **Mask:** privacy switches for this chat ([§10](#10-privacy-and-masking)).
+- **Agent:** let a subscription model work in a folder ([§9](#9-agent-mode)).
+- **Canvas:** the documents of this chat.
+
+### Commands
+
+Type these at the start of a message:
+
+| Command | Does |
+|---|---|
+| `/skill name …` | puts a skill's instructions in front of this message |
+| `/compact [focus]` | summarizes older turns now (optionally with what to keep) |
+| `/system [text]` | sets the chat's system prompt (or opens it) |
+| `/canvas [title]` | starts an empty document in the canvas |
+
+`@name` in a message pulls in a project document that is set to *manual*.
+
+---
+
+## 5. What an answer can draw on
+
+Everything an answer may use, apart from the conversation, is switched on in the composer. The
+**Tools** button opens one menu with a switch for each; it shows how many are on.
+
+### Web search
+
+With **Web search** on, answers cite numbered sources and list them under the answer. You choose
+*how* it searches, limited to what the model can do:
+
+- **The model's own search** (Claude, OpenAI): the provider's search tool; the model searches as
+  often as it needs.
+- **The model searches with your provider:** a model that can call tools uses myllama's
+  `web_search` and `web_fetch`.
+- **Search first, then answer:** myllama searches with your message before the model starts. This
+  works with any model, including small local ones.
+
+The search provider is set in Settings → Search: a self-hosted SearXNG, Brave or Tavily (with a
+key), or DuckDuckGo and Wikipedia as key-free fallbacks. Pages are only fetched from the public
+web, never from your local network.
+
+### The library
+
+The **Library** page indexes folders of your documents (PDF, Office, notes, text) where they are;
+nothing is copied. Each file is split into passages and indexed twice, by keywords and by meaning
+(with a local embedding model), and the two rankings are combined. *Try a search* shows what a model
+would get.
+
+With **Library** on in a chat, models that call tools search it themselves; others get the best
+passages with your message. Citations name the **file and page**, and open the text at that page.
+The Library switch belongs to the chat and is remembered; a project can turn it on for all its new
+chats.
+
+### Files
+
+Attach files with the paperclip, by dropping them, or by pasting (screenshots work). PDFs become
+text and tables with page markers (scanned pages are read with macOS text recognition); Word,
+PowerPoint, Excel and HTML become Markdown; images go to models that can see. Click a file chip to
+see exactly what the model gets. A very long document is cut at a page boundary, and models that call
+tools can read the rest page by page.
+
+### Tools and approvals
+
+Models that can call tools may use web search, the library, a calculator, `read_attachment`, skills
+and the tools of your MCP servers. For each tool you choose whether its calls **run**, **ask first**
+(Allow / Deny appears in the answer) or are **off**. Every call shows in the answer and can be
+expanded to see what the model got back. An answer stops calling tools after eight rounds.
+
+### MCP servers
+
+MCP servers add tools: a file system, your notes, an issue tracker. Set them up in Settings → MCP
+(paste your Claude Desktop configuration, or edit `mcp.yaml`). Each server shows its status, tools
+and log; switch it on for a chat in the Tools menu. Their tools ask first by default.
+
+### Skills
+
+A skill is a folder with instructions for a kind of task (the format Claude Code uses). Only a
+one-line index of your skills goes with each message; when a request matches, the model loads the
+skill, and the files it refers to, as it needs them. You can also start a message with
+`/skill name`. The **Skills** page lists them with how often they're used; you can write new ones
+in the editor or import yours from Claude Code. myllama keeps its own skills, apart from those you
+use for coding.
+
+### Deep research
+
+**Research** in the composer is for questions that need more than one search. The model plans a few
+sub-questions, researches them in parallel, takes notes from the pages it reads, and writes a report
+with numbered citations. The report opens in the canvas; the chat gets a short direct answer. A card
+shows each step, the cost so far, and **Stop**.
+
+A research run is a background job: it keeps going if you close the tab, saves its progress after
+every step, and can be resumed after a stop, a budget limit or a restart without redoing finished
+work. You can have it pause after planning so you can edit the sub-questions first. Budgets limit
+time, sources and cost.
+
+### Citations and checking them
+
+Each `[n]` in an answer becomes a chip: hover for the source, click to pin it. myllama checks the
+numbers on its own: markers that point at no source are flagged, and the panel under the answer says
+how many sources are cited and how many unused.
+
+**Check citations** goes further: it reads each cited page and asks a model whether the page supports
+each sentence citing it (supported, partly, not supported, couldn't verify), with the page's own
+words as evidence. If the quoted evidence isn't actually in the page, the verdict is downgraded, so
+the checker can't vouch with invented quotes. Chips are colored by the result.
+
+---
+
+## 6. Projects
+
+A project groups chats that share instructions, documents and defaults: a thesis, a client, a trip.
+
+- **Opening a project** shows its chats, newest first (searchable when there are many), and a line
+  saying what new chats start with.
+- **Settings** (on the project page) holds everything else:
+  - name and description;
+  - the model and effort for new chats;
+  - defaults for new chats: **use the library**, **mask names**, **mask identifiers**;
+  - **instructions**: the project's `AGENTS.md`, plus **modules**, optional prompt pieces you switch on
+    and off and drag into order (a module can apply only to some models, e.g. local ones);
+  - **documents** the chats can use;
+  - deleting the project (its folder goes to a trash folder; its chats stay).
+
+Instructions may use `{{date}}`, `{{project.name}}` and `{{user.name}}`. HTML comments in them are
+notes for you and aren't sent. Each part shows how many tokens it costs per message.
+
+**Project documents** are text files in the project's `docs/` folder, each with a mode:
+**pinned** (sent with every message), **manual** (sent when a message mentions it, `@name`) or
+**off**. The page warns when pinned documents take a large share of the model's window.
+
+---
+
+## 7. Context: what the model sees
+
+### The order
+
+Every request is built in the same order, stable parts first:
+
+1. your global instructions (`~/.myllama/AGENTS.md`, Settings → Prompt);
+2. the project's instructions, its enabled modules and its pinned documents;
+3. the skills index;
+4. the chat's system prompt;
+5. a summary of compacted history, if any;
+6. sources (library passages, then web results), then the history;
+7. your message, with open canvas documents and the documents it mentions in front of it (so they
+   always show their current text and don't pile up in the history).
+
+Keeping the stable parts first lets providers reuse their cache from one message to the next, which
+makes answers faster and cheaper.
+
+### The context meter
+
+The ring in the composer shows how much of the model's window the next send will use. It turns amber
+near the compaction threshold and red when the message won't fit. Click it for the breakdown by part
+(instructions, documents, sources, history, with the largest turns), the model's window, the space
+kept for the answer, **View context** (the exact request), **Compact now**, and the chat's **Stats**.
+
+The numbers are exact for Anthropic models (counted by the provider) and estimates for the rest,
+corrected after each answer by what the provider reported. For subscription models, the program's
+own prompt and tools show as a separate part, so your own parts aren't inflated.
+
+### Compaction
+
+When a chat gets long, older turns are summarized (goals, decisions, facts, files, open questions)
+and the summary is sent instead; the last four turns always go word for word. This happens
+automatically before a message would pass 80% of the window, or when you ask. Nothing is deleted: a
+"Compacted here" divider shows the summary, and editing or retrying older messages still works.
+
+---
+
+## 8. Documents and the canvas
+
+When an answer's main result is a deliverable (a report, a letter, a spec, code, an HTML page, a CSV
+table, an SVG or a diagram), the model writes it as a **document**. It streams into the canvas next
+to the chat, and the chat gets a short note and a card. You can also open any answer or code block
+in the canvas, or start an empty document.
+
+- **Versions:** every change is a version. Model edits change only the parts they need to. Your own
+  typing saves as one version per editing session. Step through versions, see a **Diff**, or
+  **Restore** an old one. Versions follow the chat's branches.
+- **Views:** Preview, Edit, Split and Diff. HTML runs in a sandbox with no network; CSV shows as a
+  table; SVG and diagrams render.
+- **Working with the model:** select text to **Ask** about it, **Edit with instruction** (only that
+  part changes), or **Explain**. Open documents are part of the chat's context, and the model is told
+  when you edited them.
+- **Space:** full-window, or its own browser window (kept in sync).
+- **Export:** Markdown, HTML, Word, PDF, or the file itself. **Save to project** copies it into the
+  project's documents and keeps that file updated.
+
+All prompt and settings files open in the same Markdown editor: Source, Split and Preview views,
+find and replace, an outline, token counts, autosave, and a history of the last 50 saves.
+
+---
+
+## 9. Agent mode
+
+**Agent** in the header lets a subscription model work in a folder you choose: read files, edit
+them, run commands. The folder's own `CLAUDE.md` or `AGENTS.md` applies, and the composer shows where
+it is working.
+
+- **Claude** uses its core tools (read, edit, write, shell, search). Reading runs freely; edits and
+  other commands appear in the answer as a diff or a command line with **Allow / Deny** before they
+  run. *Accept edits* lets edits through and still asks before commands.
+- **Codex** works in a sandbox that can only change files inside the folder and has no network;
+  each command and change shows as it happens.
+- **Mistral Vibe** can't ask while it runs: with *ask*, calls that need approval are refused and
+  listed at the end; *accept edits* allows file edits.
+
+Agent mode is set per chat and kept on branches. Sessions resume per folder.
+
+---
+
+## 10. Privacy and masking
+
+Online models see what you send them. The **Mask** menu in a chat's header has two switches that
+replace sensitive values with placeholders before anything leaves your machine, and put the real
+values back in the answer:
+
+- **Names:** the people, organizations and places in your list (Settings → Privacy), each with the
+  other forms it's written in. "Anna Schmidt" and "Frau Schmidt" both become `[PERSON_1]`, the same
+  placeholder every time.
+- **Identifiers:** email addresses, phone numbers, IBANs and card numbers (checked by their
+  checksums), optionally IP addresses, and your own patterns (e.g. a customer number). The same
+  value always gets the same placeholder, however it's written.
+
+Masking covers everything sent for that chat: messages, history, instructions, attachments,
+documents, library passages, tool results, summaries, deep research and citation checks. Tools on
+your machine get the real values; web searches and MCP servers get placeholders. **View context**
+shows exactly what is sent. Local models always get the real text.
+
+A local model can **find names** in a chat, a pasted text or a document and suggest them for the
+list; you choose which to add. That text never goes online. The switches can be set per chat and as
+defaults per project.
+
+Masking doesn't cover images, files an agent reads itself, or names not in your list.
+
+---
+
+## 11. Usage, cost and budgets
+
+Every model call is recorded on your machine: answers, and the calls you don't see (research steps,
+compaction, citation checks). Each record has the tokens the provider reported, the price at the
+time, the speed, and how full the context was.
+
+- **Per answer:** the stats line and its details.
+- **Per chat:** the context meter's **Stats**: totals for the path you see and the whole chat
+  (retries count too), cache hit rate, and a chart of how the context grew.
+- **The Stats page:** tokens or cost per day by provider or model; tables by provider, model, chat
+  and project; local model speed by context size; filters and CSV/JSON export.
+- **Prices:** Claude API prices are built in; others can be set per model. Subscription and local
+  answers have no per-token cost.
+- **Budgets:** daily or monthly limits for all API use, one provider or one project. The composer
+  warns before a message that would go over one, and deep research stops at a used-up budget.
+
+---
+
+## 12. Your data and settings
+
+Everything is in `~/.myllama/`:
+
+| Path | What |
+|---|---|
+| `data/myllama.db` | chats, documents, usage, the library index, research jobs, stars |
+| `data/files/` | attachments (stored once by content) and their extracted text |
+| `AGENTS.md` | your global instructions |
+| `projects/<name>/` | a project: `project.yaml`, `AGENTS.md`, `prompts/`, `docs/`, `skills/` |
+| `skills/` | your skills |
+| `config.yaml`, `providers.yaml`, `models.yaml` | general settings, providers, per-model overrides |
+| `mcp.yaml`, `pseudonyms.yaml` | MCP servers; names and patterns to mask |
+
+**Settings** has tabs for General, Prompt, Providers, Models, Local models, Search, MCP, Privacy and
+Files. Each edits these same files, keeping your comments; you can also edit them by hand and the
+app picks the change up at once. A file with a mistake isn't applied: the last good version stays in
+use and Settings shows the error.
+
+**API keys** are stored in the macOS Keychain; the files only hold a reference, and keys never reach
+the browser.
+
+---
+
+## 13. How it's built
+
+```
+ browser (the window)                your machine                          outside
+┌──────────────────┐   HTTP + SSE   ┌──────────────────────────┐
+│ React app        │ ─────────────▶ │ myllama server (Node)    │ ──▶ Ollama (local models)
+│ chat, canvas,    │ ◀───────────── │  context assembly, meter │ ──▶ Claude Code / Codex / Vibe
+│ settings, stats  │   live updates │  privacy masking         │       (your plans, local programs)
+└──────────────────┘                │  tools, MCP, skills      │ ──▶ Anthropic / OpenAI / Mistral APIs
+                                    │  library index, research │ ──▶ web search provider
+                                    │  SQLite in ~/.myllama    │
+                                    └────────────┬─────────────┘
+                                                 │
+                                    extraction worker (Python): PDF tables, Office, OCR
+```
+
+- **One server, one database.** The server holds all state in a SQLite file and serves the page.
+  Several windows stay in sync through a live event stream.
+- **A conversation is a tree** of messages. Versions and branches are just different paths
+  through it, which is why nothing you edit or retry is ever lost.
+- **Every provider behind one interface.** Each provider is an adapter that turns a common request
+  into the provider's format and its stream back into common events (text, thinking, tool calls,
+  usage). The chat doesn't need to know which model it's talking to.
+- **Privacy sits in front of the providers.** Masking wraps the call to an online model, so
+  everything that goes through it is covered, and answers are restored on the way back.
+- **Context is assembled, not accumulated.** Each request is rebuilt from its parts, so the meter,
+  **View context** and compaction all describe exactly what is sent.
+- **Files over forms.** Settings, prompts and skills are text files, edited in place with comments
+  kept, so you can version them, share them or edit them anywhere.
+
+---
+
+## 14. Limits worth knowing
+
+- Only one answer streams at a time.
+- Codex answers arrive a message at a time and Vibe answers in one piece, without visible thinking.
+- Agent mode for Codex and Vibe can't ask before each command.
+- The Mistral API and Vibe were built against their documentation and tested with stand-ins, not yet
+  with a live account.
+- Library search has no reranker; project documents can't be indexed for search (pin them, mention
+  them, or put them in the library).
+- Masking matches listed names and their listed forms exactly; it doesn't catch inflected forms,
+  street addresses or birth dates.
+- Chat titles are the first line of the first message.
+
+The README's *Known limits* has the complete list.
+
+---
+
+## 15. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Answer details** | the model, settings and usage stored with each answer; click its stats line |
+| **Branch** | a new chat that shares the history up to an answer |
+| **Canvas** | the document panel next to the chat |
+| **Compaction** | replacing older turns with a summary to free context |
+| **Context window** | how much text a model can take in one request |
+| **Effort** | how much a model thinks before answering |
+| **Library** | your indexed folders of documents |
+| **MCP** | Model Context Protocol: a standard way to give models tools |
+| **Masking** | replacing names and identifiers with placeholders for online models |
+| **Module** | an optional piece of a project's instructions |
+| **Skill** | instructions for a kind of task, loaded when needed |
+| **Subscription provider** | a model used through your plan's program on this machine (Claude Code, Codex, Vibe) |
+| **Version** | one of several edits of a message or retries of an answer (‹ 1/3 ›) |

@@ -6,9 +6,10 @@ context management. Everything runs on `localhost`; state lives in `~/.myllama/`
 
 Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are built, plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
-changes listed after M12. The sections describe the
-design; *As built* notes record where the implementation chose differently or went further. README.md
-is the user's guide.
+changes listed after M12 (§10), such as per-chat library, answer details and starred answers. The
+sections describe the design; *As built* notes record where the implementation chose differently or
+went further. For users: `docs/GUIDE.md` describes what the app does and how it works; README.md
+covers setup and reference.
 
 ---
 
@@ -382,6 +383,11 @@ When a document is open, the **canvas** (§7.2) takes the right-hand side (the c
 column on the left), can be widened to a full-window overlay, or popped out into its own browser
 window. The context drawer then moves to a tab inside the canvas header.
 
+*As built:* the sidebar has New chat, Projects (each opens on its chats, §6.3), chats by date, and at
+the bottom Starred (§4.4), Library, Skills, Stats and Settings. The chat header carries the chat's own
+settings: Canvas documents, **Mask** (names / identifiers, §5.5a), **Agent** (folder, §3.5), System
+prompt and Project. The context meter is a ring in the composer that opens the context panel.
+
 ### 4.2 User message actions
 
 - **Copy** (raw markdown).
@@ -402,6 +408,15 @@ window. The context drawer then moves to a tab inside the canvas header.
 - **Slash commands** — `/model`, `/effort`, `/tools`, `/project`, `/skill <name>`, `/compact [instructions]`,
   `/research <question>`, `/search`, `/lib <query>`, `/system` (edit chat-level system prompt), `/clear`.
 - **@-mentions** — `@file`, `@library/<folder>`, `@skill` to pin specific context to this turn.
+
+*As built:* the composer has the model picker (⌘K), effort, **Tools** (one menu with switches for Web
+search with its "how", Library, Calculator and each MCP server, plus each tool's run / ask / off
+policy; the button keeps its name and shows how many are on), **Research** and the context ring.
+Web search, Calculator and MCP choices are remembered per browser; the Library switch is the chat's
+setting with the project's default (§5.4). Project and system prompt moved to the chat header.
+Slash commands built: `/skill <name>`, `/compact [focus]`, `/system [text]`, `/canvas [title]`.
+@-mentions exist for project documents (§7.3); `/model`, `/tools`, `/search`, `/lib` and the other
+@-mentions are not built.
 
 ### 4.4 Assistant message actions
 
@@ -658,6 +673,15 @@ note tells the model to use them as written.
 
 A separate policy (`~/.myllama/behavior.yaml`, overridable per project in `project.yaml` under
 `behavior:`) decides **where an answer may come from** and **how its sources are checked**.
+
+*As built:* not as a policy. There is no `behavior.yaml` and no router: the composer's switches decide
+what an answer may draw on (web search, library, tools, research), and each answer records them
+(§5.4 "Answer details"). Of the verification steps, citation integrity is built (`[n]` must point to a
+source given that turn; answers whose numbers don't match are shown without broken links), and claim
+support is an on-demand **Check citations** action on an answer (`citationCheck.ts`): one model call
+per cited source judges each citing sentence supported / partial / unsupported / unclear with a
+quote, and a verdict whose quote isn't in the source is downgraded. Reference existence,
+self-consistency, `repair` and `block` are not built.
 
 #### Request routing
 
@@ -1124,6 +1148,7 @@ info, models, events (SSE: config, files, documents, research, MCP, skills, pseu
 
 conversations       GET list · GET/PATCH/DELETE :id · GET :id/documents · GET :id/usage · POST :id/compact
 messages            POST /messages (SSE) · POST /nodes/:id/edit (SSE) · /retry (SSE) · /branch · /check-citations
+starred             PUT /nodes/:id/star · GET /starred
                     POST /tool-approvals/:id · POST /context (meter and "View context")
 research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
 agent               POST /agent/folder · /agent/choose (macOS dialog) · GET /agent/recent

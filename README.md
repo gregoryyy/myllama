@@ -2,7 +2,8 @@
 
 A local chat app for Ollama, your Claude, Codex and Mistral subscriptions (through Claude Code, the
 Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-compatible servers. Everything runs on this machine; state lives in
-`~/.myllama/`. See [DESIGN.md](DESIGN.md) for the full design.
+`~/.myllama/`. [docs/GUIDE.md](docs/GUIDE.md) describes what it does and how it works;
+[DESIGN.md](DESIGN.md) has the full design.
 
 **Status: all milestones in DESIGN.md (M1–M12) are built.** What it does:
 
@@ -599,7 +600,7 @@ config.example      sample ~/.myllama files
   docs, tested with fakes). Vibe answers arrive whole, without thinking or per-call rows, and its
   agent mode can't ask before a call.
 - Deep research: it runs on the chat's model (no separate cheaper worker model yet), the optional
-  review pass (checking every claim) isn't automatic (use **Check claims** on the answer), and the
+  review pass (checking every claim) isn't automatic (use **Check citations** on the answer), and the
   clarifying questions step isn't built.
 - Agent mode: no file browser or diff of the whole folder; edits show per tool call. Claude Code's
   subagents and to-do list show as single rows.
@@ -611,9 +612,8 @@ config.example      sample ~/.myllama files
   Anthropic and OpenAI dashboards yet, since no API key was used while building M6. Claude Code
   usage limits aren't shown (the SDK doesn't report them). Answers from before M6 have no context
   composition, so their growth chart shows a single "history" area.
-- Canvas: the model can't yet ask before creating a document (`canvas.auto` is `auto` or `off`), deep
-  research reports stay in the chat (use Open in canvas), and an edit it can't apply is reported in
-  the chat rather than retried automatically. The pop-out window shows new versions as they are saved,
+- Canvas: the model can't yet ask before creating a document (`canvas.auto` is `auto` or `off`), and
+  an edit it can't apply is reported in the chat rather than retried automatically. The pop-out window shows new versions as they are saved,
   not the live stream.
 - The context drawer can't yet exclude a part for one turn, and switching models only re-measures
   the context; it doesn't preview a different tokenizer.
