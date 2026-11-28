@@ -592,6 +592,11 @@ config.example      sample ~/.myllama files
   its next step (after a tool call, between tool rounds, or when it would stop; Claude through its
   hooks, Codex and Vibe after their current run) and continues the same answer, where it shows as
   "You added …". Deep research takes it into the remaining steps and the report.
+- **Compare** (in the composer) adds one or two more models: each message is then answered by the
+  composer's model and those, at the same time, side by side. **Continue with this** picks the answer
+  the chat goes on from (the composer's model's by default). They are versions of one answer, so
+  the ‹ › arrows work too, and any message with several versions can be shown side by side with the
+  columns button under it. Not with deep research or agent mode.
 - **Star** (☆ under an answer) bookmarks it. **Starred** in the sidebar lists your starred answers
   with their question and chat; opening one jumps to it, switching to its version if needed.
 - **Branch** opens a new chat whose history is the conversation up to that answer. The history is

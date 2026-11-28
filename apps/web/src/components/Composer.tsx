@@ -48,6 +48,8 @@ interface Props {
   onSteer?: () => void;
   /** messages waiting (queued, steering), shown above the box */
   queued?: ReactNode;
+  /** the Compare control (other models answering side by side) */
+  compare?: ReactNode;
 }
 
 /** `/`, `/sk…`, `/skill par…` at the start: the part of a skill name typed so far */
@@ -238,6 +240,7 @@ export function Composer(p: Props) {
               </button>
             );
           })()}
+          {p.compare}
           <div className="flex-1" />
           {p.meter}
           {typingWhileBusy && p.onSteer && (

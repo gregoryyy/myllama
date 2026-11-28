@@ -2,6 +2,7 @@ import {
   activePath,
   latestLeaf,
   nodeSources,
+  siblingsOf,
   nodeText,
   type DocumentRef,
   type DocumentView,
@@ -17,9 +18,10 @@ import { api } from "../api.ts";
 import { useCanvas } from "../hooks/useCanvas.ts";
 import { useChatCache } from "../hooks/useChatCache.ts";
 import { useChatSettings } from "../hooks/useChatSettings.ts";
-import { useChatStream } from "../hooks/useChatStream.ts";
+import { useChatStream, type Live } from "../hooks/useChatStream.ts";
 import { useMessageActions } from "../hooks/useMessageActions.ts";
 import { useMessageQueue } from "../hooks/useMessageQueue.ts";
+import { useCompare } from "../hooks/useCompare.ts";
 import { useModelChoice } from "../hooks/useModelChoice.ts";
 import { useToolChoices } from "../hooks/useToolChoices.ts";
 import { navigate } from "../router.ts";
@@ -30,6 +32,8 @@ import { CompactionDivider } from "./CompactionDivider.tsx";
 import { ChatNotice } from "./ChatNotice.tsx";
 import { Composer } from "./Composer.tsx";
 import { QueuedMessages } from "./QueuedMessages.tsx";
+import { CompareGrid } from "./CompareGrid.tsx";
+import { CompareMenu } from "./CompareMenu.tsx";
 import { ContextPanel, ContextRing } from "./ContextMeter.tsx";
 import { Canvas, type SelectionActions } from "./Canvas.tsx";
 import { ToolsMenu } from "./Tools.tsx";
@@ -213,6 +217,7 @@ export function ChatView({
       return;
     }
     if (override === undefined && command(text)) return;
+    pendingCompare.current = compareWith.length ? compareWith : null;
     if (override === undefined) {
       setDraft("");
       files.clear();
@@ -246,8 +251,48 @@ export function ChatView({
   };
 
   // messages written while an answer runs: queued for after it, or steering it
-  const mq = useMessageQueue({ conversationId, busy, liveNodeId: liveHere?.nodeId ?? null, lastOutcome, send: (t) => send(t), setActionError });
+  const cmp = useCompare();
+  const mq = useMessageQueue({ conversationId, busy: busy || cmp.busy, liveNodeId: liveHere?.nodeId ?? null, lastOutcome, send: (t) => send(t), setActionError });
   steeredRef.current = mq.delivered;
+
+  // ----- side-by-side comparison: the composer's model answers, the others answer the same message
+  const compareReason = tc.researchOn ? "Deep research answers with one model; turn Research off to compare." : agent ? "Agent mode works with one model; turn it off to compare." : null;
+  const compareWith = compareReason ? [] : cmp.models.filter((r) => r !== modelRef && chatModels.some((m) => m.ref === r));
+  /** user messages whose answers show side by side */
+  const [comparing, setComparing] = useState<Set<string>>(new Set());
+  const toggleComparing = (userNodeId: string) =>
+    setComparing((s) => {
+      const next = new Set(s);
+      if (next.has(userNodeId)) next.delete(userNodeId);
+      else next.add(userNodeId);
+      return next;
+    });
+  const pendingCompare = useRef<string[] | null>(null);
+  const chosenRef = useRef(false);
+  useEffect(() => {
+    const first = liveHere?.nodeId;
+    const models = pendingCompare.current;
+    if (!first || !models || !conversationId) return;
+    const userNodeId = detail.data?.nodes.find((n) => n.id === first)?.parentId;
+    if (!userNodeId) return;
+    pendingCompare.current = null;
+    chosenRef.current = false;
+    setComparing((s) => new Set(s).add(userNodeId));
+    const conv = conversationId;
+    void cmp
+      .start(
+        conv,
+        first,
+        models.map((m) => ({ conversationId: conv, modelRef: m, effort: effortFor(m), webSearch: tc.webSearchFor(m), tools: tc.toolsFor(m) })),
+      )
+      .then(() => {
+        // the chat continues from the composer model's answer unless you picked another
+        if (chosenRef.current) return;
+        patchDetail(conv, (d) => ({ ...d, conversation: { ...d.conversation, activeLeafId: first } }));
+        void api.patchConversation(conv, { activeLeafId: first }).catch(() => undefined);
+      });
+  }, [liveHere?.nodeId, detail.data, conversationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const anyBusy = busy || cmp.busy;
 
   const quote = (t: string) => t.split("\n").map((l) => `> ${l}`).join("\n");
   const selectionActions: SelectionActions = {
@@ -260,7 +305,7 @@ export function ChatView({
     explain: (doc: DocumentView, text: string) => send(`Explain this part of "${doc.document.title}":\n\n${quote(text)}`),
   };
 
-  const { edit, retry, checkingId, checkCitations, branch, siblingNav, resumeResearch } = useMessageActions({
+  const { edit, retry, checkingId, checkCitations, branch, siblingNav, resumeResearch, switchTo } = useMessageActions({
     conversationId,
     modelRef,
     nodes,
@@ -339,6 +384,61 @@ export function ChatView({
     }
   };
 
+  /** The answer for a node, live while it streams (the main stream, or a compared model's). */
+  const liveFor = (n: MessageNode): Live | null => {
+    if (liveHere?.nodeId === n.id) return liveHere;
+    const c = cmp.live[n.id];
+    return c && conversationId ? { conversationId, nodeId: n.id, ...c } : null;
+  };
+  const answerView = (n: MessageNode, l: Live | null, inGrid = false) => (
+    <AssistantMessage
+                key={n.id}
+                anchorId={`node-${n.id}`}
+                highlight={highlightId === n.id}
+                starred={!!n.starredAt}
+                onStar={conversationId && !l ? () => void toggleStar(n) : undefined}
+                research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
+                researchActions={{
+                  live: !!l,
+                  busy,
+                  onStop: stop,
+                  onResume: (plan) => resumeResearch(n, plan),
+                  onOpenReport: (id) => openDoc(id),
+                }}
+                sources={l ? l.sources : nodeSources(n)}
+                searching={l?.searching}
+                text={l ? l.text : nodeText(n)}
+                thinking={l ? l.thinking : nodeText(n, "thinking")}
+                streaming={!!l && l.stopReason === undefined}
+                thinkingMs={l?.firstTextAt && l.thinking ? Math.round(l.firstTextAt - l.startedAt) : undefined}
+                modelRef={n.modelRef}
+                params={n.params}
+                usage={l ? l.usage : n.usage}
+                stopReason={l ? l.stopReason : n.stopReason}
+                error={l ? l.error : n.error}
+                siblings={inGrid ? undefined : siblingNav(n)}
+                onCompare={!inGrid && n.parentId && (siblingNav(n)?.total ?? 0) > 1 ? () => toggleComparing(n.parentId!) : undefined}
+                models={chatModels}
+                onRetry={(ref) => retry(n, ref)}
+                onBranch={() => void branch(n)}
+                busy={busy}
+                citationCheck={n.content.find((p): p is Extract<typeof p, { type: "citation_check" }> => p.type === "citation_check")?.result}
+                onCheckCitations={() => void checkCitations(n)}
+                checkingCitations={checkingId === n.id}
+                documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
+                calls={convStats.data?.perNode[n.id]}
+                toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
+                steers={l ? l.steers : steerMarks(n.content)}
+                approval={l?.approval}
+                onApprove={(id, ok) => {
+                  setLive((x) => (x ? { ...x, approval: null } : x));
+                  void api.approveTool(id, ok).catch((err: Error) => setActionError(err.message));
+                }}
+                onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
+                onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
+              />
+  );
+
   const pendingHere = pendingUser && pendingUser.conversationId === conversationId ? pendingUser : null;
   const empty = !conversationId && !pendingHere;
   const origin = detail.data?.origin;
@@ -350,7 +450,10 @@ export function ChatView({
       value={draft}
       onChange={setDraft}
       onSend={() => send()}
-      onStop={stop}
+      onStop={() => {
+        stop();
+        cmp.stop();
+      }}
       onQueue={() => {
         mq.enqueue(draft.trim());
         setDraft("");
@@ -374,8 +477,8 @@ export function ChatView({
           onSendNext={mq.sendNext}
         />
       }
-      streaming={busy && !!liveHere}
-      canSend={!!modelRef && !busy}
+      streaming={(busy && !!liveHere) || cmp.busy}
+      canSend={!!modelRef && !anyBusy}
       models={models}
       modelRef={modelRef}
       onModelChange={chooseModel}
@@ -388,6 +491,7 @@ export function ChatView({
       searchProvider={searchProvider}
       research={tc.researchOn}
       onResearchChange={tc.chooseResearch}
+      compare={<CompareMenu models={chatModels} current={modelRef} value={cmp.models} onChange={cmp.setModels} disabledReason={compareReason} />}
       unavailable={unavailable}
       autoFocusKey={`${conversationId ?? newChatProject ?? "new"}-${composerFocus}`}
       notice={notice}
@@ -591,6 +695,27 @@ export function ChatView({
             }
             if (n.role !== "assistant") return null;
             const l = liveHere?.nodeId === n.id ? liveHere : null;
+            const versions = n.parentId && comparing.has(n.parentId) ? siblingsOf(detail.data?.nodes ?? [], n) : [];
+            if (versions.length > 1) {
+              return [
+                <CompareGrid
+                  key={`compare-${n.parentId}`}
+                  answers={versions}
+                  activeId={n.id}
+                  models={chatModels}
+                  wide={!canvasPane}
+                  busy={busy}
+                  render={(v) => answerView(v, liveFor(v), true)}
+                  onChoose={(v) => {
+                    chosenRef.current = true;
+                    switchTo(v);
+                  }}
+                  onClose={() => toggleComparing(n.parentId!)}
+                />,
+                divider,
+                compacted,
+              ];
+            }
             return [
               l?.compacting ? (
                 <div key={`${n.id}-compacting`} className="flex items-center gap-2 text-sm text-neutral-500">
@@ -598,51 +723,7 @@ export function ChatView({
                   <span className="animate-pulse">Compacting earlier messages to fit the context…</span>
                 </div>
               ) : null,
-              <AssistantMessage
-                key={n.id}
-                anchorId={`node-${n.id}`}
-                highlight={highlightId === n.id}
-                starred={!!n.starredAt}
-                onStar={conversationId && !l ? () => void toggleStar(n) : undefined}
-                research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
-                researchActions={{
-                  live: !!l,
-                  busy,
-                  onStop: stop,
-                  onResume: (plan) => resumeResearch(n, plan),
-                  onOpenReport: (id) => openDoc(id),
-                }}
-                sources={l ? l.sources : nodeSources(n)}
-                searching={l?.searching}
-                text={l ? l.text : nodeText(n)}
-                thinking={l ? l.thinking : nodeText(n, "thinking")}
-                streaming={!!l && l.stopReason === undefined}
-                thinkingMs={l?.firstTextAt && l.thinking ? Math.round(l.firstTextAt - l.startedAt) : undefined}
-                modelRef={n.modelRef}
-                params={n.params}
-                usage={l ? l.usage : n.usage}
-                stopReason={l ? l.stopReason : n.stopReason}
-                error={l ? l.error : n.error}
-                siblings={siblingNav(n)}
-                models={chatModels}
-                onRetry={(ref) => retry(n, ref)}
-                onBranch={() => void branch(n)}
-                busy={busy}
-                citationCheck={n.content.find((p): p is Extract<typeof p, { type: "citation_check" }> => p.type === "citation_check")?.result}
-                onCheckCitations={() => void checkCitations(n)}
-                checkingCitations={checkingId === n.id}
-                documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
-                calls={convStats.data?.perNode[n.id]}
-                toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
-                steers={l ? l.steers : steerMarks(n.content)}
-                approval={l?.approval}
-                onApprove={(id, ok) => {
-                  setLive((x) => (x ? { ...x, approval: null } : x));
-                  void api.approveTool(id, ok).catch((err: Error) => setActionError(err.message));
-                }}
-                onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
-                onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
-              />,
+              answerView(n, l),
               divider,
               compacted,
             ];

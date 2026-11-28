@@ -442,6 +442,13 @@ the answer didn't take go to the front of the queue.
 - Stop button while streaming; partial output is kept with `stopReason: aborted`.
 - **Open in canvas** — opens the whole answer (or one code block / section) as a document in the
   canvas (§7.2). **Save to project** — stores it as a project document (§7.3).
+- **Compare** (added after M12) — the composer's Compare menu adds up to two models
+  (`useCompare`, remembered per browser). A send then answers with the composer's model as usual;
+  once its answer node exists, each other model answers as a retry of it (`POST /nodes/:id/retry`),
+  streamed in parallel, so they are siblings in the tree. A message's siblings show in columns
+  (`CompareGrid`); **Continue with this** switches the active leaf; when the comparison ends the
+  composer model's answer stays active unless another was chosen. Any answer with versions can be
+  shown side by side. Off with deep research and agent mode.
 - **Star** — bookmarks the answer (`nodes.starred_at`, migration v18; `PUT /api/nodes/:id/star`). The
   sidebar's **Starred** page (`GET /api/starred`) lists starred answers, newest star first, with the
   question and the chat; opening one goes to `/c/:id?node=…`, which switches to the answer's branch,
@@ -1241,6 +1248,7 @@ All built and verified against their "done when" (see each section's *As built* 
 | Starred answers and a Starred page | §4.4 |
 | Queue and steer messages while an answer runs | §4.3 |
 | Memory (memory.md, a project's memory.md, the remember tool, /remember) | §6.4a |
+| Compare models side by side (parallel retries of one answer, shown in columns) | §4.4 |
 | Search across chats: SQLite FTS5 over message text (`nodes_fts`, migration v19), the Search page | §4.5 |
 
 ---

@@ -17,6 +17,7 @@ import {
   IconPencil,
   IconRetry,
   IconStar,
+  IconColumns,
 } from "./icons.tsx";
 import { AttachmentChip } from "./Attachments.tsx";
 import { ToolCallRow } from "./Tools.tsx";
@@ -301,6 +302,8 @@ interface AssistantProps {
   anchorId?: string;
   /** how the answer was made (model settings, tools, library…) */
   params?: ReplyParams;
+  /** show this message's versions side by side */
+  onCompare?: () => void;
   /** bookmarked; onStar toggles it */
   starred?: boolean;
   onStar?: () => void;
@@ -640,6 +643,11 @@ export function AssistantMessage(p: AssistantProps) {
           {p.text && p.onOpenInCanvas && (
             <ActionButton title="Open in canvas" onClick={p.onOpenInCanvas}>
               <IconCanvas size={15} />
+            </ActionButton>
+          )}
+          {p.onCompare && (
+            <ActionButton title="Show the versions side by side" onClick={p.onCompare}>
+              <IconColumns size={15} />
             </ActionButton>
           )}
           {p.onStar && (

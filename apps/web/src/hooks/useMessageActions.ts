@@ -118,5 +118,5 @@ export function useMessageActions(o: {
     void run({ kind: "research-watch", nodeId: last.id, body: {} });
   });
 
-  return { edit, retry, checkingId, checkCitations, branch, siblingNav, resumeResearch };
+  return { edit, retry, checkingId, checkCitations, branch, siblingNav, resumeResearch, switchTo };
 }

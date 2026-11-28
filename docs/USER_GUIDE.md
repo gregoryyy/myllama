@@ -165,6 +165,16 @@ ends, and the answer goes on from there.
 
 *The answer shows where it took your message and changed course.*
 
+### Comparing models side by side
+
+**Compare** in the composer lets one or two more models answer the same message. Each message is
+then answered by the composer's model and those at the same time, in columns next to each other, so
+you can see which handles the question best. The chat goes on from the composer model's answer;
+**Continue with this** over another column switches to that one. The answers are versions of one
+answer, so they stay available through the ‹ › arrows, and the columns button under any answer with
+several versions (from retries, too) shows them side by side again. Comparing is off for deep
+research and agent mode, which run with one model.
+
 ### Finding old chats
 
 The magnifier at the top of the sidebar (or ⌘⇧F) searches every message and chat title. Type a few
