@@ -26,7 +26,9 @@ export function formatTokens(n: number | undefined): string {
 
 export function formatBytes(n: number | undefined): string {
   if (!n) return "";
-  return n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
+  if (n >= 1e6) return `${Math.round(n / 1e6)} MB`;
+  return n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${Math.round(n)} B`;
 }
 
 export function formatMs(ms: number | undefined): string {

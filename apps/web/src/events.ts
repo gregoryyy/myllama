@@ -1,10 +1,13 @@
+import type { OllamaPullJob } from "@myllama/core";
 // Live server events (GET /api/events) for components that care: file changes, project changes.
 export type ServerEvent =
   | { type: "hello" }
   | { type: "config_changed" }
   | { type: "file_changed"; path: string; hash: string | null }
   | { type: "projects_changed" }
-  | { type: "document_changed"; id: string; versionId?: string };
+  | { type: "document_changed"; id: string; versionId?: string }
+  | { type: "ollama_pull"; job: OllamaPullJob }
+  | { type: "models_changed" };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

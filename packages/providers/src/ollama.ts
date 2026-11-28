@@ -23,6 +23,8 @@ interface TagsResponse {
 
 interface ShowResponse {
   model_info?: Record<string, unknown>;
+  /** "num_ctx 4096\nstop ..." */
+  parameters?: string;
   capabilities?: string[];
 }
 
@@ -145,7 +147,10 @@ export class OllamaProvider implements Provider {
       if (!res.ok) return undefined;
       const show = (await res.json()) as ShowResponse;
       const entry = Object.entries(show.model_info ?? {}).find(([k]) => k.endsWith(".context_length"));
-      const contextWindow = typeof entry?.[1] === "number" ? entry[1] : undefined;
+      const trained = typeof entry?.[1] === "number" ? entry[1] : undefined;
+      // a model built with PARAMETER num_ctx runs with that window
+      const numCtx = Number(/(?:^|\n)\s*num_ctx\s+(\d+)/.exec(show.parameters ?? "")?.[1]) || undefined;
+      const contextWindow = numCtx && trained ? Math.min(numCtx, trained) : (numCtx ?? trained);
       this.showCache.set(name, { modifiedAt, contextWindow });
       return contextWindow;
     } catch {

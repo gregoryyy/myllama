@@ -1,4 +1,4 @@
-import type { Conversation } from "@myllama/core";
+import type { Conversation, OllamaPullJob } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "./api.ts";
@@ -36,6 +36,12 @@ function useLiveConfig() {
             void qc.invalidateQueries({ queryKey: ["projectDocs"] });
           }
           if (ev.type === "document_changed") void qc.invalidateQueries({ queryKey: ["document", ev.id] });
+          if (ev.type === "models_changed") {
+            void qc.invalidateQueries({ queryKey: ["models"] });
+            void qc.invalidateQueries({ queryKey: ["ollama"] });
+          }
+          if (ev.type === "ollama_pull")
+            qc.setQueryData<OllamaPullJob[]>(["ollama", "pulls"], (list = []) => [ev.job, ...list.filter((j) => j.id !== ev.job.id)]);
           if (ev.type === "projects_changed" || ev.type === "file_changed") {
             void qc.invalidateQueries({ queryKey: ["project"] });
             void qc.invalidateQueries({ queryKey: ["context"] });

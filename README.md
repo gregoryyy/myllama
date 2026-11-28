@@ -215,6 +215,24 @@ page, writing a new one there, or saving from the canvas. Each has a context mod
 PDF and Word files need the extraction pipeline (M8), and search over large documents needs the
 index (M9); for now documents are plain text files.
 
+## Local models (Ollama)
+
+**Settings → Local models** does what you'd otherwise do with the `ollama` CLI:
+
+- **Running:** models loaded in memory, with size, the context they were loaded with and when they
+  unload. **Unload** frees the memory right away.
+- **Pull** a model by name (`qwen3:8b`, as on ollama.com/library) with a progress bar. Downloads run
+  on the server and keep going if you leave the page. Pulling an installed model updates it.
+- **Installed:** size, parameters and quantization, capabilities. Each model has these actions:
+  - **Load:** loads it into memory now, so the first answer starts faster.
+  - **Duplicate** and **Rename:** both share the downloaded weights, so they take almost no extra space.
+  - **Variant…:** makes a new model from a Modelfile prefilled with the model's parameters (e.g.
+    `PARAMETER num_ctx 32768` for a larger context, `SYSTEM """…"""` for a built-in prompt).
+  - **Delete**.
+
+A model built with `num_ctx` reports that as its context window, so the context meter is right even
+before the model is loaded.
+
 ## Usage and cost
 
 Every model call is recorded locally: chat answers, plus the calls you don't see (research steps,
@@ -294,6 +312,8 @@ config.example      sample ~/.myllama files
   `models.yaml`. The meter learns it from Ollama once the model has been loaded.
 - Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
   not built yet (the config files keep their plain text editor in Settings → Files).
+- Local models: there's no search of the Ollama library (it has no public API; the tab links to
+  ollama.com/library), and pushing models to a registry isn't built.
 - Stats: OpenAI prices aren't built in (set them per model). Costs haven't been compared against the
   Anthropic and OpenAI dashboards yet, since no API key was used while building M6. Claude Code
   usage limits aren't shown (the SDK doesn't report them). Answers from before M6 have no context

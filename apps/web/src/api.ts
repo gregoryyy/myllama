@@ -1,6 +1,10 @@
 import type {
   AppInfo,
   BranchBody,
+  OllamaInstalled,
+  OllamaModelDetail,
+  OllamaPullJob,
+  OllamaRunning,
   BudgetConfig,
   BudgetStatus,
   ConversationStats,
@@ -150,6 +154,19 @@ export const api = {
   statsExportUrl: (f: StatsFilter, format: "csv" | "json") => `/api/stats/export?${statsQuery(f)}&format=${format}`,
   budgets: () => request<BudgetStatus[]>("/api/stats/budgets"),
   saveBudgets: (budgets: BudgetConfig[]) => request<BudgetStatus[]>("/api/stats/budgets", json("PUT", { budgets })),
+
+  // ----- Ollama model management (DESIGN.md §3.2)
+  ollamaModels: () => request<OllamaInstalled[]>("/api/ollama/models"),
+  ollamaRunning: () => request<OllamaRunning[]>("/api/ollama/ps"),
+  ollamaShow: (name: string) => request<OllamaModelDetail>(`/api/ollama/show?name=${encodeURIComponent(name)}`),
+  ollamaPulls: () => request<OllamaPullJob[]>("/api/ollama/pulls"),
+  ollamaPull: (name: string) => request<OllamaPullJob>("/api/ollama/pull", json("POST", { name })),
+  ollamaCancelPull: (id: string) => request<{ ok: boolean }>(`/api/ollama/pulls/${id}`, { method: "DELETE" }),
+  ollamaDelete: (name: string) => request<{ ok: boolean }>(`/api/ollama/models/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  ollamaCopy: (source: string, destination: string, rename = false) => request<{ ok: boolean }>("/api/ollama/copy", json("POST", { source, destination, rename })),
+  ollamaCreate: (name: string, modelfile: string) => request<{ ok: boolean }>("/api/ollama/create", json("POST", { name, modelfile })),
+  ollamaLoad: (name: string) => request<{ ok: boolean }>("/api/ollama/load", json("POST", { name })),
+  ollamaUnload: (name: string) => request<{ ok: boolean }>("/api/ollama/unload", json("POST", { name })),
 
   settings: () => request<SettingsView>("/api/settings"),
   patchSettings: (file: ConfigFileName, ops: SettingsOp[]) => request<SettingsView>(`/api/settings/${file}`, json("PATCH", { ops })),

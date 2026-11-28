@@ -1,3 +1,4 @@
+import type { OllamaPullJob } from "@myllama/core";
 // Server → browser live events over GET /api/events (config changes, file changes…).
 export type ServerEvent =
   | { type: "hello" }
@@ -6,7 +7,11 @@ export type ServerEvent =
   | { type: "file_changed"; path: string; hash: string | null }
   | { type: "projects_changed" }
   /** a canvas document got a new version, or was renamed */
-  | { type: "document_changed"; id: string; versionId?: string };
+  | { type: "document_changed"; id: string; versionId?: string }
+  /** Ollama pull progress (M7) */
+  | { type: "ollama_pull"; job: OllamaPullJob }
+  /** installed models changed (pull, delete, copy, create) */
+  | { type: "models_changed" };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

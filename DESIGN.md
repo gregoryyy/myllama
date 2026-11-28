@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M6 are implemented (see README.md); M7 onward is not.
+project documents, token statistics). M1–M7 are implemented (see README.md); M8 onward is not.
 
 ---
 
@@ -184,6 +184,13 @@ family, capabilities, last modified), running models with memory and an Unload b
 with a search box and streamed progress, Delete with confirm, Duplicate/Rename (copy + delete),
 "Create variant" (Modelfile editor that preloads `/api/show` output, for e.g. a larger `num_ctx`
 or a custom system prompt). Per-model defaults (num_ctx, temperature, keep_alive) live in `models.yaml`.
+
+*As built (M7):* the UI is Settings → Local models. Ollama 0.40 accepts only the structured
+`/api/create` body (`from`, `parameters`, `system`, `template`, `messages`), so the variant editor's
+Modelfile text is parsed on the server. Pulls are server-side jobs with progress over the live
+events stream (they survive closing the page and can be cancelled). Load is an empty
+`/api/generate`, Unload the same with `keep_alive: 0`. The pull dialog has no library search
+(no public API); push is not built.
 
 Context window: Ollama's default `num_ctx` is often smaller than the model's trained maximum. The
 adapter reads the maximum from `/api/show` (`model_info.*.context_length`), sends `options.num_ctx`

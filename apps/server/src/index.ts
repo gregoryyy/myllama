@@ -21,6 +21,7 @@ import { Providers } from "./providers.ts";
 import { costOf } from "./pricing.ts";
 import { Stats } from "./stats.ts";
 import { mountStatsRoutes } from "./statsRoutes.ts";
+import { mountOllamaRoutes } from "./ollamaRoutes.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
 import { researchBudgetFrom } from "./research.ts";
@@ -93,6 +94,7 @@ mountProjectRoutes(app, projects, store);
 mountFileRoutes(app, store);
 mountDocumentRoutes(app, { store, documents, projectDocs, projects });
 mountStatsRoutes(app, { store, stats, settings });
+mountOllamaRoutes(app, providers);
 app.post("/api/context", (c) => handleContext(c, ctx));
 app.post("/api/conversations/:id/compact", (c) => handleCompact(c, ctx));
 
