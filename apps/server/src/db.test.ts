@@ -85,3 +85,21 @@ describe("chat settings and answer details", () => {
     expect(s.branchConversation(a.id, "lib", s.getConversation(c.id)!).library).toBe(false);
   });
 });
+
+describe("starred answers", () => {
+  it("stars and unstars answers and lists each with a chat that still shows it", () => {
+    const s = new Store(":memory:");
+    const c = s.createConversation("orig");
+    const t1 = turn(s, c.id, null, "q1", "a1");
+    const t2 = turn(s, c.id, t1.r.id, "q2", "a2");
+    expect(s.setStarred(t1.r.id, true)!.starredAt).toBeTruthy();
+    s.setStarred(t2.r.id, true);
+    expect(s.starredNodes().map((x) => x.node.id).sort()).toEqual([t1.r.id, t2.r.id].sort());
+    s.setStarred(t2.r.id, false);
+    expect(s.getNode(t2.r.id)!.starredAt).toBeUndefined();
+    // the origin is deleted while a branch still uses a1: the branch shows the starred answer
+    const b = s.branchConversation(t1.r.id, "orig", s.getConversation(c.id)!);
+    s.deleteConversation(c.id);
+    expect(s.starredNodes()).toEqual([expect.objectContaining({ conversation: expect.objectContaining({ id: b.id }) })]);
+  });
+});

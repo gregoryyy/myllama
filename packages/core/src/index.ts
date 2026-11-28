@@ -337,11 +337,27 @@ export interface MessageNode {
   providerState?: Record<string, unknown>;
   /** how an answer was made: model settings and the choices that applied (assistant nodes) */
   params?: ReplyParams;
+  /** when the answer was starred (bookmarked); absent when it isn't */
+  starredAt?: string;
   /** the meter's estimate of the context this answer was sent with (server-side bookkeeping) */
   contextEstimate?: number;
   /** what the meter showed for that context (exact count or calibrated estimate) */
   contextPredicted?: number;
   createdAt: string;
+}
+
+/** A starred answer on the Starred page (GET /api/starred). */
+export interface StarredAnswer {
+  nodeId: string;
+  starredAt: string;
+  createdAt: string;
+  modelRef?: string;
+  /** the question it answers, shortened */
+  question: string;
+  /** the answer, shortened */
+  answer: string;
+  /** a chat it can be opened in */
+  conversation: { id: string; title: string; projectId: string | null };
 }
 
 /** How an assistant answer was made (stored with it; shown in its details). */

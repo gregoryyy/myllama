@@ -54,4 +54,5 @@ export const IconBooks = (p: P) => <Icon {...p}><path d="M5 4h4v16H5zM10 4h4v16h
 export const IconSkill = (p: P) => <Icon {...p}><path d="M14.5 4.5l5 5L9 20H4v-5zM12.5 6.5l5 5" /></Icon>;
 export const IconTerminal = (p: P) => <Icon {...p}><path d="M4 5h16v14H4zM8 10l2.5 2L8 14M12.5 14H16" /></Icon>;
 export const IconShield = (p: P) => <Icon {...p}><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></Icon>;
+export const IconStar = (p: P) => <Icon {...p}><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></Icon>;
 export const IconAlert = (p: P) => <Icon {...p}><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></Icon>;

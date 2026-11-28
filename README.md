@@ -562,6 +562,8 @@ config.example      sample ~/.myllama files
 - **Retry** adds a new version of the answer; the ⌄ next to it retries with another model. Neither
   changes the composer's model.
 - Switching to another version shows that version's most recent continuation.
+- **Star** (☆ under an answer) bookmarks it. **Starred** in the sidebar lists your starred answers
+  with their question and chat; opening one jumps to it, switching to its version if needed.
 - **Branch** opens a new chat whose history is the conversation up to that answer. The history is
   shared with the original, not copied. Deleting the original hides it; it is removed for good once
   no branch uses it any more.

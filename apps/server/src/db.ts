@@ -236,6 +236,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE conversations ADD COLUMN library INTEGER;
   ALTER TABLE nodes ADD COLUMN params TEXT;
   `,
+  // v18: starred (bookmarked) answers
+  `
+  ALTER TABLE nodes ADD COLUMN starred_at TEXT;
+  CREATE INDEX nodes_starred ON nodes (starred_at) WHERE starred_at IS NOT NULL;
+  `,
 ];
 
 export function newId(): string {
@@ -282,6 +287,7 @@ function toNode(r: Row): MessageNode {
     effort: (r.effort as MessageNode["effort"] | null) ?? undefined,
     providerState: json(r.provider_state),
     params: json(r.params),
+    starredAt: (r.starred_at as string | null) ?? undefined,
     contextEstimate: (r.context_estimate as number | null) ?? undefined,
     contextPredicted: (r.context_predicted as number | null) ?? undefined,
     think: json(r.think),
@@ -545,6 +551,27 @@ export class Store {
         now(),
       );
     return this.getNode(id)!;
+  }
+
+  /** Star or unstar an answer. */
+  setStarred(id: string, starred: boolean): MessageNode | undefined {
+    this.db.prepare("UPDATE nodes SET starred_at = ? WHERE id = ?").run(starred ? now() : null, id);
+    return this.getNode(id);
+  }
+
+  /**
+   * Starred answers, newest star first, each with a live chat that shows it: its own, or (when that
+   * was deleted while branches still use it) a branch that sees it; null when no chat shows it.
+   */
+  starredNodes(): Array<{ node: MessageNode; conversation: Conversation | null }> {
+    const nodes = (this.db.prepare("SELECT * FROM nodes WHERE starred_at IS NOT NULL ORDER BY starred_at DESC").all() as Row[]).map(toNode);
+    let branches: Conversation[] | null = null;
+    return nodes.map((node) => {
+      const own = this.getConversation(node.conversationId);
+      if (own) return { node, conversation: own };
+      branches ??= this.listConversations().filter((c) => c.branchedFrom);
+      return { node, conversation: branches.find((c) => this.isVisible(c, node.id)) ?? null };
+    });
   }
 
   /** Complete how an answer was made once the turn knows it (e.g. the tools it offered). */

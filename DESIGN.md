@@ -415,6 +415,11 @@ window. The context drawer then moves to a tab inside the canvas header.
 - Stop button while streaming; partial output is kept with `stopReason: aborted`.
 - **Open in canvas** — opens the whole answer (or one code block / section) as a document in the
   canvas (§7.2). **Save to project** — stores it as a project document (§7.3).
+- **Star** — bookmarks the answer (`nodes.starred_at`, migration v18; `PUT /api/nodes/:id/star`). The
+  sidebar's **Starred** page (`GET /api/starred`) lists starred answers, newest star first, with the
+  question and the chat; opening one goes to `/c/:id?node=…`, which switches to the answer's branch,
+  scrolls to it and highlights it. An answer whose chat was deleted while a branch still shows it is
+  listed with that branch.
 
 ### 4.5 Conversation tree
 
@@ -1182,6 +1187,7 @@ All built and verified against their "done when" (see each section's *As built* 
 | Refactor: the chat module split into `chat/`, shared helpers, the chat view split into hooks | §2.3 |
 | Projects open on their chats; settings on their own page (`/p/:id/settings`) | §6.3 |
 | Library on or off per chat and per project; each answer records its model and parameters | §5.4 |
+| Starred answers and a Starred page | §4.4 |
 
 ---
 

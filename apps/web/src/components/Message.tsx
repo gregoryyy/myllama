@@ -16,6 +16,7 @@ import {
   IconGlobe,
   IconPencil,
   IconRetry,
+  IconStar,
 } from "./icons.tsx";
 import { AttachmentChip } from "./Attachments.tsx";
 import { ToolCallRow } from "./Tools.tsx";
@@ -294,8 +295,15 @@ interface AssistantProps {
   /** ms spent thinking before the first text token, when measured live */
   thinkingMs?: number;
   modelRef?: string;
+  /** element id, so a link can scroll to this answer */
+  anchorId?: string;
   /** how the answer was made (model settings, tools, library…) */
   params?: ReplyParams;
+  /** bookmarked; onStar toggles it */
+  starred?: boolean;
+  onStar?: () => void;
+  /** briefly highlighted (opened from the Starred page) */
+  highlight?: boolean;
   usage?: Usage;
   stopReason?: StopReason;
   error?: string;
@@ -497,7 +505,7 @@ export function AssistantMessage(p: AssistantProps) {
     [basis, results.length, p.streaming],
   );
   return (
-    <div className="group">
+    <div id={p.anchorId} className={`group rounded-xl transition-shadow duration-700 ${p.highlight ? "ring-2 ring-amber-300/70 ring-offset-4 ring-offset-white dark:ring-amber-500/50 dark:ring-offset-neutral-950" : ""}`}>
       {p.research && <ResearchCard state={p.research} actions={p.researchActions} />}
       <Sources sources={p.sources} searching={p.research ? undefined : p.searching} cited={cited} check={basis.fromAnswer ? undefined : p.citationCheck} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
@@ -570,6 +578,18 @@ export function AssistantMessage(p: AssistantProps) {
             <ActionButton title="Open in canvas" onClick={p.onOpenInCanvas}>
               <IconCanvas size={15} />
             </ActionButton>
+          )}
+          {p.onStar && (
+            <button
+              type="button"
+              title={p.starred ? "Unstar" : "Star this answer (sidebar → Starred)"}
+              aria-label={p.starred ? "Unstar" : "Star"}
+              aria-pressed={!!p.starred}
+              onClick={p.onStar}
+              className={p.starred ? `${actionBtn} !text-amber-500 !opacity-100` : actionBtn}
+            >
+              <IconStar size={15} fill={p.starred ? "currentColor" : "none"} />
+            </button>
           )}
           {p.onBranch && (
             <ActionButton title="Branch into a new chat" onClick={p.onBranch} disabled={p.busy}>

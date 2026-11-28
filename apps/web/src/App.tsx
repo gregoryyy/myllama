@@ -10,6 +10,7 @@ import { DocumentWindow } from "./components/DocumentWindow.tsx";
 import { StatsPage } from "./components/StatsPage.tsx";
 import { LibraryPage } from "./components/LibraryPage.tsx";
 import { SkillsPage } from "./components/SkillsPage.tsx";
+import { StarredPage } from "./components/StarredPage.tsx";
 import { IconSidebar } from "./components/icons.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -104,6 +105,8 @@ export function App() {
       ? "Settings"
       : route.page === "stats"
         ? "Stats"
+        : route.page === "starred"
+          ? "Starred"
         : route.page === "library"
           ? "Library"
         : route.page === "skills"
@@ -129,7 +132,7 @@ export function App() {
           <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
             <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"}
-              statsActive={route.page === "stats"}
+              statsActive={route.page === "stats"} starredActive={route.page === "starred"}
               libraryActive={route.page === "library"} skillsActive={route.page === "skills"} onClose={() => toggleSidebar(false)} />
           </div>
         </>
@@ -157,6 +160,8 @@ export function App() {
             <SettingsPage tab={route.tab} models={models.data ?? []} />
           ) : route.page === "stats" ? (
             <StatsPage />
+          ) : route.page === "starred" ? (
+            <StarredPage />
           ) : route.page === "skills" ? (
             <SkillsPage name={route.name} />
           ) : route.page === "library" ? (

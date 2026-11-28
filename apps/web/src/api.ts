@@ -39,6 +39,7 @@ import type {
   FileVersion,
   ProjectDetail,
   ProjectPatch,
+  StarredAnswer,
   ProjectSummary,
   RawFile,
   ConversationDetail,
@@ -105,6 +106,9 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }),
+  starNode: (nodeId: string, starred: boolean) =>
+    request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
+  starred: () => request<StarredAnswer[]>("/api/starred"),
   branch: (nodeId: string, body: BranchBody) =>
     request<Conversation>(`/api/nodes/${nodeId}/branch`, {
       method: "POST",

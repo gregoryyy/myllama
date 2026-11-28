@@ -1,5 +1,6 @@
 import {
   activePath,
+  latestLeaf,
   nodeSources,
   nodeText,
   type DocumentRef,
@@ -277,6 +278,37 @@ export function ChatView({
     if (el) el.scrollTop = el.scrollHeight;
   }, [conversationId, detail.isSuccess]);
 
+  // a link to one answer (?node=…, from the Starred page): show its branch, scroll to it, highlight it
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  useEffect(() => {
+    const target = new URLSearchParams(location.search).get("node");
+    const nodes = detail.data?.nodes;
+    if (!target || !conversationId || !nodes?.some((n) => n.id === target)) return;
+    if (!path.some((n) => n.id === target)) {
+      const leaf = latestLeaf(nodes, target);
+      patchDetail(conversationId, (d) => ({ ...d, conversation: { ...d.conversation, activeLeafId: leaf } }));
+      void api.patchConversation(conversationId, { activeLeafId: leaf }).catch((err: Error) => setActionError(`Couldn't switch version: ${err.message}`));
+      return; // runs again with the new path
+    }
+    history.replaceState(null, "", `/c/${conversationId}`);
+    stickRef.current = false;
+    requestAnimationFrame(() => document.getElementById(`node-${target}`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    setHighlightId(target);
+    const t = setTimeout(() => setHighlightId(null), 2500);
+    return () => clearTimeout(t);
+  }, [conversationId, detail.data, path]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleStar = async (n: MessageNode) => {
+    if (!conversationId) return;
+    try {
+      const node = await api.starNode(n.id, !n.starredAt);
+      patchDetail(conversationId, (d) => ({ ...d, nodes: d.nodes.map((x) => (x.id === n.id ? { ...x, starredAt: node.starredAt } : x)) }));
+      void qc.invalidateQueries({ queryKey: ["starred"] });
+    } catch (err) {
+      setActionError(`Couldn't star: ${(err as Error).message}`);
+    }
+  };
+
   const pendingHere = pendingUser && pendingUser.conversationId === conversationId ? pendingUser : null;
   const empty = !conversationId && !pendingHere;
   const origin = detail.data?.origin;
@@ -514,6 +546,10 @@ export function ChatView({
               ) : null,
               <AssistantMessage
                 key={n.id}
+                anchorId={`node-${n.id}`}
+                highlight={highlightId === n.id}
+                starred={!!n.starredAt}
+                onStar={conversationId && !l ? () => void toggleStar(n) : undefined}
                 research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
                 researchActions={{
                   live: !!l,

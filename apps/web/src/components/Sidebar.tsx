@@ -5,7 +5,7 @@ import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { TitleInput, useRenameChat } from "./RenameChat.tsx";
 import { dateBucket, storage, type DateBucket } from "../util.ts";
-import { IconBooks, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
+import { IconBooks, IconStar, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
 
 const OPEN_KEY = "myllama.openProjects";
 
@@ -18,6 +18,7 @@ export function Sidebar({
   statsActive,
   libraryActive,
   skillsActive,
+  starredActive,
   onClose,
 }: {
   activeId: string | null;
@@ -27,6 +28,7 @@ export function Sidebar({
   statsActive?: boolean;
   libraryActive?: boolean;
   skillsActive?: boolean;
+  starredActive?: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -208,6 +210,19 @@ export function Sidebar({
         ))}
       </div>
       <div className="border-t border-neutral-200 p-2 dark:border-neutral-800">
+        <a
+          href="/starred"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("/starred");
+          }}
+          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
+            starredActive ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
+          }`}
+        >
+          <IconStar size={16} />
+          Starred
+        </a>
         <a
           href="/library"
           onClick={(e) => {
