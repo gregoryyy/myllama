@@ -13,6 +13,8 @@ dependencies = [
 [project.optional-dependencies]
 # macOS text recognition for scanned pages (Apple Vision)
 ocr = ["ocrmac>=1.0; sys_platform == 'darwin'"]
+# name detection for masking (GLiNER; the model, ~1 GB, downloads on first use)
+ner = ["gliner>=0.2.13"]
 
 [tool.uv]
 package = false

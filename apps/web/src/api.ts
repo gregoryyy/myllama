@@ -9,6 +9,8 @@ import type {
   PseudonymEntry,
   PseudonymKind,
   PseudonymSuggestion,
+  FoundName,
+  NameDetectionStatus,
   AgentSettings,
   McpStatus,
   SkillDetail,
@@ -225,6 +227,13 @@ export const api = {
   setMaskPatterns: (p: MaskPatterns) => request<PseudonymsView>("/api/pseudonyms/patterns", json("PUT", p)),
   previewPseudonyms: (text: string) => request<{ text: string }>("/api/pseudonyms/preview", json("POST", { text })),
   pseudonyms: () => request<PseudonymsView>("/api/pseudonyms"),
+  foundNames: (conversationId?: string | null, unreviewed = false) =>
+    request<FoundName[]>(`/api/pseudonyms/found?${new URLSearchParams({ ...(conversationId ? { conversationId } : {}), ...(unreviewed ? { unreviewed: "1" } : {}) })}`),
+  setFoundName: (name: string, status: FoundName["status"]) => request<FoundName[]>("/api/pseudonyms/found", json("PATCH", { name, status })),
+  reviewFoundNames: (conversationId: string) => request<{ ok: boolean }>("/api/pseudonyms/found/review", json("POST", { conversationId })),
+  listFoundName: (name: string) => request<PseudonymsView>("/api/pseudonyms/found/list", json("POST", { name })),
+  forgetFoundName: (name: string) => request<FoundName[]>(`/api/pseudonyms/found?name=${encodeURIComponent(name)}`, { method: "DELETE" }),
+  nameDetection: () => request<NameDetectionStatus>("/api/pseudonyms/detection"),
   addPseudonyms: (names: Array<{ name: string; aliases?: string[]; kind?: PseudonymKind }>) =>
     request<PseudonymsView>("/api/pseudonyms", json("POST", { names })),
   importPseudonyms: (text: string) => request<PseudonymsView>("/api/pseudonyms/import", json("POST", { text })),

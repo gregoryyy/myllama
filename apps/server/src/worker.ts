@@ -51,6 +51,8 @@ export class Worker {
   constructor(
     dataDir: string,
     private readonly enabled: () => boolean,
+    /** optional parts to install and load besides OCR (ner: GLiNER for name detection) */
+    private readonly extras: () => string[] = () => [],
   ) {
     // Unix socket paths are limited to ~104 bytes (macOS); a long data folder falls back to the
     // per-user temp folder (private to this user on macOS)
@@ -79,7 +81,8 @@ export class Worker {
     } catch {
       /* stale socket */
     }
-    const child = spawn("uv", ["run", "--project", WORKER_DIR, "--extra", "ocr", "--quiet", "python", "-m", "myllama_worker", "--socket", this.socket], {
+    const extras = ["ocr", ...this.extras()].flatMap((x) => ["--extra", x]);
+    const child = spawn("uv", ["run", "--project", WORKER_DIR, ...extras, "--quiet", "python", "-m", "myllama_worker", "--socket", this.socket], {
       cwd: WORKER_DIR,
       stdio: ["ignore", "ignore", "pipe"],
       env: { ...process.env, PYTHONUNBUFFERED: "1" },
@@ -122,6 +125,16 @@ export class Worker {
 
   handles(ext: string): boolean {
     return this.ready && !!this.status.capabilities?.extensions?.includes(ext.toLowerCase());
+  }
+
+  /** GLiNER is loaded in the worker (name detection) */
+  get ner(): boolean {
+    return this.ready && !!this.status.capabilities?.ner;
+  }
+
+  /** Names in a text (GLiNER). */
+  findNames(text: string, labels: string[], threshold: number): Promise<{ entities: Array<{ text: string; label: string; score: number }> }> {
+    return socketRequest(this.socket, "POST", "/ner", { text, labels, threshold }, 5 * 60_000);
   }
 
   extract(path: string): Promise<{

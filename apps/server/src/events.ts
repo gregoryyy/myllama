@@ -24,6 +24,8 @@ export type ServerEvent =
   | { type: "research_changed"; conversationId: string; nodeId: string }
   /** the pseudonyms list changed */
   | { type: "pseudonyms_changed" }
+  /** names were found (and masked) in a chat */
+  | { type: "names_found"; conversationId: string | null }
   /** a memory was saved (memory.md, a project's memory.md) */
   | { type: "memory_changed" };
 

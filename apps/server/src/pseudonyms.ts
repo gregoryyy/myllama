@@ -3,9 +3,10 @@
 // in the model's answers are translated back so you read the real names. Local models see real text.
 import type { FSWatcher } from "node:fs";
 import { join } from "node:path";
-import type { ChatEvent, ChatMessage, ChatRequest, MaskPatterns, PseudonymEntry, PseudonymKind } from "@myllama/core";
+import type { ChatEvent, ChatMessage, ChatRequest, FoundName, MaskPatterns, PseudonymEntry, PseudonymKind } from "@myllama/core";
 import { HOME } from "./config.ts";
 import { compileRules, customPrefix, DEFAULT_PATTERNS, maskPatterns, MemoryRegistry, type Rule, type ValueRegistry } from "./masking.ts";
+import { MemoryFoundStore, type Detected, type FoundStore, type NameFinder } from "./nameFinder.ts";
 import { editYaml, readYaml, watchFile } from "./yamlFile.ts";
 
 export const PSEUDONYMS_FILE = join(HOME, "pseudonyms.yaml");
@@ -36,6 +37,7 @@ export interface PrivacyParts {
 
 /** A chat's privacy switches (null: its project's) and project. */
 export interface PrivacyConv {
+  id?: string;
   pseudonymize?: boolean | null;
   mask?: boolean | null;
   projectId?: string | null;
@@ -56,6 +58,10 @@ export class NameMap {
   private readonly restoreRe: RegExp | null;
   private readonly rules: Rule[];
   private readonly registry: ValueRegistry;
+  private readonly lookup?: (placeholder: string) => string | undefined;
+  private readonly detect?: (texts: string[], conversationId: string | null) => Promise<NameMap | null>;
+  /** the chat this map is used for (names found are recorded against it) */
+  conversationId: string | null = null;
 
   /** `masking`: identifiers found by pattern (emails, phone numbers…), with the registry of their placeholders */
   constructor(
@@ -63,9 +69,17 @@ export class NameMap {
     masking?: { rules: Rule[]; registry: ValueRegistry },
     /** what this map covers (names, identifiers by pattern), so jobs that run later can build it again */
     readonly parts: PrivacyParts = { names: true, mask: true },
+    opts: {
+      /** a placeholder this map doesn't hold (a name found after it was made) → the real name */
+      lookup?: (placeholder: string) => string | undefined;
+      /** look for names not on the list; a new map when some were found */
+      detect?: (texts: string[], conversationId: string | null) => Promise<NameMap | null>;
+    } = {},
   ) {
     this.rules = masking?.rules ?? [];
     this.registry = masking?.registry ?? new MemoryRegistry();
+    this.lookup = opts.lookup;
+    this.detect = opts.detect;
     const terms: string[] = [];
     for (const e of entries) {
       if (!e.placeholder) continue;
@@ -79,7 +93,8 @@ export class NameMap {
     }
     // longest first, so "Anna Schmidt" wins over "Anna"
     terms.sort((a, b) => b.length - a.length);
-    this.find = terms.length ? new RegExp(`(?<![${LETTER}])(?:${terms.map((t) => escape(t).replace(/\s+/g, "\\s+")).join("|")})(?![${LETTER}])`, "giu") : null;
+    // a name may carry a genitive s ("Annas Bericht"); it's kept after the placeholder
+    this.find = terms.length ? new RegExp(`(?<![${LETTER}])(${terms.map((t) => escape(t).replace(/\s+/g, "\\s+")).join("|")})(s?)(?![${LETTER}])`, "giu") : null;
     const ph = [...this.byPlaceholder.keys()];
     this.restoreRe = ph.length ? new RegExp(`\\[?(?<![${LETTER}])(${ph.map(escape).join("|")})(?![${LETTER}])\\]?`, "gu") : null;
   }
@@ -89,14 +104,39 @@ export class NameMap {
     return this.byPlaceholder.size + this.rules.length;
   }
 
+  /** names not on the list are looked for (detection is on) */
+  get detects(): boolean {
+    return !!this.detect;
+  }
+
+  /** This map for one chat (what's found is recorded against it). */
+  scoped(conversationId: string | null): NameMap {
+    const m = Object.create(this) as NameMap;
+    m.conversationId = conversationId;
+    return m;
+  }
+
+  /** Before a request: look for new names in its messages; the map to use (this one, or a newer one with them). */
+  async prepare(messages: ChatMessage[]): Promise<NameMap> {
+    if (!this.detect) return this;
+    const next = await this.detect(
+      messages.map((m) => m.content),
+      this.conversationId,
+    );
+    return next ? next.scoped(this.conversationId) : this;
+  }
+
   /** Identifiers by pattern first (so an email isn't split up by a name in it), then names → [PLACEHOLDER]. */
   pseudonymize(text: string): string {
     if (!text) return text;
     const masked = this.rules.length ? maskPatterns(text, this.rules, this.registry) : text;
     if (!this.find) return masked;
-    return masked.replace(this.find, (m) => {
-      const e = this.byTerm.get(m.replace(/\s+/g, " ").toLowerCase());
-      return e ? `[${e.placeholder}]` : m;
+    return masked.replace(this.find, (m, term: string, s: string) => {
+      const e = this.byTerm.get(term.replace(/\s+/g, " ").toLowerCase());
+      if (!e) return m;
+      // the s-form only for capitalized names of three letters or more ("Annas", not "als" for "Al")
+      if (s && (term.length < 3 || !/^\p{Lu}/u.test(term))) return m;
+      return `[${e.placeholder}]${s}`;
     });
   }
 
@@ -104,8 +144,8 @@ export class NameMap {
   restore(text: string): string {
     if (!text) return text;
     const named = this.restoreRe ? text.replace(this.restoreRe, (m, ph: string) => this.byPlaceholder.get(ph)?.name ?? m) : text;
-    if (!this.rules.length) return named;
-    return named.replace(/\[?(?<![\p{L}\p{N}_])([A-Z][A-Z_]*_\d+)(?![\p{L}\p{N}_])\]?/gu, (m, ph: string) => this.registry.valueOf(ph) ?? m);
+    if (!this.rules.length && !this.lookup) return named;
+    return named.replace(/\[?(?<![\p{L}\p{N}_])([A-Z][A-Z_]*_\d+)(?![\p{L}\p{N}_])\]?/gu, (m, ph: string) => this.registry.valueOf(ph) ?? this.lookup?.(ph) ?? m);
   }
 
   /** Every string in a JSON value (tool arguments, results). */
@@ -135,7 +175,7 @@ export class NameMap {
   restorer(): { feed: (t: string) => string; end: () => string } {
     let buf = "";
     const prefixes = [...this.byPlaceholder.keys()].flatMap((p) => [p, `[${p}`, `[${p}]`]);
-    const stems = this.rules.flatMap((r) => [`${r.prefix}_`, `[${r.prefix}_`]);
+    const stems = [...this.rules.map((r) => r.prefix), ...(this.lookup ? ["PERSON", "ORG", "PLACE", "NAME"] : [])].flatMap((p) => [`${p}_`, `[${p}_`]);
     return {
       feed: (t: string) => {
         buf += t;
@@ -172,7 +212,14 @@ export class Pseudonyms {
     private readonly onChange?: () => void,
     /** where values masked by pattern keep their placeholders (the database) */
     private readonly registry: ValueRegistry = new MemoryRegistry(),
+    /** names found by detection (the database) */
+    private readonly found: FoundStore = new MemoryFoundStore(),
+    /** names were found in a chat */
+    private readonly onFound?: (conversationId: string | null) => void,
   ) {}
+
+  /** looks for names not on the list (null: detection off) */
+  finder: NameFinder | null = null;
 
   /** Which identifiers are masked by pattern (pseudonyms.yaml `patterns:`; defaults when absent). */
   patterns(): MaskPatterns {
@@ -243,28 +290,105 @@ export class Pseudonyms {
         this.error = `pseudonyms.yaml: ${(err as Error).message}`;
       }
     }
-    // entries without a placeholder get the next free one (saved on the next edit)
-    const used = new Set(out.flatMap((e) => (e.placeholder ? [e.placeholder] : [])));
+    // entries without a placeholder get the next free one (saved on the next edit); found names keep theirs
+    const used = new Set([...out.flatMap((e) => (e.placeholder ? [e.placeholder] : [])), ...this.found.list().map((f) => f.placeholder)]);
     for (const e of out) if (!e.placeholder) e.placeholder = nextPlaceholder(e.kind, used);
     this.cache = out;
     return out;
   }
 
-  /** The map for names, identifiers by pattern, or both. */
+  /** The map for names, identifiers by pattern, or both. With names, it includes names found by detection, and looks for more when a finder is set. */
   nameMap(parts: PrivacyParts = { names: true, mask: true }): NameMap {
-    const key = `${parts.names}/${parts.mask}`;
+    const key = `${parts.names}/${parts.mask}/${!!this.finder}`;
     let map = this.maps.get(key);
     if (!map) {
-      map = new NameMap(parts.names ? this.list() : [], { rules: parts.mask ? compileRules(this.patterns()) : [], registry: this.registry }, parts);
+      const finder = parts.names ? this.finder : null;
+      map = new NameMap(parts.names ? this.entries() : [], { rules: parts.mask ? compileRules(this.patterns()) : [], registry: this.registry }, parts, {
+        lookup: parts.names ? (ph) => this.realName(ph) : undefined,
+        detect: finder ? async (texts, conversationId) => ((await finder.scan(texts, conversationId)).length ? this.nameMap(parts) : null) : undefined,
+      });
       this.maps.set(key, map);
     }
     return map;
   }
 
+  /** The listed names and the names found (those not turned off). */
+  entries(): PseudonymEntry[] {
+    const list = this.list();
+    const listed = new Set(list.flatMap((e) => [e.name, ...(e.aliases ?? [])].map((x) => x.toLowerCase())));
+    const found = this.found
+      .list()
+      .filter((f) => f.status === "auto" && !listed.has(f.name.toLowerCase()))
+      .map((f): PseudonymEntry => ({ name: f.name, aliases: [], kind: f.kind, placeholder: f.placeholder }));
+    return [...list, ...found];
+  }
+
+  /** The real name behind a placeholder, listed or found (also names turned off since, so old answers still read). */
+  private realName(placeholder: string): string | undefined {
+    return this.list().find((e) => e.placeholder === placeholder)?.name ?? this.found.list().find((f) => f.placeholder === placeholder)?.name;
+  }
+
+  /** Every name listed (with aliases) or found (also those turned off), lower-case. */
+  knownNames(): Set<string> {
+    return new Set([...this.list().flatMap((e) => [e.name, ...(e.aliases ?? [])]), ...this.found.list().map((f) => f.name)].map((x) => x.toLowerCase()));
+  }
+
+  // ----- names found by detection
+
+  foundNames(): FoundName[] {
+    return this.found.list();
+  }
+
+  /** Record names found in a chat; each gets the next free placeholder. Returns the ones added. */
+  addFound(names: Detected[], conversationId: string | null, engine: string): FoundName[] {
+    const known = this.knownNames();
+    const used = new Set([...this.list().map((e) => e.placeholder!), ...this.found.list().map((f) => f.placeholder)]);
+    const added: FoundName[] = [];
+    for (const n of names) {
+      const name = n.name.replace(/\s+/g, " ").trim();
+      if (name.length < 2 || known.has(name.toLowerCase())) continue;
+      const row: FoundName = { name, kind: n.kind, placeholder: nextPlaceholder(n.kind, used), status: "auto", conversationId, foundAt: new Date().toISOString(), reviewed: false, engine };
+      if (this.found.add(row)) {
+        added.push(row);
+        known.add(name.toLowerCase());
+      }
+    }
+    if (added.length) {
+      this.invalidate();
+      this.onFound?.(conversationId);
+    }
+    return added;
+  }
+
+  /** Masked automatically (auto) or never (ignored). */
+  setFoundStatus(name: string, status: FoundName["status"]): void {
+    this.found.update(name, { status, reviewed: true });
+    this.invalidate();
+  }
+
+  reviewFound(conversationId: string): void {
+    this.found.review(conversationId);
+    this.onChange?.();
+  }
+
+  /** Forget a found name (it may be found again). */
+  removeFound(name: string): void {
+    this.found.remove(name);
+    this.invalidate();
+  }
+
+  /** Move a found name to the list, keeping its placeholder (so chats that used it still read right). */
+  promoteFound(name: string, aliases: string[] = []): PseudonymEntry[] {
+    const f = this.found.list().find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (!f) throw new Error(`no found name ${name}`);
+    this.found.remove(name);
+    return this.add([{ name: f.name, kind: f.kind, aliases, placeholder: f.placeholder }]);
+  }
+
   /** Add names (merged by name, case-insensitive; new aliases are added to an existing entry). */
-  add(entries: Array<{ name: string; aliases?: string[]; kind?: PseudonymKind }>): PseudonymEntry[] {
+  add(entries: Array<{ name: string; aliases?: string[]; kind?: PseudonymKind; placeholder?: string }>): PseudonymEntry[] {
     const list = this.list().map((e) => ({ ...e, aliases: [...(e.aliases ?? [])] }));
-    const used = new Set(list.map((e) => e.placeholder!));
+    const used = new Set([...list.map((e) => e.placeholder!), ...this.found.list().map((f) => f.placeholder)]);
     for (const n of entries) {
       const name = n.name.replace(/\s+/g, " ").trim();
       if (name.length < 2) continue;
@@ -275,7 +399,8 @@ export class Pseudonyms {
         continue;
       }
       const kind = n.kind && KINDS.includes(n.kind) ? n.kind : "person";
-      list.push({ name, aliases, kind, placeholder: nextPlaceholder(kind, used) });
+      const keep = n.placeholder && /^[A-Z]+_\d+$/.test(n.placeholder) && !list.some((e) => e.placeholder === n.placeholder) ? n.placeholder : null;
+      list.push({ name, aliases, kind, placeholder: keep ?? nextPlaceholder(kind, used) });
     }
     this.write(list);
     return this.list();
@@ -290,7 +415,7 @@ export class Pseudonyms {
     if (patch.kind && KINDS.includes(patch.kind) && patch.kind !== e.kind) {
       // a placeholder that names the right kind ([ORG_1], not [PERSON_2]) reads correctly for the model
       e.kind = patch.kind;
-      e.placeholder = nextPlaceholder(patch.kind, new Set(list.map((x) => x.placeholder!)));
+      e.placeholder = nextPlaceholder(patch.kind, new Set([...list.map((x) => x.placeholder!), ...this.found.list().map((f) => f.placeholder)]));
     }
     this.write(list);
     return this.list();
@@ -350,15 +475,17 @@ export function pseudonymizedChat(
   map: NameMap,
 ): (req: ChatRequest, signal: AbortSignal) => AsyncGenerator<ChatEvent> {
   return async function* (req, signal) {
-    const text = map.restorer();
-    const thinking = map.restorer();
+    // names not on the list are looked for first (when detection is on), so they're masked too
+    const m = await map.prepare(req.messages);
+    const text = m.restorer();
+    const thinking = m.restorer();
     const flush = function* (): Generator<ChatEvent> {
       const t = thinking.end();
       if (t) yield { type: "thinking_delta", text: t };
       const x = text.end();
       if (x) yield { type: "text_delta", text: x };
     };
-    for await (const ev of chat({ ...req, messages: map.messages(req.messages) }, signal)) {
+    for await (const ev of chat({ ...req, messages: m.messages(req.messages) }, signal)) {
       if (ev.type === "text_delta") {
         const t = text.feed(ev.text);
         if (t) yield { type: "text_delta", text: t };
@@ -369,7 +496,7 @@ export function pseudonymizedChat(
         yield* flush();
         yield ev;
       } else if (ev.type === "search") {
-        yield { ...ev, ...(ev.query ? { query: map.restore(ev.query) } : {}) };
+        yield { ...ev, ...(ev.query ? { query: m.restore(ev.query) } : {}) };
       } else yield ev;
     }
     yield* flush();

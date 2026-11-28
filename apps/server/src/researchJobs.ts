@@ -62,7 +62,7 @@ export interface ResearchJobsDeps {
   /** a Stats budget that covers this provider/project is used up */
   budgetBlock(providerId: string, projectId: string | null): string | null;
   /** the current name map (pseudonymization); null when no names are listed */
-  names?: (parts: PrivacyParts) => NameMap | null;
+  names?: (parts: PrivacyParts, conversationId?: string) => NameMap | null;
   /** a canvas document changed (other windows, project files) */
   documentChanged(id: string, versionId: string, content: string): void;
 }
@@ -288,7 +288,7 @@ export class ResearchJobs {
     };
     const billing = this.d.billing(m.providerId);
     const hide = input.privacy ?? (input.pseudonymize ? { names: true, mask: true } : null);
-    const pseudo = hide && billing !== "local" ? (this.d.names?.(hide) ?? null) : null;
+    const pseudo = hide && billing !== "local" ? (this.d.names?.(hide, conversation.id) ?? null) : null;
     const opts = this.d.options(m.ref);
     // the answer's parts: the research card, sources, the report document, then the direct answer
     let state: ResearchState | null = null;

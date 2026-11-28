@@ -123,6 +123,21 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Memory" }),
+  privacy: z
+    .looseObject({
+      detectNames: z
+        .enum(["auto", "worker", "model", "off"])
+        .default("auto")
+        .meta({
+          title: "Find names to mask",
+          description:
+            "In chats that mask names, look for names that aren't on the list and mask them too. auto: GLiNER if the worker has it, else a local model; worker: GLiNER in the Python worker (installs it, ~1 GB with its model); model: a local model; off: the list only.",
+        }),
+      detectModel: z.string().optional().meta({ title: "Model for finding names", description: "A local model (provider:model). Empty: the smallest local chat model." }),
+      detectPlaces: z.boolean().default(false).meta({ title: "Mask places found", description: "Also mask places found (towns, streets). Off: only people and organizations." }),
+    })
+    .prefault({})
+    .meta({ title: "Privacy" }),
   voice: z
     .looseObject({
       model: z
@@ -239,6 +254,8 @@ export interface AppConfig {
   memoryEnabled: boolean;
   /** dictation: the whisper.cpp model (null: look for one) and the spoken language */
   voice: { model: string | null; language: string };
+  /** finding names to mask that aren't on the list */
+  nameDetection: { setting: "auto" | "worker" | "model" | "off"; model: string | null; places: boolean };
   budgets: Budget[];
   workerEnabled: boolean;
   toolPolicies: Record<string, "auto" | "ask" | "deny">;
@@ -308,6 +325,7 @@ function derive(
     canvasAuto: cfg.canvas.auto === "auto",
     memoryEnabled: cfg.memory.enabled !== false,
     voice: { model: cfg.voice.model?.trim() || null, language: cfg.voice.language.trim() || "auto" },
+    nameDetection: { setting: cfg.privacy.detectNames, model: cfg.privacy.detectModel?.trim() || null, places: cfg.privacy.detectPlaces },
     budgets: cfg.budgets,
     workerEnabled: cfg.extraction.worker === "auto",
     toolPolicies: cfg.tools,

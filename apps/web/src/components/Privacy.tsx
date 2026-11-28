@@ -11,6 +11,7 @@ import { FileEditor } from "./FileEditor.tsx";
 import { IconChevronDown, IconShield } from "./icons.tsx";
 import { btnPrimarySm as btnPrimary, btnSm as btn } from "./ui.tsx";
 import { useDismiss } from "../hooks/useDismiss.ts";
+import { FoundNamesSection, useNameDetection } from "./FoundNames.tsx";
 
 const input = "rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
 const KIND_LABEL: Record<PseudonymKind, string> = { person: "person", org: "organization", place: "place", other: "other" };
@@ -106,6 +107,8 @@ export function PrivacyMenu({
   disabled?: boolean;
 }) {
   const names = usePseudonyms();
+  const detection = useNameDetection();
+  const detecting = !!detection.data && detection.data.engine !== "off";
   const [open, setOpen] = useState(false);
   const [finding, setFinding] = useState(false);
   // open toward the side with room (the header moves left when the canvas is open)
@@ -116,7 +119,7 @@ export function PrivacyMenu({
   const maskOn = value.mask ?? projectDefault.mask;
   const count = names.data?.names.length ?? 0;
   const masked = names.data ? patternNames(names.data.patterns) : [];
-  const active = !localModel && ((namesOn && count > 0) || (maskOn && masked.length > 0));
+  const active = !localModel && ((namesOn && (count > 0 || detecting)) || (maskOn && masked.length > 0));
   const label = namesOn && maskOn ? "Masked" : namesOn ? "Names masked" : maskOn ? "IDs masked" : "Mask";
   return (
     <div ref={ref} className="relative">
@@ -132,7 +135,7 @@ export function PrivacyMenu({
           namesOn || maskOn
             ? localModel
               ? "Masking is on (this model is local, so nothing is replaced)"
-              : `Replaced before sending: ${[namesOn && `${count} names`, maskOn && (masked.join(", ") || "no patterns on")].filter(Boolean).join("; ")}`
+              : `Replaced before sending: ${[namesOn && `${count} names${detecting ? " and names found" : ""}`, maskOn && (masked.join(", ") || "no patterns on")].filter(Boolean).join("; ")}`
             : "Mask names and identifiers (emails, phone numbers, IBANs…) for online models"
         }
         className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs disabled:opacity-50 ${
@@ -151,7 +154,9 @@ export function PrivacyMenu({
           </div>
           <PrivacySwitch
             title="Names"
-            detail={count ? `${count} name${count === 1 ? "" : "s"} from your list → [PERSON_1], [ORG_1]…` : "No names in your list yet"}
+            detail={`${count ? `${count} name${count === 1 ? "" : "s"} from your list` : "No names in your list yet"}${
+              detecting ? `, and names found on this computer (${detection.data?.engine === "worker" ? "GLiNER" : (detection.data?.model ?? "a local model").replace(/^[^:]+:/, "")})` : ""
+            } → [PERSON_1], [ORG_1]…`}
             checked={namesOn}
             own={value.pseudonymize}
             projectDefault={projectDefault.pseudonymize}
@@ -419,6 +424,8 @@ export function PrivacyTab() {
           </table>
         )}
       </div>
+
+      <FoundNamesSection onError={setError} />
 
       <div>
         <button type="button" className={btn} onClick={() => setShowFile((v) => !v)}>

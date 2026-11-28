@@ -252,6 +252,20 @@ const MIGRATIONS: string[] = [
   CREATE VIRTUAL TABLE nodes_fts USING fts5(text, node_id UNINDEXED, conversation_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
   INSERT INTO nodes_fts (text, node_id, conversation_id) ${NODE_TEXT_SELECT} WHERE n.role IN ('user', 'assistant') AND t <> '';
   `,
+  // v20: names found by detection in chats that mask names (not on the list), with their placeholders
+  `
+  CREATE TABLE found_names (
+    key TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    placeholder TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'auto',
+    conversation_id TEXT,
+    found_at TEXT NOT NULL,
+    reviewed INTEGER NOT NULL DEFAULT 0,
+    engine TEXT NOT NULL DEFAULT ''
+  );
+  `,
 ];
 
 export function newId(): string {

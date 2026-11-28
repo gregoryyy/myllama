@@ -2,47 +2,21 @@
 // names a LOCAL model finds in a chat, a file or pasted text, for you to confirm. Text to analyze never
 // goes to a non-local model: that is what it is being protected from.
 import type { Hono } from "hono";
-import { activePath, nodeText, parseModelRef, type ChatEvent, type MaskPatterns, type ModelInfo, type PseudonymKind, type PseudonymSuggestion } from "@myllama/core";
+import { activePath, nodeText, parseModelRef, type ChatEvent, type MaskPatterns, type ModelInfo, type NameDetectionStatus, type PseudonymKind, type PseudonymSuggestion } from "@myllama/core";
 import type { Store } from "./db.ts";
 import type { Providers } from "./providers.ts";
-import { firstJson } from "./jsonReply.ts";
+import { findNamesPrompt, parseFoundNames } from "./nameFinder.ts";
 import { parseNameList, type Pseudonyms } from "./pseudonyms.ts";
 import type { Uploads } from "./uploads.ts";
 
 const KINDS: PseudonymKind[] = ["person", "org", "place", "other"];
 const CHUNK = 8000;
 
-/** Names in a model reply: {"names":[{"name","kind","aliases"}]} (tolerant of fences and prose). */
-export function parseFoundNames(reply: string): Array<{ name: string; kind: PseudonymKind; aliases: string[] }> {
-  const names = firstJson(reply, (j) => {
-    const list = Array.isArray(j) ? j : (j as { names?: unknown } | null)?.names;
-    return Array.isArray(list) ? list : undefined;
-  });
-  return (names ?? []).flatMap((x) => {
-    const o = (typeof x === "string" ? { name: x } : (x ?? {})) as { name?: unknown; kind?: unknown; aliases?: unknown };
-    const name = typeof o.name === "string" ? o.name.replace(/\s+/g, " ").trim() : "";
-    if (name.length < 2) return [];
-    const kind = KINDS.includes(o.kind as PseudonymKind) ? (o.kind as PseudonymKind) : o.kind === "organization" || o.kind === "company" ? "org" : "person";
-    const aliases = Array.isArray(o.aliases) ? o.aliases.filter((a): a is string => typeof a === "string" && a.trim().length >= 2 && a.trim() !== name).map((a) => a.trim()) : [];
-    return [{ name, kind, aliases }];
-  });
-}
-
-export function findNamesPrompt(text: string): string {
-  return (
-    "Find the names in the text below that could identify someone: people (full names, first names, surnames, " +
-    "nicknames), organizations (companies, clubs, schools) and specific places tied to a person (home towns, addresses). " +
-    "Group different forms of the same name (\"Anna Schmidt\", \"Anna\", \"Frau Schmidt\") as one entry with the others as aliases. " +
-    "Leave out generic words, job titles, products and well-known public institutions.\n\n" +
-    'Reply with JSON only, no prose: {"names":[{"name":"Anna Schmidt","kind":"person","aliases":["Anna","Frau Schmidt"]}]} ' +
-    'where kind is "person", "org", "place" or "other". Reply {"names":[]} if there are none.\n\n' +
-    `<text>\n${text}\n</text>`
-  );
-}
+export { findNamesPrompt, parseFoundNames };
 
 export function mountPseudonymRoutes(
   app: Hono,
-  deps: { pseudonyms: Pseudonyms; store: Store; providers: Providers; uploads: Uploads; defaultModel: () => string | null },
+  deps: { pseudonyms: Pseudonyms; store: Store; providers: Providers; uploads: Uploads; defaultModel: () => string | null; detection: () => Promise<NameDetectionStatus> },
 ) {
   const { pseudonyms } = deps;
   const view = () => ({ file: pseudonyms.file, error: pseudonyms.error, names: pseudonyms.list(), patterns: pseudonyms.patterns(), patternErrors: pseudonyms.patternErrors() });
@@ -104,6 +78,48 @@ export function mountPseudonymRoutes(
     pseudonyms.remove(name);
     return c.json(view());
   });
+
+  // ----- names found by detection (DESIGN.md §10.1 M13)
+  //   GET    /api/pseudonyms/found?conversationId=&unreviewed=1
+  //   PATCH  /api/pseudonyms/found       {name, status: auto | ignored}
+  //   POST   /api/pseudonyms/found/review {conversationId}   the chat's notice is dismissed
+  //   POST   /api/pseudonyms/found/list   {name, aliases?}   moved to the list, keeping its placeholder
+  //   DELETE /api/pseudonyms/found?name=  forgotten (may be found again)
+  //   GET    /api/pseudonyms/detection    the engine in use
+  app.get("/api/pseudonyms/found", (c) => {
+    const conv = c.req.query("conversationId");
+    const unreviewed = c.req.query("unreviewed") === "1";
+    return c.json(pseudonyms.foundNames().filter((f) => (!conv || f.conversationId === conv) && (!unreviewed || !f.reviewed)));
+  });
+  app.patch("/api/pseudonyms/found", async (c) => {
+    const b = (await c.req.json().catch(() => null)) as { name?: unknown; status?: unknown } | null;
+    if (typeof b?.name !== "string" || (b.status !== "auto" && b.status !== "ignored")) return c.json({ error: "name and status (auto or ignored) are needed" }, 400);
+    pseudonyms.setFoundStatus(b.name, b.status);
+    return c.json(pseudonyms.foundNames());
+  });
+  app.post("/api/pseudonyms/found/review", async (c) => {
+    const b = (await c.req.json().catch(() => null)) as { conversationId?: unknown } | null;
+    if (typeof b?.conversationId !== "string") return c.json({ error: "conversationId is needed" }, 400);
+    pseudonyms.reviewFound(b.conversationId);
+    return c.json({ ok: true });
+  });
+  app.post("/api/pseudonyms/found/list", async (c) => {
+    const b = (await c.req.json().catch(() => null)) as { name?: unknown; aliases?: unknown } | null;
+    if (typeof b?.name !== "string") return c.json({ error: "name is needed" }, 400);
+    try {
+      pseudonyms.promoteFound(b.name, Array.isArray(b.aliases) ? b.aliases.filter((a): a is string => typeof a === "string") : []);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 404);
+    }
+    return c.json(view());
+  });
+  app.delete("/api/pseudonyms/found", (c) => {
+    const name = c.req.query("name");
+    if (!name) return c.json({ error: "name is needed" }, 400);
+    pseudonyms.removeFound(name);
+    return c.json(pseudonyms.foundNames());
+  });
+  app.get("/api/pseudonyms/detection", async (c) => c.json(await deps.detection()));
 
   /** Names a local model finds in a chat, an uploaded file or pasted text. */
   app.post("/api/pseudonyms/suggest", async (c) => {

@@ -39,6 +39,7 @@ import { Skills } from "./skills.ts";
 import { mountSkillRoutes } from "./skillRoutes.ts";
 import { Mcp } from "./mcp.ts";
 import { privacyParts, Pseudonyms, type PrivacyConv } from "./pseudonyms.ts";
+import { DbFoundStore, modelDetector, NameFinder, pickDetectionModel, workerDetector, type Detector } from "./nameFinder.ts";
 import { DbRegistry } from "./masking.ts";
 import { mountPseudonymRoutes } from "./pseudonymRoutes.ts";
 import { mountMcpRoutes } from "./mcpRoutes.ts";
@@ -72,7 +73,8 @@ const projects = new Projects();
 const documents = new Documents(store.db);
 const projectDocs = new ProjectDocs(PROJECTS_DIR);
 const stats = new Stats(store.db);
-const worker = new Worker(DATA_DIR, () => settings.config.workerEnabled);
+const workerExtras = () => (settings.config.nameDetection.setting === "worker" ? ["ner"] : []);
+const worker = new Worker(DATA_DIR, () => settings.config.workerEnabled, workerExtras);
 worker.start();
 for (const sig of ["SIGINT", "SIGTERM", "exit"] as const) process.on(sig, () => {
   worker.stop();
@@ -107,14 +109,85 @@ settings.on("change", () => {
     skills.watch();
   }
 });
-const pseudonyms = new Pseudonyms(undefined, () => broadcast({ type: "pseudonyms_changed" }), new DbRegistry(store.db));
+const pseudonyms = new Pseudonyms(
+  undefined,
+  () => broadcast({ type: "pseudonyms_changed" }),
+  new DbRegistry(store.db),
+  new DbFoundStore(store.db),
+  (conversationId) => broadcast({ type: "names_found", conversationId }),
+);
 pseudonyms.watch();
+// Finding names that aren't on the list (DESIGN.md §10.1 M13): GLiNER in the worker, else a local model
+let nameDetectionError: string | null = null;
+const nameDetector = async (): Promise<Detector | null> => {
+  const cfg = settings.config.nameDetection;
+  if (cfg.setting === "off") return null;
+  if (cfg.setting !== "model") {
+    if (cfg.setting === "worker") await worker.settled(10_000);
+    if (worker.ner) return workerDetector((text, labels, threshold) => worker.findNames(text, labels, threshold), cfg.places, 0.5);
+    if (cfg.setting === "worker") throw new Error(`GLiNER isn't running in the Python worker (${worker.status.detail ?? worker.status.state})`);
+  }
+  const m = pickDetectionModel(await providers.models(), (x) => providers.billingOf(x.provider) === "local", cfg.model);
+  if (!m) {
+    if (cfg.setting === "model" || cfg.model) throw new Error(cfg.model ? `the model ${cfg.model} isn't available locally` : "no local model (Ollama) to find names with");
+    return null;
+  }
+  const provider = providers.get(m.provider)!;
+  return modelDetector(m, (req, signal) => provider.chat(req, signal), cfg.places);
+};
+const nameFinder = new NameFinder({
+  detector: nameDetector,
+  known: () => pseudonyms.knownNames(),
+  add: (names, conversationId, engine) => pseudonyms.addFound(names, conversationId, engine),
+  onError: (e) => {
+    nameDetectionError = e;
+  },
+});
+const applyNameDetection = () => {
+  const on = settings.config.nameDetection.setting !== "off";
+  if (!!pseudonyms.finder === on) return;
+  pseudonyms.finder = on ? nameFinder : null;
+  pseudonyms.invalidate();
+};
+applyNameDetection();
+let extrasKey = workerExtras().join(",");
+settings.on("change", () => {
+  applyNameDetection();
+  // GLiNER chosen or dropped: restart the worker with or without it
+  const k = workerExtras().join(",");
+  if (k !== extrasKey) {
+    extrasKey = k;
+    worker.stop();
+    worker.start();
+  }
+});
+const nameDetectionStatus = async () => {
+  const setting = settings.config.nameDetection.setting;
+  let det: Detector | null = null;
+  let error = nameDetectionError;
+  try {
+    det = await nameDetector();
+  } catch (err) {
+    error = (err as Error).message;
+  }
+  const detail =
+    setting === "off"
+      ? "Off: only names on the list are masked."
+      : det?.engine === "worker"
+        ? `GLiNER in the Python worker (${worker.status.capabilities?.ner ?? ""}).`
+        : det?.engine === "model"
+          ? `${det.model?.replace(/^[^:]+:/, "")}, a local model on this computer.`
+          : setting === "worker" && worker.status.state === "starting"
+            ? "The Python worker is starting (the first start with GLiNER installs it; this takes a few minutes)."
+            : "No engine available: only names on the list are masked.";
+  return NameFinder.status(setting, det, detail, error);
+};
 /** The map for what a chat hides from a provider: names and/or identifiers (chat, else project), non-local, something to replace. */
 const privacy = (conv: PrivacyConv, providerId: string) => {
   const parts = privacyParts(conv, conv.projectId && projects.exists(conv.projectId) ? projects.get(conv.projectId) : null);
   if ((!parts.names && !parts.mask) || providers.billingOf(providerId) === "local") return null;
   const map = pseudonyms.nameMap(parts);
-  return map.size ? map : null;
+  return map.size || map.detects ? map.scoped(conv.id ?? null) : null;
 };
 const mcp = new Mcp({ resolve: (ref) => secrets.resolve(ref).value, onChange: () => broadcast({ type: "mcp_changed" }) });
 void mcp.load().then(() => mcp.watch());
@@ -178,9 +251,9 @@ const ctx = {
       return `the ${hit.period === "day" ? "daily" : "monthly"} ${which}budget ($${hit.limitUsd}) is used up`;
     },
     documentChanged: (id, versionId, content) => documentChanged({ documents, projectDocs }, id, versionId, content),
-    names: (parts) => {
+    names: (parts, conversationId) => {
       const map = pseudonyms.nameMap(parts);
-      return map.size ? map : null;
+      return map.size || map.detects ? map.scoped(conversationId ?? null) : null;
     },
   }),
 };
@@ -215,7 +288,7 @@ mountUploadRoutes(app, uploads, worker);
 mountLibraryRoutes(app, library, settings);
 mountMcpRoutes(app, { mcp, policies: () => settings.config.toolPolicies });
 mountAgentRoutes(app, store);
-mountPseudonymRoutes(app, { pseudonyms, store, providers, uploads, defaultModel: () => settings.config.defaultModel ?? null });
+mountPseudonymRoutes(app, { pseudonyms, store, providers, uploads, defaultModel: () => settings.config.defaultModel ?? null, detection: nameDetectionStatus });
 mountResearchRoutes(app, { jobs: ctx.research, store });
 mountSkillRoutes(app, { skills, store, settings, projectExists: (id) => projects.exists(id) });
 app.get("/api/tools", (c) => c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()), library: library.ready() })));

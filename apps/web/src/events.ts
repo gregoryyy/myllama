@@ -14,7 +14,8 @@ export type ServerEvent =
   | { type: "mcp_changed" }
   | { type: "research_changed"; conversationId: string; nodeId: string }
   | { type: "pseudonyms_changed" }
-  | { type: "memory_changed" };
+  | { type: "memory_changed" }
+  | { type: "names_found"; conversationId: string | null };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

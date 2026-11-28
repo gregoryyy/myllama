@@ -705,6 +705,31 @@ rows show real names. Names are suggested by a local model only (`POST /api/pseu
 8k-character chunks, JSON reply, kept only when the name occurs in the text). Not covered: images,
 and files an agent (Claude Code, Codex, Vibe) reads itself.
 
+*Name detection (M13, as built).* With a `NameFinder` set, a names map can `prepare(messages)`:
+`pseudonymizedChat` awaits it before every call, so the chat loop, deep research, compaction and the
+claim check all get it. The finder cuts each message into ~4k-character pieces, skips pieces it has
+seen (SHA-1, in memory), and runs the engine: GLiNER in the py-worker (`POST /ner`, labels person,
+organization and optionally location, threshold 0.5; the `ner` extra is only installed when
+`privacy.detectNames: worker`, and the worker restarts when that changes) or a local model with the
+suggest prompt, hardened against instructions in the text (the text is framed as data, the reply
+format comes after it). `auto` uses GLiNER when the worker has it, else the smallest local chat model
+of 7–15B parameters (llama3.2:3b took capitalized German nouns for names and was confused by
+instructions in the text; llama3.1:8b got all four test texts right in 0.5–2 s). Results are cleaned
+(real occurrences only, capitalized, no placeholders, no leading lower-case word except particles such
+as "von"); aliases a model returns are dropped, and parts of known names ("Vogt" of "Petra Vogt",
+"Bau" of an ignored "Kesselring Bau") and genitive forms of them are skipped. New names go to
+`found_names` (migration v20: name, kind, placeholder, status `auto | ignored`, the chat, reviewed,
+engine) with the next placeholder free across the list and found names, and the list's own new
+entries skip found placeholders too. Maps include found names with status `auto`; restoring also
+looks placeholders up live, so a map made before a name was found still restores it. A failure
+leaves the request masked by the list only and shows in Settings → Privacy. Events:
+`names_found`. API: `GET /api/pseudonyms/found`, `PATCH` (status), `POST …/found/review`, `POST
+…/found/list` (to the list, same placeholder), `DELETE`, `GET /api/pseudonyms/detection`. UI: a notice
+above the composer for unreviewed names in the chat; a "Names found in chats" table in Settings →
+Privacy with the engine choice and "also places". Listed names also match with a genitive s
+("Annas" → `[PERSON_1]s`; capitalized names of three letters or more). Not yet run live: GLiNER (its
+download, ~1 GB, waits for a yes).
+
 In the chat header the **Mask** menu holds both switches, **Names** and **Identifiers**, each falling
 back to the project's default (the project's settings page sets `pseudonymize` and `mask` for new chats); the
 button reads Mask, Names masked, IDs masked or Masked, and is highlighted only when an online model
@@ -1290,7 +1315,7 @@ serves masking, the semantic layer (M15–M16) and research (M17), so it comes f
 
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
-| M13 | Names found by a local NER model and masked, not only listed names | §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
+| M13 ✓ | Names found by a local NER model and masked, not only listed names (built: local-model engine tested live; GLiNER engine built, not yet run) | §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
 | M14 | Deep research asks clarifying questions before it plans | §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
 | M15 | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, §5.4, §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
@@ -1299,6 +1324,8 @@ serves masking, the semantic layer (M15–M16) and research (M17), so it comes f
 | M19 | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
 
 #### M13 Named-entity detection for masking
+
+*Built 2026-11-28; see §5.5a "Name detection (M13, as built)" for what was built and how it differs.*
 
 Today names are masked only when they're listed in `pseudonyms.yaml`; a local model can suggest
 names (`POST /api/pseudonyms/suggest`), but nothing finds them at send time.

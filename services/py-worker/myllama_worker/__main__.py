@@ -1,4 +1,4 @@
-"""HTTP service over a Unix socket: GET /health, POST /extract {path}.
+"""HTTP service over a Unix socket: GET /health, POST /extract {path}, POST /ner {text, labels}.
 
 Started and stopped by the myllama server (uv run python -m myllama_worker --socket PATH).
 Files are read from paths under the myllama data folder; nothing is fetched from the network.
@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from . import extract as ex
+from . import ner
 
 app = FastAPI(title="myllama-worker")
 # extraction is CPU-bound and libraries aren't all thread-safe: one at a time
@@ -24,9 +25,15 @@ class ExtractBody(BaseModel):
     path: str
 
 
+class NerBody(BaseModel):
+    text: str
+    labels: list[str] = ["person", "organization"]
+    threshold: float = 0.5
+
+
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "pid": os.getpid(), **ex.capabilities()}
+    return {"ok": True, "pid": os.getpid(), **ex.capabilities(), "ner": ner.available()}
 
 
 @app.post("/extract")
@@ -37,6 +44,17 @@ async def extract(body: ExtractBody) -> dict:
         except (FileNotFoundError, ValueError) as err:
             raise HTTPException(status_code=400, detail=str(err)) from err
         except Exception as err:  # extraction libraries raise all sorts of things
+            raise HTTPException(status_code=500, detail=f"{type(err).__name__}: {err}") from err
+
+
+@app.post("/ner")
+async def find_names(body: NerBody) -> dict:
+    async with _lock:
+        try:
+            return {"entities": await asyncio.to_thread(ner.find, body.text, body.labels, body.threshold)}
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
             raise HTTPException(status_code=500, detail=f"{type(err).__name__}: {err}") from err
 
 

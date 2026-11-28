@@ -523,15 +523,28 @@ documents, library passages, tool results, summaries, deep research and citation
 your machine get the real values; web searches and MCP servers get placeholders. **View context**
 shows exactly what is sent. Local models always get the real text.
 
-A local model can **find names** in a chat, a pasted text or a document and suggest them for the
-list; you choose which to add. That text never goes online. The switches can be set per chat and as
+**Names that aren't on your list** are found too. Before anything goes to an online model, the new
+text is searched for people and organizations on your computer, by a local model or, if you install
+it, GLiNER (a small model made for finding names). Each name found gets its own placeholder, kept in
+every chat, and the chat tells you above the composer what it masked. **Add to list** moves a name to
+your list, with the same placeholder; **Don't mask** sends it as written from then on (for a public
+company, say). Settings → Privacy lists every name found and sets how they're found, or turns it off.
+Detection can miss a name, so the list is still what's sure to be masked.
+
+![A chat with names masked: above the composer, a green notice says a name that isn't on the list was found and masked, Kathrin Lenz → [PERSON_4], with Add to list and Don't mask](images/names-found.png)
+
+*A name found in the message and masked; the model saw [PERSON_4].*
+
+A local model can also **suggest names for your list** from a chat, a pasted text or a document;
+you choose which to add. That text never goes online. The switches can be set per chat and as
 defaults per project.
 
 ![Settings, Privacy tab: the identifier patterns with examples, a box for your own patterns and for trying a text, and the names list with other forms, kind and placeholder](images/settings-privacy.png)
 
 *Settings → Privacy: patterns, your own patterns, a box to try a text, and the names list.*
 
-Masking doesn't cover images, files an agent reads itself, or names not in your list.
+Masking doesn't cover images or files an agent reads itself. Listed names are also caught with a
+genitive s ("Annas" → `[PERSON_1]s`); other forms need adding as aliases.
 
 ---
 
@@ -625,8 +638,8 @@ the browser.
   with a live account.
 - Library search has no reranker; project documents can't be indexed for search (pin them, mention
   them, or put them in the library).
-- Masking matches listed names and their listed forms exactly; it doesn't catch inflected forms,
-  street addresses or birth dates.
+- Masking catches listed names (with a genitive s) and the names detection finds, which can miss
+  some; it doesn't catch street addresses or birth dates.
 - Voice is click to talk and click to listen: there's no hands-free conversation mode yet, and answers
   are read once they're finished.
 - Chat titles are the first line of the first message.

@@ -1116,7 +1116,7 @@ export interface UploadInfo {
 export interface WorkerStatus {
   state: "off" | "starting" | "ready" | "unavailable";
   detail?: string;
-  capabilities?: { pdf?: string; office?: string; ocr?: string | null; extensions?: string[] };
+  capabilities?: { pdf?: string; office?: string; ocr?: string | null; extensions?: string[]; ner?: string | null };
 }
 
 // ---------- tools (DESIGN.md §5.5) ----------
@@ -1221,6 +1221,36 @@ export interface MaskPatterns {
   ip: boolean;
   /** your own: a label (gives the placeholder, e.g. CUSTOMER_NUMBER_1) and a regular expression */
   custom: Array<{ label: string; regex: string }>;
+}
+
+/** A name found in a chat by detection (not on the list), masked like a listed one unless you say not to. */
+export interface FoundName {
+  name: string;
+  kind: PseudonymKind;
+  /** e.g. PERSON_7: kept, so the name reads the same in every chat */
+  placeholder: string;
+  /** auto: masked; ignored: never masked (and not found again) */
+  status: "auto" | "ignored";
+  /** the chat it was first found in */
+  conversationId: string | null;
+  foundAt: string;
+  /** you've seen it (the chat's notice is dismissed) */
+  reviewed: boolean;
+  /** what found it: worker (GLiNER) or model (a local model) */
+  engine: string;
+}
+
+/** How names are found in chats that mask names (GET /api/pseudonyms/detection). */
+export interface NameDetectionStatus {
+  /** what's in use: worker (GLiNER in the Python worker), model (a local model), off */
+  engine: "worker" | "model" | "off";
+  /** the setting: auto picks worker, then model */
+  setting: "auto" | "worker" | "model" | "off";
+  /** the local model used when engine is model */
+  model: string | null;
+  detail: string;
+  /** the last failure, if the last scan failed */
+  error: string | null;
 }
 
 /** A name a local model found, for you to confirm. */

@@ -41,6 +41,7 @@ import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx
 import { IconBranch, IconLayers } from "./icons.tsx";
 import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
 import { stopSpeaking } from "../speech.ts";
+import { FoundNamesNotice } from "./FoundNames.tsx";
 
 interface Props {
   conversationId: string | null;
@@ -446,7 +447,12 @@ export function ChatView({
   const empty = !conversationId && !pendingHere;
   const origin = detail.data?.origin;
 
-  const notice = <ChatNotice ollamaError={ollamaError} context={contextQ.data} actionError={actionError} info={info} />;
+  const notice = (
+    <>
+      <ChatNotice ollamaError={ollamaError} context={contextQ.data} actionError={actionError} info={info} />
+      <FoundNamesNotice conversationId={conversationId} />
+    </>
+  );
 
   const composer = (
     <Composer

@@ -34,7 +34,7 @@ export interface ChatCtx {
   researchReviewPlan: () => boolean;
   research: ResearchJobs;
   /** the map for what a chat hides from this provider (names, identifiers; non-local), else null */
-  privacy: (conv: Pick<Conversation, "pseudonymize" | "mask" | "projectId">, providerId: string) => NameMap | null;
+  privacy: (conv: Pick<Conversation, "id" | "pseudonymize" | "mask" | "projectId">, providerId: string) => NameMap | null;
   context: ContextService;
   projects: Projects;
   documents: Documents;

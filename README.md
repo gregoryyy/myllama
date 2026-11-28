@@ -489,9 +489,19 @@ project's settings page sets them for its new chats. Both are off by default.
   the local database), however it is written ("+49 761 1234567" and "0049 (0) 761-123 45 67" are one).
   Settings → Privacy has a box to try a text and see what would be sent. The model is told the
   placeholders are deliberate, so it uses them as written.
-- **Finding names:** a local model (Ollama) reads a chat (**Find names in this chat…** in the switch's
-  menu), a pasted text or a document (PDF, Word…) in Settings → Privacy, and suggests the names it
-  finds. You tick the ones to add. This text never goes to an online model.
+- **Names not on the list are found and masked too.** Before text goes to an online model, the new
+  parts of it (your message, attachments, tool results…) are searched for people and organizations
+  on this computer: with GLiNER in the Python worker if you install it (Settings → Privacy → Find names
+  with → GLiNER, about 1 GB with its model), else with a local model through Ollama (the smallest one
+  of 7–15 billion parameters, e.g. llama3.1:8b; set another with `privacy.detectModel`). Each name found
+  gets a placeholder of its own (`[PERSON_4]`) that it keeps in every chat. The chat shows what was
+  found above the composer: **Add to list** moves it to your list with the same placeholder, **Don't
+  mask** sends it as written from then on. Settings → Privacy lists every name found, with a switch
+  each. `privacy.detectNames` in config.yaml: `auto` (default), `worker`, `model` or `off`;
+  `privacy.detectPlaces` adds places. Detection can miss a name: the list is the guarantee.
+- **Suggesting names for the list:** a local model reads a chat (**Find names in this chat…** in the
+  switch's menu), a pasted text or a document (PDF, Word…) in Settings → Privacy, and suggests the
+  names it finds. You tick the ones to add. This text never goes to an online model.
 - **What is replaced:** everything myllama sends to Anthropic, OpenAI, Mistral, Claude (subscription), Codex and Vibe
   for that chat: messages and history, system prompts, attachments, open documents, library passages,
   tool results, compaction summaries, deep research and claim checks. **View context** shows the
@@ -501,8 +511,10 @@ project's settings page sets them for its new chats. Both are off by default.
   wrote "Frau Schmidt".
 - **Tools:** tools on this machine (library search, attachments, skills, calculator) get the real names;
   web searches and MCP servers get the placeholders, and web search queries leave them out.
-- **Not covered:** images, and in agent mode the files Claude, Codex or Vibe read themselves. Names that are
-  not in the list are sent as they are.
+- **Not covered:** images, and in agent mode the files Claude, Codex or Vibe read themselves. With
+  detection off, names that are not in the list are sent as they are.
+- **Forms of a name:** a listed name is also masked with a genitive s ("Annas Bericht" →
+  `[PERSON_1]s Bericht`); other inflected forms need to be listed as aliases.
 
 ## Library
 
@@ -648,9 +660,11 @@ config.example      sample ~/.myllama files
   and `@skill` in the composer isn't built (use `/skill name`).
 - MCP: tools only. MCP resources, prompts, sampling and OAuth sign-in aren't built (HTTP servers that
   need OAuth can use a token header instead).
-- Pseudonymization replaces exact names and their listed forms only (no inflections such as the
-  German genitive "Annas"); pattern masking doesn't catch street addresses or birth dates. Neither
-  covers images or the files an agent reads itself.
+- Pseudonymization replaces listed names (with their aliases and a genitive s) and names found by
+  detection, which can miss some (the local-model engine more than GLiNER; GLiNER was built against
+  its documentation and not yet run here). Pattern masking doesn't catch street addresses or birth
+  dates. Neither covers images or the files an agent reads itself. **View context** shows names found
+  in earlier sends; a new name in the draft is found when it's sent.
 - Codex: answers arrive per message rather than token by token (`codex exec` reports whole messages),
   and agent mode can't ask before a command (the sandbox is the limit). Codex reads your
   `~/.codex/config.toml`, including its MCP servers.
