@@ -118,6 +118,8 @@ export function userMessage(
   opts: { files?: FileResolver; vision?: boolean; inlineLimit?: number; skillText?: (name: string) => string | null; handleOver?: number },
 ): { message: ChatMessage; tokens: number } {
   const blocks: string[] = [];
+  // `/goal --minutes 5 …`: the model gets the goal itself (the note that makes it a goal comes with the turn)
+  text = text.replace(/^\s*\/goal\s+(?:--(?:tokens|minutes|usd)\s+[\d.]+\s+)*/i, "");
   const cmd = opts.skillText ? skillCommand(text) : null;
   const skill = cmd ? opts.skillText!(cmd.name) : null;
   if (cmd && skill) text = `${skill}\n\n---\nThe user asked you to use the skill above. Follow it for this message:\n\n${cmd.rest || "(no further text: ask what to do, as the skill says)"}`;

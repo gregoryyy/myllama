@@ -45,7 +45,7 @@ import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent } from "../usage.ts";
 import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, resolveModel, type ChatCtx, type ResolvedModel } from "./models.ts";
 import { WORKSPACE_TOOLS } from "../workspace.ts";
-import { overBudget } from "../guardrails.ts";
+import { goalNote, overBudget, parseGoal } from "../guardrails.ts";
 import { costOf } from "../pricing.ts";
 import { presearch, type SourcesPart } from "./presearch.ts";
 import { answerSkillRequest } from "./skillRequests.ts";
@@ -539,8 +539,10 @@ class ReplyTurn {
       retrieval: this.retrieval ?? undefined,
       workspace: this.workspace ?? undefined,
     };
-    // agents work in more rounds than a chat answer (M22)
-    const maxRounds = this.workspace ? AGENT_MAX_ROUNDS : MAX_TOOL_ROUNDS;
+    // agents and goals work in more rounds than a chat answer (M22); a goal can bring its own budget
+    const goal = parseGoal(nodeText(this.args.userNode));
+    const maxRounds = this.workspace || goal ? AGENT_MAX_ROUNDS : MAX_TOOL_ROUNDS;
+    const guard = goal ? { ...providers.config.guardrails, budget: { ...providers.config.guardrails.budget, ...goal.budget } } : providers.config.guardrails;
     const started = Date.now();
     const pricing = providers.pricing(rm.ref);
     // agent providers (Claude Code, Codex) run their own loop: our tools go to them as host tools,
@@ -622,7 +624,8 @@ class ReplyTurn {
     let stopReason: StopReason = "error";
     let error: string | undefined;
     let providerState: Record<string, unknown> | undefined;
-    let loopMessages = t.messages;
+    // a goal (`/goal …`): the model is told to keep working with the tools until it's reached
+    let loopMessages = goal ? [...t.messages, { role: "user" as const, content: goalNote(goal.goal, goal.budget) }] : t.messages;
     let finalRound = false;
     // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §6.4)
     const skillByText = !this.skillsByTool && ctx.skills.enabled(conversation.projectId).length > 0;
@@ -764,7 +767,7 @@ class ReplyTurn {
         if (between && results.length) results[results.length - 1] = { ...results.at(-1)!, content: `${results.at(-1)!.content}\n\n${between}` };
         loopMessages = [...loopMessages, { role: "assistant", content: roundText, toolCalls: calls, raw }, ...results];
         // guardrails: the answer's budget (tokens, time, money); past it, one last turn to wrap up (M22)
-        const over = !finalRound && usage ? overBudget(providers.config.guardrails, { tokens: usage.inputTokens + usage.outputTokens, ms: Date.now() - started, usd: pricing ? costOf(pricing, usage) : 0 }) : null;
+        const over = !finalRound && usage ? overBudget(guard, { tokens: usage.inputTokens + usage.outputTokens, ms: Date.now() - started, usd: pricing ? costOf(pricing, usage) : 0 }) : null;
         if (over) {
           finalRound = true;
           writer.parts.push({ type: "rule", firing: { rule: "Budget", source: "config.yaml guardrails", event: "before_tool", action: "block", detail: `Stopped working: ${over}`, conversationId: conversation.id, at: new Date().toISOString() } });

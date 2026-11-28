@@ -78,3 +78,14 @@ describe("guardrails", () => {
     expect(overBudget(G, { tokens: 9e9, ms: 9e9, usd: 9 })).toBeNull();
   });
 });
+
+describe("goals", () => {
+  it("reads /goal with its own budget", async () => {
+    const { parseGoal, goalNote } = await import("./guardrails.ts");
+    expect(parseGoal("/goal --minutes 5 --tokens 20000 make the tests pass")).toEqual({ goal: "make the tests pass", budget: { minutes: 5, tokens: 20000 } });
+    expect(parseGoal("/goal fix the build")).toEqual({ goal: "fix the build", budget: {} });
+    expect(parseGoal("/goal --minutes 5 ")).toBeNull();
+    expect(parseGoal("fix it")).toBeNull();
+    expect(goalNote("x", { minutes: 5 })).toMatch(/The budget is 5 minutes\. When you finish, start your answer with "Goal reached\."/);
+  });
+});

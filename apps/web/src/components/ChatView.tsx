@@ -42,6 +42,7 @@ import { IconBranch, IconLayers } from "./icons.tsx";
 import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
 import { stopSpeaking } from "../speech.ts";
 import { FoundNamesNotice } from "./FoundNames.tsx";
+import { WorkspacePane } from "./WorkspacePane.tsx";
 
 interface Props {
   conversationId: string | null;
@@ -110,6 +111,8 @@ export function ChatView({
   const skillsQ = useQuery({ queryKey: ["skills", "chat", projectId], queryFn: () => api.skills(projectId), staleTime: 60_000 });
   const workflowsQ = useQuery({ queryKey: ["workflows", projectId], queryFn: () => api.workflows(projectId), staleTime: 60_000 });
   const [systemOpen, setSystemOpen] = useState(false);
+  // the workspace pane beside an agent chat (M22)
+  const [workspaceShown, setWorkspaceShown] = useState(false);
   // reading aloud stops when you leave the chat
   useEffect(() => () => stopSpeaking(), [conversationId]);
 
@@ -600,6 +603,7 @@ export function ChatView({
       }}
       privacy={{ value: cs.privacyValue, projectDefault: cs.projectPrivacy, onChange: cs.savePrivacy, localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama" }}
       agent={{ value: agent, onChange: cs.saveAgent, supported: tc.agentCapable(modelRef) }}
+      workspace={{ shown: workspaceShown, onToggle: () => setWorkspaceShown((v) => !v) }}
       systemPrompt={{ value: systemPrompt, onClick: () => setSystemOpen(true) }}
       project={{ id: projectId, onChange: (id) => void cs.moveToProject(id) }}
     />
@@ -767,6 +771,11 @@ export function ChatView({
       </div>
       <div className="mx-auto w-full max-w-3xl px-4 pb-4">{composer}</div>
     </div>
+    {workspaceShown && conversationId && agent && (
+      <div className="hidden h-full w-[min(30rem,40%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">
+        <WorkspacePane conversationId={conversationId} nodes={path} onClose={() => setWorkspaceShown(false)} />
+      </div>
+    )}
     {canvasPane &&
       (layout === "overlay" ? (
         <div className="fixed inset-0 z-40 flex bg-black/30 p-4">

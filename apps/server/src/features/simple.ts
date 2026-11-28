@@ -13,7 +13,8 @@ import { mountStarRoutes } from "../starRoutes.ts";
 import { mountStatsRoutes } from "../statsRoutes.ts";
 import { mountUploadRoutes } from "../uploadRoutes.ts";
 import { mountVoiceRoutes, Voice } from "../voice.ts";
-import { workspaceTools } from "../workspace.ts";
+import { inside, runShell, walk, workspaceTools } from "../workspace.ts";
+import { readFileSync, realpathSync } from "node:fs";
 import { checkCall } from "../guardrails.ts";
 import type { RuleFiring } from "@myllama/core";
 
@@ -154,5 +155,41 @@ export const agentsFeature: Feature = {
     providerService(k.providers, "codex", "Codex CLI"),
     providerService(k.providers, "vibe", "Mistral Vibe"),
   ],
-  routes: (app, k) => mountAgentRoutes(app, k.store),
+  routes: (app, k) => {
+    mountAgentRoutes(app, k.store);
+    // the workspace pane (M22): the chat's folder, a file in it, and your own commands there
+    const folderOf = (id: string) => k.store.getConversation(id)?.agent?.cwd ?? null;
+    app.get("/api/conversations/:id/workspace/files", (c) => {
+      const cwd = folderOf(c.req.param("id"));
+      if (!cwd) return c.json({ error: "this chat has no working folder" }, 404);
+      try {
+        return c.json({ cwd, files: walk(realpathSync(cwd), realpathSync(cwd), 3000) });
+      } catch (err) {
+        return c.json({ error: (err as Error).message }, 400);
+      }
+    });
+    app.get("/api/conversations/:id/workspace/file", (c) => {
+      const cwd = folderOf(c.req.param("id"));
+      if (!cwd) return c.json({ error: "this chat has no working folder" }, 404);
+      const p = inside(cwd, c.req.query("path") ?? "");
+      if ("error" in p) return c.json({ error: p.error }, 400);
+      try {
+        const buf = readFileSync(p.abs);
+        if (buf.length > 2_000_000) return c.json({ error: "the file is too big to show" }, 400);
+        if (buf.subarray(0, 4096).includes(0)) return c.json({ error: "not a text file" }, 400);
+        return c.json({ path: p.rel, text: buf.toString("utf8") });
+      } catch (err) {
+        return c.json({ error: (err as Error).message }, 404);
+      }
+    });
+    app.post("/api/conversations/:id/workspace/run", async (c) => {
+      const cwd = folderOf(c.req.param("id"));
+      if (!cwd) return c.json({ error: "this chat has no working folder" }, 404);
+      const body = (await c.req.json().catch(() => null)) as { command?: unknown } | null;
+      const command = typeof body?.command === "string" ? body.command.trim() : "";
+      if (!command) return c.json({ error: "no command" }, 400);
+      const r = await runShell(command, realpathSync(cwd), 120, c.req.raw.signal);
+      return c.json({ command, output: r.out.slice(-60_000), code: r.code, timedOut: r.timedOut });
+    });
+  },
 };

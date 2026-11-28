@@ -60,3 +60,4 @@ export const IconAlert = (p: P) => <Icon {...p}><path d="M12 9v4M12 17h.01M10.3 
 export const IconMic = (p: P) => <Icon {...p}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></Icon>;
 export const IconSpeaker = (p: P) => <Icon {...p}><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></Icon>;
 export const IconPin = (p: P) => <Icon {...p}><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6" /></Icon>;
+export const IconX = (p: P) => <Icon {...p}><path d="M6 6l12 12M18 6L6 18" /></Icon>;

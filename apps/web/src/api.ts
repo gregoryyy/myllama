@@ -124,6 +124,10 @@ export const api = {
   keepNode: (nodeId: string, kept: boolean) => request<MessageNode>(`/api/nodes/${nodeId}/keep`, json("PUT", { kept })),
   searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
   rules: () => request<RuleInfo>("/api/rules"),
+  workspaceFiles: (conversationId: string) => request<{ cwd: string; files: string[] }>(`/api/conversations/${conversationId}/workspace/files`),
+  workspaceFile: (conversationId: string, path: string) => request<{ path: string; text: string }>(`/api/conversations/${conversationId}/workspace/file?path=${encodeURIComponent(path)}`),
+  workspaceRun: (conversationId: string, command: string) =>
+    request<{ command: string; output: string; code: number | null; timedOut: boolean }>(`/api/conversations/${conversationId}/workspace/run`, json("POST", { command })),
   workflows: (projectId?: string | null) => request<WorkflowInfo[]>(`/api/workflows${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
   apis: () => request<{ file: string; error: string | null; apis: ApiInfo[] }>("/api/apis"),
   saveApi: (body: { name: string; spec: string; baseUrl?: string | null; auth?: { type: ApiInfo["auth"]; name?: string }; key?: string }) =>

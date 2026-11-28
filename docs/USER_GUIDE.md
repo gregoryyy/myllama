@@ -535,7 +535,31 @@ it is working.
 - **Mistral Vibe** can't ask while it runs: with *ask*, calls that need approval are refused and
   listed at the end; *accept edits* allows file edits.
 
+- **Any other model that calls tools** (a local model, an API) gets myllama's own tools for the
+  folder: list, read and search files (by themselves), and write, edit and run commands (after you
+  allow them, with a diff for edits).
+
 Agent mode is set per chat and kept on branches. Sessions resume per folder.
+
+**Files** in the header opens the folder beside the chat: its files (click one to read it), the
+commands the agent ran with their output, and a box to run your own.
+
+![An agent chat with the workspace pane open on its Commands tab: the agent's blocked "ls ~/Documents" marked not run with the guardrail's reason, then its "ls" with the five contract files](images/workspace.png)
+
+*The workspace pane: what the agent ran, including the command a guardrail stopped.*
+
+**Bigger jobs.** A model can hand a step to a helper with its own context, or the same task to one
+helper per file ("summarize each of these 50 contracts"); only the results come back. Start a message
+with `/goal` ("/goal --minutes 10 make the tests pass") and the model keeps working with its tools
+until the goal is reached or its budget runs out, then says which.
+
+**Workflows** are fixed recipes in a YAML file: list the files, summarize each, write a report. Type
+`/workflow` to pick one; it runs the same steps every time, each shown in the answer.
+
+**Guardrails** keep every agent inside its folder, whatever the model says: reading or writing
+elsewhere, `ls ~/Documents`, `cd ..`, `sudo` or piping a download into a shell are stopped, and the
+answer shows why. You can add folders, forbid or allow commands, limit which websites are used, and
+cap what one answer may spend in tokens, minutes or dollars (Settings → General → Guardrails).
 
 ---
 
@@ -627,6 +651,7 @@ Everything is in `~/.myllama/`:
 | `config.yaml`, `providers.yaml`, `models.yaml` | general settings, providers, per-model overrides |
 | `mcp.yaml`, `pseudonyms.yaml` | MCP servers; names and patterns to mask |
 | `rules.yaml`, `apis.yaml` | rules around every chat turn; APIs that become tools |
+| `workflows/` | workflows (`/workflow name`) |
 
 **Settings** has tabs for General, Prompt, Memory, Voice, Providers, Models, Local models, Search,
 MCP, APIs, Privacy, Rules, Services and Files. **Services** shows the programs myllama works with (the Python

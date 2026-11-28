@@ -97,6 +97,31 @@ export function checkCall(g: Guardrails, cwd: string | null, call: { name: strin
   return null;
 }
 
+/** `/goal [--tokens N] [--minutes M] [--usd D] text`: the goal and its own budget (M22). */
+export function parseGoal(text: string): { goal: string; budget: Partial<Guardrails["budget"]> } | null {
+  const m = /^\/goal\s+([\s\S]+)$/i.exec(text.trim());
+  if (!m) return null;
+  let rest = m[1]!;
+  const budget: Partial<Guardrails["budget"]> = {};
+  for (;;) {
+    const f = /^--(tokens|minutes|usd)\s+(\d+(?:\.\d+)?)(?:\s+|$)/.exec(rest);
+    if (!f) break;
+    budget[f[1] as "tokens" | "minutes" | "usd"] = Number(f[2]);
+    rest = rest.slice(f[0].length);
+  }
+  return rest.trim() ? { goal: rest.trim(), budget } : null;
+}
+
+/** The note that turns a message into a goal: keep working with the tools until it's reached. */
+export function goalNote(goal: string, budget: Partial<Guardrails["budget"]>): string {
+  const limits = [budget.tokens && `${budget.tokens.toLocaleString("en-US")} tokens`, budget.minutes && `${budget.minutes} minutes`, budget.usd && `$${budget.usd}`].filter(Boolean);
+  return (
+    `This is a goal to work towards, not a single question: ${goal}\n` +
+    "Plan the steps, then use the tools step by step until the goal is reached or you're stuck; don't stop to ask unless you must. " +
+    `${limits.length ? `The budget is ${limits.join(", ")}. ` : ""}When you finish, start your answer with "Goal reached." or "Goal not reached." and say what you did and what's left.`
+  );
+}
+
 /** Why an answer has to stop (its budget is used up), or null. */
 export function overBudget(g: Guardrails, used: { tokens: number; ms: number; usd: number }): string | null {
   const b = g.budget;

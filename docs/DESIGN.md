@@ -8,8 +8,8 @@ Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are bui
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
 Built since: M13 (name detection for masking), M18 (rules and API tools), M20 (the modular core,
-§10.2) and M21 (the context engine). Planned: M14–M17, M19 (§10.1) and M22–M27 (§10.3): research,
-agents and multimodal. The sections describe the design; *As built* notes record where the implementation chose differently or
+§10.2), M21 (the context engine) and M22 (agents: workspace, sub-agents, workflows, goals,
+guardrails). Planned: M14–M17, M19 (§10.1) and M23–M27 (§10.3). The sections describe the design; *As built* notes record where the implementation chose differently or
 went further. For users: the [User Guide](USER_GUIDE.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
 
@@ -153,6 +153,7 @@ nothing outside it needed them.
 | Data and settings | `db.ts` (store, migrations), `config.ts` (schema, YAML files), `secrets.ts`, `stats.ts` + `pricing.ts` + `usage.ts`, `events.ts` (SSE to all windows) |
 | Shared helpers | `jsonReply.ts` (JSON in model replies), `yamlFile.ts` (edit YAML keeping comments, watch a file), `security.ts` (loopback only) |
 | Kernel (M20) | `kernel/feature.ts` (the `Feature` contract, the `Kernel`, the loader), `kernel/hooks.ts` (the hook bus), `kernel/services.ts` (local services, `/api/services`) |
+| Agents (M22) | `workspace.ts` (workspace tools), `guardrails.ts` (folder, commands, hosts, budget, `/goal`), `workflows.ts` + `ReplyTurn.runWorkflow`, `chat/subchat.ts` (`delegate_each`) |
 | Context (M21) | `retrieval.ts` (handles, outline, read tools), `scratch.ts` (per-chat store), `chat/subchat.ts` (delegate), `compaction.ts` (`keptFrom`, `keptBlock`) |
 | Rules and APIs (M18) | `rules.ts` (rule files, matching, commands) + `features/rules.ts` (the hooks), `apis.ts` (OpenAPI → tools) + `features/apis.ts` |
 | Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `rules.ts`, `apis.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents) |
@@ -1254,6 +1255,8 @@ rules               GET /rules   (the rules, problems in the files, recent firin
 apis                GET /apis · POST /apis · PUT /apis/:name/operations · PUT /apis/:name/enabled · POST /apis/:name/reload · DELETE /apis/:name
 services            GET /services · POST /services/:id/restart   (local services, M20)
 keep                PUT /nodes/:id/keep {kept}   (kept word for word through compaction, M21)
+workflows           GET /workflows?projectId=
+workspace           GET /conversations/:id/workspace/files · …/file?path= · POST …/run {command}   (M22)
 features            GET /features   (each feature: on/off, optional, its hooks, tools and services)
                     POST /tool-approvals/:id · POST /context (meter and "View context")
 research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
@@ -1502,7 +1505,7 @@ anywhere.
 |---|---|---|---|---|
 | M20 ✓ | Modular core: feature modules, hook bus, service supervisor (no new behaviour) | §10.2 | 3–5 days | every feature loads from `features/`; masking, memory and the library run on the hook bus; all tests pass unchanged |
 | M21 ✓ | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, §6 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
-| M22 | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
+| M22 ✓ | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
 | M23 | Annotations and marks: highlights and notes on messages, tags and colours on chats | §4.4 (stars), §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
 | M24 | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | §4.7, §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
 | M25 | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, §3.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
@@ -1588,6 +1591,36 @@ The context window becomes a **view** on a larger store, filled by policy instea
 
 #### M22 Agent workspace and orchestration
 
+*As built (2026-11-28).* **Workspace tools** (`workspace.ts`): agent mode for any model that calls
+tools and runs myllama's loop: `list_files`, `read_file`, `search_files` (JS walk, skips .git,
+node_modules…), `write_file`, `edit_file` (unique match, diff in the result) and `run_command` (`sh -c`,
+120 s default, 600 max); writes and commands default to `ask` (`BuiltIn.defaultPolicy`); paths are
+resolved through links and the nearest existing parent and must stay in the folder; 40 rounds
+(`AGENT_MAX_ROUNDS`). **Guardrails** (`guardrails.ts`, config.yaml `guardrails`): `checkCall` for the
+folder (+ `folders`), commands (built-in deny list, `deny`/`allow` globs, absolute paths, `~` and
+`cd ..` outside the folder; programs under /usr, /bin, /opt/homebrew and temp folders are allowed),
+hosts (`web_fetch`, Claude's WebFetch); on the hook bus (`before_tool`) for myllama's tools and
+through `AgentRequest.guard` → Claude Code's PreToolUse hook (deny with a reason) for its own; a
+block is a "Guardrail" rule row. `overBudget` (tokens, minutes, dollars via pricing) ends an answer
+with a last turn to wrap up. Codex and Vibe have no per-call hook. **Sub-agents:** `delegate_each`
+(`chat/subchat.ts`, `pool` of 3) over items, results kept as a scratch item. **Workflows**
+(`workflows.ts`, `ReplyTurn.runWorkflow`): YAML in `workflows/` (a project's first), inputs with
+defaults, steps `tool`+`args` or `prompt` (+`tools`, `model`), `each:` over `{{steps.x.lines}}` or a
+list, templates `{{inputs.x}}`, `{{steps.x.output}}`, `{{item}}`; prompt steps are helpers at
+temperature 0; every step a row, the last output the answer, `ReplyParams.workflow` the trace;
+`/workflow name k=v`, suggested in the composer; `GET /api/workflows`. **Goals:** `/goal [--tokens
+N] [--minutes M] [--usd D] …` adds a note to keep working until done and report "Goal reached." /
+"Goal not reached.", 40 rounds, the goal's budget over the guardrails'; the prefix is stripped from
+what the model reads. **Workspace pane** (`WorkspacePane.tsx`, header **Files**): file tree and
+viewer, the agent's commands (from the chat's rows, after each answer), and your own commands
+(`POST /api/conversations/:id/workspace/run`, non-interactive, 120 s; no PTY, so no interactive
+programs). Tested: a guardrail stopped Claude's `ls ~/Documents` (Claude then said so and ran `ls`
+in the folder); Qwen 3.8 listed 50 files and summarized each through `delegate_each` in 218 s, then
+named the highest fee correctly; a workflow ran the same three steps twice with the same trace and the
+right largest fee; a `/goal` produced a correct, sorted summary file in 53 s. Not built: a real
+terminal (PTY), live updates of the agent's commands in the pane while it streams, guardrails inside
+Codex and Vibe beyond their sandboxes.
+
 - **Workspace:** a file tree of the agent's folder and a terminal pane beside the chat (the user's
   shell in that folder, and the agent's commands as they run).
 - **Tools and goals:** more built-in tools (fetch, file search, diff, run a test command) and a goal
@@ -1670,7 +1703,7 @@ and write the report into the canvas. Masking (M13) applies throughout when onli
     models run code locally from the start, accepting the sandbox work it needs?
 14. **"Find the best" (M21)** — the idea was cut off: the best model for a step, the best passages to
     pull, the best context policy for a project, or something else?
-15. **Workflow format (M22)** — YAML steps, a small TypeScript script, or a visual editor over either?
-    Proposed: YAML that the app can also draw.
-16. **The agent's terminal (M22)** — the user's own shell, or a sandboxed one (macOS sandbox, a
-    container)? Proposed: the user's shell for the user, a sandboxed one for the agent's commands.
+15. ~~**Workflow format (M22)**~~ — decided: YAML (`workflows/*.yaml`). A visual editor is still open.
+16. **The agent's terminal (M22)** — built as a command box (your commands run in the folder, not
+    interactive) and guardrails on the agent's commands rather than a sandbox. Open: a real terminal
+    (PTY), and an OS sandbox (macOS sandbox-exec) for agents' commands.

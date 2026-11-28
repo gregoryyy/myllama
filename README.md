@@ -5,7 +5,7 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 `~/.myllama/`. The [User Guide](docs/USER_GUIDE.md) describes what it does and how it works;
 [DESIGN.md](docs/DESIGN.md) has the full design.
 
-**Status: milestones M1–M13, M18, M20 and M21 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M13, M18 and M20–M22 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -75,6 +75,7 @@ Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 - `rules.yaml` — rules myllama enforces around every chat turn (see Rules); a project's
   `rules.yaml` applies to its chats.
 - `apis.yaml` — APIs whose operations become tools (see API tools).
+- `workflows/*.yaml` — workflows (see Agent mode → Workflows); a project's `workflows/` for its chats.
 - `memory.md` — what every chat is told about you (see Memory and search); a project's
   `memory.md` is for its chats.
 - `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`,
@@ -205,6 +206,34 @@ The **Agent** control in a chat's header lets Claude (subscription), Codex or Mi
   can only change files inside the folder and has no network. Each command and file change shows in the
   answer as it happens.
 - **Mistral Vibe** can't ask while it runs; see Mistral above.
+- **Any other model that calls tools** (local models, the APIs) gets myllama's workspace tools in the
+  folder: `list_files`, `read_file`, `search_files` run by themselves; `write_file`, `edit_file` (shown
+  as a diff) and `run_command` ask first. An agent answer may take up to 40 rounds of tool calls.
+- **Files** in the header opens the **workspace pane**: the folder's files (click one to read it), the
+  agent's commands with their output, and a box to run your own commands there (up to 120 s each;
+  not an interactive terminal).
+- **Sub-agents:** `delegate` hands one step to a helper with its own context; `delegate_each` runs the
+  same task once per item ("summarize each of these 50 files"), three at a time, and returns each
+  result (also kept in the chat's scratch store).
+- **Goals:** `/goal fix the failing tests` (optionally `--minutes 10 --tokens 50000 --usd 1`) makes the
+  model keep working with its tools until it's done or the budget is used up, and say "Goal reached."
+  or "Goal not reached." with what's left.
+- **Guardrails** (config.yaml `guardrails`, Settings → General): agents stay in the working folder
+  (plus `folders` you add): file paths and commands that reach outside it (absolute paths, `~`,
+  `cd ..`) are blocked, for myllama's tools and Claude's own tools (through Claude Code's PreToolUse
+  hook). Commands matching `commands.deny` never run (built in: `sudo`, `rm -rf /`, piping into `sh`…);
+  `commands.allow`, when set, is the only list allowed. `hosts.allow` / `hosts.deny` limit fetching and
+  APIs. `budget` (tokens, minutes, dollars per answer) stops an answer that runs too long. Every block
+  shows as a "Guardrail" row. Codex and Vibe have no per-call hook: Codex's sandbox is its boundary.
+
+### Workflows
+
+A workflow is a YAML file in `~/.myllama/workflows/` (or a project's `workflows/`): inputs and steps
+that run the same way every time. A step calls a tool with arguments, or gives a prompt to a helper
+(temperature 0, the reading tools unless it says otherwise); either can run once per item of an
+earlier step's output (`each:`). `/workflow summarize-folder folder=contracts` runs one; the composer
+suggests them. Each step is a row in the answer, the last step's output is the answer, and the run is
+recorded with the answer's details. `config.example/workflows/summarize-folder.yaml` is an example.
 - Sessions resume per folder; changing the folder starts a fresh session with the history as a
   transcript. Claude's agent sessions are stored by Claude Code with that folder's own sessions.
 - Agent mode is per chat and kept on branches; turn it off in the same menu.
@@ -732,8 +761,8 @@ Planned in [DESIGN.md §10.1–10.3](docs/DESIGN.md), in this order:
 4. **Research and knowledge (M14–M17, M27):** clarifying questions, entities and relations with a
    graph view, ontologies and Obsidian, a research workspace of questions, and project templates
    such as due diligence on a deal room.
-5. **Agents (M22):** a file tree and terminal, sub-agents with their own context, fixed workflows and
-   guardrails.
+5. ~~**Agents (M22)**~~: built. Agent mode for any tool-calling model, a workspace pane, sub-agents,
+   workflows, goals and guardrails.
 
 Anywhere in between: annotations and tags (M23), hands-free voice conversation (M24), GGUF models
 from Hugging Face, image and audio generation (M25), an OpenAI-compatible endpoint (M26) and a

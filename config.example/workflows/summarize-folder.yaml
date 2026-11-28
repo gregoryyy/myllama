@@ -1,0 +1,19 @@
+# A workflow: steps that run the same way every time (`/workflow summarize-folder folder=contracts`).
+# Each step is a row in the answer; the last step's output is the answer. Needs agent mode (a working
+# folder) for list_files and read_file.
+name: Summarize a folder
+description: One summary per file in the working folder, then a short report
+inputs:
+  folder: { description: the folder inside the working folder, default: "." }
+model: ollama:llama3.1:8b          # prompt steps run on this model (else the chat's), at temperature 0
+steps:
+  - id: files
+    tool: list_files               # a tool step: its arguments, with {{templates}}
+    args: { path: "{{inputs.folder}}" }
+  - id: summaries
+    each: "{{steps.files.lines}}"  # once per line of an earlier step's output (or a list)
+    prompt: "Read the file {{item}} with read_file and summarize it in one sentence: the contract, the counterparty and the yearly fee."
+    tools: [read_file]             # what the helper may use (default: the reading tools)
+  - id: report
+    prompt: "Write a short report (at most five sentences) from these summaries. Name the largest yearly fee.\n\n{{steps.summaries.output}}"
+    tools: []
