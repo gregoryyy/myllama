@@ -6,7 +6,7 @@ import type { Store } from "../db.ts";
 
 export class HttpError extends Error {
   constructor(
-    readonly status: 400 | 404,
+    readonly status: 400 | 404 | 413 | 500 | 503,
     message: string,
   ) {
     super(message);

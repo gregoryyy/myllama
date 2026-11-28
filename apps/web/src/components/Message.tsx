@@ -16,6 +16,7 @@ import {
   IconGlobe,
   IconPencil,
   IconRetry,
+  IconSpeaker,
   IconStar,
   IconColumns,
 } from "./icons.tsx";
@@ -25,9 +26,27 @@ import { CitationPanel, VerdictBadge, citationSources, worstBySource } from "./C
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ResearchCard, type ResearchActions } from "./ResearchCard.tsx";
 import { useDismiss } from "../hooks/useDismiss.ts";
+import { canSpeak, useReadAloud } from "../speech.ts";
 
 const actionBtn =
   "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
+
+/** Read the answer aloud with a voice on this computer; pressed again, stop. */
+function ReadAloudButton({ id, text }: { id: string; text: string }) {
+  const r = useReadAloud(id, text);
+  return (
+    <button
+      type="button"
+      title={r.speaking ? "Stop reading" : "Read aloud"}
+      aria-label={r.speaking ? "Stop reading" : "Read aloud"}
+      aria-pressed={r.speaking}
+      onClick={r.toggle}
+      className={r.speaking ? `${actionBtn} !text-teal-600 !opacity-100 dark:!text-teal-400` : actionBtn}
+    >
+      <IconSpeaker size={15} className={r.speaking ? "animate-pulse" : undefined} />
+    </button>
+  );
+}
 
 function ActionButton({ title, onClick, disabled, children }: { title: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
@@ -607,6 +626,7 @@ export function AssistantMessage(p: AssistantProps) {
         <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
           <Siblings nav={p.siblings} />
           {p.text && <CopyIcon text={p.text} />}
+          {p.text && canSpeak() && <ReadAloudButton id={p.anchorId ?? p.text.slice(0, 80)} text={p.text} />}
           {p.text && (
             <ActionButton title="Download as Markdown" onClick={() => downloadMarkdown(p.text!)}>
               <IconDownload size={15} />

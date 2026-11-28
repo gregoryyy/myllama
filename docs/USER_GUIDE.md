@@ -197,6 +197,31 @@ its own part of the context (Memory, in the meter). A project has its own memory
 
 Memory is sent to online models like the rest of the chat, masked if the chat masks names.
 
+### Talking instead of typing
+
+**Dictate:** click the microphone next to the send button and speak. The button turns red with a
+timer and a ring that moves with your voice; click it again to stop. A moment later the text is in the
+message box, where you can fix it and send it as usual (or, while an answer runs, queue it or steer
+with it). Escape throws a recording away. The recording is transcribed on your computer with
+whisper.cpp and never leaves it.
+
+![The composer while dictating: a red button with a stop square and the time 0:04 next to the send button](images/dictate.png)
+
+*Dictating: click the red button to stop and transcribe.*
+
+**Read aloud:** the speaker under an answer reads it out; click it again to stop. Code, tables and
+links are skipped. Unless you choose a voice, myllama picks one on your computer that speaks the
+answer's language, so a German answer is read in German.
+
+**Settings → Voice** shows whether dictation is ready, sets the language you speak (detecting it works
+for a sentence or more; for a few words, set it) and which Whisper model to use, and picks the voice
+and speed for reading aloud. Bigger Whisper models make fewer mistakes: the small base model may hear
+"Leon" for "Lyon", small or large-v3-turbo won't. Voices marked online send the text they read to
+their service; the automatic choice never uses them. On a Mac, better voices (Premium, Enhanced) can
+be added in System Settings → Accessibility → Spoken Content.
+
+![Settings → Voice: dictation ready with ggml-base.bin, the spoken language set to Detect it, the Whisper model found automatically, and Read aloud with the voice set to Automatic and speed 1.0×](images/settings-voice.png)
+
 ### Starring answers
 
 The ☆ under an answer bookmarks it. **Starred** in the sidebar lists every starred answer with its
@@ -547,8 +572,8 @@ Everything is in `~/.myllama/`:
 | `config.yaml`, `providers.yaml`, `models.yaml` | general settings, providers, per-model overrides |
 | `mcp.yaml`, `pseudonyms.yaml` | MCP servers; names and patterns to mask |
 
-**Settings** has tabs for General, Prompt, Providers, Models, Local models, Search, MCP, Privacy and
-Files. Each edits these same files, keeping your comments; you can also edit them by hand and the
+**Settings** has tabs for General, Prompt, Memory, Voice, Providers, Models, Local models, Search,
+MCP, Privacy and Files. Each edits these same files, keeping your comments; you can also edit them by hand and the
 app picks the change up at once. A file with a mistake isn't applied: the last good version stays in
 use and Settings shows the error.
 
@@ -602,6 +627,8 @@ the browser.
   them, or put them in the library).
 - Masking matches listed names and their listed forms exactly; it doesn't catch inflected forms,
   street addresses or birth dates.
+- Voice is click to talk and click to listen: there's no hands-free conversation mode yet, and answers
+  are read once they're finished.
 - Chat titles are the first line of the first message.
 
 The README's *Known limits* has the complete list.

@@ -18,6 +18,8 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
   by file and page.
 - **Files** (PDF, Office, images) attached to messages, **tools** with per-call approval,
   **skills** in the Claude Code format, and **MCP servers**.
+- **Voice**: dictate messages (transcribed on this computer with whisper.cpp) and have answers read
+  aloud.
 - **Agent mode**: Claude, Codex or Mistral Vibe works in a folder you pick, with edits and commands shown (and, for
   Claude, approved) in the answer.
 - **Local models**: pull, inspect and manage Ollama models. **Stats**: tokens, cost, speed and
@@ -31,6 +33,8 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
   Claude plan (`claude`), the Codex CLI logged in with a ChatGPT plan (`codex login`), Mistral Vibe
   signed in with a Mistral account (`vibe`), an Anthropic, OpenAI or Mistral API key, or an
   OpenAI-compatible server (LM Studio, vLLM, llama.cpp…)
+- Optional: whisper.cpp and ffmpeg for dictation (`brew install whisper-cpp ffmpeg`, plus a
+  `ggml-*.bin` model in `~/.myllama/models` or `~/.cache/whisper`)
 - Optional: [uv](https://docs.astral.sh/uv/) for the Python extraction service (better PDF tables,
   Office files, OCR); without it a built-in fallback reads PDFs and Word files.
 
@@ -422,6 +426,24 @@ match first, with up to three matching messages; opening one jumps to it in its 
 version if needed. The index is SQLite FTS5 in the myllama database, kept current as messages are
 written.
 
+## Voice
+
+- **Dictate:** the microphone in the composer records what you say; the server turns it into text with
+  whisper.cpp on this computer (`whisper-cli`, after ffmpeg converts the recording), so the audio never
+  leaves it. The text lands in the message box for you to check and send. Click again to stop;
+  Escape throws the recording away. While an answer runs, dictated text can be queued or steer it
+  like typed text.
+- **Read aloud:** the speaker under an answer reads it with a voice from the browser (on macOS the
+  system voices, which run locally). Code, tables, links and citation markers are left out. The
+  automatic voice speaks the answer's language (English, German, French, Spanish, Italian, Dutch,
+  Portuguese) and skips macOS's novelty voices; online voices are only used when you pick one.
+
+Settings → Voice shows whether dictation is ready and with which model, sets the spoken language
+(`voice.language`, default `auto`) and the model (`voice.model`, default: the largest `ggml-*.bin` in
+`~/.myllama/models` or `~/.cache/whisper`), and picks the voice and speed for reading aloud (kept in
+the browser). Bigger models make fewer mistakes: base is fast, small is a good balance,
+large-v3-turbo the most accurate.
+
 ## MCP servers
 
 MCP servers give tool-calling models more tools. Set them up in `~/.myllama/mcp.yaml`, or paste
@@ -619,7 +641,9 @@ config.example      sample ~/.myllama files
 - Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
   not built yet (the config files keep their plain text editor in Settings → Files).
 - Files: long attachments are cut and read by page through `read_attachment`; they aren't indexed
-  like library files. Audio transcription isn't built.
+  like library files. Audio files can't be attached (dictation transcribes the microphone only).
+- Voice: no hands-free conversation mode yet (you click to dictate and to read aloud), answers aren't
+  read while they stream, and only the browser's voices read aloud.
 - Skills: per-project switches aren't built (a switch applies everywhere), skill scripts never run,
   and `@skill` in the composer isn't built (use `/skill name`).
 - MCP: tools only. MCP resources, prompts, sampling and OAuth sign-in aren't built (HTTP servers that

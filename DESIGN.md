@@ -449,6 +449,7 @@ the answer didn't take go to the front of the queue.
   (`CompareGrid`); **Continue with this** switches the active leaf; when the comparison ends the
   composer model's answer stays active unless another was chosen. Any answer with versions can be
   shown side by side. Off with deep research and agent mode.
+- **Voice** (added after M12) — dictation and read-aloud, see §4.7.
 - **Star** — bookmarks the answer (`nodes.starred_at`, migration v18; `PUT /api/nodes/:id/star`). The
   sidebar's **Starred** page (`GET /api/starred`) lists starred answers, newest star first, with the
   question and the chat; opening one goes to `/c/:id?node=…`, which switches to the answer's branch,
@@ -501,6 +502,33 @@ keeps long answers smooth. Mermaid and KaTeX render only once their block is com
 code theme, wrap code by default, render math on/off, render diagrams on/off.
 
 ---
+
+
+### 4.7 Voice (added after M12)
+
+*Dictation.* The composer's microphone (`DictateButton`, `useDictation`) records with
+`MediaRecorder` (WebM/Opus; MP4 in Safari) and shows the time and a level ring; clicking again stops,
+Escape discards. The recording goes to `POST /api/voice/transcribe` (multipart `audio`, 50 MB at
+most). `voice.ts` writes it to a temporary folder, converts it with ffmpeg to 16 kHz mono WAV and runs
+`whisper-cli -nt -np -sns` with the configured language; markers such as `[BLANK_AUDIO]` are removed.
+Transcriptions run one at a time (whisper uses every core). The model is `voice.model` in config.yaml,
+else the largest `ggml-*.bin` in `~/.myllama/models`, `~/.cache/whisper` or Homebrew's share folder
+(VAD models skipped); `*.en` models force English. `GET /api/voice` says whether dictation can run
+and, if not, what to install. The transcript is inserted into the composer and never sent by
+itself, so masking, queueing and steering treat it like typed text. Nothing leaves the machine.
+
+*Read aloud.* A speaker action on each answer (`speech.ts`) uses the Web Speech API. `speakable()`
+drops code blocks, tables, math, URLs, citation markers and tags, and ends headings and list items
+with a full stop; `chunks()` splits the text into pieces of about 220 characters (paragraphs, then
+sentences, then clauses), so Stop is immediate and long answers aren't cut off. One answer speaks at
+a time; leaving the chat stops it. The automatic voice is a local one (`localService`) in the
+answer's language (guessed from common words for seven languages), preferring your region, then the
+language's home region, then Premium/Enhanced voices, and never macOS's novelty voices. A specific
+voice and the speed are kept per browser (Settings → Voice); online voices (Chrome's "Google …")
+are listed apart and only used when picked, since they send the text out.
+
+*Not built:* a hands-free voice mode (speech detection, reading while streaming, talking over the
+answer as steering), neural local voices such as Kokoro, and cloud speech APIs.
 
 ## 5. Additional functionality
 
@@ -1182,6 +1210,7 @@ starred             PUT /nodes/:id/star · GET /starred
 steer               POST /nodes/:id/steer   (a running answer or research job; 409 when it isn't running)
 search              GET /chats/search?q=    (chats whose messages or title contain every word)
 memory              GET /memory?projectId= · POST /memory {text, projectId?}
+voice               GET /voice · POST /voice/transcribe (multipart audio → {text, model, ms})
                     POST /tool-approvals/:id · POST /context (meter and "View context")
 research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
 agent               POST /agent/folder · /agent/choose (macOS dialog) · GET /agent/recent
@@ -1250,6 +1279,7 @@ All built and verified against their "done when" (see each section's *As built* 
 | Memory (memory.md, a project's memory.md, the remember tool, /remember) | §6.4a |
 | Compare models side by side (parallel retries of one answer, shown in columns) | §4.4 |
 | Search across chats: SQLite FTS5 over message text (`nodes_fts`, migration v19), the Search page | §4.5 |
+| Voice: dictation with whisper.cpp on this machine, answers read aloud with local voices | §4.7 |
 
 ---
 

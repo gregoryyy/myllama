@@ -374,6 +374,26 @@ export interface MemoryView {
   project: { file: string; items: string[] } | null;
 }
 
+/** Voice (GET /api/voice): dictation runs whisper.cpp on this machine. */
+export interface VoiceStatus {
+  dictation: {
+    available: boolean;
+    /** the whisper.cpp model in use (file name) */
+    model: string | null;
+    /** auto, or a language code */
+    language: string;
+    /** why dictation can't run, and how to fix it */
+    problem: string | null;
+  };
+}
+
+/** POST /api/voice/transcribe */
+export interface Transcript {
+  text: string;
+  model: string;
+  ms: number;
+}
+
 /** A starred answer on the Starred page (GET /api/starred). */
 export interface StarredAnswer {
   nodeId: string;

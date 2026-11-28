@@ -40,6 +40,7 @@ import { ToolsMenu } from "./Tools.tsx";
 import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx";
 import { IconBranch, IconLayers } from "./icons.tsx";
 import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
+import { stopSpeaking } from "../speech.ts";
 
 interface Props {
   conversationId: string | null;
@@ -107,6 +108,8 @@ export function ChatView({
   const { projectId, pendingSystem, pendingAgent, pendingPrivacy, agent, systemPrompt, saveSystemPrompt } = cs;
   const skillsQ = useQuery({ queryKey: ["skills", "chat", projectId], queryFn: () => api.skills(projectId), staleTime: 60_000 });
   const [systemOpen, setSystemOpen] = useState(false);
+  // reading aloud stops when you leave the chat
+  useEffect(() => () => stopSpeaking(), [conversationId]);
 
   // ----- context meter (DESIGN.md §6.2)
   const [meterDraft, setMeterDraft] = useState(draft);

@@ -42,6 +42,8 @@ import type {
   StarredAnswer,
   ChatSearchResult,
   MemoryView,
+  Transcript,
+  VoiceStatus,
   ProjectSummary,
   RawFile,
   ConversationDetail,
@@ -112,6 +114,12 @@ export const api = {
     request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
   starred: () => request<StarredAnswer[]>("/api/starred"),
   searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
+  voice: () => request<VoiceStatus>("/api/voice"),
+  transcribe: (audio: Blob, signal?: AbortSignal) => {
+    const form = new FormData();
+    form.append("audio", audio, `recording.${audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm"}`);
+    return request<Transcript>("/api/voice/transcribe", { method: "POST", body: form, signal });
+  },
   memory: (projectId?: string | null) => request<MemoryView>(`/api/memory${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
   remember: (text: string, projectId?: string | null) =>
     request<MemoryView & { added: boolean }>("/api/memory", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, projectId: projectId ?? null }) }),

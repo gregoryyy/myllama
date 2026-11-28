@@ -123,6 +123,19 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Memory" }),
+  voice: z
+    .looseObject({
+      model: z
+        .string()
+        .optional()
+        .meta({ title: "Whisper model", description: "Path to a whisper.cpp model (ggml-*.bin) for dictation. Empty: the largest one found in ~/.myllama/models or ~/.cache/whisper." }),
+      language: z
+        .string()
+        .default("auto")
+        .meta({ title: "Spoken language", description: "auto, or a language code such as en or de." }),
+    })
+    .prefault({})
+    .meta({ title: "Voice" }),
   canvas: z
     .looseObject({
       auto: z
@@ -224,6 +237,8 @@ export interface AppConfig {
   canvasAuto: boolean;
   /** memory files go into chats, and models may add to them */
   memoryEnabled: boolean;
+  /** dictation: the whisper.cpp model (null: look for one) and the spoken language */
+  voice: { model: string | null; language: string };
   budgets: Budget[];
   workerEnabled: boolean;
   toolPolicies: Record<string, "auto" | "ask" | "deny">;
@@ -292,6 +307,7 @@ function derive(
     userName: cfg.user.name ?? null,
     canvasAuto: cfg.canvas.auto === "auto",
     memoryEnabled: cfg.memory.enabled !== false,
+    voice: { model: cfg.voice.model?.trim() || null, language: cfg.voice.language.trim() || "auto" },
     budgets: cfg.budgets,
     workerEnabled: cfg.extraction.worker === "auto",
     toolPolicies: cfg.tools,

@@ -1,5 +1,6 @@
 import { type Effort, type ModelInfo, type ProviderStatus } from "@myllama/core";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { DictateButton } from "./DictateButton.tsx";
 import { EffortControl } from "./EffortControl.tsx";
 import { IconFlask, IconPaperclip, IconSend, IconStop } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
@@ -85,6 +86,15 @@ export function Composer(p: Props) {
     p.onSend();
   };
   const typingWhileBusy = p.streaming && !!p.value.trim();
+  // dictated text goes after what's typed (the value when the transcript arrives, not when recording started)
+  const valueRef = useRef(p.value);
+  valueRef.current = p.value;
+  const [dictateError, setDictateError] = useState<string | null>(null);
+  const addDictated = (text: string) => {
+    const v = valueRef.current;
+    p.onChange(v && !/\s$/.test(v) ? `${v} ${text}` : `${v}${text}`);
+    ref.current?.focus();
+  };
 
   const sq = p.skills?.length ? skillQuery(p.value) : null;
   const matches =
@@ -108,8 +118,20 @@ export function Composer(p: Props) {
       {p.overlay}
       {p.notice}
       {p.queued}
+      {dictateError && (
+        <div className="mb-2 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          <span className="flex-1">{dictateError}</span>
+          <button type="button" onClick={() => setDictateError(null)} className="text-xs underline">
+            Dismiss
+          </button>
+        </div>
+      )}
       {showSkills && (
-        <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+        <div
+          role="listbox"
+          aria-label="Skills"
+          className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+        >
           <div className="px-2 py-1 text-xs text-neutral-500">Use a skill for this message</div>
           {matches.map((s, i) => (
             <button
@@ -181,9 +203,12 @@ export function Composer(p: Props) {
           placeholder={p.streaming ? "Write the next message: Enter queues it, ⌘↵ steers the running answer" : (p.placeholder ?? "Send a message")}
           className="block max-h-[40vh] w-full resize-none bg-transparent px-3 py-2 leading-6 outline-none placeholder:text-neutral-400"
         />
-        <div className="flex items-center gap-1 pt-1">
+        <div className="flex flex-wrap items-center gap-1 pt-1">
           {p.onAttach && (
-            <label className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800" title="Attach files (or drop or paste them)">
+            <label
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              title="Attach files (or drop or paste them)"
+            >
               <IconPaperclip size={17} />
               <input
                 type="file"
@@ -232,7 +257,9 @@ export function Composer(p: Props) {
                     : "Deep research needs web search (Settings → Search)"
                 }
                 className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-sm disabled:opacity-40 ${
-                  active ? "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  active
+                    ? "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"
+                    : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 }`}
               >
                 <IconFlask size={14} />
@@ -241,49 +268,52 @@ export function Composer(p: Props) {
             );
           })()}
           {p.compare}
-          <div className="flex-1" />
-          {p.meter}
-          {typingWhileBusy && p.onSteer && (
-            <button
-              type="button"
-              onClick={() => submit(true)}
-              title="Add this to the running answer (⌘↵): the model takes it at its next step"
-              className="rounded-full px-3 py-1.5 text-sm text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
-            >
-              Steer
-            </button>
-          )}
-          {typingWhileBusy && p.onQueue && (
-            <button
-              type="button"
-              onClick={() => submit(false)}
-              title="Send this after the running answer (Enter)"
-              className="rounded-full px-3 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-            >
-              Queue
-            </button>
-          )}
-          {p.streaming ? (
-            <button
-              type="button"
-              onClick={p.onStop}
-              title="Stop"
-              aria-label="Stop"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
-            >
-              <IconStop size={14} />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!p.canSend || (!p.value.trim() && !p.hasAttachments)}
-              title="Send"
-              aria-label="Send"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white disabled:opacity-30 dark:bg-neutral-100 dark:text-neutral-900"
-            >
-              <IconSend size={16} />
-            </button>
-          )}
+          {/* meter, mic, steer/queue and send stay together on the right (they wrap below when the box is narrow) */}
+          <div className="ml-auto flex items-center gap-1">
+            {p.meter}
+            <DictateButton onText={addDictated} onError={setDictateError} />
+            {typingWhileBusy && p.onSteer && (
+              <button
+                type="button"
+                onClick={() => submit(true)}
+                title="Add this to the running answer (⌘↵): the model takes it at its next step"
+                className="rounded-full px-3 py-1.5 text-sm text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
+              >
+                Steer
+              </button>
+            )}
+            {typingWhileBusy && p.onQueue && (
+              <button
+                type="button"
+                onClick={() => submit(false)}
+                title="Send this after the running answer (Enter)"
+                className="rounded-full px-3 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              >
+                Queue
+              </button>
+            )}
+            {p.streaming ? (
+              <button
+                type="button"
+                onClick={p.onStop}
+                title="Stop"
+                aria-label="Stop"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
+              >
+                <IconStop size={14} />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!p.canSend || (!p.value.trim() && !p.hasAttachments)}
+                title="Send"
+                aria-label="Send"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white disabled:opacity-30 dark:bg-neutral-100 dark:text-neutral-900"
+              >
+                <IconSend size={16} />
+              </button>
+            )}
+          </div>
         </div>
       </form>
     </div>
