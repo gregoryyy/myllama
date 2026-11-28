@@ -9,8 +9,8 @@ Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are bui
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
 Built since: M13, name detection for masking. Planned: M14–M19 (§10.1) and M20–M27 (§10.3), starting
 with a modular core (§10.2), then context, research, agents and multimodal work. The sections describe the design; *As built* notes record where the implementation chose differently or
-went further. For users: the User Guide (`docs/USER_GUIDE.md`) describes what the app does and how it works; README.md
-covers setup and reference.
+went further. For users: the [User Guide](USER_GUIDE.md) describes what the app does and how it works; the
+[README](../README.md) covers setup and reference.
 
 ---
 
@@ -130,7 +130,8 @@ myllama/
     py-worker/           # FastAPI extraction service (uv project)
     searxng/             # optional local SearXNG (Docker)
   config.example/        # sample ~/.myllama files
-  DESIGN.md  README.md
+  docs/                  # DESIGN.md (this file), USER_GUIDE.md, images/
+  README.md
 ```
 
 *As built:* the planned `tools`, `context`, `rag` and `documents` packages live in the server instead;

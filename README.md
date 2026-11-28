@@ -3,9 +3,10 @@
 A local chat app for Ollama, your Claude, Codex and Mistral subscriptions (through Claude Code, the
 Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-compatible servers. Everything runs on this machine; state lives in
 `~/.myllama/`. The [User Guide](docs/USER_GUIDE.md) describes what it does and how it works;
-[DESIGN.md](DESIGN.md) has the full design.
+[DESIGN.md](docs/DESIGN.md) has the full design.
 
-**Status: all milestones in DESIGN.md (M1–M12) are built.** What it does:
+**Status: milestones M1–M13 in DESIGN.md are built; M14–M27 are planned (see [Roadmap](#roadmap)).**
+What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
   (code, math, tables, mermaid) with visible thinking; messages can be edited, retried (with the same
@@ -18,6 +19,11 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
   by file and page.
 - **Files** (PDF, Office, images) attached to messages, **tools** with per-call approval,
   **skills** in the Claude Code format, and **MCP servers**.
+- **Privacy masking** for online models: names on your list, names found on this computer (GLiNER or
+  a local model) and identifiers such as emails and IBANs become placeholders, and answers come back
+  with the real values.
+- **Memory** across chats, **search** across chats, **starred** answers, **side-by-side** model
+  comparison, and **queue or steer** messages while an answer runs.
 - **Voice**: dictate messages (transcribed on this computer with whisper.cpp) and have answers read
   aloud.
 - **Agent mode**: Claude, Codex or Mistral Vibe works in a folder you pick, with edits and commands shown (and, for
@@ -637,6 +643,26 @@ config.example      sample ~/.myllama files
 - **Branch** opens a new chat whose history is the conversation up to that answer. The history is
   shared with the original, not copied. Deleting the original hides it; it is removed for good once
   no branch uses it any more.
+
+## Roadmap
+
+Planned in [DESIGN.md §10.1–10.3](docs/DESIGN.md), in this order:
+
+1. **Modular core (M20):** features become modules on one set of hooks, with supervised local
+   services (no change in behaviour).
+2. **Hooks, rules and API tools (M18):** fixed rules before and after messages and tool calls; tools
+   from OpenAPI specs.
+3. **Context engine (M21):** rules kept through compaction, summary preferences, documents pulled
+   on demand through handles instead of pinned, a trace of what each answer pulled, sub-chats.
+4. **Research and knowledge (M14–M17, M27):** clarifying questions, entities and relations with a
+   graph view, ontologies and Obsidian, a research workspace of questions, and project templates
+   such as due diligence on a deal room.
+5. **Agents (M22):** a file tree and terminal, sub-agents with their own context, fixed workflows and
+   guardrails.
+
+Anywhere in between: annotations and tags (M23), hands-free voice conversation (M24), GGUF models
+from Hugging Face, image and audio generation (M25), an OpenAI-compatible endpoint (M26) and a
+notebook canvas (M19).
 
 ## Known limits
 

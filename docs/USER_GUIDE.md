@@ -9,7 +9,7 @@ a folder, privacy masking for online models, and an honest account of what every
 
 This guide describes what the app does and how it works, and why it works that way. For installing
 and the full list of settings, see the [README](../README.md); for the technical design, see
-[DESIGN.md](../DESIGN.md).
+[DESIGN.md](DESIGN.md).
 
 ---
 
@@ -645,6 +645,16 @@ the browser.
 - Chat titles are the first line of the first message.
 
 The README's *Known limits* has the complete list.
+
+### What's planned
+
+The next steps, in [DESIGN.md](DESIGN.md) §10 and the README's *Roadmap*: rules you set that
+hold for every message and tool call; a context that pulls documents in when a step needs them
+instead of loading them all, and shows what it pulled; a knowledge graph of the people, companies and
+terms in your files; a research workspace of questions you and the model work through, with project
+templates such as due diligence on a deal room; agents with a file tree, a terminal, sub-agents and
+fixed workflows; hands-free voice conversation; image and audio generation; and an endpoint that lets
+other apps use myllama's models.
 
 ---
 
