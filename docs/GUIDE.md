@@ -157,6 +157,14 @@ the next thing. Type in the composer while it runs:
 Steering reaches Claude (subscription) mid-run; Codex and Mistral Vibe take it when their current run
 ends, and the answer goes on from there.
 
+![An answer still searching the web, with two messages above the composer: a dashed amber 'Steering' row saying it reaches the model at its next step, and a 'Next' row with a queued message and a 'Steer now' button](images/queue-steer.png)
+
+*While an answer runs: one message steering it, one queued for afterwards.*
+
+![The finished answer with a 'You added' note where the model took the steering message, followed by a list of museums reachable from Alfama that leaves out the Gulbenkian](images/steered-answer.png)
+
+*The answer shows where it took your message and changed course.*
+
 ### Starring answers
 
 The ☆ under an answer bookmarks it. **Starred** in the sidebar lists every starred answer with its
