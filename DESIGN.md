@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M11 are implemented (see README.md); M12 is not.
+project documents, token statistics). M1–M12 are implemented (see README.md).
 
 ---
 
@@ -457,6 +457,21 @@ spent, Stop), and the final report as the assistant message with a sources list.
 are saved under `~/.myllama/data/research/<id>/` so a follow-up turn can cite them without refetching.
 Budgets (max sources, max cost, max minutes) are set per run and default from config.
 
+*As built (M12):* `researchJobs.ts` runs each run as a job keyed by its answer node, apart from the
+request that started it: the SSE stream (and `POST /api/research/:id/watch`) only follow it, and
+`/stop` stops it. `research_jobs` (migration v12) stores the input and the runner's last checkpoint
+(plan, per-step notes and sources, time, cost, tokens), written after the plan and every finished
+sub-question; `/resume` continues from it, optionally with an edited plan (unchanged sub-questions
+keep their notes), and jobs left running are resumed at startup. Plan review is
+`research.reviewPlan` (a run pauses in `awaiting_plan`). The cost budget counts priced API calls
+(`store.pricer`); at a limit the gathering is aborted, the rest is marked skipped and the report is
+still written; a used-up Stats budget (total, this provider or this project) blocks the start and the
+report. The report streams into a canvas document through `CanvasWriter` (a resumed run rewrites the
+same document), with a Sources list appended; the chat text is its first paragraph. Research no
+longer gets the canvas or skills instructions as its system prompt (only AGENTS.md, project and chat
+prompts), and stray `<document>` tags are filtered. Not built: a separate worker model, clarifying
+questions, the automatic review pass.
+
 ### 5.4 RAG over a shared library folder
 
 - **Library roots** configured in `config.yaml` (e.g. `~/Library/CloudStorage/…/Library`,
@@ -764,7 +779,8 @@ API calls recorded before a price was known are priced once at startup. Chat cal
 context composition (`segments`, scaled to the measured total) for the growth chart. Project is
 taken from the chat at query time, so moving a chat moves its usage. "Per-branch totals" are shown
 as this path, the whole chat, and chats branched from it. Budgets live in `config.yaml` under
-`budgets:` and are edited on the Stats page; research runs don't stop on cost yet.
+`budgets:` and are edited on the Stats page; research runs stop at their own cost budget and at a used-up
+Stats budget (M12).
 
 ---
 

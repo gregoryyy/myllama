@@ -142,13 +142,28 @@ The **Agent** control in a chat's header lets Claude (subscription) or Codex wor
 
 Turn on **Research** in the composer for questions that need more than one search. The selected
 model plans 3–5 sub-questions, researches them in parallel, and writes a report with numbered
-citations; a card above the answer shows each step live, and Stop works at any point.
+citations. The report opens in the **canvas** (with its sources listed at the end); the answer in the
+chat is its short direct answer, with the same citations. A card above the answer shows each step
+live, what it has cost, and **Stop**.
+
+- **A background job:** a run keeps going if you close the tab or switch chats; open the chat again
+  to follow it. It saves its progress after the plan and after every sub-question.
+- **Resume:** a stopped run, one that hit a budget, or one the server was restarted in the middle of
+  continues from where it got to, without redoing finished sub-questions. After a restart this
+  happens on its own; otherwise press **Resume** (or **Continue research** after a budget). A resumed
+  run writes a new version of the same report.
+- **Plan review:** with `research.reviewPlan: true` a run stops after planning and shows the
+  sub-questions and their search queries for you to edit, remove or add to; **Start research** goes on.
+- **Budgets:** time, sources, and cost (`budget.maxCostUsd`, $2 by default; API models only, local and
+  subscription models cost nothing). At a limit the run stops gathering, skips the rest and still
+  writes the report from what it has. A daily or monthly budget from the Stats page that is used up
+  stops a run before it starts or before the report.
 
 - Research uses the engine chosen next to **Web**: with myllama search, myllama searches, reads the
   top pages and the model takes notes from them (works with any model, including local ones); with a
   model's own search (Claude API, OpenAI, Claude subscription), the model searches and reads itself.
-- Budget (config.yaml `research:`): `maxSubquestions` (5), `concurrency` (3), `budget.maxMinutes`
-  (10), `budget.maxSources` (40).
+- Settings (config.yaml `research:`): `maxSubquestions` (5), `concurrency` (3), `reviewPlan` (false),
+  `budget.maxMinutes` (10), `budget.maxSources` (40), `budget.maxCostUsd` (2).
 - Notes and the source list of every run are saved to `~/.myllama/data/research/<answer-id>.md`.
 - Page fetching only reaches public web pages: no local or private network addresses, no
   non-standard ports, redirects re-checked, size and time limits.
@@ -465,6 +480,9 @@ config.example      sample ~/.myllama files
 - Codex: answers arrive per message rather than token by token (`codex exec` reports whole messages),
   myllama's tools aren't offered to it, and agent mode can't ask before a command (the sandbox is the
   limit). Codex reads your `~/.codex/config.toml`, including its MCP servers.
+- Deep research: it runs on the chat's model (no separate cheaper worker model yet), the optional
+  review pass (checking every claim) isn't automatic (use **Check claims** on the answer), and the
+  clarifying questions step isn't built.
 - Agent mode: no file browser or diff of the whole folder; edits show per tool call. Claude Code's
   subagents and to-do list show as single rows.
 - Library: no reranker yet (fused keyword + vector ranks only), no per-folder scopes in the composer,

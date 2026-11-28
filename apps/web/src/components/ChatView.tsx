@@ -731,7 +731,28 @@ export function ChatView({
     };
   };
 
-  const stop = () => abortRef.current?.abort();
+  const stop = () => {
+    // a research job runs on the server: ask it to stop and let the stream deliver the result
+    if (liveHere?.research && ["planning", "researching", "writing"].includes(liveHere.research.status)) {
+      void api.stopResearch(liveHere.nodeId).catch(() => abortRef.current?.abort());
+      return;
+    }
+    abortRef.current?.abort();
+  };
+
+  /** Continue a research job (after a stop, a limit or with an edited plan) in this tab. */
+  const resumeResearch = (n: MessageNode, plan?: Array<{ question: string; query?: string }>) =>
+    void run({ kind: "research-resume", nodeId: n.id, body: plan ? { plan } : {} });
+  // a job still running from before (another tab, a reload): follow it here
+  const watched = useRef(new Set<string>());
+  useEffect(() => {
+    if (busy || !conversationId) return;
+    const last = path.at(-1);
+    const st = last?.role === "assistant" ? last.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state : undefined;
+    if (!last || !st || !["planning", "researching", "writing"].includes(st.status) || watched.current.has(last.id)) return;
+    watched.current.add(last.id);
+    void run({ kind: "research-watch", nodeId: last.id, body: {} });
+  });
 
   // ----- scrolling: stick to bottom while streaming unless the user scrolled up -----
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1021,6 +1042,13 @@ export function ChatView({
               <AssistantMessage
                 key={n.id}
                 research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
+                researchActions={{
+                  live: !!l,
+                  busy,
+                  onStop: stop,
+                  onResume: (plan) => resumeResearch(n, plan),
+                  onOpenReport: (id) => openDoc(id),
+                }}
                 sources={l ? l.sources : nodeSources(n)}
                 searching={l?.searching}
                 text={l ? l.text : nodeText(n)}

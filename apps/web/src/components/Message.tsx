@@ -21,7 +21,7 @@ import { AttachmentChip } from "./Attachments.tsx";
 import { ToolCallRow } from "./Tools.tsx";
 import { CitationPanel, VerdictBadge, citationSources, worstBySource } from "./Citations.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { ResearchCard } from "./ResearchCard.tsx";
+import { ResearchCard, type ResearchActions } from "./ResearchCard.tsx";
 
 const actionBtn =
   "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
@@ -282,6 +282,8 @@ function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; 
 
 interface AssistantProps {
   research?: ResearchState;
+  /** deep research job controls */
+  researchActions?: ResearchActions;
   sources?: SourcesPart;
   /** query while a web search is running */
   searching?: string;
@@ -425,7 +427,7 @@ export function AssistantMessage(p: AssistantProps) {
   );
   return (
     <div className="group">
-      {p.research && <ResearchCard state={p.research} />}
+      {p.research && <ResearchCard state={p.research} actions={p.researchActions} />}
       <Sources sources={p.sources} searching={p.research ? undefined : p.searching} cited={cited} check={basis.fromAnswer ? undefined : p.citationCheck} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
       {p.toolCalls?.map((c) => (

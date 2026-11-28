@@ -88,14 +88,14 @@ search:
   brave:
     apiKey: ${keychain:brave}
 
-research:
-  leadModel: anthropic:claude-opus-5-5
-  workerModel: ollama:qwen3:32b
-  concurrency: 4
+research:                  # runs on the chat's model
+  maxSubquestions: 5
+  concurrency: 3
+  reviewPlan: false        # pause after planning so you can edit the sub-questions
   budget:
     maxSources: 40
-    maxMinutes: 20
-    maxCostUsd: 2.00
+    maxMinutes: 10
+    maxCostUsd: 2.00       # API models only; 0 = no limit
 
 skills:                    # ~/.myllama/skills and projects/<id>/skills are always read
   claude: top              # ~/.claude/skills: top | all (also synced/) | off

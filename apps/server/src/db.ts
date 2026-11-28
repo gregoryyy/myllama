@@ -200,6 +200,19 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE conversations ADD COLUMN agent TEXT;
   `,
+  // v12 (M12): deep research jobs (resumable: input and the last checkpoint)
+  `
+  CREATE TABLE research_jobs (
+    node_id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    model_ref TEXT NOT NULL,
+    input TEXT NOT NULL,
+    checkpoint TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];
 
 export function newId(): string {

@@ -279,7 +279,7 @@ export interface CompactionInfo {
   auto: boolean;
 }
 
-export type ResearchStepStatus = "pending" | "searching" | "reading" | "writing" | "done" | "error";
+export type ResearchStepStatus = "pending" | "searching" | "reading" | "writing" | "done" | "error" | "skipped";
 
 export interface ResearchStep {
   question: string;
@@ -291,7 +291,8 @@ export interface ResearchStep {
 }
 
 export interface ResearchState {
-  status: "planning" | "researching" | "writing" | "done" | "error" | "stopped";
+  /** awaiting_plan: paused for the user to edit and approve the plan; interrupted: the server stopped mid-run */
+  status: "planning" | "awaiting_plan" | "researching" | "writing" | "done" | "error" | "stopped" | "interrupted";
   /** "native": the model searches with its provider's tool; "myllama": myllama searches and reads pages */
   mode: "native" | "myllama";
   steps: ResearchStep[];
@@ -304,6 +305,12 @@ export interface ResearchState {
   notesPath?: string;
   /** budget hit, e.g. "time limit (10 min)" */
   limited?: string;
+  /** what the model calls cost so far (API models; local and subscription calls are free) */
+  spentUsd?: number;
+  maxCostUsd?: number;
+  tokens?: { input: number; output: number };
+  /** the report was written to this canvas document */
+  documentId?: string;
 }
 
 export type NodeRole = "user" | "assistant" | "system" | "summary";

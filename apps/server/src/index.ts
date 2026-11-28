@@ -6,7 +6,11 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import type { AppInfo, ConversationDetail } from "@myllama/core";
 import { handleCheckCitations } from "./citationRoutes.ts";
-import { handleApproval, handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend } from "./chat.ts";
+import { documentChanged, handleApproval, handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend, resolveModel } from "./chat.ts";
+import { ResearchJobs } from "./researchJobs.ts";
+import { mountResearchRoutes } from "./researchRoutes.ts";
+import { fetchPageText } from "./pages.ts";
+import { webSearch } from "@myllama/search";
 import { toolInfos } from "./tools.ts";
 import { DATA_DIR, FILE_NAMES, HOME, Settings, ensureDataDir, readGlobalAgentsMd } from "./config.ts";
 import { handleCompact, handleContext } from "./compactRoutes.ts";
@@ -127,7 +131,35 @@ const ctx = {
   context,
   search: () => searchSettings(settings, secrets),
   researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
+  researchReviewPlan: () => ((settings.data("config") as { research?: { reviewPlan?: unknown } }).research?.reviewPlan ?? false) === true,
+  research: new ResearchJobs({
+    store,
+    documents,
+    dataDir: DATA_DIR,
+    resolve: (ref) => resolveModel(providers, ref),
+    billing: (id) => providers.billingOf(id),
+    options: (ref) => {
+      const o = providers.override(ref);
+      const anthropic = providers.typeOf(ref.slice(0, ref.indexOf(":"))) === "anthropic";
+      return { keepAlive: o?.keepAlive, numCtx: o?.numCtx, temperature: o?.temperature, maxOutputTokens: o?.maxOutputTokens ?? (anthropic ? providers.config.maxOutputTokens : undefined) };
+    },
+    search: async (q, signal) => {
+      const r = await webSearch(q, searchSettings(settings, secrets), { limit: 8, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+      return { provider: r.provider, results: r.results };
+    },
+    fetchPage: (url, signal) => fetchPageText(url, { signal }),
+    budgetBlock: (providerId, projectId) => {
+      const hit = stats
+        .budgets(settings.config.budgets)
+        .find((b) => b.exceeded && (b.scope === "total" || (b.scope === "provider" && b.id === providerId) || (b.scope === "project" && b.id === projectId)));
+      if (!hit) return null;
+      const which = hit.scope === "total" ? "" : `${hit.id} `;
+      return `the ${hit.period === "day" ? "daily" : "monthly"} ${which}budget ($${hit.limitUsd}) is used up`;
+    },
+    documentChanged: (id, versionId, content) => documentChanged({ documents, projectDocs }, id, versionId, content),
+  }),
 };
+void ctx.research.resumeInterrupted();
 
 const app = new Hono();
 app.use("*", loopbackOnly);
@@ -154,6 +186,7 @@ mountUploadRoutes(app, uploads, worker);
 mountLibraryRoutes(app, library, settings);
 mountMcpRoutes(app, { mcp, policies: () => settings.config.toolPolicies });
 mountAgentRoutes(app, store);
+mountResearchRoutes(app, { jobs: ctx.research, store });
 mountSkillRoutes(app, { skills, store, settings, projectExists: (id) => projects.exists(id) });
 app.get("/api/tools", (c) => c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()), library: library.ready() })));
 app.put("/api/tools/:name/policy", async (c) => {

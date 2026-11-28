@@ -222,3 +222,107 @@ describe("page fetching safety", () => {
     expect(htmlToText("<p>a</p><style>x{}</style><p>b</p>").text).toBe("a\nb");
   });
 });
+
+describe("runResearch jobs: checkpoints, resume, budgets", () => {
+  const planOf = (n: number) => JSON.stringify({ subquestions: Array.from({ length: n }, (_, i) => ({ question: `Q${i + 1}`, query: `q${i + 1}` })) });
+  const searchFake: ResearchDeps["search"] = async (q) => ({ provider: "x", results: [{ title: q, url: `https://${q}.test`, snippet: "s" }] });
+  const fetchFake: ResearchDeps["fetchPage"] = async (url) => ({ url, title: "t", text: "body" });
+  async function go(deps: ResearchDeps, extra: Partial<Parameters<typeof runResearch>[0]> = {}, budget = DEFAULT_BUDGET) {
+    const outs: ResearchOut[] = [];
+    for await (const o of runResearch({ question: "Q?", context: [], system: null, mode: "myllama", budget: { ...budget, concurrency: 1 }, ...extra }, deps, new AbortController().signal)) outs.push(o);
+    return outs;
+  }
+  const lastState = (outs: ResearchOut[]) => (outs.filter((o) => o.type === "state").at(-1) as Extract<ResearchOut, { type: "state" }>).state;
+  const lastCheckpoint = (outs: ResearchOut[]) => (outs.filter((o) => o.type === "checkpoint").at(-1) as Extract<ResearchOut, { type: "checkpoint" }>).checkpoint;
+
+  it("pauses after the plan for review, then resumes from the (edited) plan without planning again", async () => {
+    const asked: string[] = [];
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        const last = req.messages.at(-1)!.content;
+        asked.push(isPlan(req.messages) ? "plan" : isReport(req.messages) ? "report" : (/Your part: (.*)/.exec(last)?.[1] ?? "?"));
+        return isPlan(req.messages) ? reply(planOf(2)) : isReport(req.messages) ? reply("Done [1].") : reply("- n [1]");
+      },
+      search: searchFake,
+      fetchPage: fetchFake,
+    };
+    const first = await go(deps, { reviewPlan: true });
+    expect(first.at(-1)).toMatchObject({ type: "done", ok: false, paused: true });
+    expect(lastState(first).status).toBe("awaiting_plan");
+    const cp = lastCheckpoint(first);
+    expect(cp.steps.map((s) => s.question)).toEqual(["Q1", "Q2"]);
+    // the user edits the plan: one question changed, one added
+    cp.steps = [{ question: "Q1 edited", query: "q1e", status: "pending", sources: 0 }, ...cp.steps.slice(1), { question: "Q3", query: "q3", status: "pending", sources: 0 }];
+    cp.results = [null, null, null];
+    asked.length = 0;
+    const second = await go(deps, { checkpoint: cp });
+    expect(asked).toEqual(["Q1 edited", "Q2", "Q3", "report"]);
+    expect(lastState(second).status).toBe("done");
+  });
+
+  it("resumes a stopped run without redoing finished sub-questions", async () => {
+    const asked: string[] = [];
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        asked.push(isPlan(req.messages) ? "plan" : isReport(req.messages) ? "report" : "step");
+        return isPlan(req.messages) ? reply(planOf(3)) : isReport(req.messages) ? reply("R [1][2][3]") : reply("- n [1]");
+      },
+      search: searchFake,
+      fetchPage: fetchFake,
+    };
+    const cp = {
+      steps: [
+        { question: "Q1", query: "q1", status: "done" as const, sources: 1 },
+        { question: "Q2", query: "q2", status: "error" as const, sources: 0, error: "stopped" },
+        { question: "Q3", query: "q3", status: "pending" as const, sources: 0 },
+      ],
+      results: [{ notes: "- old [1]", sources: [{ title: "q1", url: "https://q1.test", snippet: "" }] }, null, null],
+      elapsedMs: 120_000,
+      spentUsd: 0.5,
+      tokens: { input: 100, output: 50 },
+    };
+    const outs = await go(deps, { checkpoint: cp });
+    expect(asked).toEqual(["step", "step", "report"]);
+    const st = lastState(outs);
+    expect(st.status).toBe("done");
+    expect(st.sources).toBe(3);
+    expect(st.tokens).toEqual({ input: 130, output: 65 });
+    expect(st.spentUsd).toBe(0.5);
+    // earlier time counts toward elapsed
+    expect(Date.now() - Date.parse(st.startedAt)).toBeGreaterThanOrEqual(120_000);
+  });
+
+  it("stops gathering at the cost limit, skips the rest, and still writes the report", async () => {
+    const deps: ResearchDeps = {
+      llm: (req) => (isPlan(req.messages) ? reply(planOf(4)) : isReport(req.messages) ? reply("Partial [1].") : reply("- n [1]")),
+      search: searchFake,
+      fetchPage: fetchFake,
+      cost: () => 0.3,
+    };
+    const outs = await go(deps, {}, { ...DEFAULT_BUDGET, maxCostUsd: 0.5 });
+    const st = lastState(outs);
+    // plan 0.30, Q1 0.60 → limit; Q2–Q4 skipped; report written
+    expect(st.steps.map((s) => s.status)).toEqual(["done", "skipped", "skipped", "skipped"]);
+    expect(st.limited).toBe("cost limit ($0.50)");
+    expect(st.status).toBe("done");
+    expect(st.spentUsd).toBeCloseTo(0.9, 6);
+    expect(outs.filter((o) => o.type === "text").length).toBeGreaterThan(0);
+  });
+
+  it("doesn't start, or doesn't write the report, while a Stats budget is used up", async () => {
+    let over: string | null = "monthly budget reached";
+    const deps: ResearchDeps = {
+      llm: (req) => (isPlan(req.messages) ? reply(planOf(1)) : isReport(req.messages) ? reply("R") : reply("- n [1]")),
+      search: searchFake,
+      fetchPage: fetchFake,
+      blocked: () => over,
+    };
+    const a = await go(deps);
+    expect(lastState(a)).toMatchObject({ status: "stopped", limited: "monthly budget reached" });
+    let calls = 0;
+    over = null;
+    const b = await go({ ...deps, blocked: () => (++calls > 2 ? "daily budget reached" : null) });
+    expect(lastState(b)).toMatchObject({ status: "stopped", limited: "daily budget reached" });
+    expect(b.filter((o) => o.type === "text")).toHaveLength(0);
+  });
+});

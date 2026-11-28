@@ -196,6 +196,9 @@ export const api = {
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
   approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
 
+  // ----- deep research jobs (DESIGN.md §5.3)
+  stopResearch: (nodeId: string) => request<{ stopped: boolean }>(`/api/research/${nodeId}/stop`, { method: "POST" }),
+
   // ----- agent mode (DESIGN.md §3.5)
   agentFolder: (path: string) => request<{ cwd: string }>("/api/agent/folder", json("POST", { path })),
   agentChoose: () => request<{ cwd: string | null }>("/api/agent/choose", { method: "POST" }),
@@ -246,10 +249,16 @@ export const api = {
 export type StreamRequest =
   | { kind: "send"; body: SendMessageBody }
   | { kind: "edit"; nodeId: string; body: EditBody }
-  | { kind: "retry"; nodeId: string; body: RetryBody };
+  | { kind: "retry"; nodeId: string; body: RetryBody }
+  /** continue a deep research job (optionally with an edited plan), or follow one that is running */
+  | { kind: "research-resume"; nodeId: string; body: { plan?: Array<{ question: string; query?: string }> } }
+  | { kind: "research-watch"; nodeId: string; body: Record<string, never> };
 
 function streamUrl(req: StreamRequest): string {
-  return req.kind === "send" ? "/api/messages" : `/api/nodes/${req.nodeId}/${req.kind}`;
+  if (req.kind === "send") return "/api/messages";
+  if (req.kind === "research-resume") return `/api/research/${req.nodeId}/resume`;
+  if (req.kind === "research-watch") return `/api/research/${req.nodeId}/watch`;
+  return `/api/nodes/${req.nodeId}/${req.kind}`;
 }
 
 /** POST a chat request and yield its SSE events. */

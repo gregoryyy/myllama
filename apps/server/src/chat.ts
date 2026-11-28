@@ -78,7 +78,8 @@ export const handleApproval = withErrors(async (c) => {
 import { attachmentsOf, assembleContext, skillCommand, compactablePrefix, heuristicTotal, keepsThinking, modelSwitchNote, previousSample, type ContextService } from "./context.ts";
 import type { Projects } from "./projects.ts";
 import { fetchPageText } from "./pages.ts";
-import { runResearch, type ResearchBudget } from "./research.ts";
+import type { ResearchBudget } from "./research.ts";
+import type { ResearchJobs } from "./researchJobs.ts";
 import { activeSearchProvider } from "./search.ts";
 import { queryFrom, sourcesBlock } from "./search.ts";
 import type { Store } from "./db.ts";
@@ -170,6 +171,9 @@ interface Ctx {
   search: () => SearchSettings;
   /** current deep research budget (config.yaml `research:`) */
   researchBudget: () => ResearchBudget;
+  /** pause research runs after planning for the user to edit the plan (config.yaml `research.reviewPlan`) */
+  researchReviewPlan: () => boolean;
+  research: ResearchJobs;
   context: ContextService;
   projects: Projects;
   documents: Documents;
@@ -188,7 +192,7 @@ interface ResolvedModel {
   ref: string;
 }
 
-async function resolveModel(providers: Providers, ref: string): Promise<ResolvedModel> {
+export async function resolveModel(providers: Providers, ref: string): Promise<ResolvedModel> {
   let providerId: string;
   let modelId: string;
   try {
@@ -205,7 +209,7 @@ async function resolveModel(providers: Providers, ref: string): Promise<Resolved
 }
 
 /** Snap the requested (or default) effort to the model's levels; undefined if it has none. */
-function effortFor(providers: Providers, model: ModelInfo, requested: Effort | undefined): Effort | undefined {
+export function effortFor(providers: Providers, model: ModelInfo, requested: Effort | undefined): Effort | undefined {
   return clampEffort(model.capabilities.effortLevels, requested ?? providers.config.defaultEffort);
 }
 
@@ -477,112 +481,33 @@ function streamReply(
       const mode: "native" | "myllama" | null =
         args.webSearch === "native" && modelNative ? "native" : ourSearch ? "myllama" : modelNative ? "native" : null;
       const sourcesLabel = mode === "native" ? (NATIVE_SEARCH_LABEL[providerType ?? ""] ?? "web search") : `research via ${ourSearch}`;
-      const system = messages[0]?.role === "system" ? messages[0].content : null;
+      const system =
+        [prompts.global, prompts.project ? [prompts.project.agents, ...prompts.project.modules.map((m) => m.text)].join("\n\n") : null, prompts.chatSystem]
+          .filter((x): x is string => !!x?.trim())
+          .join("\n\n") || null;
       const history = messages.filter((m) => m.role !== "system").slice(0, -1);
       const question = nodeText(userNode);
 
-      let text = "";
-      let state: ResearchState | null = null;
-      let found: Extract<ContentPart, { type: "sources" }>["results"] = [];
-      const total: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
-      const started = performance.now();
-      let firstTextAt: number | undefined;
-      let stopReason: StopReason = "end";
-      let error: string | undefined;
-
       if (!mode) {
-        stopReason = "error";
-        error = "Deep research needs web search: set up a provider in Settings → Search, or pick a model with its own search.";
-      } else {
-        const runs = runResearch(
-          { question, context: history, system, mode, effort, budget: researchBudget() },
-          {
-            llm: (req, signal) =>
-              rm.provider.chat(
-                {
-                  model: rm.modelId,
-                  messages: req.messages,
-                  effort: effortFor(providers, rm.model, req.effort ?? effort),
-                  nativeWebSearch: req.nativeWebSearch || undefined,
-                  keepAlive: override?.keepAlive,
-                  options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
-                },
-                signal,
-              ),
-            search: async (q, signal) => {
-              const r = await webSearch(q, search(), { limit: 8, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
-              return { provider: r.provider, results: r.results };
-            },
-            fetchPage: (url, signal) => fetchPageText(url, { signal }),
-          },
-          abort.signal,
-        );
-        for await (const out of runs) {
-          if (out.type === "state") {
-            state = out.state;
-            await send({ type: "research", state: out.state });
-          } else if (out.type === "sources") {
-            found = out.sources;
-            await send({ type: "search", status: "done", query: question, provider: sourcesLabel, results: found });
-          } else if (out.type === "text") {
-            firstTextAt ??= performance.now();
-            text += out.text;
-            await send({ type: "text_delta", text: out.text });
-          } else if (out.type === "usage") {
-            total.inputTokens += out.usage.inputTokens;
-            total.outputTokens += out.usage.outputTokens;
-            total.cacheReadTokens = (total.cacheReadTokens ?? 0) + (out.usage.cacheReadTokens ?? 0);
-            store.insertUsage({
-              conversationId: conversation.id,
-              nodeId: assistantNode.id,
-              provider: rm.providerId,
-              modelRef: rm.ref,
-              kind: "research",
-              billing: providers.billingOf(rm.providerId),
-              inputTokens: out.usage.inputTokens,
-              outputTokens: out.usage.outputTokens,
-              reasoningTokens: out.usage.reasoningTokens,
-              cacheReadTokens: out.usage.cacheReadTokens,
-              cacheWriteTokens: out.usage.cacheWriteTokens,
-              contextWindow: rm.model.contextWindow,
-              contextUsedAtSend: out.usage.inputTokens,
-              ttftMs: out.usage.ttftMs,
-              durationMs: out.usage.durationMs,
-              outputTokensPerSec: out.usage.outputTokensPerSec,
-              estimated: out.usage.estimated ?? false,
-            });
-          } else if (out.type === "done") {
-            if (!out.ok) {
-              stopReason = out.error === "stopped" ? "aborted" : "error";
-              error = out.error === "stopped" ? undefined : out.error;
-            }
-            if (out.notes && state) {
-              try {
-                const dir = join(DATA_DIR, "research");
-                mkdirSync(dir, { recursive: true });
-                const file = join(dir, `${assistantNode.id}.md`);
-                writeFileSync(file, out.notes, "utf8");
-                const withNotes: ResearchState = { ...(state as ResearchState), notesPath: file };
-                state = withNotes;
-                await send({ type: "research", state: withNotes });
-              } catch {
-                /* notes are a convenience */
-              }
-            }
-          }
-        }
-        if (abort.signal.aborted) stopReason = "aborted";
+        const error = "Deep research needs web search: set up a provider in Settings → Search, or pick a model with its own search.";
+        await send({ type: "done", stopReason: "error", error });
+        const finished = store.finishNode(assistantNode.id, { content: [], stopReason: "error", error });
+        await send({ type: "final", node: finished, conversation: store.getConversation(conversation.id) ?? conversation });
+        return;
       }
-
-      total.durationMs = Math.round(performance.now() - started);
-      if (firstTextAt !== undefined) total.ttftMs = Math.round(firstTextAt - started);
-      const content: ContentPart[] = [];
-      if (state) content.push({ type: "research", state });
-      if (found.length) content.push({ type: "sources", query: question, provider: sourcesLabel, results: found });
-      if (text) content.push({ type: "text", text });
-      if (error) await send({ type: "done", stopReason, error });
-      const finished = store.finishNode(assistantNode.id, { content, usage: total.outputTokens ? total : undefined, stopReason, error });
-      await send({ type: "final", node: finished, conversation: store.getConversation(conversation.id) ?? conversation });
+      // a background job (researchJobs.ts): it keeps running if this request goes away; this stream
+      // only shows its progress
+      ctx.research.start({
+        conversation,
+        nodeId: assistantNode.id,
+        model: rm,
+        input: { question, context: history, system, mode, effort, budget: researchBudget(), reviewPlan: ctx.researchReviewPlan(), sourcesLabel },
+      });
+      const sub = ctx.research.subscribe(assistantNode.id, (e) => void send(e));
+      if (sub) {
+        await Promise.race([sub.done, new Promise<void>((r) => abort.signal.addEventListener("abort", () => r(), { once: true }))]);
+        sub.unsubscribe();
+      }
       return;
     }
 

@@ -19,7 +19,9 @@ export type ServerEvent =
   /** skills were added, edited or turned on/off */
   | { type: "skills_changed" }
   /** an MCP server started, stopped or changed its tools */
-  | { type: "mcp_changed" };
+  | { type: "mcp_changed" }
+  /** a deep research run made progress or finished */
+  | { type: "research_changed"; conversationId: string; nodeId: string };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

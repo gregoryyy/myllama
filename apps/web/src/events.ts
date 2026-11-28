@@ -11,7 +11,8 @@ export type ServerEvent =
   | { type: "upload_ready"; sha: string }
   | { type: "library_status" }
   | { type: "skills_changed" }
-  | { type: "mcp_changed" };
+  | { type: "mcp_changed" }
+  | { type: "research_changed"; conversationId: string; nodeId: string };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 
