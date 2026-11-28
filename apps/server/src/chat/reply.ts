@@ -47,6 +47,7 @@ import { answerSkillRequest } from "./skillRequests.ts";
 import { openInbox, steerNote, type SteerInbox } from "./steering.ts";
 import { AgentRows, runToolCall, toolsForTurn, type ToolTurn } from "./toolRunner.ts";
 import { docSource, RETRIEVAL_TOOLS, type RetrievalScope } from "../retrieval.ts";
+import { runSubchat } from "./subchat.ts";
 
 export interface ReplyArgs {
   conversation: Conversation;
@@ -144,6 +145,7 @@ class ReplyTurn {
       ...(tools ? { tools } : {}),
       ...(this.agentMode ? { agent: args.conversation.agent } : {}),
       ...(this.pseudo ? { privacy: this.pseudo.parts } : {}),
+      ...(this.retrieval ? { retrieval: { mode: this.retrieval.mode, budget: this.retrieval.budget.limit, pulled: this.retrieval.budget.used } } : {}),
     };
   }
 
@@ -179,7 +181,13 @@ class ReplyTurn {
     const toolDefs = toolsForTurn(
       this.ctx,
       rm,
-      [...(this.args.tools ?? []), ...(this.args.library ? ["library_search"] : []), ...(retrieval ? RETRIEVAL_TOOLS : [])],
+      [
+        ...(this.args.tools ?? []),
+        ...(this.args.library ? ["library_search"] : []),
+        ...(retrieval ? RETRIEVAL_TOOLS : []),
+        // sub-chats for models that run our tool loop (agents have their own sub-agents)
+        ...(retrieval && !AGENT_PROVIDERS.has(this.providerType ?? "") ? ["delegate"] : []),
+      ],
       attachments.length > 0,
       native,
       this.conversation.projectId ?? null,
@@ -205,6 +213,8 @@ class ReplyTurn {
     if (answer.sources) content.push(answer.sources);
     if (answer.thinking) content.push({ type: "thinking", text: answer.thinking });
     content.push(...answer.parts);
+    // what this answer read by handle (the trace shows each step; the total goes with its details)
+    if (this.retrieval) store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));
     // rules on the finished answer: notes shown with it
     const text = answer.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
     for (const firing of await this.ctx.hooks.afterAnswer({ conversation: this.conversation, nodeId: this.assistantNode.id, text })) content.push({ type: "rule", firing });
@@ -228,8 +238,10 @@ class ReplyTurn {
       projectDocs: mode === "eager" ? [] : pinned.map((d) => ({ file: d.file, title: d.title, text: d.text })),
       attachments: mode === "eager" ? [] : attachments,
       attachmentText: (sha) => uploads.text(sha),
+      scratch: { docs: () => this.ctx.scratch.docs(this.conversation.id), text: (id) => this.ctx.scratch.text(this.conversation.id, id) },
     });
-    return source.list().length ? { mode, source, budget: { used: 0, limit: budget } } : null;
+    // lazy and hybrid always get the tools (fetched pages and notes go to the scratch store)
+    return source.list().length || mode !== "eager" ? { mode, source, budget: { used: 0, limit: budget } } : null;
   }
 
   /** The context (DESIGN.md §6.1), compacting first when it would overflow (§6.5). */
@@ -387,6 +399,33 @@ class ReplyTurn {
         return;
       }
       yield* masked({ ...req, messages: v.messages }, sig);
+    };
+    // sub-chats (M21): a helper with its own context, the same model and masking, the tools that run
+    // without asking (no approvals inside a helper), and a reading budget of its own
+    const SUB_TOOLS = new Set([...RETRIEVAL_TOOLS, "library_search", "web_search", "web_fetch", "calculator", "read_attachment"]);
+    tools.delegate = async (task, sig) => {
+      const subDefs = t.toolDefs.filter((d) => SUB_TOOLS.has(d.name) && (providers.config.toolPolicies[d.name] ?? "auto") === "auto");
+      const sub: ToolTurn = {
+        ...tools,
+        toolDefs: subDefs,
+        writer: { parts: [] } as unknown as ToolTurn["writer"],
+        send: async () => undefined,
+        delegate: undefined,
+        retrieval: this.retrieval ? { ...this.retrieval, budget: { used: 0, limit: this.retrieval.budget.limit } } : undefined,
+      };
+      return runSubchat({
+        chat: modelChat,
+        request: { model: rm.modelId, effort: args.effort, keepAlive: override?.keepAlive, options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens } },
+        task,
+        toolDefs: subDefs,
+        runTool: async (call) => {
+          const out = await runToolCall(sub, call);
+          const row = sub.writer.parts.findLast((p) => p.type === "tool_call" && p.call.id === call.id);
+          return { ...out, summary: row?.type === "tool_call" ? row.call.summary : undefined };
+        },
+        signal: sig,
+        onUsage: (u) => store.insertUsage(usageEvent({ ...usageBase, kind: "tool_loop" }, u)),
+      });
     };
     const billing = providers.billingOf(rm.providerId);
     const usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: rm.providerId, modelRef: rm.ref, billing, contextWindow: rm.model.contextWindow };

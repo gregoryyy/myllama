@@ -20,6 +20,7 @@ import { Providers } from "./providers.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
 import { Stats } from "./stats.ts";
+import { Scratch } from "./scratch.ts";
 import { Uploads } from "./uploads.ts";
 import { Worker } from "./worker.ts";
 
@@ -58,6 +59,7 @@ const kernel = {
   uploads: new Uploads(store.db, DATA_DIR, worker),
   hooks: new HookBus(),
   services: new ServiceRegistry(),
+  scratch: new Scratch(store.db),
 } as Kernel;
 
 const app = new Hono();

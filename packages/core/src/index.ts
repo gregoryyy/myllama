@@ -524,6 +524,8 @@ export interface ReplyParams {
   agent?: AgentSettings | null;
   /** what was hidden from an online model */
   privacy?: { names: boolean; mask: boolean };
+  /** how documents reached the model, and what this answer read by handle (M21) */
+  retrieval?: { mode: RetrievalMode; budget: number; pulled: number };
 }
 
 export interface Conversation {

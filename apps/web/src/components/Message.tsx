@@ -24,6 +24,7 @@ import {
 } from "./icons.tsx";
 import { AttachmentChip } from "./Attachments.tsx";
 import { ToolCallRow } from "./Tools.tsx";
+import { RetrievalTrace } from "./RetrievalTrace.tsx";
 import { CitationPanel, VerdictBadge, citationSources, worstBySource } from "./Citations.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ResearchCard, type ResearchActions } from "./ResearchCard.tsx";
@@ -383,6 +384,8 @@ interface AssistantProps {
   toolCalls?: ToolCallRecord[];
   /** rules that fired while answering (rules.yaml…) */
   rules?: RuleFiring[];
+  /** the question this answers (for the retrieval trace) */
+  question?: string;
   /** messages you added while it was written (steering), with where in the text the model took them */
   steers?: SteerMark[];
   /** a call waiting for your approval */
@@ -737,6 +740,7 @@ export function AssistantMessage(p: AssistantProps) {
               <IconBranch size={15} />
             </ActionButton>
           )}
+          <RetrievalTrace calls={p.toolCalls} question={p.question} params={p.params} />
           <ReplyDetails modelRef={p.modelRef} params={p.params} usage={p.usage} calls={p.calls} models={p.models}>
             {stats(p.modelRef, p.usage, p.stopReason)}
             {p.calls && p.calls.costUsd > 0 ? ` · ${formatUsd(p.calls.costUsd)}` : ""}

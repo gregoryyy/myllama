@@ -5,7 +5,7 @@
 import { estimateTokens, type AttachmentRef, type RetrievalMode } from "@myllama/core";
 import { selectPages, type BuiltIn, type ToolContext, type ToolResult } from "./tools.ts";
 
-export const RETRIEVAL_TOOLS = ["list_documents", "outline", "read_section", "read_pages"];
+export const RETRIEVAL_TOOLS = ["list_documents", "outline", "read_section", "read_pages", "save_note", "search_scratch"];
 
 /** Below this many tokens a document goes into the prompt whole in hybrid mode. */
 export const HYBRID_INLINE = 2000;
@@ -253,6 +253,8 @@ export function docSource(d: {
   projectDocs: Array<{ file: string; title: string; text: string }>;
   attachments: AttachmentRef[];
   attachmentText: (sha: string) => string | null;
+  /** the chat's scratch store (read fresh each time: the model adds to it while answering) */
+  scratch?: { docs: () => DocRef[]; text: (id: number) => string | null };
 }): DocSource {
   let cache: DocRef[] | null = null;
   const rootName = (root: string) => d.library?.roots().find((r) => r.path === root)?.name ?? root.split("/").filter(Boolean).pop() ?? root;
@@ -263,9 +265,10 @@ export function docSource(d: {
         ...d.projectDocs.map((p) => ({ id: `doc:${p.file}`, title: p.title, where: "project documents", tokens: estimateTokens(p.text) })),
         ...(d.library?.docList() ?? []).map((f) => ({ id: `lib:${f.id}`, title: f.rel, where: `library · ${rootName(f.root)}`, tokens: f.tokens, pages: f.pages })),
       ];
-      return cache;
+      return [...cache, ...(d.scratch?.docs() ?? [])];
     },
     text(id) {
+      if (id.startsWith("scratch:")) return d.scratch?.text(Number(id.slice(8))) ?? null;
       if (id.startsWith("lib:")) return d.library?.fileText(Number(id.slice(4))) ?? null;
       if (id.startsWith("doc:")) return d.projectDocs.find((p) => `doc:${p.file}` === id)?.text ?? null;
       if (id.startsWith("att:")) {

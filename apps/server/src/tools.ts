@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { AttachmentRef, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";
 import type { Skills } from "./skills.ts";
+import { pageExcerpt } from "./scratch.ts";
 
 export interface ToolContext {
   signal: AbortSignal;
@@ -18,6 +19,12 @@ export interface ToolContext {
   skills?: Skills;
   /** the chat's project (its own skills) */
   projectId?: string | null;
+  /** the chat this call belongs to */
+  conversationId?: string;
+  /** keep something in the chat's scratch store (M21); returns its id and size */
+  saveScratch?: (item: { kind: "page" | "note" | "result"; title: string; text: string; source?: string | null }) => { id: number; tokens: number };
+  /** hand a step to a helper with its own context (M21 sub-chats) */
+  delegate?: (task: string, signal: AbortSignal) => Promise<{ text: string; steps: string[] }>;
   /** documents to read by handle, and the turn's reading budget (M21) */
   retrieval?: import("./retrieval.ts").RetrievalScope;
   /** a skill was loaded (usage tracking) */
@@ -229,7 +236,13 @@ export const BUILT_IN: BuiltIn[] = [
       } catch {
         /* keep */
       }
-      return { content: `# ${page.title || page.url}\n${page.url}\n\n${page.text}`, summary: `Read ${host}${page.title ? ` (“${page.title.slice(0, 60)}”)` : ""}` };
+      const summary = `Read ${host}${page.title ? ` (“${page.title.slice(0, 60)}”)` : ""}`;
+      // reading by handle (M21): the page goes to the scratch store, the model gets its start and a handle
+      if (ctx.retrieval && ctx.retrieval.mode !== "eager" && ctx.saveScratch) {
+        const saved = ctx.saveScratch({ kind: "page", title: page.title || host, text: page.text, source: page.url });
+        return { content: pageExcerpt(page, saved.id, saved.tokens), summary: `${summary} · kept as scratch:${saved.id}` };
+      }
+      return { content: `# ${page.title || page.url}\n${page.url}\n\n${page.text}`, summary };
     },
   },
   {

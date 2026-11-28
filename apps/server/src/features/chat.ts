@@ -51,6 +51,7 @@ export function chatFeature(): Feature {
         skills: k.skills,
         mcp: k.mcp,
         hooks,
+        scratch: k.scratch,
         privacy,
         context: k.context,
         research: k.research,

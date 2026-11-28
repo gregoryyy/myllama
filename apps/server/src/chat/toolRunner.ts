@@ -47,6 +47,8 @@ export interface ToolTurn {
   sources: WebSource[];
   /** documents to read by handle and the reading budget (M21) */
   retrieval?: RetrievalScope;
+  /** hand a step to a helper chat (M21) */
+  delegate?: (task: string, signal: AbortSignal) => Promise<{ text: string; steps: string[] }>;
 }
 
 /** Run one tool call: policy, approval, the tool, and its row in the answer. Returns what the model gets. */
@@ -99,6 +101,9 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         onSkill: (name) => ctx.store.skillUsed(name),
         sources: t.sources,
         retrieval: t.retrieval,
+        delegate: t.delegate,
+        conversationId: t.conversation.id,
+        saveScratch: (item) => ctx.scratch.save(t.conversation.id, item),
       });
       if (out.pulled) rec.pulled = out.pulled;
     } catch (err) {

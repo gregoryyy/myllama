@@ -1,6 +1,7 @@
 // What a chat turn works with: the services it needs (ChatCtx) and the model it runs on.
 import { clampEffort, parseModelRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
 import type { HookBus } from "../kernel/hooks.ts";
+import type { Scratch } from "../scratch.ts";
 import type { SearchSettings } from "@myllama/search";
 import type { ContextService } from "../context.ts";
 import type { Store } from "../db.ts";
@@ -45,6 +46,8 @@ export interface ChatCtx {
   mcp: Mcp;
   /** where features step into a turn (DESIGN.md §10.2) */
   hooks: HookBus;
+  /** each chat's scratch store (M21) */
+  scratch: Scratch;
 }
 
 export interface ResolvedModel {

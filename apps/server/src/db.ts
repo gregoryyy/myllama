@@ -271,6 +271,21 @@ const MIGRATIONS: string[] = [
   ALTER TABLE nodes ADD COLUMN kept INTEGER;
   ALTER TABLE conversations ADD COLUMN retrieval TEXT;
   `,
+  // v22 (M21): a chat's scratch store (fetched pages, notes), outside the context until read
+  `
+  CREATE TABLE scratch (
+    id INTEGER PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source TEXT,
+    text TEXT NOT NULL,
+    tokens INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX scratch_conversation ON scratch (conversation_id);
+  CREATE VIRTUAL TABLE scratch_fts USING fts5(title, text, tokenize = 'unicode61 remove_diacritics 2');
+  `,
 ];
 
 export function newId(): string {
