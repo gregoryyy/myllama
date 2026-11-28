@@ -1179,7 +1179,6 @@ All built and verified against their "done when" (see each section's *As built* 
 | Privacy: pseudonymized names and masked identifiers for online models | §5.5a |
 | Privacy: separate per-chat switches for names and identifiers (migration v16), project defaults for both | §5.5a |
 | Mistral: the API (`mistral`) and the Vibe subscription (`vibe`), with myllama's tools over Vibe's agent socket | §3.4a, §3.5 |
-| Project page: opens on the project's chats; settings on their own page (`/p/:id/settings`) | §6.3 |
 | Refactor: the chat module split into `chat/`, shared helpers, the chat view split into hooks | §2.3 |
 | Projects open on their chats; settings on their own page (`/p/:id/settings`) | §6.3 |
 | Library on or off per chat and per project; each answer records its model and parameters | §5.4 |
