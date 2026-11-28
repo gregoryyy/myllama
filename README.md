@@ -259,8 +259,11 @@ What a model is sent, in this order (stable parts first, so prompt caching keeps
 5. web sources, then the history and your message
 
 **Projects** group chats under shared instructions: **+** next to Projects in the sidebar. A project
-page sets the model and effort for new chats, edits `AGENTS.md`, and manages **modules**: optional
-prompt pieces you drag to reorder and switch on or off. A module's frontmatter can limit it to some
+opens on its chats, newest first (with a search box once there are more than 8), and a line saying
+what new chats start with. **Settings** on that page (also opened for a new project and from a chat's
+project menu) sets the name, the model, effort and privacy switches for new chats, edits `AGENTS.md`,
+holds the project's documents, and manages **modules**: optional prompt pieces you drag to reorder and
+switch on or off. A module's frontmatter can limit it to some
 models (`when: ollama:*`). Prompts may use `{{date}}`, `{{project.name}}` and `{{user.name}}`; HTML
 comments are notes for you and are not sent. Move a chat into or out of a project from its header.
 Deleting a project moves its folder to `~/.myllama/.trash/`; its chats stay.
@@ -361,7 +364,8 @@ The composer's **Tools** menu has a switch each for **Web search**, the **Librar
 **Calculator**, so there is one place for everything the model can draw on. Each tool's calls can
 *run* right away, *ask first* (Allow / Deny in the answer), or be *off*; you set this in the same
 menu. Every call shows in the answer, and you can expand it to see what the model got back. An
-answer stops calling tools after 8 rounds and then answers from what it has. Claude on the
+answer stops calling tools after 8 rounds and then answers from what it has. Click an answer's stats line (model · tokens) to see how it was made: model and provider, effort,
+temperature, context window, web search, library, the tools offered, agent folder and masking. Claude on the
 subscription calls them through an in-process MCP server, Codex through a loopback MCP endpoint for
 the answer.
 
@@ -422,7 +426,7 @@ mcpServers:
 Names you list, and identifiers such as email addresses and phone numbers, are replaced by
 placeholders before a chat's text goes to an online model, and turned back in the answer. The
 **Mask** menu in the chat header has a switch for each, **Names** and **Identifiers**, per chat; the
-project page sets them for a project's new chats. Both are off by default.
+project's settings page sets them for its new chats. Both are off by default.
 
 - **The list** is `~/.myllama/pseudonyms.yaml`, edited in Settings → Privacy or by hand. Each name has
   other forms it is written in ("Anna", "Frau Schmidt") and a kind (person, organization, place,
@@ -465,7 +469,9 @@ text file in it is read where it is, nothing is copied, using the same extractio
   Changing the embedding model rebuilds the index.
 - **Search:** both rankings are fused (reciprocal rank fusion). *Try a search* on the page shows what
   a model would get, with each passage's keyword and meaning rank.
-- **In a chat:** turn on **Library** in the Tools menu. Models that call tools search the library
+- **In a chat:** turn on **Library** in the Tools menu; it is remembered for that chat. A project's
+  settings choose whether its new chats start with it on (outside projects it starts off). Models
+  that call tools search the library
   themselves (`library_search`). Others, including Claude on the subscription, get the best passages
   with your message. Either way, citations like [2] say "report.pdf, p. 3", and clicking one opens
   the file's text at that page. **Show in Finder** opens the file itself.

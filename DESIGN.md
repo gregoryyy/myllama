@@ -578,7 +578,14 @@ injected passages ("Library context") for others. Library sources link to an in-
 
 *Composer (M9):* the Web, Library and Calculator switches share one Tools menu. Web search has one
 switch and a "how" choice (provider's own search / model calls web tools / search first), limited to
-what the selected model supports.
+what the selected model supports. *Revised:* the Library switch is the chat's setting
+(`conversations.library`, migration v17; NULL takes `project.yaml` `library`, off outside projects),
+decided on the server (`chatLibrary`, never with nothing indexed); the other switches stay per browser.
+
+*Answer details:* each assistant node stores how it was made (`nodes.params`, migration v17,
+`ReplyParams`): provider kind, effort, temperature, context window, max output, web search mode,
+library, research, the tools offered, agent folder and approvals, and what was masked. Clicking an
+answer's stats line shows them with its usage.
 
 ### 5.5 Tool runtime and MCP
 
@@ -631,7 +638,7 @@ rows show real names. Names are suggested by a local model only (`POST /api/pseu
 and files an agent (Claude Code, Codex, Vibe) reads itself.
 
 In the chat header the **Mask** menu holds both switches, **Names** and **Identifiers**, each falling
-back to the project's default (the project page sets `pseudonymize` and `mask` for new chats); the
+back to the project's default (the project's settings page sets `pseudonymize` and `mask` for new chats); the
 button reads Mask, Names masked, IDs masked or Masked, and is highlighted only when an online model
 is chosen and something would be replaced.
 
@@ -796,6 +803,14 @@ A project is a folder:
 - The UI edits these files directly in the markdown editor (§7.1), with a live token count per
   module, drag to reorder, and an enable toggle. External edits are picked up by the file watcher.
 - Chats belong to at most one project; the project's defaults apply to new chats in it.
+
+*As built (project page, after M12):* `/p/:id` opens on the project's chats, newest first, with a
+search box once there are more than 8, a line saying what new chats start with (model, effort, the
+privacy switches; it links to the settings) and **New chat**. `/p/:id/settings` holds the name and
+description, defaults for new chats (model, effort, mask names, mask identifiers), the prompts
+(`AGENTS.md` and modules in the editor), project documents and **Delete project** (the folder moves to
+`~/.myllama/.trash/`; its chats stay, outside the project). A new project and the chat header's
+project menu open the settings; the sidebar opens the chats.
 
 ### 6.4 Skills
 
@@ -1164,7 +1179,10 @@ All built and verified against their "done when" (see each section's *As built* 
 | Privacy: pseudonymized names and masked identifiers for online models | §5.5a |
 | Privacy: separate per-chat switches for names and identifiers (migration v16), project defaults for both | §5.5a |
 | Mistral: the API (`mistral`) and the Vibe subscription (`vibe`), with myllama's tools over Vibe's agent socket | §3.4a, §3.5 |
+| Project page: opens on the project's chats; settings on their own page (`/p/:id/settings`) | §6.3 |
 | Refactor: the chat module split into `chat/`, shared helpers, the chat view split into hooks | §2.3 |
+| Projects open on their chats; settings on their own page (`/p/:id/settings`) | §6.3 |
+| Library on or off per chat and per project; each answer records its model and parameters | §5.4 |
 
 ---
 
