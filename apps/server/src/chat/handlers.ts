@@ -5,6 +5,7 @@
 //   POST /api/nodes/:id/branch    a new chat sharing the history up to a node
 //   PATCH /api/conversations/:id  title, active leaf, project, prompt, documents, agent, privacy (names, masking), library
 //   POST /api/tool-approvals/:id  your answer to an "ask" tool call
+//   POST /api/nodes/:id/steer     a message for an answer that is still being written (steering.ts)
 import type { Context } from "hono";
 import { z } from "zod";
 import { EFFORTS, NATIVE_SEARCH_LABEL, type ChatMessage, type ContentPart, type Conversation, type Effort, type MessageNode, type WebSearchMode } from "@myllama/core";
@@ -14,6 +15,7 @@ import { answerApproval } from "../tools.ts";
 import { HttpError, liveConversation, parse, visibleNode, withErrors } from "./http.ts";
 import { chatLibrary, effortFor, nodeEffort, resolveModel, type ChatCtx } from "./models.ts";
 import { streamReply } from "./reply.ts";
+import { steerAnswer } from "./steering.ts";
 
 const EffortField = z.enum(EFFORTS).optional();
 const WebSearchField = z.union([z.boolean(), z.literal("native")]).optional();
@@ -48,6 +50,7 @@ const EditBody = z.object({ ...ReplyOptions, conversationId: z.string(), text: z
 const RetryBody = z.object({ ...ReplyOptions, conversationId: z.string(), modelRef: z.string().min(3).optional() });
 const BranchBody = z.object({ conversationId: z.string() });
 const ApprovalBody = z.object({ approve: z.boolean() });
+const SteerBody = z.object({ text: z.string().trim().min(1).max(100_000) });
 const PatchConversation = z
   .object({
     title: z.string().min(1).max(200).optional(),
@@ -191,4 +194,13 @@ export const handlePatchConversation = withErrors<ChatCtx>(async (c, { store, pr
 export const handleApproval = withErrors<ChatCtx>(async (c) => {
   const body = await parse(c, ApprovalBody);
   return answerApproval(c.req.param("id")!, body.approve) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
+});
+
+/** A message for a running answer: it joins that answer (or its research job) instead of waiting. */
+export const handleSteer = withErrors<ChatCtx>(async (c, ctx) => {
+  const { text } = await parse(c, SteerBody);
+  const id = c.req.param("id")!;
+  if (steerAnswer(id, text)) return c.json({ ok: true, to: "answer" });
+  if (ctx.research.steer(id, text)) return c.json({ ok: true, to: "research" });
+  return c.json({ error: "that answer isn't running any more" }, 409);
 });

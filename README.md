@@ -563,6 +563,11 @@ config.example      sample ~/.myllama files
 - **Retry** adds a new version of the answer; the ⌄ next to it retries with another model. Neither
   changes the composer's model.
 - Switching to another version shows that version's most recent continuation.
+- **While an answer runs**, Enter **queues** what you type (it goes out when the answer finishes;
+  after a stop the queue waits) and ⌘↵ **steers** the running answer: the model gets the message at
+  its next step (after a tool call, between tool rounds, or when it would stop; Claude through its
+  hooks, Codex and Vibe after their current run) and continues the same answer, where it shows as
+  "You added …". Deep research takes it into the remaining steps and the report.
 - **Star** (☆ under an answer) bookmarks it. **Starred** in the sidebar lists your starred answers
   with their question and chat; opening one jumps to it, switching to its version if needed.
 - **Branch** opens a new chat whose history is the conversation up to that answer. The history is
@@ -578,7 +583,7 @@ config.example      sample ~/.myllama files
   simple but drops the model's previous reasoning.
 - The OpenAI models endpoint reports no context window; set `contextWindow` in Settings → Models if
   you need it.
-- Only one answer streams at a time.
+- Only one answer streams at a time (messages written meanwhile are queued or steer it).
 - Chat titles are the first line of the first message (model-generated titles come later).
 - Ollama's context length is whatever Ollama loads the model with unless `numCtx` is set in
   `models.yaml`. The meter learns it from Ollama once the model has been loaded.

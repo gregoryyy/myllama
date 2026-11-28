@@ -109,6 +109,9 @@ export const api = {
   starNode: (nodeId: string, starred: boolean) =>
     request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
   starred: () => request<StarredAnswer[]>("/api/starred"),
+  /** a message for an answer that is still running (steering) */
+  steer: (nodeId: string, text: string) =>
+    request<{ ok: true; to: "answer" | "research" }>(`/api/nodes/${nodeId}/steer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }),
   branch: (nodeId: string, body: BranchBody) =>
     request<Conversation>(`/api/nodes/${nodeId}/branch`, {
       method: "POST",

@@ -6,7 +6,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import type { AppInfo, ConversationDetail } from "@myllama/core";
 import { handleCheckCitations } from "./citationRoutes.ts";
-import { handleApproval, handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend, resolveModel } from "./chat/index.ts";
+import { handleApproval, handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend, handleSteer, resolveModel } from "./chat/index.ts";
 import { documentChanged } from "./documentRoutes.ts";
 import { ResearchJobs } from "./researchJobs.ts";
 import { mountResearchRoutes } from "./researchRoutes.ts";
@@ -257,6 +257,7 @@ app.post("/api/messages", (c) => handleSend(c, ctx));
 app.post("/api/nodes/:id/edit", (c) => handleEdit(c, ctx));
 app.post("/api/nodes/:id/retry", (c) => handleRetry(c, ctx));
 app.post("/api/nodes/:id/branch", (c) => handleBranch(c, ctx));
+app.post("/api/nodes/:id/steer", (c) => handleSteer(c, ctx));
 app.post("/api/nodes/:id/check-citations", (c) => handleCheckCitations(c, ctx));
 
 app.all("/api/*", (c) => c.json({ error: "not found" }, 404));

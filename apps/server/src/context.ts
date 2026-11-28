@@ -185,7 +185,10 @@ export function assistantText(n: MessageNode): string {
   let out = "";
   for (const p of n.content) {
     if (p.type === "text") out += p.text;
-    else if (p.type === "tool_call") {
+    else if (p.type === "steer") {
+      // what the user added while this answer was written stays part of the conversation
+      out += `${out && !out.endsWith("\n") ? "\n" : ""}[The user added while this answer was written: ${p.text}]\n`;
+    } else if (p.type === "tool_call") {
       // the call is remembered, not its full result (which can be long)
       out += `${out && !out.endsWith("\n") ? "\n" : ""}[Tool: ${p.call.summary ?? p.call.name}${p.call.status === "denied" ? " (declined)" : p.call.status === "error" ? " (failed)" : ""}]\n`;
     } else if (p.type === "document") {

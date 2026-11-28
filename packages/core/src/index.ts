@@ -124,6 +124,12 @@ export interface ChatRequest {
    * adapter offers them to the agent and calls `run` (which handles approval and the UI).
    */
   hostTools?: HostTools;
+  /**
+   * Messages sent while this answer runs (steering), for adapters that can hand them to the model
+   * mid-turn (Claude Code: after a tool call, or when it would stop). `take` empties the inbox and
+   * returns the notes to give the model; anything left is handled by the caller between rounds.
+   */
+  steer?: { take(): string[] };
   /** agent mode (DESIGN.md §3.5): the agent's own tools work in a folder, each risky call approved */
   agent?: AgentRequest;
 }
@@ -228,7 +234,9 @@ export type ContentPart =
   /** a file attached to a user message (DESIGN.md §5.1) */
   | { type: "attachment"; file: AttachmentRef }
   /** a tool the model called while answering (DESIGN.md §5.5) */
-  | { type: "tool_call"; call: ToolCallRecord };
+  | { type: "tool_call"; call: ToolCallRecord }
+  /** a message you sent while this answer was being written, which it took into account (steering) */
+  | { type: "steer"; text: string };
 
 export interface ToolCallRecord {
   id: string;
@@ -316,6 +324,8 @@ export interface ResearchState {
   tokens?: { input: number; output: number };
   /** the report was written to this canvas document */
   documentId?: string;
+  /** what you added while it ran (steering); used by the steps after it and the report */
+  added?: string[];
 }
 
 export type NodeRole = "user" | "assistant" | "system" | "summary";
@@ -501,6 +511,8 @@ export type ServerChatEvent =
   | { type: "tool"; call: ToolCallRecord; approval?: { id: string } }
   /** the history is being compacted before this answer (auto compaction) */
   | { type: "compaction"; status: "running" | "done" | "error"; node?: MessageNode; error?: string }
+  /** a steering message reached the model (POST /api/nodes/:id/steer) */
+  | { type: "steered"; text: string }
   | Exclude<ChatEvent, { type: "search" | "provider_state" | "tool_call" | "turn_raw" }>
   | { type: "final"; node: MessageNode; conversation: Conversation };
 

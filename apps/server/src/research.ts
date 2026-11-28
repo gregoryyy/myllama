@@ -84,6 +84,8 @@ export interface ResearchDeps {
   cost?(usage: Usage): number | null;
   /** a spending limit outside the run (Stats budgets) is reached: its description */
   blocked?(): string | null;
+  /** what the user added while the run goes on (steering), oldest first */
+  added?(): string[];
 }
 
 export type ResearchOut =
@@ -185,6 +187,12 @@ async function pool<T>(items: T[], limit: number, fn: (item: T, i: number) => Pr
 }
 
 // ---------------------------------------------------------------- runner
+
+/** What the user added while the research ran, for the prompts of the steps after it. */
+function addedNote(deps: ResearchDeps): string {
+  const added = deps.added?.() ?? [];
+  return added.length ? `While the research ran, the user added (take this into account):\n${added.map((a) => `- ${a}`).join("\n")}\n\n` : "";
+}
 
 export async function* runResearch(input: ResearchInput, deps: ResearchDeps, outerSignal: AbortSignal): AsyncGenerator<ResearchOut> {
   const now = input.now ?? (() => new Date());
@@ -399,6 +407,7 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
               role: "user",
               content:
                 `The overall question: "${input.question}".\nYour part: ${step.question}\n\n` +
+                addedNote(deps) +
                 `From the sources above only, write concise research notes: bullet points of facts (keep numbers and dates), ` +
                 `each citing its source as [n]. Note disagreements and what the sources don't cover. At most 250 words.`,
             },
@@ -466,7 +475,7 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
       role: "user",
       content:
         (ctx ? `Conversation so far:\n${ctx}\n\n` : "") +
-        `Question: ${input.question}\n\nResearch notes:\n\n${notes}\n\nSources:\n${sourceList}\n\n` +
+        `Question: ${input.question}\n\n${addedNote(deps)}Research notes:\n\n${notes}\n\nSources:\n${sourceList}\n\n` +
         `Write the report in Markdown. Start with a short direct answer (one paragraph, no heading), then sections with ` +
         `"## " headings for the details, then "## Open questions" if the notes leave gaps or disagree. Use only the notes. ` +
         `Cite with the source numbers from the Sources list in square brackets, like [3] or [1][4]` +

@@ -42,6 +42,12 @@ interface Props {
   tools?: ReactNode;
   /** skills for `/skill name` (suggested while typing it) */
   skills?: Array<{ name: string; description: string }>;
+  /** while an answer runs: send the text after it (Enter) */
+  onQueue?: () => void;
+  /** while an answer runs: add the text to it (⌘/Ctrl+Enter) */
+  onSteer?: () => void;
+  /** messages waiting (queued, steering), shown above the box */
+  queued?: ReactNode;
 }
 
 /** `/`, `/sk…`, `/skill par…` at the start: the part of a skill name typed so far */
@@ -65,10 +71,18 @@ export function Composer(p: Props) {
     ref.current?.focus();
   }, [p.autoFocusKey]);
 
-  const submit = () => {
-    if (p.streaming || !p.canSend || (!p.value.trim() && !p.hasAttachments)) return;
+  const submit = (steer = false) => {
+    if (p.streaming) {
+      // while an answer runs, Enter queues the message and ⌘/Ctrl+Enter adds it to the answer
+      if (!p.value.trim()) return;
+      if (steer && p.onSteer) p.onSteer();
+      else p.onQueue?.();
+      return;
+    }
+    if (!p.canSend || (!p.value.trim() && !p.hasAttachments)) return;
     p.onSend();
   };
+  const typingWhileBusy = p.streaming && !!p.value.trim();
 
   const sq = p.skills?.length ? skillQuery(p.value) : null;
   const matches =
@@ -91,6 +105,7 @@ export function Composer(p: Props) {
     <div className="relative w-full">
       {p.overlay}
       {p.notice}
+      {p.queued}
       {showSkills && (
         <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
           <div className="px-2 py-1 text-xs text-neutral-500">Use a skill for this message</div>
@@ -157,11 +172,11 @@ export function Composer(p: Props) {
             }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              submit();
+              submit(e.metaKey || e.ctrlKey);
             }
           }}
           rows={1}
-          placeholder={p.placeholder ?? "Send a message"}
+          placeholder={p.streaming ? "Write the next message: Enter queues it, ⌘↵ steers the running answer" : (p.placeholder ?? "Send a message")}
           className="block max-h-[40vh] w-full resize-none bg-transparent px-3 py-2 leading-6 outline-none placeholder:text-neutral-400"
         />
         <div className="flex items-center gap-1 pt-1">
@@ -225,6 +240,26 @@ export function Composer(p: Props) {
           })()}
           <div className="flex-1" />
           {p.meter}
+          {typingWhileBusy && p.onSteer && (
+            <button
+              type="button"
+              onClick={() => submit(true)}
+              title="Add this to the running answer (⌘↵): the model takes it at its next step"
+              className="rounded-full px-3 py-1.5 text-sm text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
+            >
+              Steer
+            </button>
+          )}
+          {typingWhileBusy && p.onQueue && (
+            <button
+              type="button"
+              onClick={() => submit(false)}
+              title="Send this after the running answer (Enter)"
+              className="rounded-full px-3 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            >
+              Queue
+            </button>
+          )}
           {p.streaming ? (
             <button
               type="button"

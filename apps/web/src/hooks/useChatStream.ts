@@ -26,6 +26,8 @@ export interface Live {
   compacting?: boolean;
   tools?: ToolCallRecord[];
   approval?: { id: string; callId: string } | null;
+  /** messages you added while it ran, which it took (steering), at the text length then */
+  steers?: Array<{ text: string; at: number }>;
 }
 
 export function useChatStream(o: {
@@ -35,8 +37,14 @@ export function useChatStream(o: {
   setLiveDocs: Dispatch<SetStateAction<Record<string, LiveDoc>>>;
   /** bring a document to the front of the canvas */
   showDoc: (id: string) => void;
+  /** the running answer took a steering message */
+  onSteered?: (text: string) => void;
 }) {
   const { conversationId, setActionError, setDraft, setLiveDocs, showDoc } = o;
+  const onSteered = useRef(o.onSteered);
+  onSteered.current = o.onSteered;
+  /** how the last run ended (the message queue moves on only after one that finished) */
+  const [lastOutcome, setLastOutcome] = useState<"done" | "aborted" | "error" | null>(null);
   const qc = useQueryClient();
   const { patchDetail, upsertNode, touchList } = useChatCache();
   const [pendingUser, setPendingUser] = useState<{ conversationId: string | null; text: string } | null>(null);
@@ -81,6 +89,7 @@ export function useChatStream(o: {
     setActionError(null);
     if (opts.optimisticText !== undefined) setPendingUser({ conversationId, text: opts.optimisticText });
     let convId = conversationId;
+    let outcome: "done" | "aborted" | "error" = "done";
 
     try {
       for await (const ev of streamChat(req, ac.signal)) {
@@ -169,8 +178,15 @@ export function useChatStream(o: {
           case "usage":
             setLive((l) => (l ? { ...l, usage: ev.usage } : l));
             break;
+          case "steered":
+            flush();
+            setLive((l) => (l ? { ...l, steers: [...(l.steers ?? []), { text: ev.text, at: l.text.length }] } : l));
+            onSteered.current?.(ev.text);
+            break;
           case "done":
             flush();
+            if (ev.stopReason === "error") outcome = "error";
+            else if (ev.stopReason === "aborted") outcome = "aborted";
             break;
           case "final":
             upsertNode(convId!, ev.node, true);
@@ -182,6 +198,7 @@ export function useChatStream(o: {
         }
       }
     } catch (err) {
+      outcome = ac.signal.aborted ? "aborted" : "error";
       if (ac.signal.aborted) {
         // the server saves the partial answer; reload it
         flush();
@@ -194,6 +211,7 @@ export function useChatStream(o: {
       if (convId) await qc.invalidateQueries({ queryKey: ["conversation", convId] });
     } finally {
       abortRef.current = null;
+      setLastOutcome(outcome);
       setBusy(false);
       setPendingUser(null);
       setLive(null);
@@ -210,5 +228,5 @@ export function useChatStream(o: {
     abortRef.current?.abort();
   };
 
-  return { run, stop, live, setLive, liveHere, busy, pendingUser };
+  return { run, stop, live, setLive, liveHere, busy, pendingUser, lastOutcome };
 }

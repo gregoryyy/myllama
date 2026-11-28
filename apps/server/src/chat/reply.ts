@@ -42,6 +42,7 @@ import { addUsage, usageEvent } from "../usage.ts";
 import { AGENT_PROVIDERS, MAX_TOOL_ROUNDS, type ChatCtx, type ResolvedModel } from "./models.ts";
 import { presearch, type SourcesPart } from "./presearch.ts";
 import { answerSkillRequest } from "./skillRequests.ts";
+import { openInbox, steerNote, type SteerInbox } from "./steering.ts";
 import { AgentRows, runToolCall, toolsForTurn, type ToolTurn } from "./toolRunner.ts";
 
 export interface ReplyArgs {
@@ -87,6 +88,7 @@ class ReplyTurn {
   private readonly contextArgs: Omit<AssembleArgs, "summary" | "files" | "vision" | "inlineLimit" | "skillText" | "sourcesBlock">;
   private send!: (e: ServerChatEvent) => Promise<void>;
   private signal!: AbortSignal;
+  private inbox: SteerInbox | null = null;
 
   constructor(
     private readonly ctx: ChatCtx,
@@ -141,6 +143,17 @@ class ReplyTurn {
   }
 
   async run(signal: AbortSignal, send: (e: ServerChatEvent) => Promise<void>): Promise<void> {
+    // messages sent while this answer runs (steering) wait here; research jobs take theirs themselves
+    const box = this.args.research ? null : openInbox(this.assistantNode.id);
+    this.inbox = box?.inbox ?? null;
+    try {
+      await this.runTurn(signal, send);
+    } finally {
+      box?.close();
+    }
+  }
+
+  private async runTurn(signal: AbortSignal, send: (e: ServerChatEvent) => Promise<void>): Promise<void> {
     this.signal = signal;
     this.send = send;
     const { store } = this.ctx;
@@ -323,6 +336,25 @@ class ReplyTurn {
     const billing = providers.billingOf(rm.providerId);
     const usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: rm.providerId, modelRef: rm.ref, billing, contextWindow: rm.model.contextWindow };
 
+    // steering: messages sent while this runs go in as one note (masked like the rest), and show in the answer
+    let breakBeforeText = false;
+    const takeSteer = (): string | null => {
+      const texts = this.inbox?.take() ?? [];
+      if (!texts.length) return null;
+      for (const text of texts) {
+        writer.parts.push({ type: "steer", text });
+        void send({ type: "steered", text });
+      }
+      breakBeforeText = true;
+      // documents this answer already wrote: change them rather than writing them again
+      const docs = new Map(writer.parts.flatMap((p) => (p.type === "document" ? [[p.ref.documentId, p.ref] as const] : [])));
+      const docNote = [...docs.values()].map((r) => `"${r.title}" (<edit document="${r.documentId}" base="${r.version}">)`).join(", ");
+      const note = steerNote(texts) + (docNote ? `\n\nYou already wrote these documents in this answer; change them with an edit instead of writing them again: ${docNote}.` : "");
+      return pseudo ? pseudo.pseudonymize(note) : note;
+    };
+    const steer = { take: () => [takeSteer()].filter((n): n is string => !!n) };
+    let continueFrom: Record<string, unknown> | undefined;
+
     let thinking = "";
     let usage: Usage | undefined;
     let stopReason: StopReason = "error";
@@ -353,9 +385,11 @@ class ReplyTurn {
           toolChoice: finalRound ? "none" : undefined,
           keepAlive: override?.keepAlive,
           options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
-          resume: round === 0 ? t.resume : undefined,
+          resume: round === 0 ? t.resume : continueFrom,
+          steer,
         };
-        for await (const ev of modelChat(req, signal)) {
+        continueFrom = undefined;
+        for await (let ev of modelChat(req, signal)) {
           switch (ev.type) {
             case "provider_state":
               providerState = ev.state; // server-side only
@@ -378,6 +412,11 @@ class ReplyTurn {
               break;
             }
             case "text_delta":
+              if (breakBeforeText && ev.text) {
+                // what follows a steering message starts a new paragraph
+                breakBeforeText = false;
+                ev = { ...ev, text: `\n\n${ev.text}` };
+              }
               roundText += ev.text;
               if (held) {
                 if (mayBeSkillRequest(roundText)) break;
@@ -427,6 +466,14 @@ class ReplyTurn {
           await relay(await writer.feed(roundText));
         }
         if (!(roundStop === "tool_use" && calls.length > 0 && !signal.aborted && !finalRound)) {
+          // a steering message that came in while the model finished: the answer goes on with it
+          const late = !signal.aborted && !roundError && round + 1 < MAX_TOOL_ROUNDS + 4 ? takeSteer() : null;
+          if (late) {
+            loopMessages = [...loopMessages, { role: "assistant", content: roundText }, { role: "user", content: late }];
+            continueFrom = providerState; // agents continue their own session
+            finalRound = false;
+            continue;
+          }
           if (roundStop === "tool_use") stopReason = "end"; // calls in the final round are ignored
           await relay(await writer.finish());
           await send({ type: "done", stopReason, ...(error ? { error } : {}) });
@@ -450,6 +497,9 @@ class ReplyTurn {
           if (queries.length) sources.query = [sources.query, ...queries].filter(Boolean).join("; ");
           await send({ type: "search", status: "done", query: sources.query, provider: sources.provider, results: toolSources });
         }
+        // steering between rounds rides along with the last tool result (every API accepts that)
+        const between = takeSteer();
+        if (between && results.length) results[results.length - 1] = { ...results.at(-1)!, content: `${results.at(-1)!.content}\n\n${between}` };
         loopMessages = [...loopMessages, { role: "assistant", content: roundText, toolCalls: calls, raw }, ...results];
         // out of rounds: one more turn that has to answer from what it found
         if (round + 1 >= MAX_TOOL_ROUNDS) {

@@ -17,7 +17,7 @@
 import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
-import type { AccountInfo, ModelInfo as SdkModelInfo, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AccountInfo, HookJSONOutput, ModelInfo as SdkModelInfo, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, ToolCallRecord, WebSource } from "@myllama/core";
 import { HOST_SERVER, hostMcpServer } from "./hostMcp.ts";
 
@@ -338,11 +338,21 @@ export class ClaudeCodeProvider implements Provider {
         }
         return base.canUseTool!(name, input, o);
       },
+      // steering: messages sent while Claude works reach it after a tool call, or when it would stop
+      ...(req.steer
+        ? {
+            hooks: {
+              PostToolUse: [{ hooks: [async () => steerHook(req.steer!, "PostToolUse")] }],
+              Stop: [{ hooks: [async () => steerHook(req.steer!, "Stop")] }],
+            },
+          }
+        : {}),
       abortController: ac,
       model: req.model,
       includePartialMessages: true,
       persistSession: true,
-      maxTurns: agent ? AGENT_MAX_TURNS : web || host ? WEB_MAX_TURNS : 1,
+      // a steering message can make a chat answer go on after it would have stopped
+      maxTurns: agent ? AGENT_MAX_TURNS : web || host || req.steer ? WEB_MAX_TURNS : 1,
       thinking: { type: "adaptive", display: "summarized" },
       ...(req.effort && req.effort !== "off" ? { effort: req.effort } : {}),
       ...(resume ? { resume, forkSession: true } : {}),
@@ -509,4 +519,10 @@ export class ClaudeCodeProvider implements Provider {
     if (newSession && !error) yield { type: "provider_state", state: { sessionId: newSession, model: req.model, ...(agent ? { cwd: agent.cwd } : {}) } };
     yield { type: "done", stopReason: error && stopReason === "end" ? "error" : stopReason, ...(error ? { error } : {}) };
   }
+}
+
+/** A hook's answer that hands waiting steering messages to Claude (nothing when there are none). */
+function steerHook(steer: { take(): string[] }, event: "PostToolUse" | "Stop"): HookJSONOutput {
+  const notes = steer.take();
+  return notes.length ? { hookSpecificOutput: { hookEventName: event, additionalContext: notes.join("\n\n") } } : {};
 }

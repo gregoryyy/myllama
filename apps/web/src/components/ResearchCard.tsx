@@ -159,6 +159,12 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
           {spend.length > 0 && <span className="text-xs text-neutral-500">{spend.join(" · ")}</span>}
         </div>
       )}
+      {state.added?.map((t, i) => (
+        <div key={`added-${i}`} className="mt-1.5 ml-6 flex items-start gap-2 rounded-lg bg-amber-50/70 px-2.5 py-1 text-sm dark:bg-amber-950/30" title="Taken into account by the steps after it and the report">
+          <span className="shrink-0 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">You added</span>
+          <span className="min-w-0 whitespace-pre-wrap text-neutral-700 dark:text-neutral-300">{t}</span>
+        </div>
+      ))}
       {open && (
         <div className="mt-2 space-y-1.5 pl-6">
           {state.status === "awaiting_plan" ? (

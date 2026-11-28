@@ -326,3 +326,27 @@ describe("runResearch jobs: checkpoints, resume, budgets", () => {
     expect(b.filter((o) => o.type === "text")).toHaveLength(0);
   });
 });
+
+describe("steering a research run", () => {
+  it("gives what the user added to the steps after it and to the report", async () => {
+    const added: string[] = [];
+    const prompts: string[] = [];
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        const last = req.messages.at(-1)!.content;
+        prompts.push(last);
+        if (isPlan(req.messages)) {
+          added.push("Focus on costs in euros."); // arrives while the run goes on
+          return reply('{"subquestions":[{"question":"What did it cost?","query":"x cost"}]}');
+        }
+        return reply(isReport(req.messages) ? "report" : "- note [1]");
+      },
+      search: async () => ({ provider: "x", results: [{ title: "a", url: "https://a.test", snippet: "s" }] }),
+      fetchPage: async (url) => ({ url, title: "a", text: "page" }),
+      added: () => added,
+    };
+    await run(deps);
+    expect(prompts.filter((p) => p.includes("Focus on costs in euros."))).toHaveLength(2); // the step's notes and the report
+    expect(prompts.find((p) => p.includes("Reply with JSON only"))).not.toContain("Focus on costs");
+  });
+});

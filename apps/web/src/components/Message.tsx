@@ -1,6 +1,6 @@
 import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type StopReason, type Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
 import {
   IconBooks,
@@ -319,6 +319,8 @@ interface AssistantProps {
   documents?: DocumentRef[];
   /** tools the model called while answering */
   toolCalls?: ToolCallRecord[];
+  /** messages you added while it was written (steering), with where in the text the model took them */
+  steers?: SteerMark[];
   /** a call waiting for your approval */
   approval?: { id: string; callId: string } | null;
   onApprove?: (id: string, ok: boolean) => void;
@@ -326,6 +328,47 @@ interface AssistantProps {
   calls?: ConversationStats["perNode"][string];
   onOpenDocument?: (ref: DocumentRef) => void;
   onOpenInCanvas?: () => void;
+}
+
+/** A message you added while an answer was written, and where in its text the model took it. */
+export interface SteerMark {
+  text: string;
+  at: number;
+}
+
+/** Steering marks of a saved answer: each at the length of the answer's text before it. */
+export function steerMarks(content: ContentPart[]): SteerMark[] {
+  let at = 0;
+  const out: SteerMark[] = [];
+  for (const p of content) {
+    if (p.type === "text") at += p.text.length;
+    else if (p.type === "steer") out.push({ text: p.text, at });
+  }
+  return out;
+}
+
+/** The answer's text cut where steering messages came in; each piece after a cut carries that message. */
+function splitAtSteers(text: string, marks: SteerMark[]): Array<{ text: string; start: number; steer?: string }> {
+  const out: Array<{ text: string; start: number; steer?: string }> = [];
+  let start = 0;
+  let steer: string | undefined;
+  for (const m of [...marks].sort((a, b) => a.at - b.at)) {
+    const at = Math.min(Math.max(m.at, start), text.length);
+    out.push({ text: text.slice(start, at), start, steer });
+    start = at;
+    steer = m.text;
+  }
+  out.push({ text: text.slice(start), start, steer });
+  return out;
+}
+
+function SteerRow({ text }: { text: string }) {
+  return (
+    <div className="my-2 flex items-start gap-2 rounded-lg bg-amber-50/70 px-3 py-1.5 text-sm dark:bg-amber-950/30" title="You added this while the answer was being written">
+      <span className="shrink-0 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">You added</span>
+      <span className="min-w-0 whitespace-pre-wrap text-neutral-700 dark:text-neutral-300">{text}</span>
+    </div>
+  );
 }
 
 const DOC_ACTION: Record<DocumentRef["action"], string> = { created: "Wrote", rewritten: "Rewrote", edited: "Edited" };
@@ -519,7 +562,25 @@ export function AssistantMessage(p: AssistantProps) {
           <span>•</span>
         </div>
       )}
-      {p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" citations={chipSources} citationsEnd={basis.listStart} />}
+      {p.steers?.length ? (
+        // the answer in pieces, with what you added where the model took it
+        splitAtSteers(p.text, p.steers).map((seg, i, all) => (
+          <Fragment key={i}>
+            {seg.steer && <SteerRow text={seg.steer} />}
+            {seg.text.trim() && (
+              <Markdown
+                text={seg.text}
+                streaming={p.streaming && i === all.length - 1}
+                className="answer"
+                citations={chipSources}
+                citationsEnd={basis.listStart == null ? basis.listStart : Math.max(0, basis.listStart - seg.start)}
+              />
+            )}
+          </Fragment>
+        ))
+      ) : (
+        p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" citations={chipSources} citationsEnd={basis.listStart} />
+      )}
       {p.documents?.map((r) => <DocumentCard key={r.versionId} r={r} onOpen={p.onOpenDocument ? () => p.onOpenDocument!(r) : undefined} />)}
       {p.text && !p.streaming && basis.sources.length > 0 && (
         <CitationPanel

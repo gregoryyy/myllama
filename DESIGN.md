@@ -415,6 +415,18 @@ policy; the button keeps its name and shows how many are on), **Research** and t
 Web search, Calculator and MCP choices are remembered per browser; the Library switch is the chat's
 setting with the project's default (§5.4). Project and system prompt moved to the chat header.
 Slash commands built: `/skill <name>`, `/compact [focus]`, `/system [text]`, `/canvas [title]`.
+
+*Queue and steer (added after M12):* while an answer runs, Enter queues the composer's text and ⌘↵
+steers. The queue is per chat in the browser (`useMessageQueue`) and sends the next message when an
+answer ends with `done` (not after a stop or an error). Steering posts to `POST /api/nodes/:id/steer`;
+each running answer has an inbox (`chat/steering.ts`). `ReplyTurn` takes from it between tool rounds
+(appended to the last tool result, which every API accepts) and when a round would end (the answer
+continues with another round, agents resuming their own session from that round's provider state);
+Claude Code takes it earlier through `PostToolUse` and `Stop` hooks (`additionalContext`). A taken
+message becomes a `steer` part in the answer (and a `steered` event), stays in the history as a
+bracketed note, and the note tells the model which documents this answer already wrote so it edits
+them. Research jobs keep steering in `input.added` and use it in later steps and the report. Messages
+the answer didn't take go to the front of the queue.
 @-mentions exist for project documents (§7.3); `/model`, `/tools`, `/search`, `/lib` and the other
 @-mentions are not built.
 
@@ -1149,6 +1161,7 @@ info, models, events (SSE: config, files, documents, research, MCP, skills, pseu
 conversations       GET list · GET/PATCH/DELETE :id · GET :id/documents · GET :id/usage · POST :id/compact
 messages            POST /messages (SSE) · POST /nodes/:id/edit (SSE) · /retry (SSE) · /branch · /check-citations
 starred             PUT /nodes/:id/star · GET /starred
+steer               POST /nodes/:id/steer   (a running answer or research job; 409 when it isn't running)
                     POST /tool-approvals/:id · POST /context (meter and "View context")
 research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
 agent               POST /agent/folder · /agent/choose (macOS dialog) · GET /agent/recent
@@ -1213,6 +1226,7 @@ All built and verified against their "done when" (see each section's *As built* 
 | Projects open on their chats; settings on their own page (`/p/:id/settings`) | §6.3 |
 | Library on or off per chat and per project; each answer records its model and parameters | §5.4 |
 | Starred answers and a Starred page | §4.4 |
+| Queue and steer messages while an answer runs | §4.3 |
 
 ---
 

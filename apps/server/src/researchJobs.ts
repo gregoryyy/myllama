@@ -36,6 +36,8 @@ export interface JobInput {
   privacy?: PrivacyParts;
   /** jobs saved before masking had its own switch: names and identifiers */
   pseudonymize?: boolean;
+  /** what the user added while it ran (steering), kept so a resumed run still knows */
+  added?: string[];
 }
 
 interface JobRow {
@@ -206,6 +208,20 @@ export class ResearchJobs {
     return true;
   }
 
+  /** Add a message to a running job (steering): the steps after it and the report take it into account. */
+  steer(nodeId: string, text: string): boolean {
+    const l = this.live.get(nodeId);
+    const row = this.row(nodeId);
+    if (!l || !row) return false;
+    const input = { ...row.input, added: [...(row.input.added ?? []), text] };
+    this.save({ ...row, input });
+    if (l.state) {
+      l.state = { ...l.state, added: input.added };
+      for (const fn of l.listeners) fn({ type: "research", state: l.state });
+    }
+    return true;
+  }
+
   /** Live events of a running job (the state so far first). Returns null when it isn't running. */
   subscribe(nodeId: string, fn: (e: ServerChatEvent) => void): { unsubscribe: () => void; done: Promise<void> } | null {
     const l = this.live.get(nodeId);
@@ -348,6 +364,7 @@ export class ResearchJobs {
               }) ?? null)
             : null,
         blocked: () => (billing === "api" ? this.d.budgetBlock(m.providerId, conversation!.projectId ?? null) : null),
+        added: () => this.row(nodeId)?.input.added ?? [],
       },
       live.abort.signal,
     );
@@ -357,9 +374,10 @@ export class ResearchJobs {
     let paused = false;
     for await (const out of runs) {
       if (out.type === "state") {
-        state = out.state;
-        live.state = out.state;
-        emit({ type: "research", state: out.state });
+        const added = this.row(nodeId)?.input.added;
+        state = added?.length ? { ...out.state, added } : out.state;
+        live.state = state;
+        emit({ type: "research", state });
         persist(!RUNNING.includes(out.state.status));
       } else if (out.type === "sources") {
         found = out.sources;

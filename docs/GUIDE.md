@@ -140,6 +140,23 @@ A conversation is a tree, not a list. That is what makes these safe to use:
 - **Branch** (⑂): opens a new chat that continues from that answer. The history is shared, not
   copied; deleting the original only hides it until no branch needs it.
 
+### Writing while an answer runs: queue or steer
+
+You don't have to wait for a long answer (an agent at work, a research run) to finish before writing
+the next thing. Type in the composer while it runs:
+
+- **Queue** (Enter): the message waits above the composer and goes out on its own when the answer
+  finishes; several wait in order. You can edit one (it moves back into the box), remove it, or
+  **Steer now**. After you stop an answer, or one fails, the queue waits for you to send the next.
+- **Steer** (⌘↵): the message joins the running answer. The model gets it at its next step: after
+  the tool call it is making, between rounds of tool calls, or when it would stop, and carries on
+  with it in the same answer. It shows in the answer as "You added …" where the model took it, and
+  stays in the history. A deep research run takes it into the steps that haven't started yet and
+  into the report. If the answer ends before taking it, it is queued instead, so nothing is lost.
+
+Steering reaches Claude (subscription) mid-run; Codex and Mistral Vibe take it when their current run
+ends, and the answer goes on from there.
+
 ### Starring answers
 
 The ☆ under an answer bookmarks it. **Starred** in the sidebar lists every starred answer with its
@@ -533,7 +550,7 @@ the browser.
 
 ## 14. Limits worth knowing
 
-- Only one answer streams at a time.
+- Only one answer streams at a time; queue or steer the next message while it runs.
 - Codex answers arrive a message at a time and Vibe answers in one piece, without visible thinking.
 - Agent mode for Codex and Vibe can't ask before each command.
 - The Mistral API and Vibe were built against their documentation and tested with stand-ins, not yet

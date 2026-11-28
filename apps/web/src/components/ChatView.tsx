@@ -19,6 +19,7 @@ import { useChatCache } from "../hooks/useChatCache.ts";
 import { useChatSettings } from "../hooks/useChatSettings.ts";
 import { useChatStream } from "../hooks/useChatStream.ts";
 import { useMessageActions } from "../hooks/useMessageActions.ts";
+import { useMessageQueue } from "../hooks/useMessageQueue.ts";
 import { useModelChoice } from "../hooks/useModelChoice.ts";
 import { useToolChoices } from "../hooks/useToolChoices.ts";
 import { navigate } from "../router.ts";
@@ -28,12 +29,13 @@ import { ChatHeaderActions } from "./ChatHeaderActions.tsx";
 import { CompactionDivider } from "./CompactionDivider.tsx";
 import { ChatNotice } from "./ChatNotice.tsx";
 import { Composer } from "./Composer.tsx";
+import { QueuedMessages } from "./QueuedMessages.tsx";
 import { ContextPanel, ContextRing } from "./ContextMeter.tsx";
 import { Canvas, type SelectionActions } from "./Canvas.tsx";
 import { ToolsMenu } from "./Tools.tsx";
 import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx";
 import { IconBranch, IconLayers } from "./icons.tsx";
-import { AssistantMessage, UserMessage } from "./Message.tsx";
+import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
 
 interface Props {
   conversationId: string | null;
@@ -116,12 +118,14 @@ export function ChatView({
   const [composerFocus, setComposerFocus] = useState(0);
   const canvas = useCanvas({ conversationId, conversation, setActionError });
   const { openDocs, canvasHidden, setCanvasHidden, activeDoc, setActiveDoc, layout, setLayout, liveDocs, setLiveDocs, docFocus, openDoc, closeDoc, newDocument, openAnswerInCanvas, codeActions } = canvas;
-  const { run, stop, live, setLive, liveHere, busy, pendingUser } = useChatStream({
+  const steeredRef = useRef<(text: string) => void>(undefined);
+  const { run, stop, live, setLive, liveHere, busy, pendingUser, lastOutcome } = useChatStream({
     conversationId,
     setActionError,
     setDraft,
     setLiveDocs,
     showDoc: canvas.showDoc,
+    onSteered: (t) => steeredRef.current?.(t),
   });
   const convStats = useQuery({
     queryKey: ["convStats", conversationId, conversation?.activeLeafId],
@@ -238,6 +242,10 @@ export function ChatView({
     );
   };
 
+  // messages written while an answer runs: queued for after it, or steering it
+  const mq = useMessageQueue({ conversationId, busy, liveNodeId: liveHere?.nodeId ?? null, lastOutcome, send: (t) => send(t), setActionError });
+  steeredRef.current = mq.delivered;
+
   const quote = (t: string) => t.split("\n").map((l) => `> ${l}`).join("\n");
   const selectionActions: SelectionActions = {
     ask: (_doc: DocumentView, text: string) => {
@@ -321,6 +329,29 @@ export function ChatView({
       onChange={setDraft}
       onSend={() => send()}
       onStop={stop}
+      onQueue={() => {
+        mq.enqueue(draft.trim());
+        setDraft("");
+      }}
+      onSteer={() => {
+        void mq.steer(draft.trim());
+        setDraft("");
+      }}
+      queued={
+        <QueuedMessages
+          queue={mq.queue}
+          steering={mq.steering}
+          busy={busy && !!liveHere}
+          onSteer={(m) => void mq.steer(m.text, m.id)}
+          onEdit={(m) => {
+            mq.remove(m.id);
+            setDraft((d) => (d.trim() ? `${d}\n\n${m.text}` : m.text));
+            setComposerFocus((n) => n + 1);
+          }}
+          onRemove={mq.remove}
+          onSendNext={mq.sendNext}
+        />
+      }
       streaming={busy && !!liveHere}
       canSend={!!modelRef && !busy}
       models={models}
@@ -580,6 +611,7 @@ export function ChatView({
                 documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
                 calls={convStats.data?.perNode[n.id]}
                 toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
+                steers={l ? l.steers : steerMarks(n.content)}
                 approval={l?.approval}
                 onApprove={(id, ok) => {
                   setLive((x) => (x ? { ...x, approval: null } : x));
