@@ -114,6 +114,7 @@ export function PrivacyMenu({
   const on = value ?? projectDefault;
   const count = names.data?.names.length ?? 0;
   const pats = names.data ? patternCount(names.data.patterns) : 0;
+  const masked = names.data ? patternNames(names.data.patterns) : [];
   const active = on && !localModel && count + pats > 0;
   return (
     <div ref={ref} className="relative">
@@ -128,16 +129,16 @@ export function PrivacyMenu({
         title={
           on
             ? localModel
-              ? "Pseudonymization is on (this model is local, so nothing is replaced)"
+              ? "Masking is on (this model is local, so nothing is replaced)"
               : `Names and identifiers are replaced before sending (${count} names, ${pats} patterns)`
-            : "Pseudonymize names and identifiers for online models"
+            : "Mask names and identifiers (emails, phone numbers, IBANs…) for online models"
         }
         className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs disabled:opacity-50 ${
           active ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
         }`}
       >
         <IconShield size={14} />
-        <span>{on ? "Names hidden" : "Names"}</span>
+        <span>{on ? "Masked" : "Mask"}</span>
         <IconChevronDown size={12} />
       </button>
       {open && (
@@ -145,7 +146,7 @@ export function PrivacyMenu({
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" checked={on} onChange={(e) => void onChange(e.target.checked)} />
             <span>
-              <span className="font-medium">Pseudonymize names and identifiers in this chat</span>
+              <span className="font-medium">Mask names and identifiers in this chat</span>
               <span className="block text-xs text-neutral-500">
                 Names from your list, and emails, phone numbers, IBANs and other identifiers, are replaced by placeholders like [PERSON_1] or [EMAIL_1] before
                 anything goes to an online model (Claude, OpenAI, Codex), including attachments, documents and tool results; answers show the real values.
@@ -158,13 +159,14 @@ export function PrivacyMenu({
               use the project's default ({projectDefault ? "on" : "off"})
             </button>
           )}
-          <div className="text-xs text-neutral-500">
-            {count ? `${count} name${count === 1 ? "" : "s"} in your list` : "No names in your list"}, {pats} pattern{pats === 1 ? "" : "s"} on.{" "}
-            <button type="button" className="underline" onClick={() => navigate("/settings/privacy")}>
-              Edit the list
+          <div className="flex flex-col gap-0.5 text-xs text-neutral-500">
+            <span>Names: {count ? `${count} in your list` : "none in your list yet"}</span>
+            <span>Identifiers: {masked.length ? masked.join(", ") : "no patterns on"}</span>
+            <button type="button" className="self-start underline" onClick={() => navigate("/settings/privacy")}>
+              Edit names and patterns
             </button>
           </div>
-          {on && localModel && <div className="text-xs text-amber-700 dark:text-amber-400">The chosen model runs locally, so names aren't replaced for it.</div>}
+          {on && localModel && <div className="text-xs text-amber-700 dark:text-amber-400">The chosen model runs locally, so nothing is masked for it.</div>}
           {on && agent && (
             <div className="text-xs text-amber-700 dark:text-amber-400">In agent mode, files the agent reads itself go to the model unchanged.</div>
           )}
@@ -416,6 +418,11 @@ const PATTERN_LABEL: Array<[keyof Omit<MaskPatterns, "custom">, string, string]>
 
 function patternCount(p: MaskPatterns): number {
   return PATTERN_LABEL.filter(([k]) => p[k]).length + p.custom.length;
+}
+
+/** What the patterns that are on mask, for the chat menu: "email addresses, phone numbers, KD number". */
+function patternNames(p: MaskPatterns): string[] {
+  return [...PATTERN_LABEL.filter(([k]) => p[k]).map(([, label]) => label.replace(/^[A-Z][a-z]/, (m) => m.toLowerCase())), ...p.custom.map((c) => c.label)];
 }
 
 /** Identifiers masked by pattern: the built-in ones, your own, and a box to try text. */
