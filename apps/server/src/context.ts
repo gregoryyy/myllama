@@ -340,7 +340,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
 
 /** Providers whose next turn resumes a session that keeps earlier thinking (so it counts as input). */
 export function keepsThinking(providerType: string | undefined): boolean {
-  return providerType === "claude-code";
+  return providerType === "claude-code" || providerType === "codex";
 }
 
 /** Total heuristic tokens of an assembled context. */
@@ -495,8 +495,9 @@ export class ContextService {
   }
 
   /** Whether a model loads skills with tools (else with the LOAD_SKILL reply). */
-  skillsByTool(modelRef: string, toolsCapable: boolean): boolean {
-    return toolsCapable && this.deps.providers.typeOf(modelRef.slice(0, modelRef.indexOf(":"))) !== "claude-code";
+  skillsByTool(_modelRef: string, toolsCapable: boolean): boolean {
+    // Claude Code calls load_skill too, through myllama's in-process MCP server
+    return toolsCapable;
   }
 
   promptParts(

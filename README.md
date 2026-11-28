@@ -94,8 +94,11 @@ login, so log in once with `claude` in a terminal. Answers count toward your pla
 is recorded as "subscription" with no dollar cost. API-key environment variables are removed for this
 provider so it never falls back to API billing.
 
-- **Chat mode only:** Claude Code's tools, MCP servers, skills and your settings/CLAUDE.md are switched
-  off, and myllama's system prompt replaces Claude Code's.
+- **In a chat:** Claude Code's own tools, MCP servers, skills and your settings/CLAUDE.md are switched
+  off, and myllama's system prompt replaces Claude Code's. myllama's tools (library, skills, calculator,
+  your MCP servers, web search) are offered instead, through an in-process MCP server, with the same
+  approvals as for other models.
+- **Agent mode:** see below.
 - **History:** each answer is a Claude Code session forked from the previous answer's, so follow-ups,
   edits, retries and branches resume exactly the right history and keep Claude's earlier reasoning.
   When the previous answer came from another model, the history is sent as a transcript instead.
@@ -104,6 +107,36 @@ provider so it never falls back to API billing.
 - Personal use only: Anthropic's terms don't allow offering claude.ai login in a product for others.
 - Turn it off in Settings → Providers. `providers.yaml` → `claude-code: { binary: /path/to/claude }`
   uses your installed `claude` instead of the SDK's bundled one.
+
+## Codex subscription
+
+Pick a model under **Codex** to chat with OpenAI's Codex on your ChatGPT plan. Install it with
+`npm install -g @openai/codex` and log in once with `codex login`. It runs through the Codex SDK with
+your `codex` binary; API-key variables are removed so it never bills an API key, and usage is recorded
+as "subscription".
+
+- **In a chat:** a read-only sandbox in an empty folder (`~/.myllama/codex`), with myllama's system
+  prompt as Codex's developer instructions. Models and effort levels come from `codex debug models`.
+- **History:** each path has a Codex thread. A follow-up resumes the thread; a retry, edit or branch
+  can't fork a Codex thread, so it starts a new one with the history as a transcript.
+- myllama's tools (library, skills, MCP servers) aren't offered to Codex yet; skills work through the
+  `LOAD_SKILL` reply. `providers.yaml` → `codex: { binary: /path/to/codex }` picks the binary.
+
+## Agent mode
+
+The **Agent** control in a chat's header lets Claude (subscription) or Codex work in a folder you pick
+(type a path, **Choose…** for the macOS folder dialog, or a recent folder). The folder's `CLAUDE.md` /
+`AGENTS.md` and project settings apply, and the composer says where it's working.
+
+- **Claude** uses Claude Code's own tools (Read, Edit, Write, Bash, Grep…). Reading and read-only
+  commands run; edits and other commands show in the answer with **Allow / Deny**, as a diff or the
+  command line, before they run. *Accept edits, ask before commands* lets edits through.
+- **Codex** has no per-command approval in `codex exec`: it runs in its `workspace-write` sandbox, which
+  can only change files inside the folder and has no network. Each command and file change shows in the
+  answer as it happens.
+- Sessions resume per folder; changing the folder starts a fresh session with the history as a
+  transcript. Claude's agent sessions are stored by Claude Code with that folder's own sessions.
+- Agent mode is per chat and kept on branches; turn it off in the same menu.
 
 ## Deep research
 
@@ -254,7 +287,7 @@ The composer's **Tools** menu has a switch each for **Web search**, the **Librar
 *run* right away, *ask first* (Allow / Deny in the answer), or be *off*; you set this in the same
 menu. Every call shows in the answer, and you can expand it to see what the model got back. An
 answer stops calling tools after 8 rounds and then answers from what it has. Claude on the
-subscription can't call these tools; it searches with Claude Code's own web tools, and gets library
+subscription calls them through an in-process MCP server; Codex can't call them yet and gets library
 passages with the message.
 
 ## Skills
@@ -429,6 +462,11 @@ config.example      sample ~/.myllama files
   and `@skill` in the composer isn't built (use `/skill name`).
 - MCP: tools only. MCP resources, prompts, sampling and OAuth sign-in aren't built (HTTP servers that
   need OAuth can use a token header instead).
+- Codex: answers arrive per message rather than token by token (`codex exec` reports whole messages),
+  myllama's tools aren't offered to it, and agent mode can't ask before a command (the sandbox is the
+  limit). Codex reads your `~/.codex/config.toml`, including its MCP servers.
+- Agent mode: no file browser or diff of the whole folder; edits show per tool call. Claude Code's
+  subagents and to-do list show as single rows.
 - Library: no reranker yet (fused keyword + vector ranks only), no per-folder scopes in the composer,
   and project documents' "indexed" mode still isn't built.
 - Local models: there's no search of the Ollama library (it has no public API; the tab links to

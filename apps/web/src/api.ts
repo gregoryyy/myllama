@@ -5,6 +5,7 @@ import type {
   LibraryHit,
   LibraryRootConfig,
   LibraryStatus,
+  AgentSettings,
   McpStatus,
   SkillDetail,
   SkillInfo,
@@ -86,7 +87,7 @@ export const api = {
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
   patchConversation: (
     id: string,
-    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[] },
+    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null },
   ) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
@@ -194,6 +195,11 @@ export const api = {
   tools: () => request<ToolInfo[]>("/api/tools"),
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
   approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
+
+  // ----- agent mode (DESIGN.md §3.5)
+  agentFolder: (path: string) => request<{ cwd: string }>("/api/agent/folder", json("POST", { path })),
+  agentChoose: () => request<{ cwd: string | null }>("/api/agent/choose", { method: "POST" }),
+  agentRecent: () => request<string[]>("/api/agent/recent"),
 
   // ----- MCP servers (DESIGN.md §5.5)
   mcp: () => request<McpStatus>("/api/mcp"),

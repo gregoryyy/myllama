@@ -3,14 +3,14 @@
 // models.yaml overrides (context window, effort levels).
 import type { ModelInfo, Provider, ProviderStatus } from "@myllama/core";
 import { join } from "node:path";
-import { AnthropicProvider, ClaudeCodeProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
+import { AnthropicProvider, ClaudeCodeProvider, CodexProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
 import { builtInPricing, type Pricing } from "./pricing.ts";
 import { HOME, type AppConfig, type ModelOverride, type ProviderConfig } from "./config.ts";
 import type { Secrets } from "./secrets.ts";
 
 const TTL_MS: Record<string, number> = { ollama: 15_000 };
 const REMOTE_TTL_MS = 10 * 60_000;
-const SUPPORTED_TYPES = new Set(["ollama", "anthropic", "openai", "claude-code"]);
+const SUPPORTED_TYPES = new Set(["ollama", "anthropic", "openai", "claude-code", "codex"]);
 
 interface Entry {
   config: ProviderConfig;
@@ -47,6 +47,10 @@ export class Providers {
       // sessions live in their own working folder, apart from real Claude Code projects
       return { config: pc, provider: new ClaudeCodeProvider({ id: pc.id, cwd: join(HOME, "claude-code"), executable: binary }) };
     }
+    if (pc.type === "codex") {
+      const binary = typeof pc.options.binary === "string" && pc.options.binary ? pc.options.binary : undefined;
+      return { config: pc, provider: new CodexProvider({ id: pc.id, cwd: join(HOME, "codex"), executable: binary }) };
+    }
 
     const key = this.secrets.resolve(pc.apiKey);
     if (pc.type === "anthropic") {
@@ -79,7 +83,7 @@ export class Providers {
   billingOf(id: string): "local" | "api" | "subscription" {
     const c = this.entries.get(id)?.config;
     if (!c || c.type === "ollama") return "local";
-    if (c.type === "claude-code") return "subscription";
+    if (c.type === "claude-code" || c.type === "codex") return "subscription";
     try {
       const host = c.baseUrl ? new URL(c.baseUrl).hostname : "";
       if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) return "local";

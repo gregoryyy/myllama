@@ -338,7 +338,7 @@ export const BUILT_IN: BuiltIn[] = [
       try {
         const v = calculate(expr);
         const shown = Number.isInteger(v) ? v.toLocaleString("en-US") : String(Math.round(v * 1e10) / 1e10);
-        return { content: String(Math.round(v * 1e12) / 1e12), summary: `Calculated ${expr} = ${shown}` };
+        return { content: String(Number(v.toPrecision(15))), summary: `Calculated ${expr} = ${shown}` };
       } catch (err) {
         return { content: `Error: ${(err as Error).message}`, summary: `Couldn't calculate ${expr}`, isError: true };
       }

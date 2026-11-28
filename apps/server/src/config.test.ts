@@ -25,7 +25,7 @@ describe("Settings", () => {
     expect(s.config.defaultModel).toBe("ollama:llama3.2:3b");
     expect(s.config.defaultEffort).toBe("low");
     expect(s.config.maxOutputTokens).toBe(64_000);
-    expect(s.config.providers.map((p) => p.id)).toEqual(["ollama", "anthropic", "openai", "claude-code"]);
+    expect(s.config.providers.map((p) => p.id)).toEqual(["ollama", "anthropic", "openai", "claude-code", "codex"]);
     expect(s.config.providers.find((p) => p.id === "anthropic")).toMatchObject({ apiKey: "${keychain:anthropic}", builtIn: true });
   });
 

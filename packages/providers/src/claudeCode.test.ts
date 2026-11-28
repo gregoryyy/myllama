@@ -196,3 +196,81 @@ describe("ClaudeCodeProvider web tools", () => {
     expect((await calls[0]!.options.canUseTool!("WebSearch", {}, {} as never))?.behavior).toBe("deny");
   });
 });
+
+describe("ClaudeCodeProvider agent mode and host tools", () => {
+  const block = (index: number, id: string, name: string, input: unknown): SDKMessage[] =>
+    [
+      { type: "stream_event", event: { type: "content_block_start", index, content_block: { type: "tool_use", id, name, input: {} } }, parent_tool_use_id: null, uuid: "u", session_id: "s" },
+      { type: "stream_event", event: { type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } }, parent_tool_use_id: null, uuid: "u", session_id: "s" },
+      { type: "stream_event", event: { type: "content_block_stop", index }, parent_tool_use_id: null, uuid: "u", session_id: "s" },
+    ] as unknown as SDKMessage[];
+  const toolResult = (id: string, content: string, isError = false): SDKMessage =>
+    ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] }, parent_tool_use_id: null, session_id: "s" }) as unknown as SDKMessage;
+
+  it("works in the folder with Claude Code's tools, asks before risky calls, and reports them", async () => {
+    const calls: Call[] = [];
+    const asked: string[] = [];
+    const p = new ClaudeCodeProvider({
+      cwd,
+      query: fakeQuery(
+        () => [...block(0, "t1", "Edit", { file_path: "/w/a.md", old_string: "x", new_string: "y" }), toolResult("t1", "The file was updated"), ...block(1, "t2", "Bash", { command: "rm -rf /", description: "Delete everything" }), toolResult("t2", "The user declined this.", true), streamText("Done."), result("s-agent")],
+        calls,
+      ),
+    });
+    const evs = await collect(
+      p.chat(
+        {
+          model: "opus",
+          messages: history,
+          agent: { cwd: "/w", approvals: "edits", approve: async (call) => (asked.push(call.name), call.name !== "Bash") },
+        },
+        new AbortController().signal,
+      ),
+    );
+    const o = calls[0]!.options;
+    expect(o).toMatchObject({ cwd: "/w", tools: { type: "preset", preset: "claude_code" }, settingSources: ["project"], permissionMode: "acceptEdits", maxTurns: 200 });
+    expect(o.systemPrompt).toMatchObject({ type: "preset", preset: "claude_code" });
+    // the permission callback goes to the host
+    const sig = new AbortController().signal;
+    expect(await o.canUseTool!("Bash", { command: "ls" }, { signal: sig, toolUseID: "t9", requestId: "r" } as never)).toMatchObject({ behavior: "deny" });
+    expect(await o.canUseTool!("Write", { file_path: "/w/b" }, { signal: sig, toolUseID: "t8", requestId: "r" } as never)).toMatchObject({ behavior: "allow" });
+    expect(asked).toEqual(["Bash", "Write"]);
+    const rows = evs.flatMap((e) => (e.type === "agent_tool" ? [e.call] : []));
+    expect(rows.map((r) => `${r.name}:${r.status}:${r.summary}`)).toEqual(["Edit:running:Edit w/a.md", "Edit:done:Edit w/a.md", "Bash:running:Run: Delete everything", "Bash:denied:Run: Delete everything"]);
+    expect(evs).toContainEqual({ type: "provider_state", state: { sessionId: "s-agent", model: "opus", cwd: "/w" } });
+  });
+
+  it("doesn't resume a session from another folder", async () => {
+    const calls: Call[] = [];
+    const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamText("x"), result("s2")], calls) });
+    await collect(
+      p.chat(
+        { model: "opus", messages: history, resume: { sessionId: "s1", model: "opus", cwd: "/a" }, agent: { cwd: "/b", approvals: "ask", approve: async () => true } },
+        new AbortController().signal,
+      ),
+    );
+    expect(calls[0]!.options.resume).toBeUndefined();
+  });
+
+  it("offers myllama's tools as an in-process MCP server and lets them run without asking", async () => {
+    const calls: Call[] = [];
+    const ran: string[] = [];
+    const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamText("42"), result("s3")], calls) });
+    await collect(
+      p.chat(
+        {
+          model: "opus",
+          messages: history,
+          hostTools: { defs: [{ name: "calculator", description: "math", parameters: { type: "object", properties: { expression: { type: "string" } } } }], run: async (c) => (ran.push(c.name), { content: "42" }) },
+        },
+        new AbortController().signal,
+      ),
+    );
+    const o = calls[0]!.options;
+    expect(o.mcpServers?.myllama).toMatchObject({ type: "sdk", name: "myllama" });
+    expect(o.tools).toEqual([]);
+    expect(o.maxTurns).toBe(16);
+    expect(await o.canUseTool!("mcp__myllama__calculator", {}, { signal: new AbortController().signal, toolUseID: "x", requestId: "r" } as never)).toMatchObject({ behavior: "allow" });
+    expect(await o.canUseTool!("Bash", {}, { signal: new AbortController().signal, toolUseID: "y", requestId: "r" } as never)).toMatchObject({ behavior: "deny" });
+  });
+});

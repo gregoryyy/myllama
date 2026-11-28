@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
-import type { ContentPart, Conversation, MessageNode, UsageEvent } from "@myllama/core";
+import type { AgentSettings, ContentPart, Conversation, MessageNode, UsageEvent } from "@myllama/core";
 import { DATA_DIR } from "./config.ts";
 
 const MIGRATIONS: string[] = [
@@ -196,6 +196,10 @@ const MIGRATIONS: string[] = [
   `
   CREATE TABLE skill_usage (name TEXT PRIMARY KEY, uses INTEGER NOT NULL, last_used TEXT NOT NULL);
   `,
+  // v11 (M11): agent mode per chat ({ cwd, approvals } as JSON)
+  `
+  ALTER TABLE conversations ADD COLUMN agent TEXT;
+  `,
 ];
 
 export function newId(): string {
@@ -219,6 +223,7 @@ function toConversation(r: Row): Conversation {
     projectId: (r.project_id as string | null) ?? null,
     systemPrompt: (r.system_prompt as string | null) ?? null,
     openDocuments: json<string[]>(r.open_documents) ?? [],
+    agent: json<AgentSettings>(r.agent) ?? null,
     rootId: (r.root_id as string | null) ?? null,
     activeLeafId: (r.active_leaf_id as string | null) ?? null,
     branchedFrom: (r.branched_from as string | null) ?? null,
@@ -301,16 +306,16 @@ export class Store {
 
   createConversation(
     title: string,
-    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null } = {},
+    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null } = {},
   ): Conversation {
     const t = now();
     const id = newId();
     this.db
       .prepare(
-        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, title, opts.branchedFrom ?? null, opts.rootId ?? null, opts.activeLeafId ?? null, opts.projectId ?? null, opts.systemPrompt ?? null, t, t);
+      .run(id, title, opts.branchedFrom ?? null, opts.rootId ?? null, opts.activeLeafId ?? null, opts.projectId ?? null, opts.systemPrompt ?? null, opts.agent ? JSON.stringify(opts.agent) : null, t, t);
     return this.getConversation(id)!;
   }
 
@@ -324,6 +329,7 @@ export class Store {
       activeLeafId: nodeId,
       projectId: from?.projectId ?? null,
       systemPrompt: from?.systemPrompt ?? null,
+      agent: from?.agent ?? null,
     });
   }
 
@@ -377,7 +383,7 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments">>,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent">>,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
@@ -387,7 +393,7 @@ export class Store {
     const next = { ...cur, ...defined };
     this.db
       .prepare(
-        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, updated_at = ? WHERE id = ?",
+        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, updated_at = ? WHERE id = ?",
       )
       .run(
         next.title,
@@ -396,6 +402,7 @@ export class Store {
         next.projectId ?? null,
         next.systemPrompt || null,
         next.openDocuments?.length ? JSON.stringify(next.openDocuments) : null,
+        next.agent ? JSON.stringify(next.agent) : null,
         opts.touch === false ? cur.updatedAt : now(),
         id,
       );
@@ -573,6 +580,13 @@ export class Store {
   fileVersion(path: string, id: number): string | undefined {
     const r = this.db.prepare("SELECT text FROM file_versions WHERE path = ? AND id = ?").get(path, id) as { text: string } | undefined;
     return r?.text;
+  }
+
+  /** A Codex thread has a later turn than `turns` (another answer continued it). */
+  threadAdvanced(threadId: string, turns: number): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM nodes WHERE json_extract(provider_state, '$.threadId') = ? AND json_extract(provider_state, '$.turns') > ? LIMIT 1")
+      .get(threadId, turns);
   }
 
   // ----- skills -----

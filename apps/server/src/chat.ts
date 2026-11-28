@@ -42,6 +42,9 @@ import type { Uploads } from "./uploads.ts";
 import { hitSource, libraryBlock, type Library } from "./library.ts";
 import { answerApproval, BUILT_IN, findTool, requestApproval } from "./tools.ts";
 import { mayBeSkillRequest, skillRequest, type Skills } from "./skills.ts";
+import { realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve as resolvePath } from "node:path";
 import type { Mcp } from "./mcp.ts";
 
 
@@ -51,7 +54,7 @@ const MAX_TOOL_ROUNDS = 8;
 /** Tools offered this turn: the ones selected in the composer (if the model can call tools), plus
  * read_attachment whenever files are attached. Native web search replaces our web_search. */
 function toolsForTurn(ctx: Ctx, rm: ResolvedModel, selected: string[], hasAttachments: boolean, native: boolean, projectId: string | null): ToolDef[] {
-  if (!rm.model.capabilities.tools || ctx.providers.typeOf(rm.providerId) === "claude-code") return [];
+  if (!rm.model.capabilities.tools) return [];
   const want = new Set(selected);
   if (hasAttachments) want.add("read_attachment");
   if (ctx.skills.enabled(projectId).length) {
@@ -96,6 +99,8 @@ const SendBody = z.object({
   projectId: z.string().nullable().optional(),
   systemPrompt: z.string().max(200_000).nullable().optional(),
   attachments: z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional(),
+  /** agent mode for a new chat */
+  agent: z.object({ cwd: z.string().min(1).max(1000), approvals: z.enum(["ask", "edits"]) }).nullable().optional(),
 });
 const EditBody = z.object({
   conversationId: z.string(),
@@ -119,6 +124,23 @@ const RetryBody = z.object({
   research: z.boolean().optional(),
 });
 
+/** Providers that run their own tool loop: myllama's tools go to them as host tools. */
+const AGENT_PROVIDERS = new Set(["claude-code", "codex"]);
+
+/** A working folder for agent mode: an existing folder, by absolute path (~ allowed), not / or your home itself. */
+export function agentFolder(path: string): string {
+  const abs = resolvePath(path.trim().startsWith("~") ? join(homedir(), path.trim().slice(1)) : path.trim());
+  let real: string;
+  try {
+    real = realpathSync(abs);
+  } catch {
+    throw new HttpError(400, `${path} doesn't exist`);
+  }
+  if (!statSync(real).isDirectory()) throw new HttpError(400, `${path} isn't a folder`);
+  if (real === "/" || real === realpathSync(homedir())) throw new HttpError(400, "pick a project folder, not / or your whole home folder");
+  return real;
+}
+
 export function titleFrom(text: string): string {
   const line = text.trim().split("\n").find((l) => l.trim()) ?? "New chat";
   const clean = line.replace(/^[#>*\-\s]+/, "").trim();
@@ -132,7 +154,7 @@ export function toChatMessages(path: MessageNode[], system: string | null, curre
 
 export { modelSwitchNote };
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(
     readonly status: 400 | 404,
     message: string,
@@ -241,6 +263,7 @@ async function userTurn(
     attachments?: Array<{ sha: string; name: string }>;
     tools?: string[];
     library?: boolean;
+    agent?: { cwd: string; approvals: "ask" | "edits" } | null;
   },
 ): Promise<Response> {
   const { store, providers } = ctx;
@@ -254,7 +277,9 @@ async function userTurn(
     attachmentParts.push({ type: "attachment", file: ctx.uploads.ref(a.sha, a.name)! });
   }
   if (!args.conversation && args.projectId && !ctx.projects.exists(args.projectId)) throw new HttpError(404, "project not found");
-  let conversation = args.conversation ?? store.createConversation(titleFrom(args.text), { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt?.trim() || null });
+  const agent = !args.conversation && args.agent ? { ...args.agent, cwd: agentFolder(args.agent.cwd) } : null;
+  let conversation =
+    args.conversation ?? store.createConversation(titleFrom(args.text), { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt?.trim() || null, agent });
   const userNode = store.insertNode({
     conversationId: conversation.id,
     parentId: args.parentId,
@@ -296,6 +321,7 @@ export const handleSend = withErrors(async (c, ctx) => {
     attachments: body.attachments,
     tools: body.tools,
     library: body.library,
+    agent: body.agent,
   });
 });
 
@@ -421,10 +447,13 @@ function streamReply(
     // Provider state of the answer this turn continues (same model only), e.g. a Claude Code session to fork.
     // A session from before a compaction still holds the full history, so it isn't resumed.
     const prev = path.at(-2);
-    const resume =
+    let resume =
       prev?.role === "assistant" && prev.modelRef === rm.ref && prev.providerState && !(summary && prev.createdAt < summary.createdAt)
         ? prev.providerState
         : undefined;
+    // Codex threads can't fork: resume one only while that answer is still its latest turn (not after a
+    // retry, edit or branch continued it elsewhere)
+    if (resume && typeof resume.threadId === "string" && store.threadAdvanced(resume.threadId, Number(resume.turns ?? 0))) resume = undefined;
     const recordEstimate = async () => {
       const heuristic = heuristicTotal(assembled);
       const m = await context.measure(assembled, rm.model, provider, { signal: abort.signal }).catch(() => null);
@@ -657,6 +686,96 @@ function streamReply(
         segments: withSegments ? sent.segments : undefined,
       });
 
+    /** Run one tool call: policy, approval, the tool, and its row in the answer. */
+    const runCall = async (call: ToolCall): Promise<{ content: string; isError?: boolean }> => {
+      const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: call.arguments, status: "running" };
+      writer.parts.push({ type: "tool_call", call: rec });
+      const tool = findTool(call.name) ?? ctx.mcp.tool(call.name);
+      const policy = policies[call.name] ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
+      let out: { content: string; summary: string; isError?: boolean };
+      if (!tool || !toolDefs.some((d) => d.name === call.name)) {
+        out = { content: `There is no tool named ${call.name}.`, summary: `Unknown tool ${call.name}`, isError: true };
+      } else if (policy === "deny") {
+        out = { content: "This tool is turned off.", summary: `${tool.info.title}: turned off`, isError: true };
+        rec.status = "denied";
+      } else {
+        let allowed = true;
+        if (policy === "ask") {
+          const a = requestApproval(abort.signal);
+          await send({ type: "tool", call: { ...rec }, approval: { id: a.id } });
+          allowed = await a.decision;
+        }
+        if (!allowed) {
+          rec.status = "denied";
+          out = { content: "The user declined this tool call. Answer without it, or ask the user.", summary: `${tool.info.title}: declined` };
+        } else {
+          await send({ type: "tool", call: { ...rec } });
+          const t0 = performance.now();
+          try {
+            out = await tool.run(call.arguments, {
+              signal: abort.signal,
+              search: async (q, signal) => {
+                const r = await webSearch(q, search(), { limit: 6, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+                return { provider: r.provider, results: r.results };
+              },
+              fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
+              attachments: pathAttachments,
+              readAttachment: (sha) => ctx.uploads.text(sha),
+              library: (q, signal) => ctx.library.search(q, { signal }),
+              skills: ctx.skills,
+              projectId: conversation.projectId,
+              onSkill: (name) => store.skillUsed(name),
+              sources: toolSources,
+            });
+          } catch (err) {
+            out = { content: `Error: ${(err as Error).message}`, summary: `${tool.info.title} failed: ${(err as Error).message}`, isError: true };
+          }
+          rec.ms = Math.round(performance.now() - t0);
+        }
+      }
+      if (rec.status === "running") rec.status = out.isError ? "error" : "done";
+      rec.summary = out.summary;
+      rec.result = out.content.length > 4000 ? `${out.content.slice(0, 4000)}…` : out.content;
+      if (out.isError && rec.status === "error") rec.error = out.content.slice(0, 300);
+      await send({ type: "tool", call: { ...rec } });
+      return { content: out.content, isError: out.isError };
+    };
+
+    // agent providers (Claude Code, Codex) run their own loop: our tools go to them as host tools,
+    // and in agent mode their own tool calls show as rows and risky ones are approved here
+    const agentProvider = AGENT_PROVIDERS.has(providerType ?? "");
+    const hostTools = agentProvider && toolDefs.length ? { defs: toolDefs, run: runCall } : undefined;
+    const agentRows = new Map<string, ToolCallRecord>();
+    const agentRow = (call: ToolCallRecord): ToolCallRecord => {
+      let rec = agentRows.get(call.id);
+      if (!rec) {
+        rec = { ...call };
+        agentRows.set(call.id, rec);
+        writer.parts.push({ type: "tool_call", call: rec });
+      } else {
+        const denied = rec.status === "denied";
+        Object.assign(rec, call);
+        if (denied) rec.status = "denied";
+      }
+      return rec;
+    };
+    const agentSettings = agentProvider ? conversation.agent : null;
+    const agentReq = agentSettings
+      ? {
+          cwd: agentSettings.cwd,
+          approvals: agentSettings.approvals,
+          approve: async (call: ToolCall, prompt: { title?: string; description?: string }) => {
+            const rec = agentRow({ id: call.id, name: call.name, arguments: call.arguments, status: "running", summary: agentRows.get(call.id)?.summary ?? prompt.title ?? call.name });
+            const a = requestApproval(abort.signal);
+            await send({ type: "tool", call: { ...rec, summary: prompt.title ?? rec.summary }, approval: { id: a.id } });
+            const ok = await a.decision;
+            if (!ok) rec.status = "denied";
+            await send({ type: "tool", call: { ...rec } });
+            return ok;
+          },
+        }
+      : undefined;
+
     let finalRound = false;
     // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §6.4)
     const skillByText = !skillsByTool && ctx.skills.enabled(conversation.projectId).length > 0;
@@ -676,7 +795,9 @@ function streamReply(
             messages: loopMessages,
             effort,
             nativeWebSearch: native || undefined,
-            tools: toolDefs.length ? toolDefs : undefined,
+            tools: toolDefs.length && !hostTools ? toolDefs : undefined,
+            hostTools,
+            agent: agentReq,
             toolChoice: finalRound ? "none" : undefined,
             keepAlive: override?.keepAlive,
             options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
@@ -694,6 +815,10 @@ function streamReply(
           }
           if (ev.type === "turn_raw") {
             raw = ev.raw;
+            continue;
+          }
+          if (ev.type === "agent_tool") {
+            await send({ type: "tool", call: { ...agentRow(ev.call) } });
             continue;
           }
           if (ev.type === "search") {
@@ -800,56 +925,7 @@ function streamReply(
         // run the calls (in order), each one approved by its policy
         const results: ChatMessage[] = [];
         for (const call of calls) {
-          const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: call.arguments, status: "running" };
-          writer.parts.push({ type: "tool_call", call: rec });
-          const tool = findTool(call.name) ?? ctx.mcp.tool(call.name);
-          const policy = policies[call.name] ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
-          let out: { content: string; summary: string; isError?: boolean };
-          if (!tool || !toolDefs.some((d) => d.name === call.name)) {
-            out = { content: `There is no tool named ${call.name}.`, summary: `Unknown tool ${call.name}`, isError: true };
-          } else if (policy === "deny") {
-            out = { content: "This tool is turned off.", summary: `${tool.info.title}: turned off`, isError: true };
-            rec.status = "denied";
-          } else {
-            let allowed = true;
-            if (policy === "ask") {
-              const a = requestApproval(abort.signal);
-              await send({ type: "tool", call: { ...rec }, approval: { id: a.id } });
-              allowed = await a.decision;
-            }
-            if (!allowed) {
-              rec.status = "denied";
-              out = { content: "The user declined this tool call. Answer without it, or ask the user.", summary: `${tool.info.title}: declined` };
-            } else {
-              await send({ type: "tool", call: { ...rec } });
-              const t0 = performance.now();
-              try {
-                out = await tool.run(call.arguments, {
-                  signal: abort.signal,
-                  search: async (q, signal) => {
-                    const r = await webSearch(q, search(), { limit: 6, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
-                    return { provider: r.provider, results: r.results };
-                  },
-                  fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
-                  attachments: pathAttachments,
-                  readAttachment: (sha) => ctx.uploads.text(sha),
-                  library: (q, signal) => ctx.library.search(q, { signal }),
-                  skills: ctx.skills,
-                  projectId: conversation.projectId,
-                  onSkill: (name) => store.skillUsed(name),
-                  sources: toolSources,
-                });
-              } catch (err) {
-                out = { content: `Error: ${(err as Error).message}`, summary: `${tool.info.title} failed: ${(err as Error).message}`, isError: true };
-              }
-              rec.ms = Math.round(performance.now() - t0);
-            }
-          }
-          if (rec.status === "running") rec.status = out.isError ? "error" : "done";
-          rec.summary = out.summary;
-          rec.result = out.content.length > 4000 ? `${out.content.slice(0, 4000)}…` : out.content;
-          if (out.isError && rec.status === "error") rec.error = out.content.slice(0, 300);
-          await send({ type: "tool", call: { ...rec } });
+          const out = await runCall(call);
           results.push({ role: "tool", toolCallId: call.id, toolName: call.name, content: out.content });
         }
         // web_search results become this answer's sources (for citation chips)
@@ -910,19 +986,21 @@ const PatchConversation = z
     projectId: z.string().nullable().optional(),
     systemPrompt: z.string().max(200_000).nullable().optional(),
     openDocuments: z.array(z.string()).max(50).optional(),
+    agent: z.object({ cwd: z.string().min(1).max(1000), approvals: z.enum(["ask", "edits"]) }).nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
 export const handlePatchConversation = withErrors(async (c, { store, projects }) => {
   const body = await parse(c, PatchConversation);
   const conversation = liveConversation(store, c.req.param("id")!);
+  const agent = body.agent ? { ...body.agent, cwd: agentFolder(body.agent.cwd) } : body.agent;
   if (body.activeLeafId) visibleNode(store, conversation, body.activeLeafId);
   if (body.projectId && !projects.exists(body.projectId)) throw new HttpError(404, "project not found");
   const updated = store.updateConversation(
     conversation.id,
-    { title: body.title, activeLeafId: body.activeLeafId, projectId: body.projectId, systemPrompt: body.systemPrompt, openDocuments: body.openDocuments },
+    { title: body.title, activeLeafId: body.activeLeafId, projectId: body.projectId, systemPrompt: body.systemPrompt, openDocuments: body.openDocuments, agent },
     // switching versions isn't new activity; renaming, moving or a new system prompt is
-    { touch: body.title !== undefined || body.projectId !== undefined || body.systemPrompt !== undefined },
+    { touch: body.title !== undefined || body.projectId !== undefined || body.systemPrompt !== undefined || body.agent !== undefined },
   );
   return c.json(updated);
 });

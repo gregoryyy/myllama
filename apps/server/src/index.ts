@@ -31,6 +31,7 @@ import { Skills } from "./skills.ts";
 import { mountSkillRoutes } from "./skillRoutes.ts";
 import { Mcp } from "./mcp.ts";
 import { mountMcpRoutes } from "./mcpRoutes.ts";
+import { mountAgentRoutes } from "./agentRoutes.ts";
 import { broadcast } from "./events.ts";
 import { mountLibraryRoutes } from "./libraryRoutes.ts";
 import { Secrets } from "./secrets.ts";
@@ -152,6 +153,7 @@ mountOllamaRoutes(app, providers);
 mountUploadRoutes(app, uploads, worker);
 mountLibraryRoutes(app, library, settings);
 mountMcpRoutes(app, { mcp, policies: () => settings.config.toolPolicies });
+mountAgentRoutes(app, store);
 mountSkillRoutes(app, { skills, store, settings, projectExists: (id) => projects.exists(id) });
 app.get("/api/tools", (c) => c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()), library: library.ready() })));
 app.put("/api/tools/:name/policy", async (c) => {

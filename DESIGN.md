@@ -5,7 +5,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: design draft, revised 2026-11-27 (added markdown rendering, markdown editor, canvas,
-project documents, token statistics). M1–M10 are implemented (see README.md); M11 onward is not.
+project documents, token statistics). M1–M11 are implemented (see README.md); M12 is not.
 
 ---
 
@@ -242,8 +242,25 @@ API billing. They are **agents**, not plain completion endpoints, which changes 
 | Context | the agent manages its own window; myllama shows usage from the SDK's reported usage and disables myllama-side compaction (the agent compacts itself) | same |
 | AGENTS.md | passed as system prompt append; in agent mode the CLI also reads `CLAUDE.md` / `AGENTS.md` in the working directory natively | Codex reads `AGENTS.md` natively in the working directory |
 
-Status on this machine (checked 2026-11-27): `ollama` 0.40.x and `claude` 2.1.x are installed;
-`codex` is not on PATH, so that provider will show as "not installed" with an install hint.
+Status on this machine (checked 2026-11-28): `ollama` 0.40.x, `claude` 2.1.x and `codex` 0.172 are
+installed and logged in.
+
+*As built (M11):* Claude Code chat mode offers myllama's tools as an in-process MCP server (`hostMcp.ts`,
+an `McpServer` with raw JSON schemas); the agent's calls come back to `chat.ts`'s `runCall`, so policy,
+approval and the answer's tool rows are the same as for other models. Agent mode is a per-conversation
+`agent` column (`{ cwd, approvals }`, migration v11): Claude Code gets the `claude_code` tool preset and
+system prompt (myllama's appended), `settingSources: ["project"]`, `permissionMode` `default` or
+`acceptEdits`, and `canUseTool` asks myllama, which shows the call (diff or command) with Allow / Deny,
+matched to the streamed `tool_use` by `toolUseID`. Its own tool calls are reported as `agent_tool`
+events (started on `content_block_stop`, finished from the `tool_result`). Sessions carry the folder in
+provider state and resume only in the same folder. Codex uses `@openai/codex-sdk` with the installed
+binary: models from `codex debug models`, `read-only` sandbox in chat mode, `workspace-write` (no
+network, `approvalPolicy: never`) in agent mode, myllama's system prompt as `developer_instructions`.
+`codex exec` has no approval callback and no token deltas, so Codex rows are reported after the fact
+and messages arrive whole. Codex threads can't fork: provider state counts turns, and a thread is
+resumed only while no other answer has continued it (`threadAdvanced`). Verified live: Claude agent
+mode (read, approved write, declined `rm`, resume after a server restart) and Codex chat, follow-up,
+retry and agent edits.
 
 **Terms caveat:** driving your own subscription from a personal local tool is a different case from
 shipping a product that offers others a claude.ai / ChatGPT login. Check the current Anthropic and
@@ -1003,8 +1020,7 @@ Security: listen on `127.0.0.1`, per-launch random token in a cookie set when th
 3. **Default local models** — which Ollama models should be the default chat, summarizer and
    embedding models? (Affects compaction and research worker defaults.)
 4. **Search backend** — run SearXNG locally (Docker) for offline-friendly search, or use an API key service?
-5. **Agent mode for Claude Code / Codex** — is editing files in a working directory in scope, or should
-   those providers stay chat-only?
+5. ~~**Agent mode for Claude Code / Codex**~~ — decided: in scope, per chat, built in M11.
 6. **WYSIWYG editing** — is source + live preview enough, or should the editor and canvas also offer a
    rich-text (WYSIWYG) mode? It adds a second editing model and can reformat markdown on save.
 7. **Canvas default** — should the model put deliverables in the canvas on its own (`auto`), or only

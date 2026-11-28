@@ -257,7 +257,7 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
     run(() => api.patchSettings("providers", [value === undefined ? { path: ["providers", p.id, ...path], delete: true } : { path: ["providers", p.id, ...path], value }]));
   const keyStatus = keyStatusText(p, backend);
   const showBaseUrl = p.type === "ollama" || p.type === "openai" || !!p.baseUrl;
-  const supported = ["ollama", "anthropic", "openai", "claude-code"].includes(p.type);
+  const supported = ["ollama", "anthropic", "openai", "claude-code", "codex"].includes(p.type);
 
   const runTest = async () => {
     setTesting(true);
@@ -346,10 +346,18 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
 
           {p.type === "claude-code" && (
             <p className="text-sm text-neutral-500">
-              Uses your Claude Code login (claude.ai Pro or Max), not an API key, so answers count toward your plan's usage limits. Chat mode: Claude Code's tools,
-              MCP servers, skills and settings are switched off. Sessions are kept in <code className="break-all">~/.myllama/claude-code</code>. If it says
-              you're not logged in, run <code>claude</code> in a terminal and log in. For personal use: Anthropic's terms don't allow offering claude.ai login
-              in a product for others.
+              Uses your Claude Code login (claude.ai Pro or Max), not an API key, so answers count toward your plan's usage limits. In a chat, Claude Code's own
+              tools, MCP servers, skills and settings are off and myllama's tools are offered instead; turn on Agent in a chat's header to let it work in a
+              folder. Chat sessions are kept in <code className="break-all">~/.myllama/claude-code</code>. If it says you're not logged in, run{" "}
+              <code>claude</code> in a terminal and log in. For personal use: Anthropic's terms don't allow offering claude.ai login in a product for others.
+            </p>
+          )}
+          {p.type === "codex" && (
+            <p className="text-sm text-neutral-500">
+              Uses your Codex login (ChatGPT plan), not an API key, so answers count toward your plan's Codex limits. Install it with{" "}
+              <code>npm install -g @openai/codex</code> and run <code>codex login</code>. In a chat it runs in a read-only sandbox; with Agent on, it edits files
+              inside the chat's folder (no network) without asking per command, and myllama shows each command and change. myllama's tools aren't offered to
+              Codex yet.
             </p>
           )}
           {p.type === "anthropic" && (

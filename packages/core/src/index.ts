@@ -119,6 +119,35 @@ export interface ChatRequest {
    * adapter can fall back to it.
    */
   resume?: Record<string, unknown>;
+  /**
+   * Tools the host runs for agent providers that run their own tool loop (Claude Code, Codex): the
+   * adapter offers them to the agent and calls `run` (which handles approval and the UI).
+   */
+  hostTools?: HostTools;
+  /** agent mode (DESIGN.md §3.5): the agent's own tools work in a folder, each risky call approved */
+  agent?: AgentRequest;
+}
+
+export interface HostTools {
+  defs: ToolDef[];
+  run(call: ToolCall): Promise<{ content: string; isError?: boolean }>;
+}
+
+/** How much an agent may do without asking: "ask" (edits and commands ask), "edits" (edits don't). */
+export type AgentApprovals = "ask" | "edits";
+
+export interface AgentRequest {
+  /** absolute path of the working folder */
+  cwd: string;
+  approvals: AgentApprovals;
+  /** ask the user about one of the agent's own tool calls */
+  approve(call: ToolCall, prompt: { title?: string; description?: string }): Promise<boolean>;
+}
+
+/** A chat's agent mode settings (stored on the conversation). */
+export interface AgentSettings {
+  cwd: string;
+  approvals: AgentApprovals;
 }
 
 export type StopReason = "end" | "max_tokens" | "tool_use" | "refusal" | "aborted" | "error";
@@ -149,6 +178,8 @@ export type ChatEvent =
   | { type: "tool_call"; call: ToolCall }
   /** the provider's raw assistant turn, to send back with the tool results */
   | { type: "turn_raw"; raw: unknown }
+  /** one of an agent's own tool calls (Read, Edit, Bash…): started, then finished */
+  | { type: "agent_tool"; call: ToolCallRecord }
   | { type: "done"; stopReason: StopReason; error?: string };
 
 export interface Provider {
@@ -307,6 +338,8 @@ export interface Conversation {
   systemPrompt?: string | null;
   /** canvas documents open in this chat; they go into the context (DESIGN.md §7.2) */
   openDocuments?: string[];
+  /** agent mode: Claude Code / Codex work in this folder (DESIGN.md §3.5) */
+  agent?: AgentSettings | null;
   rootId: string | null;
   activeLeafId: string | null;
   branchedFrom?: string | null;
@@ -389,6 +422,8 @@ export interface SendMessageBody {
   systemPrompt?: string | null;
   /** uploaded files to attach (POST /api/uploads first) */
   attachments?: Array<{ sha: string; name: string }>;
+  /** agent mode for a new conversation */
+  agent?: AgentSettings | null;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -452,6 +487,7 @@ export const NATIVE_SEARCH_LABEL: Record<string, string> = {
   anthropic: "Claude web search",
   openai: "OpenAI web search",
   "claude-code": "Claude web search (subscription)",
+  codex: "Codex web search (ChatGPT plan)",
 };
 
 export interface BranchBody {
@@ -527,7 +563,7 @@ export interface SecretStatus {
 
 export interface ProviderSettingsView {
   id: string;
-  type: "ollama" | "anthropic" | "openai" | "claude-code";
+  type: "ollama" | "anthropic" | "openai" | "claude-code" | "codex";
   enabled: boolean;
   baseUrl?: string;
   /** "responses" | "chat" for openai-type providers */

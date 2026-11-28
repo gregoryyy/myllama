@@ -1,4 +1,5 @@
 import {
+  type AgentSettings,
   NATIVE_SEARCH_LABEL,
   activePath,
   isToggleEffort,
@@ -29,6 +30,7 @@ import { api, streamChat, type StreamRequest } from "../api.ts";
 import { navigate } from "../router.ts";
 import { storage } from "../util.ts";
 import { ProjectMenu, SystemPromptButton, SystemPromptDialog } from "./ChatSettings.tsx";
+import { AgentMenu, folderName } from "./AgentMode.tsx";
 import { Composer } from "./Composer.tsx";
 import { ContextPanel, ContextRing } from "./ContextMeter.tsx";
 import { Canvas, type CanvasLayout, type LiveDoc, type SelectionActions } from "./Canvas.tsx";
@@ -137,8 +139,13 @@ export function ChatView({
   /** What a model can do: its own search, calling tools (not on the subscription), myllama's search. */
   const abilities = (ref: string | null | undefined) => {
     const m = chatModels.find((x) => x.ref === ref);
-    const tools = !!m?.capabilities.tools && m.provider !== "claude-code";
+    const tools = !!m?.capabilities.tools;
     return { native: !!m?.capabilities.nativeWebSearch, tools, provider: !!searchProvider, nativeLabel: m ? (NATIVE_SEARCH_LABEL[m.provider] ?? null) : null };
+  };
+  /** models that can work in a folder (agent mode) */
+  const agentCapable = (ref: string | null | undefined) => {
+    const p = chatModels.find((x) => x.ref === ref)?.provider;
+    return p === "claude-code" || p === "codex";
   };
   const webModesFor = (ref: string | null | undefined): WebHow[] => {
     const a = abilities(ref);
@@ -217,6 +224,23 @@ export function ChatView({
     if (conversationId) setPendingSystem("");
   }, [conversationId]);
   const systemPrompt = conversationId ? (conversation?.systemPrompt ?? "") : pendingSystem;
+
+  // ----- agent mode (DESIGN.md §3.5): a working folder for Claude Code / Codex; for a new chat it's
+  // sent with the first message
+  const [pendingAgent, setPendingAgent] = useState<AgentSettings | null>(null);
+  useEffect(() => {
+    if (conversationId) setPendingAgent(null);
+  }, [conversationId]);
+  const agent = conversationId ? (conversation?.agent ?? null) : pendingAgent;
+  const saveAgent = async (v: AgentSettings | null) => {
+    if (!conversationId) {
+      setPendingAgent(v);
+      return;
+    }
+    const conv = await api.patchConversation(conversationId, { agent: v });
+    patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
+    touchList(conv);
+  };
 
   // ----- context meter (DESIGN.md §6.2)
   const [meterDraft, setMeterDraft] = useState(draft);
@@ -561,7 +585,7 @@ export function ChatView({
           ...(attachments.length ? { attachments } : {}),
           tools: toolsFor(modelRef),
           ...libraryFor(),
-          ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null }),
+          ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null, agent: pendingAgent }),
         },
       },
       { optimisticText: text, restoreDraft: override === undefined ? text : undefined },
@@ -782,7 +806,13 @@ export function ChatView({
       unavailable={unavailable}
       autoFocusKey={`${conversationId ?? newChatProject ?? "new"}-${composerFocus}`}
       notice={notice}
-      placeholder={newProject.data && !conversationId ? `Message in ${newProject.data.name}` : undefined}
+      placeholder={
+        agent && agentCapable(modelRef)
+          ? `Message — working in ${folderName(agent.cwd)}`
+          : newProject.data && !conversationId
+            ? `Message in ${newProject.data.name}`
+            : undefined
+      }
       onAttach={(list) => void files.add(list)}
       hasAttachments={files.ready.length > 0}
       skills={skillsQ.data?.filter((s) => s.enabled)}
@@ -852,6 +882,7 @@ export function ChatView({
               onNew={() => void newDocument({ title: "Untitled", type: "markdown", content: "" })}
             />
           )}
+          <AgentMenu value={agent} onChange={saveAgent} supported={agentCapable(modelRef)} disabled={busy} />
           <SystemPromptButton value={systemPrompt} onClick={() => setSystemOpen(true)} />
           <ProjectMenu projectId={projectId} onChange={(id) => void moveToProject(id)} disabled={busy} />
         </>,

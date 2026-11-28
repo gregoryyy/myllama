@@ -234,10 +234,56 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
   );
 }
 
+/** What an agent's own tool call will do: the command, or the edit as removed/added lines. */
+function AgentDetails({ call }: { call: ToolCallRecord }) {
+  const a = call.arguments;
+  const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
+  const lines = (text: string, sign: "-" | "+") =>
+    text.split("\n").slice(0, 80).map((l, i) => (
+      <div key={`${sign}${i}`} className={sign === "-" ? "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300" : "bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-300"}>
+        {sign} {l}
+      </div>
+    ));
+  const box = "mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-neutral-200 p-2 font-mono text-xs dark:border-neutral-700";
+  const file = str("file_path") || str("notebook_path");
+  if (call.name === "Bash") return <pre className={box}>$ {str("command")}</pre>;
+  if (call.name === "Edit")
+    return (
+      <div className={box}>
+        <div className="mb-1 text-neutral-500">{file}</div>
+        {lines(str("old_string"), "-")}
+        {lines(str("new_string"), "+")}
+      </div>
+    );
+  if (call.name === "MultiEdit" && Array.isArray(a.edits))
+    return (
+      <div className={box}>
+        <div className="mb-1 text-neutral-500">{file}</div>
+        {(a.edits as Array<{ old_string?: string; new_string?: string }>).map((e, i) => (
+          <div key={i} className="mb-1">
+            {lines(e.old_string ?? "", "-")}
+            {lines(e.new_string ?? "", "+")}
+          </div>
+        ))}
+      </div>
+    );
+  if (call.name === "Write")
+    return (
+      <div className={box}>
+        <div className="mb-1 text-neutral-500">{file} (whole file)</div>
+        {lines(str("content"), "+")}
+      </div>
+    );
+  return null;
+}
+
+const AGENT_DETAIL = new Set(["Bash", "Edit", "MultiEdit", "Write"]);
+
 /** One tool call in an answer: what it did, and its result on demand. */
 export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRecord; approvalId?: string; onApprove?: (id: string, ok: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const waiting = !!approvalId && call.status === "running";
+  const details = AGENT_DETAIL.has(call.name);
   const label =
     call.summary ??
     (call.name === "web_search"
@@ -260,13 +306,13 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
   return (
     <div className="mb-2 text-sm">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} disabled={!call.result} className="flex min-w-0 items-center gap-1.5 text-neutral-500 hover:text-neutral-800 disabled:hover:text-neutral-500 dark:hover:text-neutral-200">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} disabled={!call.result && !details} className="flex min-w-0 items-center gap-1.5 text-neutral-500 hover:text-neutral-800 disabled:hover:text-neutral-500 dark:hover:text-neutral-200">
           <IconTool size={13} className="shrink-0" />
           <span className={`truncate ${call.status === "running" && !waiting ? "animate-pulse" : ""} ${call.status === "error" ? "text-red-600" : ""}`}>
             {waiting ? `Wants to: ${label}` : label}
             {call.status === "denied" ? " (declined)" : ""}
           </span>
-          {call.result && <IconChevronRight size={12} className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />}
+          {(call.result || details) && <IconChevronRight size={12} className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />}
         </button>
         {waiting && onApprove && (
           <span className="flex shrink-0 gap-1">
@@ -279,6 +325,7 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
           </span>
         )}
       </div>
+      {details && (open || waiting) && <AgentDetails call={call} />}
       {open && call.result && (
         <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-neutral-50 p-2 font-mono text-xs text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-300">
           {call.result}

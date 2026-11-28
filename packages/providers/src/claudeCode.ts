@@ -1,18 +1,25 @@
 // Claude subscription provider: runs Claude through the Claude Agent SDK, which uses the local Claude Code
-// login (claude.ai subscription) instead of an API key. DESIGN.md §3.5, chat mode only.
+// login (claude.ai subscription) instead of an API key. DESIGN.md §3.5.
 //
-// Chat mode: no built-in tools, no MCP servers, no user/project settings or CLAUDE.md, and myllama's own
-// system prompt instead of Claude Code's. API-key variables are removed from the environment so it can't
-// silently fall back to API billing.
+// Chat mode: no built-in tools, no MCP servers of the user's, no user/project settings or CLAUDE.md, and
+// myllama's own system prompt instead of Claude Code's. myllama's tools (library, skills, MCP servers…)
+// are offered as an in-process MCP server and run by the host. API-key variables are removed from the
+// environment so it can't silently fall back to API billing.
+//
+// Agent mode (a working folder chosen per chat): Claude Code's own tools and system prompt, the folder's
+// CLAUDE.md and project settings; reads in the folder run, edits and commands are approved in myllama
+// (or edits accepted, per chat).
 //
 // History: every answer gets its own session, forked from the previous answer's session, so a later
 // turn resumes exactly the path it continues (edit, retry and branch included) and keeps Claude's
 // earlier reasoning and prompt cache. When there is no session to resume (first turn, or the previous
 // answer came from another model), the history is sent as a transcript instead.
 import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import type { AccountInfo, ModelInfo as SdkModelInfo, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
+import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, ToolCallRecord, WebSource } from "@myllama/core";
+import { HOST_SERVER, hostMcpServer } from "./hostMcp.ts";
 
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }) => Query;
 
@@ -45,8 +52,56 @@ const WEB_TOOLS = ["WebSearch", "WebFetch"];
 const WEB_PROMPT =
   "You can search the web with WebSearch and read pages with WebFetch. Use them when the question needs current or " +
   "specific information. Cite the pages you used as numbered markers like [1], in the order you first used them.";
-/** Turns allowed when web tools are on (each tool call is a turn). */
+/** Turns allowed when tools are on (each tool call is a turn). */
 const WEB_MAX_TURNS = 16;
+const AGENT_MAX_TURNS = 200;
+const AGENT_PROMPT =
+  "You are working in the user's folder from myllama, a local chat app. The user sees your tool calls and approves edits " +
+  "and commands. Format replies in Markdown.";
+
+/** The text of a tool result block. */
+function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content))
+    return content
+      .map((c: { type?: string; text?: string }) => (c.type === "text" ? (c.text ?? "") : c.type === "image" ? "[image]" : ""))
+      .filter(Boolean)
+      .join("\n");
+  return "";
+}
+
+/** One line for the UI about one of Claude Code's own tool calls. */
+export function agentToolSummary(name: string, input: Record<string, unknown>): string {
+  const s = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : "");
+  const file = (s("file_path") || s("notebook_path") || s("path")).split("/").slice(-2).join("/");
+  switch (name) {
+    case "Read":
+      return `Read ${file}`;
+    case "Write":
+      return `Write ${file}`;
+    case "Edit":
+    case "MultiEdit":
+    case "NotebookEdit":
+      return `Edit ${file}`;
+    case "Bash":
+      return `Run: ${s("description") || s("command").slice(0, 80)}`;
+    case "Glob":
+      return `List files matching ${s("pattern")}`;
+    case "Grep":
+      return `Search for “${s("pattern")}”`;
+    case "WebSearch":
+      return `Search the web for “${s("query")}”`;
+    case "WebFetch":
+      return `Read ${s("url")}`;
+    case "TodoWrite":
+      return "Update its to-do list";
+    case "Task":
+    case "Agent":
+      return `Start a subagent: ${s("description")}`;
+    default:
+      return name;
+  }
+}
 const OUR_LEVELS: Effort[] = ["low", "medium", "high", "max"];
 
 const ERROR_TEXT: Record<string, string> = {
@@ -188,7 +243,7 @@ export class ClaudeCodeProvider implements Provider {
         capabilities: {
           chat: true,
           vision: true,
-          tools: false, // chat mode
+          tools: true, // myllama's tools, as an in-process MCP server
           nativeWebSearch: true, // WebSearch/WebFetch on the subscription
           thinking: m.supportsAdaptiveThinking !== false,
           embedding: false,
@@ -200,7 +255,9 @@ export class ClaudeCodeProvider implements Provider {
   }
 
   async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-    const sessionId = typeof req.resume?.sessionId === "string" && req.resume.model === req.model ? req.resume.sessionId : undefined;
+    // sessions live per folder: resume only in the same mode and folder
+    const sameFolder = (req.resume?.cwd ?? null) === (req.agent?.cwd ?? null);
+    const sessionId = typeof req.resume?.sessionId === "string" && req.resume.model === req.model && sameFolder ? req.resume.sessionId : undefined;
     let produced = false;
     for (const attempt of sessionId ? ["resume", "transcript"] : ["transcript"]) {
       const resume = attempt === "resume" ? sessionId : undefined;
@@ -251,14 +308,36 @@ export class ClaudeCodeProvider implements Provider {
     const stderr: string[] = [];
 
     const web = !!req.nativeWebSearch;
+    const agent = req.agent;
+    const host = req.hostTools?.defs.length ? req.hostTools : undefined;
+    const hostPrefix = `mcp__${HOST_SERVER}__`;
+    const base = this.baseOptions(web);
     const options: Options = {
-      ...this.baseOptions(web),
+      ...base,
+      ...(host ? { mcpServers: { [HOST_SERVER]: { type: "sdk", name: HOST_SERVER, instance: hostMcpServer(host, randomUUID) } } } : {}),
+      ...(agent
+        ? {
+            cwd: agent.cwd,
+            tools: { type: "preset", preset: "claude_code" },
+            settingSources: ["project"],
+            permissionMode: agent.approvals === "edits" ? "acceptEdits" : "default",
+            systemPrompt: { type: "preset", preset: "claude_code", append: [AGENT_PROMPT, system || null].filter(Boolean).join("\n\n") },
+          }
+        : { systemPrompt: [DEFAULT_SYSTEM, web ? WEB_PROMPT : null, system || null].filter(Boolean).join("\n\n") }),
+      // host tools approve themselves (chat.ts); the agent's own tools ask the user; chat mode allows web only
+      canUseTool: async (name, input, o) => {
+        if (name.startsWith(hostPrefix)) return { behavior: "allow", updatedInput: input };
+        if (agent) {
+          const ok = await agent.approve({ id: o.toolUseID, name, arguments: input }, { title: o.title, description: o.description });
+          return ok ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The user declined this. Ask them how to proceed if you need it." };
+        }
+        return base.canUseTool!(name, input, o);
+      },
       abortController: ac,
       model: req.model,
-      systemPrompt: [DEFAULT_SYSTEM, web ? WEB_PROMPT : null, system || null].filter(Boolean).join("\n\n"),
       includePartialMessages: true,
       persistSession: true,
-      maxTurns: web ? WEB_MAX_TURNS : 1,
+      maxTurns: agent ? AGENT_MAX_TURNS : web || host ? WEB_MAX_TURNS : 1,
       thinking: { type: "adaptive", display: "summarized" },
       ...(req.effort && req.effort !== "off" ? { effort: req.effort } : {}),
       ...(resume ? { resume, forkSession: true } : {}),
@@ -275,8 +354,9 @@ export class ClaudeCodeProvider implements Provider {
     let newSession: string | undefined;
     let usage: { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined;
     let resultAt: number | undefined;
-    // web tools: tool inputs being streamed (by block index), sources found so far
-    const toolInput = new Map<number, { name: string; json: string }>();
+    // tool inputs being streamed (by block index), the agent's own calls (by id), sources found so far
+    const toolInput = new Map<number, { id: string; name: string; json: string }>();
+    const agentCalls = new Map<string, ToolCallRecord>();
     const sources: WebSource[] = [];
     const addSources = (list: WebSource[]): WebSource[] => {
       const added = list.filter((r) => r.url && !sources.some((x) => x.url === r.url));
@@ -290,20 +370,25 @@ export class ClaudeCodeProvider implements Provider {
         switch (msg.type) {
           case "stream_event": {
             const ev = msg.event;
-            if (ev.type === "content_block_start" && ev.content_block.type === "tool_use" && WEB_TOOLS.includes(ev.content_block.name)) {
-              toolInput.set(ev.index, { name: ev.content_block.name, json: "" });
+            if (ev.type === "content_block_start" && ev.content_block.type === "tool_use" && !ev.content_block.name.startsWith(hostPrefix)) {
+              toolInput.set(ev.index, { id: ev.content_block.id, name: ev.content_block.name, json: "" });
             } else if (ev.type === "content_block_delta" && ev.delta.type === "input_json_delta" && toolInput.has(ev.index)) {
               toolInput.get(ev.index)!.json += ev.delta.partial_json;
             } else if (ev.type === "content_block_stop" && toolInput.has(ev.index)) {
               const t = toolInput.get(ev.index)!;
               toolInput.delete(ev.index);
-              let input: { query?: string; url?: string } = {};
+              let input: { query?: string; url?: string } & Record<string, unknown> = {};
               try {
                 input = JSON.parse(t.json || "{}");
               } catch {
                 /* partial */
               }
-              if (t.name === "WebSearch") yield { type: "search", status: "searching", query: input.query ?? "" };
+              if (!WEB_TOOLS.includes(t.name)) {
+                // one of Claude Code's own tools (agent mode)
+                const rec: ToolCallRecord = { id: t.id, name: t.name, arguments: input, status: "running", summary: agentToolSummary(t.name, input) };
+                agentCalls.set(t.id, rec);
+                yield { type: "agent_tool", call: { ...rec } };
+              } else if (t.name === "WebSearch") yield { type: "search", status: "searching", query: input.query ?? "" };
               else if (input.url) {
                 const added = addSources([{ title: input.url, url: input.url, snippet: "fetched" }]);
                 if (added.length) yield { type: "search", status: "done", results: added };
@@ -321,6 +406,18 @@ export class ClaudeCodeProvider implements Provider {
             break;
           }
           case "user": {
+            // results of the agent's own tool calls
+            const content = (msg as { message?: { content?: unknown } }).message?.content;
+            if (Array.isArray(content))
+              for (const b of content as Array<{ type?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }>) {
+                const rec = b.type === "tool_result" && b.tool_use_id ? agentCalls.get(b.tool_use_id) : undefined;
+                if (!rec) continue;
+                const text = resultText(b.content);
+                rec.status = b.is_error ? (/declined|denied|rejected/i.test(text) ? "denied" : "error") : "done";
+                rec.result = text.length > 4000 ? `${text.slice(0, 4000)}…` : text;
+                if (b.is_error) rec.error = text.slice(0, 300);
+                yield { type: "agent_tool", call: { ...rec } };
+              }
             // structured WebSearch result: { query, results: [{ content: [{ title, url, snippet? }] } | string] }
             const r = (msg as { tool_use_result?: unknown }).tool_use_result as
               | { results?: Array<string | { content?: Array<{ title?: string; url?: string; snippet?: string }> }> }
@@ -395,7 +492,7 @@ export class ClaudeCodeProvider implements Provider {
         },
       };
     }
-    if (newSession && !error) yield { type: "provider_state", state: { sessionId: newSession, model: req.model } };
+    if (newSession && !error) yield { type: "provider_state", state: { sessionId: newSession, model: req.model, ...(agent ? { cwd: agent.cwd } : {}) } };
     yield { type: "done", stopReason: error && stopReason === "end" ? "error" : stopReason, ...(error ? { error } : {}) };
   }
 }

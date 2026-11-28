@@ -3,6 +3,12 @@ import type { WebSource } from "@myllama/core";
 import { answerApproval, calculate, findTool, requestApproval, selectPages, type ToolContext } from "./tools.ts";
 
 describe("calculator", () => {
+  it("returns exact large results", async () => {
+    const out = await findTool("calculator")!.run({ expression: "12345 * 6789 + 17^3" }, {} as ToolContext);
+    expect(out.content).toBe("83815118");
+    expect((await findTool("calculator")!.run({ expression: "0.1 + 0.2" }, {} as ToolContext)).content).toBe("0.3");
+  });
+
   it("evaluates arithmetic without eval", () => {
     expect(calculate("1234.5 * 987.65 + 17^3")).toBeCloseTo(1224166.925, 6);
     expect(calculate("15% * 2,340")).toBeCloseTo(351, 9);
