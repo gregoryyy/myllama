@@ -1,4 +1,5 @@
-// Tiny history-API router: "/" (new chat), "/c/:id", "/p/:project" (project page), "/p/:project/new", "/settings/:tab".
+// Tiny history-API router: "/" (new chat), "/c/:id", "/p/:project" (the project's chats), "/p/:project/settings",
+// "/p/:project/new", "/settings/:tab".
 import { useSyncExternalStore } from "react";
 
 const listeners = new Set<() => void>();
@@ -20,7 +21,7 @@ function subscribe(l: () => void) {
 export type Route =
   | { page: "chat"; conversationId: string | null; /** new chat in this project */ projectId?: string }
   | { page: "settings"; tab: string | null }
-  | { page: "project"; projectId: string }
+  | { page: "project"; projectId: string; view: "chats" | "settings" }
   /** a canvas document in its own window */
   | { page: "document"; documentId: string }
   | { page: "stats" }
@@ -43,8 +44,11 @@ export function useRoute(): Route {
   }
   const doc = /^\/d\/([\w-]+)\/?$/.exec(path);
   if (doc) return { page: "document", documentId: doc[1]! };
-  const project = /^\/p\/([a-z0-9][a-z0-9-]*)(\/new)?\/?$/.exec(path);
-  if (project) return project[2] ? { page: "chat", conversationId: null, projectId: project[1]! } : { page: "project", projectId: project[1]! };
+  const project = /^\/p\/([a-z0-9][a-z0-9-]*)(?:\/(new|settings))?\/?$/.exec(path);
+  if (project) {
+    if (project[2] === "new") return { page: "chat", conversationId: null, projectId: project[1]! };
+    return { page: "project", projectId: project[1]!, view: project[2] === "settings" ? "settings" : "chats" };
+  }
   return { page: "chat", conversationId: /^\/c\/([\w-]+)/.exec(path)?.[1] ?? null };
 }
 

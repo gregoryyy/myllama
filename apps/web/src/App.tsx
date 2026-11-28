@@ -109,7 +109,7 @@ export function App() {
         : route.page === "skills"
           ? route.name ?? "Skills"
       : route.page === "project"
-        ? projects?.find((p) => p.id === route.projectId)?.name
+        ? [projects?.find((p) => p.id === route.projectId)?.name, route.view === "settings" ? "settings" : null].filter(Boolean).join(" · ")
         : conversations?.find((c) => c.id === conversationId)?.title;
   useEffect(() => {
     document.title = title ? `${title} · myllama` : "myllama";
@@ -162,7 +162,7 @@ export function App() {
           ) : route.page === "library" ? (
             <LibraryPage fileId={route.fileId} page={route.page_} models={models.data ?? []} />
           ) : route.page === "project" ? (
-            <ProjectPage projectId={route.projectId} models={models.data ?? []} defaultModel={info.data?.defaultModel ?? null} />
+            <ProjectPage projectId={route.projectId} view={route.view} models={models.data ?? []} defaultModel={info.data?.defaultModel ?? null} />
           ) : (
             <ChatView
               projectId={route.projectId}

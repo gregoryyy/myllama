@@ -1,31 +1,137 @@
-// Project page (DESIGN.md §6.3): name, defaults for new chats, the project's chats, and its prompts:
-// AGENTS.md plus ordered prompt modules (drag to reorder, toggle, live token counts), edited in place.
+// Project pages (DESIGN.md §6.3). "/p/:id" lists the project's chats; "/p/:id/settings" holds the rest:
+// name, defaults for new chats, privacy, prompts (AGENTS.md plus ordered modules, edited in place),
+// project documents, and deleting the project.
 import { EFFORTS, formatTokens, type Conversation, type Effort, type ModelInfo, type ProjectDetail } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 import { FileEditor } from "./FileEditor.tsx";
-import { IconPlus, IconTrash } from "./icons.tsx";
+import { IconChevronLeft, IconGear, IconPlus, IconSearch, IconTrash } from "./icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ProjectDocs } from "./ProjectDocs.tsx";
 
 const AGENTS = "AGENTS.md";
 
-export function ProjectPage({ projectId, models, defaultModel }: { projectId: string; models: ModelInfo[]; defaultModel?: string | null }) {
-  const qc = useQueryClient();
+export function ProjectPage({ projectId, view, models, defaultModel }: { projectId: string; view: "chats" | "settings"; models: ModelInfo[]; defaultModel?: string | null }) {
   const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
+  if (project.isError) {
+    return (
+      <div className="flex h-full items-center justify-center text-neutral-500">
+        Project not found.{" "}
+        <button type="button" className="ml-1 underline" onClick={() => navigate("/")}>
+          Back to chats
+        </button>
+      </div>
+    );
+  }
+  const p = project.data;
+  if (!p) return <div className="p-8 text-sm text-neutral-500">Loading…</div>;
+  return view === "settings" ? (
+    <ProjectSettings p={p} projectId={projectId} models={models} defaultModel={defaultModel} />
+  ) : (
+    <ProjectChats p={p} projectId={projectId} models={models} defaultModel={defaultModel} />
+  );
+}
+
+/** The project's chats, newest first, with what new chats start with. */
+function ProjectChats({ p, projectId, models, defaultModel }: { p: ProjectDetail; projectId: string; models: ModelInfo[]; defaultModel?: string | null }) {
   const { data: conversations = [] } = useQuery<Conversation[]>({ queryKey: ["conversations"], queryFn: api.conversations });
-  const chats = conversations.filter((c) => c.projectId === projectId);
+  const [filter, setFilter] = useState("");
+  const chats = conversations.filter((c) => c.projectId === projectId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const shown = filter.trim() ? chats.filter((c) => c.title.toLowerCase().includes(filter.trim().toLowerCase())) : chats;
+  const modelRef = p.defaults.model ?? defaultModel;
+  const model = models.find((m) => m.ref === modelRef);
+  const promptTokens = p.agentsTokens + p.modules.filter((m) => m.enabled).reduce((n, m) => n + m.tokens, 0);
+  const masked = [p.pseudonymize && "names", p.mask && "identifiers"].filter(Boolean).join(" and ");
+  const toSettings = () => navigate(`/p/${projectId}/settings`);
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-6">
+        <header className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-2xl font-semibold">{p.name}</h1>
+            {p.description && <p className="mt-1 text-sm text-neutral-500">{p.description}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={toSettings}
+            className="flex items-center gap-1.5 rounded-full border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          >
+            <IconGear size={15} /> Settings
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate(`/p/${projectId}/new`)}
+            className="flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+          >
+            <IconPlus size={15} /> New chat
+          </button>
+        </header>
+
+        {p.error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+            project.yaml: {p.error}
+          </div>
+        )}
+
+        <button type="button" onClick={toSettings} className="self-start text-left text-xs text-neutral-500 hover:underline" title="Change in the project's settings">
+          New chats use {model?.displayName ?? modelRef ?? "the app's default model"}
+          {p.defaults.effort ? ` (${p.defaults.effort} effort)` : ""} · ≈{formatTokens(promptTokens)} tokens of project instructions
+          {masked ? ` · ${masked} masked` : ""}
+        </button>
+
+        <section className="flex flex-col gap-2">
+          {chats.length > 8 && (
+            <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm dark:border-neutral-700">
+              <IconSearch size={14} className="text-neutral-400" />
+              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`Search ${chats.length} chats`} aria-label="Search this project's chats" className="flex-1 bg-transparent outline-none" />
+            </label>
+          )}
+          {chats.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-500 dark:border-neutral-700">
+              No chats in this project yet.{" "}
+              <button type="button" className="underline" onClick={() => navigate(`/p/${projectId}/new`)}>
+                Start one
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col divide-y divide-neutral-100 dark:divide-neutral-800/70">
+              {shown.map((c) => (
+                <a
+                  key={c.id}
+                  href={`/c/${c.id}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey) return;
+                    e.preventDefault();
+                    navigate(`/c/${c.id}`);
+                  }}
+                  className="flex items-baseline justify-between gap-3 rounded-lg px-3 py-2.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                >
+                  <span className="truncate">{c.title}</span>
+                  <span className="shrink-0 text-xs text-neutral-500">{new Date(c.updatedAt).toLocaleDateString()}</span>
+                </a>
+              ))}
+              {shown.length === 0 && <p className="px-3 py-2 text-sm text-neutral-500">No chat titles match.</p>}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Everything about the project except its chats. */
+function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDetail; projectId: string; models: ModelInfo[]; defaultModel?: string | null }) {
+  const qc = useQueryClient();
   const [selected, setSelected] = useState<string>(AGENTS);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const p = project.data;
 
   useEffect(() => setSelected(AGENTS), [projectId]);
   useEffect(() => {
     // the selected module was removed (here or on disk)
-    if (p && selected !== AGENTS && !p.modules.some((m) => m.file === selected)) setSelected(AGENTS);
+    if (selected !== AGENTS && !p.modules.some((m) => m.file === selected)) setSelected(AGENTS);
   }, [p, selected]);
 
   const apply = async (fn: () => Promise<ProjectDetail>) => {
@@ -38,18 +144,6 @@ export function ProjectPage({ projectId, models, defaultModel }: { projectId: st
       setError((err as Error).message);
     }
   };
-
-  if (project.isError) {
-    return (
-      <div className="flex h-full items-center justify-center text-neutral-500">
-        Project not found.{" "}
-        <button type="button" className="ml-1 underline" onClick={() => navigate("/")}>
-          Back to chats
-        </button>
-      </div>
-    );
-  }
-  if (!p) return <div className="p-8 text-sm text-neutral-500">Loading…</div>;
 
   const order = (files: string[]) => apply(() => api.patchProject(projectId, { modules: files.map((f) => ({ file: f, enabled: p.modules.find((m) => m.file === f)!.enabled })) }));
   const toggle = (file: string) =>
@@ -67,6 +161,12 @@ export function ProjectPage({ projectId, models, defaultModel }: { projectId: st
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-6">
+        <div>
+          <button type="button" onClick={() => navigate(`/p/${projectId}`)} className="mb-3 flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200">
+            <IconChevronLeft size={15} /> {p.name}: chats
+          </button>
+          <div className="text-xs font-medium uppercase tracking-wide text-neutral-500">Project settings</div>
+        </div>
         <header className="flex flex-wrap items-start gap-4">
           <div className="min-w-0 flex-1">
             <input
@@ -88,13 +188,6 @@ export function ProjectPage({ projectId, models, defaultModel }: { projectId: st
             />
             <div className="mt-1 font-mono text-xs text-neutral-400">~/.myllama/{p.path}</div>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate(`/p/${projectId}/new`)}
-            className="flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
-          >
-            <IconPlus size={15} /> New chat
-          </button>
         </header>
 
         {(error || p.error) && (
@@ -227,27 +320,6 @@ export function ProjectPage({ projectId, models, defaultModel }: { projectId: st
         </section>
 
         <ProjectDocs projectId={projectId} model={models.find((m) => m.ref === (p.defaults.model ?? defaultModel))} />
-
-        <section>
-          <h2 className="mb-2 text-sm font-semibold">Chats</h2>
-          {chats.length === 0 && <p className="text-sm text-neutral-500">No chats in this project yet.</p>}
-          <div className="flex flex-col">
-            {chats.map((c) => (
-              <a
-                key={c.id}
-                href={`/c/${c.id}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate(`/c/${c.id}`);
-                }}
-                className="flex justify-between rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-900"
-              >
-                <span className="truncate">{c.title}</span>
-                <span className="text-xs text-neutral-500">{new Date(c.updatedAt).toLocaleDateString()}</span>
-              </a>
-            ))}
-          </div>
-        </section>
 
         <section className="border-t border-neutral-200 pt-4 dark:border-neutral-800">
           <button

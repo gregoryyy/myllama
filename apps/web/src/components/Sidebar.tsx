@@ -51,7 +51,7 @@ export function Sidebar({
     try {
       const p = await api.createProject({ name });
       await qc.invalidateQueries({ queryKey: ["projects"] });
-      navigate(`/p/${p.id}`);
+      navigate(`/p/${p.id}/settings`);
     } catch (err) {
       alert((err as Error).message);
     }

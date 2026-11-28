@@ -48,7 +48,7 @@ export function ProjectMenu({ projectId, onChange, disabled }: { projectId: stri
               type="button"
               onClick={() => {
                 setOpen(false);
-                navigate(`/p/${current.id}`);
+                navigate(`/p/${current.id}/settings`);
               }}
               className="mt-1 block w-full border-t border-neutral-100 px-2 pt-2 pb-1 text-left text-xs text-neutral-500 hover:underline dark:border-neutral-800"
             >
