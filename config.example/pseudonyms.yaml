@@ -1,0 +1,23 @@
+# ~/.myllama/pseudonyms.yaml — names replaced by placeholders before text goes to an online model,
+# in chats where pseudonymization is on (the Names switch in the chat header, or a project's default).
+# Answers are translated back. Edit in Settings → Privacy, or here.
+names:
+  - name: Anna Schmidt
+    aliases: [Anna, Frau Schmidt]
+    kind: person            # person | org | place | other
+    placeholder: PERSON_1   # assigned by myllama and kept, so earlier chats stay consistent
+  - name: Acme GmbH
+    aliases: [Acme]
+    kind: org
+    placeholder: ORG_1
+
+# Identifiers masked by pattern (defaults shown); the same value always gets the same placeholder.
+patterns:
+  email: true
+  phone: true
+  iban: true      # checked by its checksum
+  card: true      # checked by the Luhn checksum
+  ip: false
+  custom:
+    - label: Customer number     # → [CUSTOMER_NUMBER_1]
+      regex: "KD-\\d{6}"

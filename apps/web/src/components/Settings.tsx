@@ -11,6 +11,7 @@ import { ModelPicker } from "./ModelPicker.tsx";
 import { PromptTab } from "./PromptTab.tsx";
 import { OllamaTab } from "./OllamaTab.tsx";
 import { McpTab } from "./McpTab.tsx";
+import { PrivacyTab } from "./Privacy.tsx";
 
 const TABS = [
   { id: "general", label: "General" },
@@ -20,6 +21,7 @@ const TABS = [
   { id: "ollama", label: "Local models" },
   { id: "search", label: "Search" },
   { id: "mcp", label: "MCP" },
+  { id: "privacy", label: "Privacy" },
   { id: "files", label: "Files" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -929,6 +931,7 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
             {active === "models" && <ModelsTab view={settings.data} models={models} />}
             {active === "search" && <SearchTab view={settings.data} />}
             {active === "mcp" && <McpTab />}
+            {active === "privacy" && <PrivacyTab />}
             {active === "files" && <FilesTab view={settings.data} />}
           </>
         )}

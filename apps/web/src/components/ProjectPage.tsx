@@ -131,6 +131,10 @@ export function ProjectPage({ projectId, models, defaultModel }: { projectId: st
               ))}
             </select>
           </label>
+          <label className="flex items-center gap-1.5" title="Replace the names in your privacy list before sending to online models">
+            <input type="checkbox" checked={!!p.pseudonymize} onChange={(e) => void apply(() => api.patchProject(projectId, { pseudonymize: e.target.checked }))} />
+            <span className="text-neutral-500">pseudonymize names</span>
+          </label>
         </section>
 
         <section>

@@ -6,6 +6,7 @@ import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import {
+  type ChatRequest,
   EFFORTS,
   activePath,
   clampEffort,
@@ -42,6 +43,7 @@ import type { Uploads } from "./uploads.ts";
 import { hitSource, libraryBlock, type Library } from "./library.ts";
 import { answerApproval, BUILT_IN, findTool, requestApproval } from "./tools.ts";
 import { mayBeSkillRequest, skillRequest, type Skills } from "./skills.ts";
+import { pseudonymizedChat, stripPlaceholders, type NameMap } from "./pseudonyms.ts";
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolvePath } from "node:path";
@@ -103,6 +105,7 @@ const SendBody = z.object({
   attachments: z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional(),
   /** agent mode for a new chat */
   agent: z.object({ cwd: z.string().min(1).max(1000), approvals: z.enum(["ask", "edits"]) }).nullable().optional(),
+  pseudonymize: z.boolean().nullable().optional(),
 });
 const EditBody = z.object({
   conversationId: z.string(),
@@ -125,6 +128,9 @@ const RetryBody = z.object({
   webSearch: z.union([z.boolean(), z.literal("native")]).optional(),
   research: z.boolean().optional(),
 });
+
+/** Tools that run on this machine: with pseudonymization they get the real names back. */
+const LOCAL_TOOLS = new Set(["read_attachment", "calculator", "library_search", "load_skill", "read_skill_file"]);
 
 /** Providers that run their own tool loop: myllama's tools go to them as host tools. */
 const AGENT_PROVIDERS = new Set(["claude-code", "codex"]);
@@ -175,6 +181,8 @@ interface Ctx {
   /** pause research runs after planning for the user to edit the plan (config.yaml `research.reviewPlan`) */
   researchReviewPlan: () => boolean;
   research: ResearchJobs;
+  /** the name map when a chat pseudonymizes for this provider (on, non-local, names listed), else null */
+  privacy: (conv: Pick<Conversation, "pseudonymize" | "projectId">, providerId: string) => NameMap | null;
   context: ContextService;
   projects: Projects;
   documents: Documents;
@@ -269,6 +277,7 @@ async function userTurn(
     tools?: string[];
     library?: boolean;
     agent?: { cwd: string; approvals: "ask" | "edits" } | null;
+    pseudonymize?: boolean | null;
   },
 ): Promise<Response> {
   const { store, providers } = ctx;
@@ -284,7 +293,7 @@ async function userTurn(
   if (!args.conversation && args.projectId && !ctx.projects.exists(args.projectId)) throw new HttpError(404, "project not found");
   const agent = !args.conversation && args.agent ? { ...args.agent, cwd: agentFolder(args.agent.cwd) } : null;
   let conversation =
-    args.conversation ?? store.createConversation(titleFrom(args.text), { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt?.trim() || null, agent });
+    args.conversation ?? store.createConversation(titleFrom(args.text), { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt?.trim() || null, agent, pseudonymize: args.pseudonymize ?? null });
   const userNode = store.insertNode({
     conversationId: conversation.id,
     parentId: args.parentId,
@@ -327,6 +336,7 @@ export const handleSend = withErrors(async (c, ctx) => {
     tools: body.tools,
     library: body.library,
     agent: body.agent,
+    pseudonymize: body.pseudonymize,
   });
 });
 
@@ -400,6 +410,8 @@ function streamReply(
   const conversation = store.updateConversation(args.conversation.id, { activeLeafId: assistantNode.id })!;
   const path = activePath(store.visibleNodes(conversation), userNode.id);
   const skillsByTool = context.skillsByTool(rm.ref, rm.model.capabilities.tools);
+  // names → placeholders for this chat and provider (on, non-local, names listed)
+  const pseudo = ctx.privacy(conversation, rm.providerId);
   // agent mode (Claude Code / Codex with their own tools): its context is calibrated apart
   const agentMode = !!conversation.agent && AGENT_PROVIDERS.has(providers.typeOf(rm.providerId) ?? "");
   const prompts = context.promptParts(conversation, null, rm.ref, { skillsByTool });
@@ -505,7 +517,7 @@ function streamReply(
         conversation,
         nodeId: assistantNode.id,
         model: rm,
-        input: { question, context: history, system, mode, effort, budget: researchBudget(), reviewPlan: ctx.researchReviewPlan(), sourcesLabel },
+        input: { question, context: history, system, mode, effort, budget: researchBudget(), reviewPlan: ctx.researchReviewPlan(), sourcesLabel, pseudonymize: !!pseudo },
       });
       const sub = ctx.research.subscribe(assistantNode.id, (e) => void send(e));
       if (sub) {
@@ -544,7 +556,7 @@ function streamReply(
       }
     }
     if (args.webSearch && !native) {
-      const query = queryFrom(nodeText(userNode));
+      const query = pseudo ? stripPlaceholders(pseudo.pseudonymize(queryFrom(nodeText(userNode)))) : queryFrom(nodeText(userNode));
       await send({ type: "search", status: "searching", query });
       try {
         const r = await webSearch(query, search(), { limit: 6, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]) });
@@ -617,7 +629,11 @@ function streamReply(
 
     /** Run one tool call: policy, approval, the tool, and its row in the answer. */
     const runCall = async (call: ToolCall): Promise<{ content: string; isError?: boolean }> => {
-      const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: call.arguments, status: "running" };
+      // with pseudonymization the model writes placeholders: tools on this machine get the real names,
+      // tools that send things out (web, MCP servers) keep the placeholders
+      const realArgs = pseudo ? pseudo.mapStrings(call.arguments, (s) => pseudo.restore(s)) : call.arguments;
+      const runArgs = pseudo && !LOCAL_TOOLS.has(call.name) ? call.arguments : realArgs;
+      const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: realArgs, status: "running" };
       writer.parts.push({ type: "tool_call", call: rec });
       const tool = findTool(call.name) ?? ctx.mcp.tool(call.name);
       const policy = policies[call.name] ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
@@ -641,10 +657,10 @@ function streamReply(
           await send({ type: "tool", call: { ...rec } });
           const t0 = performance.now();
           try {
-            out = await tool.run(call.arguments, {
+            out = await tool.run(runArgs, {
               signal: abort.signal,
               search: async (q, signal) => {
-                const r = await webSearch(q, search(), { limit: 6, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+                const r = await webSearch(pseudo ? stripPlaceholders(q) : q, search(), { limit: 6, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
                 return { provider: r.provider, results: r.results };
               },
               fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
@@ -663,11 +679,12 @@ function streamReply(
         }
       }
       if (rec.status === "running") rec.status = out.isError ? "error" : "done";
-      rec.summary = out.summary;
-      rec.result = out.content.length > 4000 ? `${out.content.slice(0, 4000)}…` : out.content;
-      if (out.isError && rec.status === "error") rec.error = out.content.slice(0, 300);
+      const shown = pseudo ? pseudo.restore(out.content) : out.content;
+      rec.summary = pseudo ? pseudo.restore(out.summary) : out.summary;
+      rec.result = shown.length > 4000 ? `${shown.slice(0, 4000)}…` : shown;
+      if (out.isError && rec.status === "error") rec.error = shown.slice(0, 300);
       await send({ type: "tool", call: { ...rec } });
-      return { content: out.content, isError: out.isError };
+      return { content: pseudo ? pseudo.pseudonymize(out.content) : out.content, isError: out.isError };
     };
 
     // agent providers (Claude Code, Codex) run their own loop: our tools go to them as host tools,
@@ -675,7 +692,16 @@ function streamReply(
     const agentProvider = AGENT_PROVIDERS.has(providerType ?? "");
     const hostTools = agentProvider && toolDefs.length ? { defs: toolDefs, run: runCall } : undefined;
     const agentRows = new Map<string, ToolCallRecord>();
-    const agentRow = (call: ToolCallRecord): ToolCallRecord => {
+    const agentRow = (raw: ToolCallRecord): ToolCallRecord => {
+      const call = pseudo
+        ? {
+            ...raw,
+            arguments: pseudo.mapStrings(raw.arguments, (s) => pseudo.restore(s)),
+            summary: raw.summary && pseudo.restore(raw.summary),
+            result: raw.result && pseudo.restore(raw.result),
+            error: raw.error && pseudo.restore(raw.error),
+          }
+        : raw;
       let rec = agentRows.get(call.id);
       if (!rec) {
         rec = { ...call };
@@ -705,6 +731,9 @@ function streamReply(
         }
       : undefined;
 
+    // pseudonymization: the request goes out with placeholders, the answer comes back with the names
+    const modelChat = pseudo ? pseudonymizedChat((r, s) => rm.provider.chat(r, s), pseudo) : (r: ChatRequest, s: AbortSignal) => rm.provider.chat(r, s);
+
     let finalRound = false;
     // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §6.4)
     const skillByText = !skillsByTool && ctx.skills.enabled(conversation.projectId).length > 0;
@@ -718,7 +747,7 @@ function streamReply(
         let roundUsage: Usage | undefined;
         let roundStop: StopReason = "error";
         let roundError: string | undefined;
-        for await (const ev of rm.provider.chat(
+        for await (const ev of modelChat(
           {
             model: rm.modelId,
             messages: loopMessages,
@@ -920,6 +949,7 @@ const PatchConversation = z
     systemPrompt: z.string().max(200_000).nullable().optional(),
     openDocuments: z.array(z.string()).max(50).optional(),
     agent: z.object({ cwd: z.string().min(1).max(1000), approvals: z.enum(["ask", "edits"]) }).nullable().optional(),
+    pseudonymize: z.boolean().nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
@@ -931,9 +961,9 @@ export const handlePatchConversation = withErrors(async (c, { store, projects })
   if (body.projectId && !projects.exists(body.projectId)) throw new HttpError(404, "project not found");
   const updated = store.updateConversation(
     conversation.id,
-    { title: body.title, activeLeafId: body.activeLeafId, projectId: body.projectId, systemPrompt: body.systemPrompt, openDocuments: body.openDocuments, agent },
+    { title: body.title, activeLeafId: body.activeLeafId, projectId: body.projectId, systemPrompt: body.systemPrompt, openDocuments: body.openDocuments, agent, pseudonymize: body.pseudonymize },
     // switching versions isn't new activity; renaming, moving or a new system prompt is
-    { touch: body.title !== undefined || body.projectId !== undefined || body.systemPrompt !== undefined || body.agent !== undefined },
+    { touch: body.title !== undefined || body.projectId !== undefined || body.systemPrompt !== undefined || body.agent !== undefined || body.pseudonymize !== undefined },
   );
   return c.json(updated);
 });

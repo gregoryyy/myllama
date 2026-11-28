@@ -21,7 +21,9 @@ export type ServerEvent =
   /** an MCP server started, stopped or changed its tools */
   | { type: "mcp_changed" }
   /** a deep research run made progress or finished */
-  | { type: "research_changed"; conversationId: string; nodeId: string };
+  | { type: "research_changed"; conversationId: string; nodeId: string }
+  /** the pseudonyms list changed */
+  | { type: "pseudonyms_changed" };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

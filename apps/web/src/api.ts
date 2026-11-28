@@ -5,6 +5,10 @@ import type {
   LibraryHit,
   LibraryRootConfig,
   LibraryStatus,
+  MaskPatterns,
+  PseudonymEntry,
+  PseudonymKind,
+  PseudonymSuggestion,
   AgentSettings,
   McpStatus,
   SkillDetail,
@@ -87,7 +91,7 @@ export const api = {
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
   patchConversation: (
     id: string,
-    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null },
+    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null },
   ) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
@@ -196,6 +200,19 @@ export const api = {
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
   approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
 
+  // ----- pseudonymization (privacy)
+  setMaskPatterns: (p: MaskPatterns) => request<PseudonymsView>("/api/pseudonyms/patterns", json("PUT", p)),
+  previewPseudonyms: (text: string) => request<{ text: string }>("/api/pseudonyms/preview", json("POST", { text })),
+  pseudonyms: () => request<PseudonymsView>("/api/pseudonyms"),
+  addPseudonyms: (names: Array<{ name: string; aliases?: string[]; kind?: PseudonymKind }>) =>
+    request<PseudonymsView>("/api/pseudonyms", json("POST", { names })),
+  importPseudonyms: (text: string) => request<PseudonymsView>("/api/pseudonyms/import", json("POST", { text })),
+  updatePseudonym: (name: string, patch: { aliases?: string[]; kind?: PseudonymKind }) =>
+    request<PseudonymsView>("/api/pseudonyms", json("PATCH", { name, patch })),
+  deletePseudonym: (name: string) => request<PseudonymsView>(`/api/pseudonyms?name=${encodeURIComponent(name)}`, { method: "DELETE" }),
+  suggestPseudonyms: (source: { conversationId?: string; sha?: string; text?: string }) =>
+    request<{ model: string; suggestions: PseudonymSuggestion[] }>("/api/pseudonyms/suggest", json("POST", source)),
+
   // ----- deep research jobs (DESIGN.md §5.3)
   stopResearch: (nodeId: string) => request<{ stopped: boolean }>(`/api/research/${nodeId}/stop`, { method: "POST" }),
 
@@ -247,6 +264,14 @@ export const api = {
     ),
   testProvider: (id: string) => request<{ status: ProviderStatus; models: number }>(`/api/providers/${id}/test`, { method: "POST" }),
 };
+
+export interface PseudonymsView {
+  file: string;
+  error: string | null;
+  names: PseudonymEntry[];
+  patterns: MaskPatterns;
+  patternErrors: string[];
+}
 
 export type StreamRequest =
   | { kind: "send"; body: SendMessageBody }

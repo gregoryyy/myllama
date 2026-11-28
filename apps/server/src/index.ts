@@ -34,6 +34,9 @@ import { Library } from "./library.ts";
 import { Skills } from "./skills.ts";
 import { mountSkillRoutes } from "./skillRoutes.ts";
 import { Mcp } from "./mcp.ts";
+import { Pseudonyms } from "./pseudonyms.ts";
+import { DbRegistry } from "./masking.ts";
+import { mountPseudonymRoutes } from "./pseudonymRoutes.ts";
 import { mountMcpRoutes } from "./mcpRoutes.ts";
 import { mountAgentRoutes } from "./agentRoutes.ts";
 import { broadcast } from "./events.ts";
@@ -100,10 +103,20 @@ settings.on("change", () => {
     skills.watch();
   }
 });
+const pseudonyms = new Pseudonyms(undefined, () => broadcast({ type: "pseudonyms_changed" }), new DbRegistry(store.db));
+pseudonyms.watch();
+/** The name map when a chat pseudonymizes for a provider: on (chat, else project), non-local, names listed. */
+const privacy = (conv: { pseudonymize?: boolean | null; projectId?: string | null }, providerId: string) => {
+  const on = conv.pseudonymize ?? (conv.projectId && projects.exists(conv.projectId) ? projects.get(conv.projectId).pseudonymize === true : false);
+  if (!on || providers.billingOf(providerId) === "local") return null;
+  const map = pseudonyms.nameMap();
+  return map.size ? map : null;
+};
 const mcp = new Mcp({ resolve: (ref) => secrets.resolve(ref).value, onChange: () => broadcast({ type: "mcp_changed" }) });
 void mcp.load().then(() => mcp.watch());
 const context = new ContextService({
   skills,
+  privacy,
   store,
   providers,
   projects,
@@ -128,6 +141,7 @@ const ctx = {
   library,
   skills,
   mcp,
+  privacy,
   context,
   search: () => searchSettings(settings, secrets),
   researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
@@ -157,6 +171,10 @@ const ctx = {
       return `the ${hit.period === "day" ? "daily" : "monthly"} ${which}budget ($${hit.limitUsd}) is used up`;
     },
     documentChanged: (id, versionId, content) => documentChanged({ documents, projectDocs }, id, versionId, content),
+    names: () => {
+      const map = pseudonyms.nameMap();
+      return map.size ? map : null;
+    },
   }),
 };
 void ctx.research.resumeInterrupted();
@@ -186,6 +204,7 @@ mountUploadRoutes(app, uploads, worker);
 mountLibraryRoutes(app, library, settings);
 mountMcpRoutes(app, { mcp, policies: () => settings.config.toolPolicies });
 mountAgentRoutes(app, store);
+mountPseudonymRoutes(app, { pseudonyms, store, providers, uploads, defaultModel: () => settings.config.defaultModel ?? null });
 mountResearchRoutes(app, { jobs: ctx.research, store });
 mountSkillRoutes(app, { skills, store, settings, projectExists: (id) => projects.exists(id) });
 app.get("/api/tools", (c) => c.json(toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()), library: library.ready() })));

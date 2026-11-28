@@ -41,6 +41,7 @@ function useLiveConfig() {
           if (ev.type === "document_changed") void qc.invalidateQueries({ queryKey: ["document", ev.id] });
           if (ev.type === "library_status") void qc.invalidateQueries({ queryKey: ["library"] });
           if (ev.type === "mcp_changed") void qc.invalidateQueries({ queryKey: ["mcp"] });
+          if (ev.type === "pseudonyms_changed") void qc.invalidateQueries({ queryKey: ["pseudonyms"] });
           if (ev.type === "research_changed") void qc.invalidateQueries({ queryKey: ["conversation", ev.conversationId] });
           if (ev.type === "skills_changed") {
             void qc.invalidateQueries({ queryKey: ["skills"] });

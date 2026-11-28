@@ -9,11 +9,14 @@ import { compactablePrefix, summaryFor, summaryText, type ContextService } from 
 import type { Store } from "./db.ts";
 import type { Providers } from "./providers.ts";
 import type { Uploads } from "./uploads.ts";
+import { privacyChat, type NameMap } from "./pseudonyms.ts";
 
 interface Ctx {
   store: Store;
   providers: Providers;
   context: ContextService;
+  /** pseudonymization for a chat and provider (none: off) */
+  privacy?: (conv: Conversation, providerId: string) => NameMap | null;
 }
 
 /**
@@ -21,7 +24,7 @@ interface Ctx {
  * summary node. Returns null when there is nothing old enough to compact.
  */
 export async function runCompaction(
-  { store, providers, context }: Ctx,
+  { store, providers, context, privacy }: Ctx,
   conv: Conversation,
   path: MessageNode[],
   opts: { auto: boolean; modelRef?: string; chatModelRef?: string; focus?: string },
@@ -46,7 +49,7 @@ export async function runCompaction(
   const text = await summarize(
     {
       llm: (req, s) =>
-        provider.chat(
+        privacyChat(privacy?.(conv, model.provider) ?? null, (r, sig) => provider.chat(r, sig))(
           {
             model: model.model,
             messages: req.messages,
@@ -101,6 +104,8 @@ const ContextBody = z.object({
   /** chat-level system prompt of a chat not created yet */
   systemPrompt: z.string().max(200_000).nullable().optional(),
   attachments: z.array(z.object({ sha: z.string(), name: z.string() })).max(20).optional(),
+  /** pseudonymization switch of a chat not created yet */
+  pseudonymize: z.boolean().nullable().optional(),
 });
 
 export async function handleContext(c: Context, { store, providers, context, uploads }: Ctx & { uploads?: Uploads }): Promise<Response> {
@@ -124,6 +129,7 @@ export async function handleContext(c: Context, { store, providers, context, upl
       path,
       projectId: b.projectId,
       systemPrompt: b.systemPrompt,
+      pseudonymize: b.pseudonymize,
       model,
       draft: b.draft,
       draftAttachments: (b.attachments ?? []).flatMap((a) => {

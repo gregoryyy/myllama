@@ -31,6 +31,7 @@ import { navigate } from "../router.ts";
 import { storage } from "../util.ts";
 import { ProjectMenu, SystemPromptButton, SystemPromptDialog } from "./ChatSettings.tsx";
 import { AgentMenu, folderName } from "./AgentMode.tsx";
+import { PrivacyMenu } from "./Privacy.tsx";
 import { Composer } from "./Composer.tsx";
 import { ContextPanel, ContextRing } from "./ContextMeter.tsx";
 import { Canvas, type CanvasLayout, type LiveDoc, type SelectionActions } from "./Canvas.tsx";
@@ -232,6 +233,22 @@ export function ChatView({
     if (conversationId) setPendingAgent(null);
   }, [conversationId]);
   const agent = conversationId ? (conversation?.agent ?? null) : pendingAgent;
+
+  // ----- pseudonymization: per chat, else the project's default; a new chat sends it with its first message
+  const [pendingPseudo, setPendingPseudo] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (conversationId) setPendingPseudo(null);
+  }, [conversationId]);
+  const projectQ = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId!), enabled: !!projectId });
+  const pseudoValue = conversationId ? (conversation?.pseudonymize ?? null) : pendingPseudo;
+  const savePseudo = async (v: boolean | null) => {
+    if (!conversationId) {
+      setPendingPseudo(v);
+      return;
+    }
+    const conv = await api.patchConversation(conversationId, { pseudonymize: v });
+    patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
+  };
   const saveAgent = async (v: AgentSettings | null) => {
     if (!conversationId) {
       setPendingAgent(v);
@@ -287,6 +304,7 @@ export function ChatView({
         conversationId: conversationId ?? undefined,
         projectId: conversationId ? undefined : (newChatProject ?? null),
         systemPrompt: conversationId ? undefined : pendingSystem || null,
+        pseudonymize: conversationId ? undefined : pendingPseudo,
         modelRef,
         draft: meterDraft.startsWith("/") ? "" : meterDraft,
         attachments: files.ready.length ? files.ready : undefined,
@@ -302,6 +320,8 @@ export function ChatView({
       detail.data?.nodes.length,
       newChatProject,
       pendingSystem,
+      pendingPseudo,
+      conversation?.pseudonymize,
       modelRef,
       contextReq?.draft,
       files.ready.map((f) => f.sha).join(","),
@@ -585,7 +605,7 @@ export function ChatView({
           ...(attachments.length ? { attachments } : {}),
           tools: toolsFor(modelRef),
           ...libraryFor(),
-          ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null, agent: pendingAgent }),
+          ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null, agent: pendingAgent, pseudonymize: pendingPseudo }),
         },
       },
       { optimisticText: text, restoreDraft: override === undefined ? text : undefined },
@@ -903,6 +923,15 @@ export function ChatView({
               onNew={() => void newDocument({ title: "Untitled", type: "markdown", content: "" })}
             />
           )}
+          <PrivacyMenu
+            value={pseudoValue}
+            projectDefault={!!projectQ.data?.pseudonymize}
+            onChange={savePseudo}
+            conversationId={conversationId}
+            localModel={chatModels.find((m) => m.ref === modelRef)?.provider === "ollama"}
+            agent={!!agent}
+            disabled={busy}
+          />
           <AgentMenu value={agent} onChange={saveAgent} supported={agentCapable(modelRef)} disabled={busy} />
           <SystemPromptButton value={systemPrompt} onClick={() => setSystemOpen(true)} />
           <ProjectMenu projectId={projectId} onChange={(id) => void moveToProject(id)} disabled={busy} />

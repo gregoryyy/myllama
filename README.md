@@ -59,6 +59,7 @@ Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 - `projects/<id>/` — one folder per project: `project.yaml`, `AGENTS.md`, `prompts/*.md`, `skills/` (see below).
 - `skills/<name>/SKILL.md` — your own skills (see Skills).
 - `mcp.yaml` — MCP servers, in the same shape as Claude Desktop's `mcpServers` (see MCP servers).
+- `pseudonyms.yaml` — names to replace before text goes to online models (see Privacy).
 - `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`,
   `user.name`, `compaction.*`, `canvas.auto`, `extraction.*`, `tools` (approval per tool), `library.*`,
   `skills.*`, `research.*`, `budgets`.
@@ -387,6 +388,39 @@ mcpServers:
   `mcp__server__tool` and **ask first** by default; change that per server or per tool in Settings →
   MCP. Text results go to the model; images and audio are only described.
 
+## Privacy: pseudonymized names and identifiers
+
+Names you list, and identifiers such as email addresses and phone numbers, are replaced by
+placeholders before a chat's text goes to an online model, and turned back in the answer. Turn it on per chat with the **Names** switch in the chat header,
+or for a project's new chats on the project page; it is off by default.
+
+- **The list** is `~/.myllama/pseudonyms.yaml`, edited in Settings → Privacy or by hand. Each name has
+  other forms it is written in ("Anna", "Frau Schmidt") and a kind (person, organization, place,
+  other). It is sent as a placeholder such as `[PERSON_1]` or `[ORG_1]`, the same one every time.
+  **Import a list** takes one name per line (`Anna Schmidt; Anna, Frau Schmidt`), pasted or from a
+  text or CSV file.
+- **Identifiers by pattern:** email addresses, phone numbers, IBANs and card numbers (both checked by
+  their checksums) are masked too, as `[EMAIL_1]`, `[PHONE_1]`, `[IBAN_1]`, `[CARD_1]`; IP addresses can
+  be turned on, and you can add your own patterns (a label and a regular expression, e.g. a customer
+  number `KD-\d{6}` → `[CUSTOMER_NUMBER_1]`). The same value always gets the same placeholder (kept in
+  the local database), however it is written ("+49 761 1234567" and "0049 (0) 761-123 45 67" are one).
+  Settings → Privacy has a box to try a text and see what would be sent. The model is told the
+  placeholders are deliberate, so it uses them as written.
+- **Finding names:** a local model (Ollama) reads a chat (**Find names in this chat…** in the switch's
+  menu), a pasted text or a document (PDF, Word…) in Settings → Privacy, and suggests the names it
+  finds. You tick the ones to add. This text never goes to an online model.
+- **What is replaced:** everything myllama sends to Anthropic, OpenAI, Claude (subscription) and Codex
+  for that chat: messages and history, system prompts, attachments, open documents, library passages,
+  tool results, compaction summaries, deep research and claim checks. **View context** shows the
+  request with the placeholders. Local models get the real text.
+- **Answers:** placeholders in the answer, its thinking and its tool calls are shown as the real
+  names. A name comes back in its main form: "Dear [PERSON_1]" reads "Dear Anna Schmidt", even if you
+  wrote "Frau Schmidt".
+- **Tools:** tools on this machine (library search, attachments, skills, calculator) get the real names;
+  web searches and MCP servers get the placeholders, and web search queries leave them out.
+- **Not covered:** images, and in agent mode the files Claude or Codex read themselves. Names that are
+  not in the list are sent as they are.
+
 ## Library
 
 The **Library** page (sidebar) indexes folders of documents so models can search them and cite
@@ -513,6 +547,9 @@ config.example      sample ~/.myllama files
   and `@skill` in the composer isn't built (use `/skill name`).
 - MCP: tools only. MCP resources, prompts, sampling and OAuth sign-in aren't built (HTTP servers that
   need OAuth can use a token header instead).
+- Pseudonymization replaces exact names and their listed forms only (no inflections such as the
+  German genitive "Annas"); pattern masking doesn't catch street addresses or birth dates. Neither
+  covers images or the files an agent reads itself.
 - Codex: answers arrive per message rather than token by token (`codex exec` reports whole messages),
   and agent mode can't ask before a command (the sandbox is the limit). Codex reads your
   `~/.codex/config.toml`, including its MCP servers.

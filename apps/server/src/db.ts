@@ -218,6 +218,14 @@ const MIGRATIONS: string[] = [
   `
   DELETE FROM token_calibration WHERE model_ref LIKE 'claude-code:%' OR model_ref LIKE 'codex:%';
   `,
+  // v14: pseudonymization per chat (NULL: the project's default)
+  `
+  ALTER TABLE conversations ADD COLUMN pseudonymize INTEGER;
+  `,
+  // v15: values masked by pattern (emails, phone numbers…) keep their placeholder
+  `
+  CREATE TABLE masked_values (placeholder TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, value TEXT NOT NULL);
+  `,
 ];
 
 export function newId(): string {
@@ -242,6 +250,7 @@ function toConversation(r: Row): Conversation {
     systemPrompt: (r.system_prompt as string | null) ?? null,
     openDocuments: json<string[]>(r.open_documents) ?? [],
     agent: json<AgentSettings>(r.agent) ?? null,
+    pseudonymize: r.pseudonymize === null || r.pseudonymize === undefined ? null : r.pseudonymize === 1,
     rootId: (r.root_id as string | null) ?? null,
     activeLeafId: (r.active_leaf_id as string | null) ?? null,
     branchedFrom: (r.branched_from as string | null) ?? null,
@@ -324,16 +333,28 @@ export class Store {
 
   createConversation(
     title: string,
-    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null } = {},
+    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null; pseudonymize?: boolean | null } = {},
   ): Conversation {
     const t = now();
     const id = newId();
     this.db
       .prepare(
-        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, pseudonymize, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, title, opts.branchedFrom ?? null, opts.rootId ?? null, opts.activeLeafId ?? null, opts.projectId ?? null, opts.systemPrompt ?? null, opts.agent ? JSON.stringify(opts.agent) : null, t, t);
+      .run(
+        id,
+        title,
+        opts.branchedFrom ?? null,
+        opts.rootId ?? null,
+        opts.activeLeafId ?? null,
+        opts.projectId ?? null,
+        opts.systemPrompt ?? null,
+        opts.agent ? JSON.stringify(opts.agent) : null,
+        opts.pseudonymize === undefined || opts.pseudonymize === null ? null : opts.pseudonymize ? 1 : 0,
+        t,
+        t,
+      );
     return this.getConversation(id)!;
   }
 
@@ -348,6 +369,7 @@ export class Store {
       projectId: from?.projectId ?? null,
       systemPrompt: from?.systemPrompt ?? null,
       agent: from?.agent ?? null,
+      pseudonymize: from?.pseudonymize ?? null,
     });
   }
 
@@ -401,7 +423,7 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent">>,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize">>,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
@@ -411,7 +433,7 @@ export class Store {
     const next = { ...cur, ...defined };
     this.db
       .prepare(
-        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, updated_at = ? WHERE id = ?",
+        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, updated_at = ? WHERE id = ?",
       )
       .run(
         next.title,
@@ -421,6 +443,7 @@ export class Store {
         next.systemPrompt || null,
         next.openDocuments?.length ? JSON.stringify(next.openDocuments) : null,
         next.agent ? JSON.stringify(next.agent) : null,
+        next.pseudonymize === undefined || next.pseudonymize === null ? null : next.pseudonymize ? 1 : 0,
         opts.touch === false ? cur.updatedAt : now(),
         id,
       );

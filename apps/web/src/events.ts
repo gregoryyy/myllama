@@ -12,7 +12,8 @@ export type ServerEvent =
   | { type: "library_status" }
   | { type: "skills_changed" }
   | { type: "mcp_changed" }
-  | { type: "research_changed"; conversationId: string; nodeId: string };
+  | { type: "research_changed"; conversationId: string; nodeId: string }
+  | { type: "pseudonyms_changed" };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

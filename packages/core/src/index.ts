@@ -352,6 +352,8 @@ export interface Conversation {
   openDocuments?: string[];
   /** agent mode: Claude Code / Codex work in this folder (DESIGN.md §3.5) */
   agent?: AgentSettings | null;
+  /** pseudonymize names for non-local models; null: the project's default */
+  pseudonymize?: boolean | null;
   rootId: string | null;
   activeLeafId: string | null;
   branchedFrom?: string | null;
@@ -436,6 +438,8 @@ export interface SendMessageBody {
   attachments?: Array<{ sha: string; name: string }>;
   /** agent mode for a new conversation */
   agent?: AgentSettings | null;
+  /** pseudonymization for a new conversation (null: the project's default) */
+  pseudonymize?: boolean | null;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -654,6 +658,8 @@ export interface ProjectDetail extends ProjectSummary {
   /** estimated tokens of the project's AGENTS.md */
   agentsTokens: number;
   modules: PromptModuleInfo[];
+  /** new chats in this project pseudonymize names for non-local models */
+  pseudonymize?: boolean;
   /** project.yaml problem; the last readable values are shown */
   error?: string;
 }
@@ -664,6 +670,7 @@ export interface ProjectPatch {
   defaults?: { model?: string | null; effort?: Effort | null };
   /** new module order and enable flags (all modules) */
   modules?: Array<{ file: string; enabled: boolean }>;
+  pseudonymize?: boolean | null;
 }
 
 // ---------- context assembly and meter (DESIGN.md §6.1, §6.2) ----------
@@ -704,6 +711,8 @@ export type TokenMethod = "count_tokens" | "calibrated" | "heuristic";
 
 export interface ContextView {
   modelRef: string;
+  /** the request goes out with names replaced by placeholders */
+  pseudonymized?: boolean;
   /** context window in use (runtime value for loaded Ollama models), null when unknown */
   window: number | null;
   windowSource: "model" | "override" | "runtime" | null;
@@ -1077,6 +1086,37 @@ export function libraryUrl(fileId: number, page?: number | null): string {
 }
 
 // ---------- skills (DESIGN.md §6.4) ----------
+
+/** Pseudonymization (privacy): a name replaced by a placeholder before text leaves the machine. */
+export type PseudonymKind = "person" | "org" | "place" | "other";
+
+export interface PseudonymEntry {
+  name: string;
+  aliases?: string[];
+  kind: PseudonymKind;
+  /** e.g. PERSON_1 (sent as [PERSON_1]) */
+  placeholder?: string;
+}
+
+/** Identifiers masked by pattern (pseudonyms.yaml `patterns:`). */
+export interface MaskPatterns {
+  email: boolean;
+  phone: boolean;
+  iban: boolean;
+  card: boolean;
+  ip: boolean;
+  /** your own: a label (gives the placeholder, e.g. CUSTOMER_NUMBER_1) and a regular expression */
+  custom: Array<{ label: string; regex: string }>;
+}
+
+/** A name a local model found, for you to confirm. */
+export interface PseudonymSuggestion {
+  name: string;
+  aliases: string[];
+  kind: PseudonymKind;
+  /** already in the names file */
+  known: boolean;
+}
 
 /** One MCP server from ~/.myllama/mcp.yaml (DESIGN.md §5.5). */
 export interface McpServerInfo {

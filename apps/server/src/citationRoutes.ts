@@ -6,10 +6,15 @@ import { checkCitationClaims } from "./citationCheck.ts";
 import type { Store } from "./db.ts";
 import { fetchPageText } from "./pages.ts";
 import type { Providers } from "./providers.ts";
+import { privacyChat, type NameMap } from "./pseudonyms.ts";
+import type { Conversation } from "@myllama/core";
 
 const Body = z.object({ conversationId: z.string(), modelRef: z.string().min(3).optional() });
 
-export async function handleCheckCitations(c: Context, { store, providers }: { store: Store; providers: Providers }): Promise<Response> {
+export async function handleCheckCitations(
+  c: Context,
+  { store, providers, privacy }: { store: Store; providers: Providers; privacy?: (conv: Conversation, providerId: string) => NameMap | null },
+): Promise<Response> {
   const parsed = Body.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid body" }, 400);
   const conv = store.getConversation(parsed.data.conversationId);
@@ -43,7 +48,10 @@ export async function handleCheckCitations(c: Context, { store, providers }: { s
     sources,
     {
       llm: (req, signal) =>
-        provider.chat({ model: modelId, messages: req.messages, effort: req.effort, options: anthropic ? { maxOutputTokens: 8000 } : undefined }, signal),
+        privacyChat(privacy?.(conv, providerId) ?? null, (r, s) => provider.chat(r, s))(
+          { model: modelId, messages: req.messages, effort: req.effort, options: anthropic ? { maxOutputTokens: 8000 } : undefined },
+          signal,
+        ),
       fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
       onUsage: (u) =>
         store.insertUsage({

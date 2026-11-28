@@ -10,6 +10,7 @@ import { CanvasWriter } from "./canvasWriter.ts";
 import type { Store } from "./db.ts";
 import type { Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
+import { privacyChat, stripPlaceholders, type NameMap } from "./pseudonyms.ts";
 import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps } from "./research.ts";
 
 export interface JobModel {
@@ -30,6 +31,8 @@ export interface JobInput {
   budget: ResearchBudget;
   reviewPlan: boolean;
   sourcesLabel: string;
+  /** the chat pseudonymizes names for this (non-local) model */
+  pseudonymize?: boolean;
 }
 
 interface JobRow {
@@ -53,6 +56,8 @@ export interface ResearchJobsDeps {
   fetchPage: ResearchDeps["fetchPage"];
   /** a Stats budget that covers this provider/project is used up */
   budgetBlock(providerId: string, projectId: string | null): string | null;
+  /** the current name map (pseudonymization); null when no names are listed */
+  names?: () => NameMap | null;
   /** a canvas document changed (other windows, project files) */
   documentChanged(id: string, versionId: string, content: string): void;
 }
@@ -263,6 +268,7 @@ export class ResearchJobs {
       for (const fn of live.listeners) fn(e);
     };
     const billing = this.d.billing(m.providerId);
+    const pseudo = input.pseudonymize && billing !== "local" ? (this.d.names?.() ?? null) : null;
     const opts = this.d.options(m.ref);
     // the answer's parts: the research card, sources, the report document, then the direct answer
     let state: ResearchState | null = null;
@@ -307,7 +313,7 @@ export class ResearchJobs {
       { question: input.question, context: input.context, system: input.system, mode: input.mode, effort: input.effort, budget: input.budget, checkpoint: row.checkpoint, reviewPlan: input.reviewPlan },
       {
         llm: (req, signal) =>
-          m.provider.chat(
+          privacyChat(pseudo, (r, s) => m.provider.chat(r, s))(
             {
               model: m.modelId,
               messages: req.messages,
@@ -318,7 +324,8 @@ export class ResearchJobs {
             },
             signal,
           ),
-        search: this.d.search,
+        // no names to the search provider
+        search: pseudo ? (q, s) => this.d.search(stripPlaceholders(pseudo.pseudonymize(q)), s) : this.d.search,
         fetchPage: this.d.fetchPage,
         cost: (u) =>
           billing === "api"

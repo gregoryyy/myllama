@@ -540,6 +540,30 @@ Results are flattened to text (resources inline, images noted). Settings → MCP
 pasted Claude Desktop config. `test-fixtures/mcp-test-server.mjs` is a small stdio server used by the
 tests.
 
+### 5.5a Pseudonymization (added after M12)
+
+Names in `~/.myllama/pseudonyms.yaml` (name, aliases, kind, a stable placeholder such as `PERSON_1`)
+are replaced before text goes to a non-local provider, in chats where `pseudonymize` is on
+(`conversations.pseudonymize`, migration v14; NULL takes `project.yaml` `pseudonymize`).
+`pseudonyms.ts` compiles one case-insensitive, whole-word regex (longest form first) and a restorer
+that maps `[PLACEHOLDER]` (brackets optional) back, holding back a streamed tail that may still become
+one. `pseudonymizedChat` wraps a provider: request messages (and tool-call arguments in history)
+are pseudonymized, text, thinking and search queries restored. It wraps the chat loop, deep research,
+compaction and the claim check; `ctx.privacy(conv, providerId)` decides (on, billing not local,
+list not empty). Tool calls arrive with placeholders: local tools (`read_attachment`, `calculator`,
+`library_search`, `load_skill`, `read_skill_file`) run with the names restored, web and MCP tools with
+the placeholders (web search queries drop them), and results go back pseudonymized while the answer's
+rows show real names. Names are suggested by a local model only (`POST /api/pseudonyms/suggest`, in
+8k-character chunks, JSON reply, kept only when the name occurs in the text). Not covered: images,
+and files an agent (Claude Code, Codex) reads itself.
+
+Pattern masking (`masking.ts`) runs before names: emails, phone numbers (7–15 digits, not dates, not
+the tail of an account number), IBANs (mod-97), card numbers (Luhn), optionally IPv4, and custom
+regexes (`pseudonyms.yaml` `patterns:`). A value's key is normalized (phone digits with +, IBAN without
+spaces, lower-case email) and its placeholder stored in `masked_values` (migration v15), so it stays
+the same across chats; restoring looks any `PREFIX_n` up there. When placeholders were used, a system
+note tells the model to use them as written.
+
 ### 5.6 Model behavior policy: routing and source verification
 
 A separate policy (`~/.myllama/behavior.yaml`, overridable per project in `project.yaml` under
