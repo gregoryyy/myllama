@@ -6,8 +6,9 @@ context management. Everything runs on `localhost`; state lives in `~/.myllama/`
 
 Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are built, plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
-changes listed after M12 (§10), such as per-chat library, answer details and starred answers. The
-sections describe the design; *As built* notes record where the implementation chose differently or
+changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
+Planned next: M13–M19 (§10.1), from entity detection for masking to a knowledge graph, a research
+workspace, hooks and notebooks. The sections describe the design; *As built* notes record where the implementation chose differently or
 went further. For users: the User Guide (`docs/USER_GUIDE.md`) describes what the app does and how it works; README.md
 covers setup and reference.
 
@@ -1281,6 +1282,118 @@ All built and verified against their "done when" (see each section's *As built* 
 | Search across chats: SQLite FTS5 over message text (`nodes_fts`, migration v19), the Search page | §4.5 |
 | Voice: dictation with whisper.cpp on this machine, answers read aloud with local voices | §4.7 |
 
+### 10.1 Planned: M13–M19
+
+Ideas collected on 2026-11-28, ordered by value for one daily user and by what each needs from the
+ones before it. None is built yet. One piece runs through them: **finding entities in text** (M13)
+serves masking, the semantic layer (M15–M16) and research (M17), so it comes first.
+
+| # | Scope | Builds on | Size | Done when |
+|---|---|---|---|---|
+| M13 | Names found by a local NER model and masked, not only listed names | §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
+| M14 | Deep research asks clarifying questions before it plans | §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
+| M15 | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, §5.4, §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
+| M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
+| M17 | Research workspace: a tree of questions you and the model edit, run and answer | M14, M15, §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
+| M18 | Hooks and hard rules; tools from OpenAPI specs | §5.5, §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
+| M19 | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
+
+#### M13 Named-entity detection for masking
+
+Today names are masked only when they're listed in `pseudonyms.yaml`; a local model can suggest
+names (`POST /api/pseudonyms/suggest`), but nothing finds them at send time.
+
+- **Detector:** a py-worker endpoint `POST /ner` running a GLiNER multilingual model on the CPU
+  (downloaded once; labels are free text, so person, organization, location and project-defined
+  labels such as "client" or "product" work without training). Without the worker, it falls back to
+  the local model (the existing suggest call), else masking stays list-only and the Mask menu says so.
+- **When:** for chats with **Names** on and an online model, on new text only: the user message,
+  extracted attachment text, tool results and pinned documents. Results are cached by text hash, so a
+  long chat isn't scanned again.
+- **What happens to a find:** it gets a stable placeholder in the `masked_values` registry (so
+  `PERSON_7` is the same person across chats) and is masked like a listed name. The surface form the
+  model saw ("Annas") is matched, and listed names also match a small set of inflections (German
+  genitive -s, English possessive).
+- **Review:** the composer shows "3 new names masked" with each one: keep masking it automatically,
+  add it to `pseudonyms.yaml` (with its kind and aliases), or never mask it (a stoplist, for public
+  names such as "Lisbon" that only add noise).
+- **Limit stated in the UI:** detection lowers the risk but can miss names; the list remains the
+  guarantee.
+
+#### M14 Clarifying questions for deep research
+
+Before planning, the research model returns up to four questions, each with a suggested answer
+(scope, time range, region, depth, what the report is for). They show in the research card; you
+answer, accept the suggestions or skip. The answers go into the plan prompt and the job's `input`,
+so a resumed job keeps them. `research.clarify: auto | off` in config.yaml; `auto` skips the step
+when the question is already specific (the model says so).
+
+#### M15 Semantic extraction and the knowledge graph
+
+You pick the content (library files or folders, attachments, canvas documents, a chat) and,
+optionally, reference ontologies or a term list; myllama extracts entities and relations, each tied
+to where it was found.
+
+- **Store** (SQLite, new migration): `kg_entities` (label, type, aliases, description, project),
+  `kg_relations` (source, predicate, target, confidence), `kg_mentions` (entity or relation → a
+  library chunk, upload, message or document version, with the character range), `kg_schemas`
+  (classes and predicates, imported or defined). Every fact keeps its sources, like library citations.
+- **Extraction:** M13's detector finds spans; a model pass (local by default, masked when online)
+  types them and proposes relations, limited to the schema's classes and predicates when one is
+  given. Runs as a background job like library indexing, with progress and a budget.
+- **Entity resolution:** the same thing under several names is merged by normalized label, aliases
+  and embedding similarity; uncertain merges wait for you to confirm.
+- **Outputs:**
+  - Glossary: a canvas document of terms, definitions and sources.
+  - Taxonomy: a broader/narrower hierarchy (SKOS-like), as a nested list or a diagram.
+  - Graph: a new canvas document type `graph`, an interactive view (Cytoscape.js) to filter by
+    type, expand neighbours and open a mention at its page.
+  - Export: Turtle, JSON-LD, CSV and GraphML.
+- **In chats:** built-in tools `graph_search` (entities by name or type) and `graph_neighbors`
+  (relations around one, with sources) let a model answer from the graph, the way `library_search`
+  answers from text.
+
+#### M16 Ontologies, Obsidian and a model-kept wiki
+
+- **Import:** SKOS, OWL and RDF in Turtle, RDF/XML or JSON-LD, plus CSV term lists. Imported classes,
+  predicates and labels become a project's `kg_schemas` and steer M15's extraction, so labels use your
+  terms; imported instances join the graph as entities.
+- **Obsidian:** a vault added as a library root of type `obsidian`. Front matter, `[[links]]`, tags
+  and aliases become entities and relations without a model. Write-back creates or updates notes in a
+  folder you choose, always as a diff you approve, never touching notes you didn't allow.
+- **Wiki:** a project option where the model keeps one Markdown page per important entity, updated
+  from new sources with citations. Pages are versioned like canvas documents; the model edits against
+  the version you last saw (as canvas edits do), so your own changes are never overwritten.
+
+#### M17 Research workspace
+
+A project tab with a tree of research questions. Each question has a status, notes, a model and a
+budget. The model suggests sub-questions and follow-ups (from the plan or from findings); you accept,
+edit, reorder or add your own. Each question runs as its own research job; its findings are cited
+claims attached to the question and, after M15, linked to entities. A synthesis job writes the report
+into the canvas from the answered tree. Clarifying questions (M14) apply per question.
+
+#### M18 Hooks, hard rules and tools from APIs
+
+- **Hooks:** rules in `hooks.yaml` (or a skill's front matter, active while it's loaded, or a
+  project's) on `before_send`, `before_tool`, `after_tool` and `after_answer`, matched by tool, skill,
+  project or a regex. Actions: block with a message the model sees, require approval, rewrite (regex),
+  or run a command you configured, which gets the event as JSON and answers allow, deny or a change.
+  They're enforced by myllama, so a model can't argue past them; every firing shows in the answer.
+- **APIs:** add an OpenAPI 3 spec (file or URL) in Settings → Tools. You choose the operations;
+  each becomes a tool with the API's auth from the secret store (bearer, header or query key).
+  Defaults: `GET` calls `auto`, everything else `ask`. They're treated like MCP tools for masking.
+
+#### M19 Notebook canvas and scripts
+
+- **v1:** a canvas document type `notebook` with Markdown and Python cells. Cells run in the browser
+  with Pyodide in a Web Worker: no access to your files or the network beyond what you hand in
+  (attachments, library files, a URL you allow). Outputs (text, tables, charts) are saved with the
+  version. Models write and edit cells like other canvas documents.
+- **Later:** a `run_python` tool that runs on this machine with uv in a macOS sandbox (no network
+  unless allowed, writes only to a scratch folder), so models can execute code during an answer; and
+  scheduled background scripts, which need a job scheduler (also the base for scheduled automations).
+
 ---
 
 ## 11. Open questions
@@ -1301,3 +1414,14 @@ All built and verified against their "done when" (see each section's *As built* 
    everything in the chat. `ask` is not built.
 8. ~~**Project docs default mode**~~ — decided: `pinned`, with a warning above 25% of the window;
    `indexed` is not built (the library covers large document sets).
+
+9. **Graph scope (M15)** — one knowledge graph per project, a global one, or both (project graphs
+   that can link into a global one)? Proposed: per project, with the library's graph global.
+10. **Entity types (M15)** — a fixed starter set (person, organization, place, concept, event,
+    document) plus your own per project, or only what each project defines?
+11. **"Perform graph" (M15–M16)** — graph queries (paths, neighbours), graph algorithms (centrality,
+    communities), or answering from the graph (GraphRAG)? The plan has the first and the last.
+12. **LLMWiki (M16)** — a specific tool to integrate, or the pattern of a model-kept linked wiki
+    (as planned)?
+13. **Code that runs on this machine (M19)** — is the browser sandbox (Pyodide) enough, or should
+    models run code locally from the start, accepting the sandbox work it needs?
