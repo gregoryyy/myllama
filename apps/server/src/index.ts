@@ -124,7 +124,7 @@ const nameDetector = async (): Promise<Detector | null> => {
   if (cfg.setting === "off") return null;
   if (cfg.setting !== "model") {
     if (cfg.setting === "worker") await worker.settled(10_000);
-    if (worker.ner) return workerDetector((text, labels, threshold) => worker.findNames(text, labels, threshold), cfg.places, 0.5);
+    if (worker.ner) return workerDetector((text, labels, threshold) => worker.findNames(text, labels, threshold), cfg.places);
     if (cfg.setting === "worker") throw new Error(`GLiNER isn't running in the Python worker (${worker.status.detail ?? worker.status.state})`);
   }
   const m = pickDetectionModel(await providers.models(), (x) => providers.billingOf(x.provider) === "local", cfg.model);
@@ -174,7 +174,7 @@ const nameDetectionStatus = async () => {
     setting === "off"
       ? "Off: only names on the list are masked."
       : det?.engine === "worker"
-        ? `GLiNER in the Python worker (${worker.status.capabilities?.ner ?? ""}).`
+        ? `${worker.status.capabilities?.ner ?? "GLiNER"} in the Python worker.`
         : det?.engine === "model"
           ? `${det.model?.replace(/^[^:]+:/, "")}, a local model on this computer.`
           : setting === "worker" && worker.status.state === "starting"

@@ -492,7 +492,8 @@ project's settings page sets them for its new chats. Both are off by default.
 - **Names not on the list are found and masked too.** Before text goes to an online model, the new
   parts of it (your message, attachments, tool results…) are searched for people and organizations
   on this computer: with GLiNER in the Python worker if you install it (Settings → Privacy → Find names
-  with → GLiNER, about 1 GB with its model), else with a local model through Ollama (the smallest one
+  with → GLiNER, about 1 GB with its model; about 50 ms per message), else with a local model through
+  Ollama (the smallest one
   of 7–15 billion parameters, e.g. llama3.1:8b; set another with `privacy.detectModel`). Each name found
   gets a placeholder of its own (`[PERSON_4]`) that it keeps in every chat. The chat shows what was
   found above the composer: **Add to list** moves it to your list with the same placeholder, **Don't
@@ -661,8 +662,7 @@ config.example      sample ~/.myllama files
 - MCP: tools only. MCP resources, prompts, sampling and OAuth sign-in aren't built (HTTP servers that
   need OAuth can use a token header instead).
 - Pseudonymization replaces listed names (with their aliases and a genitive s) and names found by
-  detection, which can miss some (the local-model engine more than GLiNER; GLiNER was built against
-  its documentation and not yet run here). Pattern masking doesn't catch street addresses or birth
+  detection, which can miss some (in tests both engines missed a one-word company name). Pattern masking doesn't catch street addresses or birth
   dates. Neither covers images or the files an agent reads itself. **View context** shows names found
   in earlier sends; a new name in the draft is found when it's sent.
 - Codex: answers arrive per message rather than token by token (`codex exec` reports whole messages),

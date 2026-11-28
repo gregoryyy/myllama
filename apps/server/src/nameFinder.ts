@@ -134,12 +134,23 @@ export interface Detector {
 /** GLiNER labels → kinds */
 const LABEL_KIND: Record<string, PseudonymKind> = { person: "person", organization: "org", location: "place" };
 
+/**
+ * How sure GLiNER must be, per label. People at 0.3: a first name alone in a sentence that also gives
+ * instructions scored 0.35, and nothing else on our test texts scored below 0.5. Organizations at 0.7:
+ * capitalized German nouns ("Schule") scored about 0.6 as organizations.
+ */
+const MIN_SCORE: Record<string, number> = { person: 0.3, organization: 0.7, location: 0.5 };
+
 /** GLiNER in the Python worker (POST /ner). */
-export function workerDetector(call: (text: string, labels: string[], threshold: number) => Promise<{ entities: Array<{ text: string; label: string; score: number }> }>, places: boolean, threshold: number): Detector {
+export function workerDetector(call: (text: string, labels: string[], threshold: number) => Promise<{ entities: Array<{ text: string; label: string; score: number }> }>, places: boolean): Detector {
   const labels = ["person", "organization", ...(places ? ["location"] : [])];
+  const floor = Math.min(...labels.map((l) => MIN_SCORE[l]!));
   return {
     engine: "worker",
-    detect: async (text) => (await call(text, labels, threshold)).entities.flatMap((e) => (LABEL_KIND[e.label] ? [{ name: e.text, kind: LABEL_KIND[e.label]! }] : [])),
+    detect: async (text) =>
+      (await call(text, labels, floor)).entities.flatMap((e) =>
+        LABEL_KIND[e.label] && labels.includes(e.label) && e.score >= MIN_SCORE[e.label]! ? [{ name: e.text, kind: LABEL_KIND[e.label]! }] : [],
+      ),
   };
 }
 
@@ -208,12 +219,17 @@ const PLACEHOLDERISH = /^\[?[A-Z][A-Z_]*_\d+\]?$/;
 /** Words that detectors often take for names but that identify no one. */
 const NOT_NAMES = new Set(["i", "you", "we", "he", "she", "they", "ich", "du", "sie", "wir", "er", "es", "user", "assistant", "claude", "chatgpt", "myllama", "ollama"]);
 
+const TITLES = /^(?:(?:Herrn?|Frau|Fr\.|Hr\.|Dr\.|Prof\.|Mr\.?|Mrs\.?|Ms\.?|Miss|Mme\.?|Mlle\.?|M\.|Maître|Me|Monsieur|Madame|Sr\.?|Sra\.?|Señor|Señora|Sig\.?|Sig\.ra|Dott\.?)\s+)+/u;
+
 /** Clean up what an engine found in `text`: real occurrences only, no placeholders, no stray words. */
 export function cleanDetected(found: Detected[], text: string): Detected[] {
   const lower = text.toLowerCase();
   const out = new Map<string, Detected>();
   for (const f of found) {
-    const name = f.name.replace(/\s+/g, " ").replace(/^[\s"'„“”‚‘’(«»]+|[\s"'„“”‚‘’)«»,.;:!?]+$/g, "").trim();
+    let name = f.name.replace(/\s+/g, " ").replace(/^[\s"'„“”‚‘’(«»]+|[\s"'„“”‚‘’)«»,.;:!?]+$/g, "").trim();
+    // the name without a title or "Firma" in front, so "Herr Okonkwo" and "Okonkwo" are one name
+    if (f.kind === "person") name = name.replace(TITLES, "").trim();
+    if (f.kind === "org") name = name.replace(/^(?:die\s+)?(?:Firma|Fa\.)\s+/i, "").trim();
     if (name.length < 2 || name.length > 80 || PLACEHOLDERISH.test(name) || /\[[A-Z]/.test(name) || NOT_NAMES.has(name.toLowerCase())) continue;
     if (!/\p{Lu}/u.test(name) || !/\p{L}/u.test(name)) continue; // names are capitalized somewhere
     // "der Firma Kesselring Bau": a name doesn't start with a lower-case word (except particles: von, van, de…)

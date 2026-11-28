@@ -727,8 +727,14 @@ leaves the request masked by the list only and shows in Settings → Privacy. Ev
 …/found/list` (to the list, same placeholder), `DELETE`, `GET /api/pseudonyms/detection`. UI: a notice
 above the composer for unreviewed names in the chat; a "Names found in chats" table in Settings →
 Privacy with the engine choice and "also places". Listed names also match with a genitive s
-("Annas" → `[PERSON_1]s`; capitalized names of three letters or more). Not yet run live: GLiNER (its
-download, ~1 GB, waits for a yes).
+("Annas" → `[PERSON_1]s`; capitalized names of three letters or more). Titles are taken off people
+("Herr Okonkwo" → "Okonkwo", "Dr. Ines Kraft" → "Ines Kraft") and "Firma" off organizations, so the
+title stays readable in front of the placeholder. GLiNER (`urchade/gliner_multi-v2.1`, ~50 ms per text
+on this Mac after a one-time model download) keeps people from 0.3, places from 0.5 and organizations
+from 0.7: "Ada" in a sentence that also gave instructions scored 0.35, "Schule" scored 0.63 as an
+organization, and nothing else on the test texts (German, English, French, with and without names)
+scored below 0.5. On eleven test texts GLiNER and llama3.1:8b found the same names; both missed a
+one-word company ("Ostwerk"); neither flagged anything in texts without names.
 
 In the chat header the **Mask** menu holds both switches, **Names** and **Identifiers**, each falling
 back to the project's default (the project's settings page sets `pseudonymize` and `mask` for new chats); the
@@ -1315,7 +1321,7 @@ serves masking, the semantic layer (M15–M16) and research (M17), so it comes f
 
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
-| M13 ✓ | Names found by a local NER model and masked, not only listed names (built: local-model engine tested live; GLiNER engine built, not yet run) | §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
+| M13 ✓ | Names found by a local NER model and masked, not only listed names (built and tested live with GLiNER and with a local model) | §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
 | M14 | Deep research asks clarifying questions before it plans | §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
 | M15 | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, §5.4, §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |

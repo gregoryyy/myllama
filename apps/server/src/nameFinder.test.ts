@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { cleanDetected, isPartOf, MemoryFoundStore, NameFinder, pickDetectionModel, pieces, type Detector } from "./nameFinder.ts";
+import { cleanDetected, isPartOf, MemoryFoundStore, NameFinder, pickDetectionModel, pieces, workerDetector, type Detector } from "./nameFinder.ts";
 import { Pseudonyms } from "./pseudonyms.ts";
 import { MemoryRegistry } from "./masking.ts";
 import type { ModelInfo } from "@myllama/core";
@@ -120,14 +120,25 @@ describe("name detection", () => {
           { name: "paul weber", kind: "person" },
           { name: "der Firma Kesselring Bau", kind: "org" },
           { name: "von der Leyen", kind: "person" },
+          { name: "Herr Okonkwo", kind: "person" },
+          { name: "Dr. Prof. Ines Kraft", kind: "person" },
+          { name: "Firma Kesselring Bau", kind: "org" },
         ],
-        text,
+        text + " Herr Okonkwo, Dr. Prof. Ines Kraft, Firma Kesselring Bau.",
       ),
     ).toEqual([
       { name: "Paul Weber", kind: "person" },
       { name: "Northwind", kind: "org" },
       { name: "von der Leyen", kind: "person" },
+      { name: "Okonkwo", kind: "person" },
+      { name: "Ines Kraft", kind: "person" },
+      { name: "Kesselring Bau", kind: "org" },
     ]);
+  });
+
+  it("asks more confidence of organizations from GLiNER", async () => {
+    const d = workerDetector(async () => ({ entities: [{ text: "Schule", label: "organization", score: 0.63 }, { text: "Brightline AG", label: "organization", score: 0.96 }, { text: "Tomas", label: "person", score: 0.59 }, { text: "Kirchzarten", label: "location", score: 0.97 }, { text: "Ada", label: "person", score: 0.35 }, { text: "Bob", label: "person", score: 0.2 }] }), false);
+    expect(await d.detect("x", AbortSignal.timeout(1000))).toEqual([{ name: "Brightline AG", kind: "org" }, { name: "Tomas", kind: "person" }, { name: "Ada", kind: "person" }]);
   });
 
   it("splits long text at paragraphs and picks the smallest local model", () => {
