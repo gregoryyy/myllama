@@ -343,7 +343,20 @@ export interface CompactionInfo {
   modelRef: string;
   focus?: string;
   auto: boolean;
+  /** rules (`rule:` lines) and kept messages from the summarized part, carried on word for word */
+  kept?: KeptItem[];
 }
+
+/** A rule or message that compaction keeps word for word. */
+export interface KeptItem {
+  text: string;
+  nodeId: string;
+  kind: "rule" | "message";
+  role?: "user" | "assistant";
+}
+
+/** How a chat gets its documents: all in the prompt, handles to pull from, or small ones in and large ones by handle. */
+export type RetrievalMode = "eager" | "lazy" | "hybrid";
 
 export type ResearchStepStatus = "pending" | "searching" | "reading" | "writing" | "done" | "error" | "skipped";
 
@@ -402,6 +415,8 @@ export interface MessageNode {
   params?: ReplyParams;
   /** when the answer was starred (bookmarked); absent when it isn't */
   starredAt?: string;
+  /** kept word for word through compaction (DESIGN.md §10.3 M21) */
+  kept?: boolean;
   /** the meter's estimate of the context this answer was sent with (server-side bookkeeping) */
   contextEstimate?: number;
   /** what the meter showed for that context (exact count or calibrated estimate) */
@@ -525,6 +540,8 @@ export interface Conversation {
   mask?: boolean | null;
   /** search the library when answering; null: the project's default (off outside projects) */
   library?: boolean | null;
+  /** how documents reach the model; null: the project's default (eager outside projects) */
+  retrieval?: RetrievalMode | null;
   rootId: string | null;
   activeLeafId: string | null;
   branchedFrom?: string | null;
@@ -839,6 +856,10 @@ export interface ProjectDetail extends ProjectSummary {
   mask?: boolean;
   /** new chats in this project search the library */
   library?: boolean;
+  /** what summaries of this project's chats must keep, how long they may be, which model writes them */
+  summary?: SummaryPrefs;
+  /** how this project's chats get their documents, and how many tokens a turn may pull */
+  retrieval?: { mode: RetrievalMode; budget: number };
   /** project.yaml problem; the last readable values are shown */
   error?: string;
 }
@@ -852,6 +873,18 @@ export interface ProjectPatch {
   pseudonymize?: boolean | null;
   mask?: boolean | null;
   library?: boolean | null;
+  summary?: { keep?: string | null; maxWords?: number | null; model?: string | null } | null;
+  retrieval?: { mode?: RetrievalMode; budget?: number } | null;
+}
+
+/** Summary preferences (project.yaml `summary:`). */
+export interface SummaryPrefs {
+  /** what a summary must keep, in words ("decisions, amounts, deadlines, open questions") */
+  keep?: string;
+  /** at most this many words */
+  maxWords?: number;
+  /** the model that writes it (provider:model) */
+  model?: string;
 }
 
 // ---------- context assembly and meter (DESIGN.md §6.1, §6.2) ----------

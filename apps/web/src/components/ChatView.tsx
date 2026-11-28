@@ -388,6 +388,16 @@ export function ChatView({
     }
   };
 
+  const toggleKeep = async (n: MessageNode) => {
+    if (!conversationId) return;
+    try {
+      const node = await api.keepNode(n.id, !n.kept);
+      patchDetail(conversationId, (d) => ({ ...d, nodes: d.nodes.map((x) => (x.id === n.id ? { ...x, kept: node.kept } : x)) }));
+    } catch (err) {
+      setActionError(`Couldn't keep it: ${(err as Error).message}`);
+    }
+  };
+
   /** The answer for a node, live while it streams (the main stream, or a compared model's). */
   const liveFor = (n: MessageNode): Live | null => {
     if (liveHere?.nodeId === n.id) return liveHere;
@@ -703,6 +713,8 @@ export function ChatView({
                   busy={busy}
                   attachments={n.content.flatMap((p) => (p.type === "attachment" ? [p.file] : []))}
                   onOpenAttachment={(a) => setViewing({ sha: a.sha, name: a.name })}
+                  kept={n.kept}
+                  onKeep={conversationId ? () => void toggleKeep(n) : undefined}
                 />,
                 divider,
                 compacted,

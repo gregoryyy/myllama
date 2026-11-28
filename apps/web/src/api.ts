@@ -119,6 +119,7 @@ export const api = {
   starNode: (nodeId: string, starred: boolean) =>
     request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
   starred: () => request<StarredAnswer[]>("/api/starred"),
+  keepNode: (nodeId: string, kept: boolean) => request<MessageNode>(`/api/nodes/${nodeId}/keep`, json("PUT", { kept })),
   searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
   rules: () => request<RuleInfo>("/api/rules"),
   apis: () => request<{ file: string; error: string | null; apis: ApiInfo[] }>("/api/apis"),

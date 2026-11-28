@@ -26,6 +26,7 @@ import type { ProjectDocs } from "./projectDocs.ts";
 import { costOf } from "./pricing.ts";
 import type { Skills } from "./skills.ts";
 import type { ContextContribution, ContextScope } from "./kernel/hooks.ts";
+import { keptBlock } from "./compaction.ts";
 import type { NameMap, PrivacyConv } from "./pseudonyms.ts";
 import type { Stats } from "./stats.ts";
 import type { Projects } from "./projects.ts";
@@ -280,7 +281,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
     add(
       "summary",
       `Summary of ${info?.messages ?? "earlier"} messages`,
-      `${SUMMARY_HEADING}\n\nThe conversation before the messages below was compacted into this summary.\n\n${summaryText(a.summary)}`,
+      [`${SUMMARY_HEADING}\n\nThe conversation before the messages below was compacted into this summary.\n\n${summaryText(a.summary)}`, keptBlock(info?.kept)].filter(Boolean).join("\n\n"),
     );
   }
   if (a.sourcesBlock) add("sources", "Web sources", a.sourcesBlock);

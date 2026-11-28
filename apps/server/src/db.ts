@@ -266,6 +266,11 @@ const MIGRATIONS: string[] = [
     engine TEXT NOT NULL DEFAULT ''
   );
   `,
+  // v21 (M21): messages kept word for word through compaction; how a chat gets its documents
+  `
+  ALTER TABLE nodes ADD COLUMN kept INTEGER;
+  ALTER TABLE conversations ADD COLUMN retrieval TEXT;
+  `,
 ];
 
 export function newId(): string {
@@ -293,6 +298,7 @@ function toConversation(r: Row): Conversation {
     pseudonymize: r.pseudonymize === null || r.pseudonymize === undefined ? null : r.pseudonymize === 1,
     mask: r.mask === null || r.mask === undefined ? null : r.mask === 1,
     library: r.library === null || r.library === undefined ? null : r.library === 1,
+    retrieval: r.retrieval === "eager" || r.retrieval === "lazy" || r.retrieval === "hybrid" ? r.retrieval : null,
     rootId: (r.root_id as string | null) ?? null,
     activeLeafId: (r.active_leaf_id as string | null) ?? null,
     branchedFrom: (r.branched_from as string | null) ?? null,
@@ -320,6 +326,7 @@ function toNode(r: Row): MessageNode {
     providerState: json(r.provider_state),
     params: json(r.params),
     starredAt: (r.starred_at as string | null) ?? undefined,
+    kept: r.kept === 1 ? true : undefined,
     contextEstimate: (r.context_estimate as number | null) ?? undefined,
     contextPredicted: (r.context_predicted as number | null) ?? undefined,
     think: json(r.think),
@@ -478,7 +485,7 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize" | "mask" | "library">>,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize" | "mask" | "library" | "retrieval">>,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
@@ -488,7 +495,7 @@ export class Store {
     const next = { ...cur, ...defined };
     this.db
       .prepare(
-        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, mask = ?, library = ?, updated_at = ? WHERE id = ?",
+        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, mask = ?, library = ?, retrieval = ?, updated_at = ? WHERE id = ?",
       )
       .run(
         next.title,
@@ -501,6 +508,7 @@ export class Store {
         next.pseudonymize === undefined || next.pseudonymize === null ? null : next.pseudonymize ? 1 : 0,
         next.mask === undefined || next.mask === null ? null : next.mask ? 1 : 0,
         next.library === undefined || next.library === null ? null : next.library ? 1 : 0,
+        next.retrieval ?? null,
         opts.touch === false ? cur.updatedAt : now(),
         id,
       );
@@ -630,6 +638,12 @@ export class Store {
       .sort((a, b) => a.score - b.score)
       .slice(0, limit)
       .map(({ score: _s, ...r }) => r);
+  }
+
+  /** Keep a message word for word through compaction, or stop. */
+  setKept(id: string, kept: boolean): MessageNode | undefined {
+    this.db.prepare("UPDATE nodes SET kept = ? WHERE id = ?").run(kept ? 1 : null, id);
+    return this.getNode(id);
   }
 
   /** Star or unstar an answer. */

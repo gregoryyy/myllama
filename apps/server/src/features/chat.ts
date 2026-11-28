@@ -111,6 +111,14 @@ export function chatFeature(): Feature {
       app.post("/api/nodes/:id/retry", (c) => handleRetry(c, ctx));
       app.post("/api/nodes/:id/branch", (c) => handleBranch(c, ctx));
       app.post("/api/nodes/:id/steer", (c) => handleSteer(c, ctx));
+      // keep a message word for word through compaction (M21)
+      app.put("/api/nodes/:id/keep", async (c) => {
+        const body = (await c.req.json().catch(() => null)) as { kept?: unknown } | null;
+        if (typeof body?.kept !== "boolean") return c.json({ error: "kept (true or false) is needed" }, 400);
+        const node = store.getNode(c.req.param("id"));
+        if (!node || (node.role !== "user" && node.role !== "assistant")) return c.json({ error: "message not found" }, 404);
+        return c.json(store.setKept(node.id, body.kept));
+      });
       app.post("/api/nodes/:id/check-citations", (c) => handleCheckCitations(c, ctx));
     },
   };

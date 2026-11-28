@@ -16,6 +16,7 @@ import {
   IconGlobe,
   IconPencil,
   IconRetry,
+  IconPin,
   IconShield,
   IconSpeaker,
   IconStar,
@@ -138,6 +139,9 @@ interface UserProps {
   busy?: boolean;
   attachments?: AttachmentRef[];
   onOpenAttachment?: (a: AttachmentRef) => void;
+  /** kept word for word through compaction; onKeep toggles it */
+  kept?: boolean;
+  onKeep?: () => void;
 }
 
 function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () => void; onSave: (t: string) => void }) {
@@ -191,7 +195,9 @@ function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () 
   );
 }
 
-export function UserMessage({ text, pending, siblings, onEdit, busy, attachments, onOpenAttachment, anchorId }: UserProps) {
+export function UserMessage({ text, pending, siblings, onEdit, busy, attachments, onOpenAttachment, anchorId, kept, onKeep }: UserProps) {
+  // `rule:` lines are kept word for word through compaction, like a message marked Keep
+  const hasRule = /^[ \t]*(?:rule|regel|règle|regla)[ \t]*:/im.test(text);
   const [editing, setEditing] = useState(false);
   if (editing && onEdit) {
     return (
@@ -233,7 +239,24 @@ export function UserMessage({ text, pending, siblings, onEdit, busy, attachments
               <IconPencil size={15} />
             </ActionButton>
           )}
+          {onKeep && (
+            <button
+              type="button"
+              title={kept ? "Kept word for word when the chat is summarized (click to stop)" : "Keep this message word for word when the chat is summarized"}
+              aria-label={kept ? "Stop keeping" : "Keep"}
+              aria-pressed={!!kept}
+              onClick={onKeep}
+              className={kept ? `${actionBtn} !text-teal-600 !opacity-100 dark:!text-teal-400` : actionBtn}
+            >
+              <IconPin size={15} />
+            </button>
+          )}
           <CopyIcon text={text} />
+        </div>
+      )}
+      {!pending && (kept || hasRule) && (
+        <div className="text-xs text-teal-700 dark:text-teal-400" title="Summaries of this chat carry it on word for word">
+          {kept ? "Kept word for word" : "Rule kept word for word"}
         </div>
       )}
     </div>

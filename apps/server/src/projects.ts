@@ -9,6 +9,8 @@ import { EFFORTS, estimateTokens, type ProjectDetail, type ProjectPatch, type Pr
 import { HOME } from "./config.ts";
 
 export const PROJECTS_DIR = join(HOME, "projects");
+/** tokens a turn may pull through handles (read_section, read_pages…) when a project doesn't say */
+export const DEFAULT_RETRIEVAL_BUDGET = 20_000;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MODULE_FILE = /^[\w][\w .-]{0,120}\.md$/;
 
@@ -20,6 +22,8 @@ const ProjectYaml = z.looseObject({
   pseudonymize: z.boolean().optional(),
   mask: z.boolean().optional(),
   library: z.boolean().optional(),
+  summary: z.looseObject({ keep: z.string().max(1000).optional(), maxWords: z.number().int().min(50).max(5000).optional(), model: z.string().optional() }).optional(),
+  retrieval: z.looseObject({ mode: z.enum(["eager", "lazy", "hybrid"]).optional(), budget: z.number().int().min(500).max(500_000).optional() }).optional(),
 });
 type ProjectYaml = z.infer<typeof ProjectYaml>;
 
@@ -171,6 +175,8 @@ export class Projects {
       pseudonymize: data.pseudonymize === true,
       mask: data.mask === true,
       library: data.library === true,
+      summary: data.summary && (data.summary.keep || data.summary.maxWords || data.summary.model) ? { keep: data.summary.keep, maxWords: data.summary.maxWords, model: data.summary.model } : undefined,
+      retrieval: { mode: data.retrieval?.mode ?? "eager", budget: data.retrieval?.budget ?? DEFAULT_RETRIEVAL_BUDGET },
       error,
     };
     return { detail, agents, modules };
@@ -228,6 +234,23 @@ export class Projects {
       if (patch[k] === undefined) continue;
       if (patch[k]) doc.set(k, true);
       else doc.delete(k);
+    }
+    if (patch.summary !== undefined) {
+      if (patch.summary === null) doc.delete("summary");
+      else
+        for (const k of ["keep", "maxWords", "model"] as const) {
+          const v = patch.summary[k];
+          if (v === undefined) continue;
+          if (v === null || v === "" || v === 0) doc.deleteIn(["summary", k]);
+          else doc.setIn(["summary", k], v);
+        }
+    }
+    if (patch.retrieval !== undefined) {
+      if (patch.retrieval === null) doc.delete("retrieval");
+      else {
+        if (patch.retrieval.mode) doc.setIn(["retrieval", "mode"], patch.retrieval.mode);
+        if (patch.retrieval.budget) doc.setIn(["retrieval", "budget"], patch.retrieval.budget);
+      }
     }
     if (patch.modules) {
       const files = new Set(this.load(id).modules.map((m) => m.file));

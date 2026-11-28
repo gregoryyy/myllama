@@ -4,8 +4,9 @@
 import type { Context } from "hono";
 import { z } from "zod";
 import { activePath, clampEffort, parseModelRef, type Conversation, type MessageNode } from "@myllama/core";
-import { compactionStats, summarize } from "./compaction.ts";
-import { compactablePrefix, summaryFor, summaryText, type ContextService } from "./context.ts";
+import { compactionStats, keptFrom, summarize } from "./compaction.ts";
+import { compactablePrefix, compactionInfo, summaryFor, summaryText, type ContextService } from "./context.ts";
+import type { Projects } from "./projects.ts";
 import type { Store } from "./db.ts";
 import type { Providers } from "./providers.ts";
 import type { Uploads } from "./uploads.ts";
@@ -20,6 +21,7 @@ interface Ctx {
   /** pseudonymization for a chat and provider (none: off) */
   privacy?: (conv: Conversation, providerId: string) => NameMap | null;
   hooks?: HookBus;
+  projects?: Projects;
 }
 
 /**
@@ -27,7 +29,7 @@ interface Ctx {
  * summary node. Returns null when there is nothing old enough to compact.
  */
 export async function runCompaction(
-  { store, providers, context, privacy, hooks }: Ctx,
+  { store, providers, context, privacy, hooks, projects }: Ctx,
   conv: Conversation,
   path: MessageNode[],
   opts: { auto: boolean; modelRef?: string; chatModelRef?: string; focus?: string },
@@ -41,7 +43,9 @@ export async function runCompaction(
   await hooks?.emit("before_compact", { conversationId: conv.id });
 
   const lastModel = [...path].reverse().find((n) => n.role === "assistant" && n.modelRef)?.modelRef;
-  const ref = opts.modelRef ?? cfg.model ?? opts.chatModelRef ?? lastModel;
+  // the project's summary preferences (what to keep, how long, which model)
+  const prefs = conv.projectId && projects?.exists(conv.projectId) ? projects.get(conv.projectId).summary : undefined;
+  const ref = opts.modelRef ?? prefs?.model ?? cfg.model ?? opts.chatModelRef ?? lastModel;
   if (!ref) throw new Error("no model to summarize with");
   const model = await providers.model(ref);
   const provider = providers.get(parseModelRef(ref).provider);
@@ -71,7 +75,7 @@ export async function runCompaction(
           ),
         ),
     },
-    { previous, nodes: prefix, focus: opts.focus, summarizerWindow: (await context.windowInfo(model, provider)).window ?? undefined, effort: clampEffort(model.capabilities.effortLevels, "low") },
+    { previous, prefs, nodes: prefix, focus: opts.focus, summarizerWindow: (await context.windowInfo(model, provider)).window ?? undefined, effort: clampEffort(model.capabilities.effortLevels, "low") },
     signal,
   );
   const upTo = prefix.at(-1)!;
@@ -82,7 +86,18 @@ export async function runCompaction(
     modelRef: ref,
     content: [
       { type: "text", text },
-      { type: "compaction", info: { upToNodeId: upTo.id, ...compactionStats(prefix, previous, text), modelRef: ref, focus: opts.focus?.trim() || undefined, auto: opts.auto } },
+      {
+        type: "compaction",
+        info: {
+          upToNodeId: upTo.id,
+          ...compactionStats(prefix, previous, text),
+          modelRef: ref,
+          focus: opts.focus?.trim() || undefined,
+          auto: opts.auto,
+          // rules and kept messages go on word for word, with what earlier summaries kept
+          kept: keptFrom(prefix, prev ? (compactionInfo(prev.summary)?.kept ?? []) : []),
+        },
+      },
     ],
   });
 }
