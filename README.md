@@ -391,8 +391,9 @@ mcpServers:
 ## Privacy: pseudonymized names and identifiers
 
 Names you list, and identifiers such as email addresses and phone numbers, are replaced by
-placeholders before a chat's text goes to an online model, and turned back in the answer. Turn it on per chat with the **Mask** switch in the chat header (its menu lists the names and kinds of identifier it covers),
-or for a project's new chats on the project page; it is off by default.
+placeholders before a chat's text goes to an online model, and turned back in the answer. The
+**Mask** menu in the chat header has a switch for each, **Names** and **Identifiers**, per chat; the
+project page sets them for a project's new chats. Both are off by default.
 
 - **The list** is `~/.myllama/pseudonyms.yaml`, edited in Settings → Privacy or by hand. Each name has
   other forms it is written in ("Anna", "Frau Schmidt") and a kind (person, organization, place,

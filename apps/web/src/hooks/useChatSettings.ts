@@ -1,11 +1,13 @@
 // Chat-level settings (system prompt, agent folder, pseudonymization, project). A chat that does not
 // exist yet holds them as pending values that are sent with its first message.
-import type { AgentSettings, Conversation, ConversationDetail } from "@myllama/core";
+import type { AgentSettings, Conversation, ConversationDetail, PrivacySwitches } from "@myllama/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 
+
+const NO_PRIVACY: PrivacySwitches = { pseudonymize: null, mask: null };
 export function useChatSettings(o: {
   conversationId: string | null;
   conversation: Conversation | undefined;
@@ -50,19 +52,19 @@ export function useChatSettings(o: {
     touchList(conv);
   };
 
-  // pseudonymization: per chat, else the project's default; a new chat sends it with its first message
-  const [pendingPseudo, setPendingPseudo] = useState<boolean | null>(null);
+  // privacy (names, identifiers): per chat, else the project's default; a new chat sends them with its first message
+  const [pendingPrivacy, setPendingPrivacy] = useState<PrivacySwitches>(NO_PRIVACY);
   useEffect(() => {
-    if (conversationId) setPendingPseudo(null);
+    if (conversationId) setPendingPrivacy(NO_PRIVACY);
   }, [conversationId]);
   const projectQ = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId!), enabled: !!projectId });
-  const pseudoValue = conversationId ? (conversation?.pseudonymize ?? null) : pendingPseudo;
-  const savePseudo = async (v: boolean | null) => {
+  const privacyValue: PrivacySwitches = conversationId ? { pseudonymize: conversation?.pseudonymize ?? null, mask: conversation?.mask ?? null } : pendingPrivacy;
+  const savePrivacy = async (patch: Partial<PrivacySwitches>) => {
     if (!conversationId) {
-      setPendingPseudo(v);
+      setPendingPrivacy((p) => ({ ...p, ...patch }));
       return;
     }
-    const conv = await api.patchConversation(conversationId, { pseudonymize: v });
+    const conv = await api.patchConversation(conversationId, patch);
     patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
   };
 
@@ -82,16 +84,16 @@ export function useChatSettings(o: {
 
   return {
     projectId,
-    projectDefaultPseudo: !!projectQ.data?.pseudonymize,
+    projectPrivacy: { pseudonymize: !!projectQ.data?.pseudonymize, mask: !!projectQ.data?.mask },
     pendingSystem,
     systemPrompt,
     saveSystemPrompt,
     pendingAgent,
     agent,
     saveAgent,
-    pendingPseudo,
-    pseudoValue,
-    savePseudo,
+    pendingPrivacy,
+    privacyValue,
+    savePrivacy,
     moveToProject,
   };
 }

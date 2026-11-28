@@ -26,6 +26,29 @@ export const PLACEHOLDER_NOTE =
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The name table compiled for replacing (real → placeholder) and restoring (placeholder → real). */
+/** Which kinds of value a chat hides from online models. */
+export interface PrivacyParts {
+  /** names from the list */
+  names: boolean;
+  /** identifiers found by pattern */
+  mask: boolean;
+}
+
+/** A chat's privacy switches (null: its project's) and project. */
+export interface PrivacyConv {
+  pseudonymize?: boolean | null;
+  mask?: boolean | null;
+  projectId?: string | null;
+}
+
+/** The parts a chat turns on: its own switches, else its project's. */
+export function privacyParts(
+  conv: { pseudonymize?: boolean | null; mask?: boolean | null },
+  project: { pseudonymize?: boolean; mask?: boolean } | null,
+): PrivacyParts {
+  return { names: conv.pseudonymize ?? project?.pseudonymize === true, mask: conv.mask ?? project?.mask === true };
+}
+
 export class NameMap {
   private readonly find: RegExp | null;
   private readonly byTerm = new Map<string, PseudonymEntry>();
@@ -38,6 +61,8 @@ export class NameMap {
   constructor(
     readonly entries: PseudonymEntry[],
     masking?: { rules: Rule[]; registry: ValueRegistry },
+    /** what this map covers (names, identifiers by pattern), so jobs that run later can build it again */
+    readonly parts: PrivacyParts = { names: true, mask: true },
   ) {
     this.rules = masking?.rules ?? [];
     this.registry = masking?.registry ?? new MemoryRegistry();
@@ -138,7 +163,7 @@ export class NameMap {
 /** The names file: read, watched, and edited (comments kept). */
 export class Pseudonyms {
   private cache: PseudonymEntry[] | null = null;
-  private map: NameMap | null = null;
+  private maps = new Map<string, NameMap>();
   private watcher: FSWatcher | null = null;
   error: string | null = null;
 
@@ -225,9 +250,15 @@ export class Pseudonyms {
     return out;
   }
 
-  nameMap(): NameMap {
-    this.map ??= new NameMap(this.list(), { rules: compileRules(this.patterns()), registry: this.registry });
-    return this.map;
+  /** The map for names, identifiers by pattern, or both. */
+  nameMap(parts: PrivacyParts = { names: true, mask: true }): NameMap {
+    const key = `${parts.names}/${parts.mask}`;
+    let map = this.maps.get(key);
+    if (!map) {
+      map = new NameMap(parts.names ? this.list() : [], { rules: parts.mask ? compileRules(this.patterns()) : [], registry: this.registry }, parts);
+      this.maps.set(key, map);
+    }
+    return map;
   }
 
   /** Add names (merged by name, case-insensitive; new aliases are added to an existing entry). */
@@ -279,7 +310,7 @@ export class Pseudonyms {
 
   invalidate(): void {
     this.cache = null;
-    this.map = null;
+    this.maps.clear();
     this.onChange?.();
   }
 

@@ -91,7 +91,7 @@ export const api = {
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
   patchConversation: (
     id: string,
-    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null },
+    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null },
   ) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",

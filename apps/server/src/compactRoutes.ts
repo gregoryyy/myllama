@@ -94,8 +94,9 @@ const ContextBody = z.object({
   /** chat-level system prompt of a chat not created yet */
   systemPrompt: z.string().max(200_000).nullable().optional(),
   attachments: z.array(z.object({ sha: z.string(), name: z.string() })).max(20).optional(),
-  /** pseudonymization switch of a chat not created yet */
+  /** privacy switches of a chat not created yet */
   pseudonymize: z.boolean().nullable().optional(),
+  mask: z.boolean().nullable().optional(),
 });
 
 export async function handleContext(c: Context, { store, providers, context, uploads }: Ctx & { uploads?: Uploads }): Promise<Response> {
@@ -120,6 +121,7 @@ export async function handleContext(c: Context, { store, providers, context, upl
       projectId: b.projectId,
       systemPrompt: b.systemPrompt,
       pseudonymize: b.pseudonymize,
+      mask: b.mask,
       model,
       draft: b.draft,
       draftAttachments: (b.attachments ?? []).flatMap((a) => {

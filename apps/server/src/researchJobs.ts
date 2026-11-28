@@ -10,7 +10,7 @@ import { CanvasWriter } from "./canvasWriter.ts";
 import type { Store } from "./db.ts";
 import type { Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
-import { privacyChat, stripPlaceholders, type NameMap } from "./pseudonyms.ts";
+import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "./pseudonyms.ts";
 import { usageEvent } from "./usage.ts";
 import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps } from "./research.ts";
 
@@ -32,7 +32,9 @@ export interface JobInput {
   budget: ResearchBudget;
   reviewPlan: boolean;
   sourcesLabel: string;
-  /** the chat pseudonymizes names for this (non-local) model */
+  /** what the chat hides from this (non-local) model */
+  privacy?: PrivacyParts;
+  /** jobs saved before masking had its own switch: names and identifiers */
   pseudonymize?: boolean;
 }
 
@@ -58,7 +60,7 @@ export interface ResearchJobsDeps {
   /** a Stats budget that covers this provider/project is used up */
   budgetBlock(providerId: string, projectId: string | null): string | null;
   /** the current name map (pseudonymization); null when no names are listed */
-  names?: () => NameMap | null;
+  names?: (parts: PrivacyParts) => NameMap | null;
   /** a canvas document changed (other windows, project files) */
   documentChanged(id: string, versionId: string, content: string): void;
 }
@@ -269,7 +271,8 @@ export class ResearchJobs {
       for (const fn of live.listeners) fn(e);
     };
     const billing = this.d.billing(m.providerId);
-    const pseudo = input.pseudonymize && billing !== "local" ? (this.d.names?.() ?? null) : null;
+    const hide = input.privacy ?? (input.pseudonymize ? { names: true, mask: true } : null);
+    const pseudo = hide && billing !== "local" ? (this.d.names?.(hide) ?? null) : null;
     const opts = this.d.options(m.ref);
     // the answer's parts: the research card, sources, the report document, then the direct answer
     let state: ResearchState | null = null;

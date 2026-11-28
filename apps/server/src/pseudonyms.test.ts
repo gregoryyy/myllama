@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { NameMap, parseNameList, Pseudonyms } from "./pseudonyms.ts";
+import { NameMap, parseNameList, privacyParts, Pseudonyms } from "./pseudonyms.ts";
 
 const map = new NameMap([
   { name: "Anna Schmidt", aliases: ["Anna", "Frau Schmidt"], kind: "person", placeholder: "PERSON_1" },
@@ -55,6 +55,21 @@ describe("Pseudonyms file", () => {
     // a new kind gets a placeholder of that kind
     p.update("Carla", { kind: "org" });
     expect(p.list().find((e) => e.name === "Carla")!.placeholder).toBe("ORG_2");
+  });
+
+  it("hides names, identifiers or both, as the chat's switches say", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "myllama-ps-")), "pseudonyms.yaml");
+    writeFileSync(file, "names:\n  - name: Anna Schmidt\n");
+    const p = new Pseudonyms(file);
+    const text = "Anna Schmidt <anna@example.com>";
+    expect(p.nameMap({ names: true, mask: true }).pseudonymize(text)).toBe("[PERSON_1] <[EMAIL_1]>");
+    expect(p.nameMap({ names: true, mask: false }).pseudonymize(text)).toBe("[PERSON_1] <anna@example.com>");
+    expect(p.nameMap({ names: false, mask: true }).pseudonymize(text)).toBe("Anna Schmidt <[EMAIL_1]>");
+    expect(p.nameMap({ names: false, mask: false }).size).toBe(0);
+    expect(p.nameMap({ names: false, mask: true }).parts).toEqual({ names: false, mask: true });
+    // a chat's own switch wins; null takes the project's
+    expect(privacyParts({ pseudonymize: null, mask: false }, { pseudonymize: true, mask: true })).toEqual({ names: true, mask: false });
+    expect(privacyParts({}, null)).toEqual({ names: false, mask: false });
   });
 
   it("reads a pasted list", () => {

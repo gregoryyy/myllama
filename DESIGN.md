@@ -575,13 +575,17 @@ tests.
 
 Names in `~/.myllama/pseudonyms.yaml` (name, aliases, kind, a stable placeholder such as `PERSON_1`)
 are replaced before text goes to a non-local provider, in chats where `pseudonymize` is on
-(`conversations.pseudonymize`, migration v14; NULL takes `project.yaml` `pseudonymize`).
+(`conversations.pseudonymize`, migration v14; NULL takes `project.yaml` `pseudonymize`). Identifiers
+found by pattern have their own switch, `mask` (`conversations.mask`, migration v16, which copied
+`pseudonymize` to keep existing chats as they were; `project.yaml` `mask`); `privacyParts` combines
+the two and `Pseudonyms.nameMap(parts)` builds the map for names, patterns or both.
 `pseudonyms.ts` compiles one case-insensitive, whole-word regex (longest form first) and a restorer
 that maps `[PLACEHOLDER]` (brackets optional) back, holding back a streamed tail that may still become
 one. `pseudonymizedChat` wraps a provider: request messages (and tool-call arguments in history)
 are pseudonymized, text, thinking and search queries restored. It wraps the chat loop, deep research,
-compaction and the claim check; `ctx.privacy(conv, providerId)` decides (on, billing not local,
-list not empty). Tool calls arrive with placeholders: local tools (`read_attachment`, `calculator`,
+compaction and the claim check; `ctx.privacy(conv, providerId)` decides (a switch on, billing not
+local, something to replace). Research jobs store the parts in their input, so a resumed job masks
+the same way. Tool calls arrive with placeholders: local tools (`read_attachment`, `calculator`,
 `library_search`, `load_skill`, `read_skill_file`) run with the names restored, web and MCP tools with
 the placeholders (web search queries drop them), and results go back pseudonymized while the answer's
 rows show real names. Names are suggested by a local model only (`POST /api/pseudonyms/suggest`, in

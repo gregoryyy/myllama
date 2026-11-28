@@ -35,7 +35,7 @@ import { Library } from "./library.ts";
 import { Skills } from "./skills.ts";
 import { mountSkillRoutes } from "./skillRoutes.ts";
 import { Mcp } from "./mcp.ts";
-import { Pseudonyms } from "./pseudonyms.ts";
+import { privacyParts, Pseudonyms, type PrivacyConv } from "./pseudonyms.ts";
 import { DbRegistry } from "./masking.ts";
 import { mountPseudonymRoutes } from "./pseudonymRoutes.ts";
 import { mountMcpRoutes } from "./mcpRoutes.ts";
@@ -106,11 +106,11 @@ settings.on("change", () => {
 });
 const pseudonyms = new Pseudonyms(undefined, () => broadcast({ type: "pseudonyms_changed" }), new DbRegistry(store.db));
 pseudonyms.watch();
-/** The name map when a chat pseudonymizes for a provider: on (chat, else project), non-local, names listed. */
-const privacy = (conv: { pseudonymize?: boolean | null; projectId?: string | null }, providerId: string) => {
-  const on = conv.pseudonymize ?? (conv.projectId && projects.exists(conv.projectId) ? projects.get(conv.projectId).pseudonymize === true : false);
-  if (!on || providers.billingOf(providerId) === "local") return null;
-  const map = pseudonyms.nameMap();
+/** The map for what a chat hides from a provider: names and/or identifiers (chat, else project), non-local, something to replace. */
+const privacy = (conv: PrivacyConv, providerId: string) => {
+  const parts = privacyParts(conv, conv.projectId && projects.exists(conv.projectId) ? projects.get(conv.projectId) : null);
+  if ((!parts.names && !parts.mask) || providers.billingOf(providerId) === "local") return null;
+  const map = pseudonyms.nameMap(parts);
   return map.size ? map : null;
 };
 const mcp = new Mcp({ resolve: (ref) => secrets.resolve(ref).value, onChange: () => broadcast({ type: "mcp_changed" }) });
@@ -172,8 +172,8 @@ const ctx = {
       return `the ${hit.period === "day" ? "daily" : "monthly"} ${which}budget ($${hit.limitUsd}) is used up`;
     },
     documentChanged: (id, versionId, content) => documentChanged({ documents, projectDocs }, id, versionId, content),
-    names: () => {
-      const map = pseudonyms.nameMap();
+    names: (parts) => {
+      const map = pseudonyms.nameMap(parts);
       return map.size ? map : null;
     },
   }),

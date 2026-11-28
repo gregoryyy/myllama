@@ -97,7 +97,7 @@ export function ChatView({
   const conversation = detail.data?.conversation;
   const { patchDetail, upsertNode, touchList } = useChatCache();
   const cs = useChatSettings({ conversationId, conversation, newChatProject, patchDetail, touchList, setActionError });
-  const { projectId, pendingSystem, pendingAgent, pendingPseudo, agent, systemPrompt, saveSystemPrompt } = cs;
+  const { projectId, pendingSystem, pendingAgent, pendingPrivacy, agent, systemPrompt, saveSystemPrompt } = cs;
   const skillsQ = useQuery({ queryKey: ["skills", "chat", projectId], queryFn: () => api.skills(projectId), staleTime: 60_000 });
   const [systemOpen, setSystemOpen] = useState(false);
 
@@ -135,7 +135,7 @@ export function ChatView({
         conversationId: conversationId ?? undefined,
         projectId: conversationId ? undefined : (newChatProject ?? null),
         systemPrompt: conversationId ? undefined : pendingSystem || null,
-        pseudonymize: conversationId ? undefined : pendingPseudo,
+        ...(conversationId ? {} : pendingPrivacy),
         modelRef,
         draft: meterDraft.startsWith("/") ? "" : meterDraft,
         attachments: files.ready.length ? files.ready : undefined,
@@ -151,8 +151,10 @@ export function ChatView({
       detail.data?.nodes.length,
       newChatProject,
       pendingSystem,
-      pendingPseudo,
+      pendingPrivacy.pseudonymize,
+      pendingPrivacy.mask,
       conversation?.pseudonymize,
+      conversation?.mask,
       modelRef,
       contextReq?.draft,
       files.ready.map((f) => f.sha).join(","),
@@ -220,7 +222,7 @@ export function ChatView({
           ...(attachments.length ? { attachments } : {}),
           tools: tc.toolsFor(modelRef),
           ...tc.libraryFor(),
-          ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null, agent: pendingAgent, pseudonymize: pendingPseudo }),
+          ...(conversationId ? {} : { projectId: newChatProject ?? null, systemPrompt: pendingSystem || null, agent: pendingAgent, ...pendingPrivacy }),
         },
       },
       { optimisticText: text, restoreDraft: override === undefined ? text : undefined },
@@ -367,7 +369,7 @@ export function ChatView({
         onToggleCanvas: () => setCanvasHidden((h) => !h),
         onNew: () => void newDocument({ title: "Untitled", type: "markdown", content: "" }),
       }}
-      privacy={{ value: cs.pseudoValue, projectDefault: cs.projectDefaultPseudo, onChange: cs.savePseudo, localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama" }}
+      privacy={{ value: cs.privacyValue, projectDefault: cs.projectPrivacy, onChange: cs.savePrivacy, localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama" }}
       agent={{ value: agent, onChange: cs.saveAgent, supported: tc.agentCapable(modelRef) }}
       systemPrompt={{ value: systemPrompt, onClick: () => setSystemOpen(true) }}
       project={{ id: projectId, onChange: (id) => void cs.moveToProject(id) }}

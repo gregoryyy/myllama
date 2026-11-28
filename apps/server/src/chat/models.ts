@@ -32,8 +32,8 @@ export interface ChatCtx {
   /** pause research runs after planning for the user to edit the plan (config.yaml `research.reviewPlan`) */
   researchReviewPlan: () => boolean;
   research: ResearchJobs;
-  /** the name map when a chat pseudonymizes for this provider (on, non-local, names listed), else null */
-  privacy: (conv: Pick<Conversation, "pseudonymize" | "projectId">, providerId: string) => NameMap | null;
+  /** the map for what a chat hides from this provider (names, identifiers; non-local), else null */
+  privacy: (conv: Pick<Conversation, "pseudonymize" | "mask" | "projectId">, providerId: string) => NameMap | null;
   context: ContextService;
   projects: Projects;
   documents: Documents;

@@ -234,7 +234,7 @@ class ReplyTurn {
         budget: ctx.researchBudget(),
         reviewPlan: ctx.researchReviewPlan(),
         sourcesLabel: mode === "native" ? (NATIVE_SEARCH_LABEL[this.providerType ?? ""] ?? "web search") : `research via ${ourSearch}`,
-        pseudonymize: !!this.pseudo,
+        privacy: this.pseudo?.parts,
       },
     });
     const sub = ctx.research.subscribe(this.assistantNode.id, (e) => void this.send(e));

@@ -354,6 +354,8 @@ export interface Conversation {
   agent?: AgentSettings | null;
   /** pseudonymize names for non-local models; null: the project's default */
   pseudonymize?: boolean | null;
+  /** mask identifiers (emails, phone numbers…) for non-local models; null: the project's default */
+  mask?: boolean | null;
   rootId: string | null;
   activeLeafId: string | null;
   branchedFrom?: string | null;
@@ -440,6 +442,8 @@ export interface SendMessageBody {
   agent?: AgentSettings | null;
   /** pseudonymization for a new conversation (null: the project's default) */
   pseudonymize?: boolean | null;
+  /** masking for a new conversation (null: the project's default) */
+  mask?: boolean | null;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -660,6 +664,8 @@ export interface ProjectDetail extends ProjectSummary {
   modules: PromptModuleInfo[];
   /** new chats in this project pseudonymize names for non-local models */
   pseudonymize?: boolean;
+  /** new chats in this project mask identifiers for non-local models */
+  mask?: boolean;
   /** project.yaml problem; the last readable values are shown */
   error?: string;
 }
@@ -671,6 +677,7 @@ export interface ProjectPatch {
   /** new module order and enable flags (all modules) */
   modules?: Array<{ file: string; enabled: boolean }>;
   pseudonymize?: boolean | null;
+  mask?: boolean | null;
 }
 
 // ---------- context assembly and meter (DESIGN.md §6.1, §6.2) ----------
@@ -754,6 +761,17 @@ export interface ContextRequest {
   systemPrompt?: string | null;
   /** files attached to the draft */
   attachments?: Array<{ sha: string; name: string }>;
+  /** privacy switches of a chat not created yet */
+  pseudonymize?: boolean | null;
+  mask?: boolean | null;
+}
+
+/** A chat's privacy switches (DESIGN.md §5.5a); null: the project's default. */
+export interface PrivacySwitches {
+  /** names from the list */
+  pseudonymize: boolean | null;
+  /** identifiers found by pattern */
+  mask: boolean | null;
 }
 
 export interface CompactBody {

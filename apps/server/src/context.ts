@@ -25,7 +25,7 @@ import type { Documents } from "./documents.ts";
 import type { ProjectDocs } from "./projectDocs.ts";
 import { costOf } from "./pricing.ts";
 import type { Skills } from "./skills.ts";
-import type { NameMap } from "./pseudonyms.ts";
+import type { NameMap, PrivacyConv } from "./pseudonyms.ts";
 import type { Stats } from "./stats.ts";
 import type { Projects } from "./projects.ts";
 import type { Providers } from "./providers.ts";
@@ -458,7 +458,7 @@ export class ContextService {
       stats?: Stats;
       files?: FileResolver;
       skills?: Skills;
-      privacy?: (conv: { pseudonymize?: boolean | null; projectId?: string | null }, providerId: string) => NameMap | null;
+      privacy?: (conv: PrivacyConv, providerId: string) => NameMap | null;
     },
   ) {}
 
@@ -650,8 +650,9 @@ export class ContextService {
     draft?: string;
     draftAttachments?: AttachmentRef[];
     includeMessages?: boolean;
-    /** a chat not created yet: its pseudonymization switch */
+    /** a chat not created yet: its privacy switches */
     pseudonymize?: boolean | null;
+    mask?: boolean | null;
   }): Promise<ContextView> {
     const { conv, path, model } = args;
     const provider = this.deps.providers.get(model.provider);
@@ -674,7 +675,7 @@ export class ContextService {
       ),
     });
     const agent = !!conv?.agent && ["claude-code", "codex"].includes(this.deps.providers.typeOf(model.provider) ?? "");
-    const pseudo = this.deps.privacy?.(conv ?? { projectId: args.projectId ?? null, pseudonymize: args.pseudonymize ?? null }, model.provider) ?? null;
+    const pseudo = this.deps.privacy?.(conv ?? { projectId: args.projectId ?? null, pseudonymize: args.pseudonymize ?? null, mask: args.mask ?? null }, model.provider) ?? null;
     const [measured, win] = await Promise.all([this.measure(assembled, model, provider, { agent }), this.windowInfo(model, provider)]);
     const segments: ContextSegment[] = assembled.segments.map((s) => ({
       ...s,

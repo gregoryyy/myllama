@@ -1,7 +1,8 @@
-// Pseudonymization: names from ~/.myllama/pseudonyms.yaml are replaced by placeholders ([PERSON_1])
-// before a chat's text goes to an online model, and answers are translated back. The chat header
-// switch turns it on per chat; Settings → Privacy keeps the list; a local model can suggest names.
-import type { MaskPatterns, PseudonymEntry, PseudonymKind, PseudonymSuggestion } from "@myllama/core";
+// Privacy: names from ~/.myllama/pseudonyms.yaml and identifiers found by pattern (emails, phone
+// numbers…) are replaced by placeholders ([PERSON_1], [EMAIL_1]) before a chat's text goes to an online
+// model, and answers are translated back. The chat header menu has a switch for each per chat;
+// Settings → Privacy keeps the list and the patterns; a local model can suggest names.
+import type { MaskPatterns, PrivacySwitches, PseudonymEntry, PseudonymKind, PseudonymSuggestion } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
@@ -84,7 +85,7 @@ export function SuggestPanel({ source, onDone }: { source: { conversationId?: st
   );
 }
 
-/** The chat header switch: replace names before sending to online models. */
+/** The chat header menu: two switches, names from the list and identifiers by pattern, for online models. */
 export function PrivacyMenu({
   value,
   projectDefault,
@@ -94,10 +95,10 @@ export function PrivacyMenu({
   agent,
   disabled,
 }: {
-  /** the chat's own setting; null: the project's default */
-  value: boolean | null;
-  projectDefault: boolean;
-  onChange: (v: boolean | null) => Promise<void>;
+  /** the chat's own settings; null: the project's default */
+  value: PrivacySwitches;
+  projectDefault: { pseudonymize: boolean; mask: boolean };
+  onChange: (patch: Partial<PrivacySwitches>) => Promise<void>;
   conversationId: string | null;
   /** the chosen model runs locally (nothing to protect) */
   localModel: boolean;
@@ -111,11 +112,12 @@ export function PrivacyMenu({
   const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false));
-  const on = value ?? projectDefault;
+  const namesOn = value.pseudonymize ?? projectDefault.pseudonymize;
+  const maskOn = value.mask ?? projectDefault.mask;
   const count = names.data?.names.length ?? 0;
-  const pats = names.data ? patternCount(names.data.patterns) : 0;
   const masked = names.data ? patternNames(names.data.patterns) : [];
-  const active = on && !localModel && count + pats > 0;
+  const active = !localModel && ((namesOn && count > 0) || (maskOn && masked.length > 0));
+  const label = namesOn && maskOn ? "Masked" : namesOn ? "Names masked" : maskOn ? "IDs masked" : "Mask";
   return (
     <div ref={ref} className="relative">
       <button
@@ -127,10 +129,10 @@ export function PrivacyMenu({
         }}
         aria-expanded={open}
         title={
-          on
+          namesOn || maskOn
             ? localModel
               ? "Masking is on (this model is local, so nothing is replaced)"
-              : `Names and identifiers are replaced before sending (${count} names, ${pats} patterns)`
+              : `Replaced before sending: ${[namesOn && `${count} names`, maskOn && (masked.join(", ") || "no patterns on")].filter(Boolean).join("; ")}`
             : "Mask names and identifiers (emails, phone numbers, IBANs…) for online models"
         }
         className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs disabled:opacity-50 ${
@@ -138,36 +140,36 @@ export function PrivacyMenu({
         }`}
       >
         <IconShield size={14} />
-        <span>{on ? "Masked" : "Mask"}</span>
+        <span>{label}</span>
         <IconChevronDown size={12} />
       </button>
       {open && (
-        <div className={`absolute ${alignLeft ? "left-0" : "right-0"} top-8 z-30 flex w-[24rem] max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}>
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={on} onChange={(e) => void onChange(e.target.checked)} />
-            <span>
-              <span className="font-medium">Mask names and identifiers in this chat</span>
-              <span className="block text-xs text-neutral-500">
-                Names from your list, and emails, phone numbers, IBANs and other identifiers, are replaced by placeholders like [PERSON_1] or [EMAIL_1] before
-                anything goes to an online model (Claude, OpenAI, Codex), including attachments, documents and tool results; answers show the real values.
-                Local models get the text as it is.
-              </span>
-            </span>
-          </label>
-          {value !== null && value !== projectDefault && (
-            <button type="button" className="self-start text-xs text-neutral-500 underline" onClick={() => void onChange(null)}>
-              use the project's default ({projectDefault ? "on" : "off"})
-            </button>
-          )}
-          <div className="flex flex-col gap-0.5 text-xs text-neutral-500">
-            <span>Names: {count ? `${count} in your list` : "none in your list yet"}</span>
-            <span>Identifiers: {masked.length ? masked.join(", ") : "no patterns on"}</span>
-            <button type="button" className="self-start underline" onClick={() => navigate("/settings/privacy")}>
-              Edit names and patterns
-            </button>
+        <div className={`absolute ${alignLeft ? "left-0" : "right-0"} top-8 z-30 flex w-[24rem] max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}>
+          <div className="text-xs text-neutral-500">
+            Replaced by placeholders before anything goes to an online model (Claude, OpenAI, Codex), including attachments, documents and tool results; answers
+            show the real values. Local models get the text as it is.
           </div>
-          {on && localModel && <div className="text-xs text-amber-700 dark:text-amber-400">The chosen model runs locally, so nothing is masked for it.</div>}
-          {on && agent && (
+          <PrivacySwitch
+            title="Names"
+            detail={count ? `${count} name${count === 1 ? "" : "s"} from your list → [PERSON_1], [ORG_1]…` : "No names in your list yet"}
+            checked={namesOn}
+            own={value.pseudonymize}
+            projectDefault={projectDefault.pseudonymize}
+            onChange={(v) => onChange({ pseudonymize: v })}
+          />
+          <PrivacySwitch
+            title="Identifiers"
+            detail={masked.length ? `${masked.join(", ")} → [EMAIL_1], [PHONE_1]…` : "No patterns on"}
+            checked={maskOn}
+            own={value.mask}
+            projectDefault={projectDefault.mask}
+            onChange={(v) => onChange({ mask: v })}
+          />
+          <button type="button" className="self-start text-xs text-neutral-500 underline" onClick={() => navigate("/settings/privacy")}>
+            Edit names and patterns
+          </button>
+          {(namesOn || maskOn) && localModel && <div className="text-xs text-amber-700 dark:text-amber-400">The chosen model runs locally, so nothing is masked for it.</div>}
+          {(namesOn || maskOn) && agent && (
             <div className="text-xs text-amber-700 dark:text-amber-400">In agent mode, files the agent reads itself go to the model unchanged.</div>
           )}
           {conversationId &&
@@ -179,6 +181,26 @@ export function PrivacyMenu({
               </button>
             ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** One of the chat's privacy switches, with a way back to the project's default when it differs. */
+function PrivacySwitch(p: { title: string; detail: string; checked: boolean; own: boolean | null; projectDefault: boolean; onChange: (v: boolean | null) => void }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-1" checked={p.checked} onChange={(e) => p.onChange(e.target.checked)} />
+        <span>
+          <span className="font-medium">{p.title}</span>
+          <span className="block text-xs text-neutral-500">{p.detail}</span>
+        </span>
+      </label>
+      {p.own !== null && p.own !== p.projectDefault && (
+        <button type="button" className="ml-6 self-start text-xs text-neutral-500 underline" onClick={() => p.onChange(null)}>
+          use the project's default ({p.projectDefault ? "on" : "off"})
+        </button>
       )}
     </div>
   );

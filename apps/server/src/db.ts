@@ -226,6 +226,11 @@ const MIGRATIONS: string[] = [
   `
   CREATE TABLE masked_values (placeholder TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, value TEXT NOT NULL);
   `,
+  // v16: masking identifiers gets its own switch; chats that pseudonymized also masked until now
+  `
+  ALTER TABLE conversations ADD COLUMN mask INTEGER;
+  UPDATE conversations SET mask = pseudonymize;
+  `,
 ];
 
 export function newId(): string {
@@ -251,6 +256,7 @@ function toConversation(r: Row): Conversation {
     openDocuments: json<string[]>(r.open_documents) ?? [],
     agent: json<AgentSettings>(r.agent) ?? null,
     pseudonymize: r.pseudonymize === null || r.pseudonymize === undefined ? null : r.pseudonymize === 1,
+    mask: r.mask === null || r.mask === undefined ? null : r.mask === 1,
     rootId: (r.root_id as string | null) ?? null,
     activeLeafId: (r.active_leaf_id as string | null) ?? null,
     branchedFrom: (r.branched_from as string | null) ?? null,
@@ -333,14 +339,14 @@ export class Store {
 
   createConversation(
     title: string,
-    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null; pseudonymize?: boolean | null } = {},
+    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null } = {},
   ): Conversation {
     const t = now();
     const id = newId();
     this.db
       .prepare(
-        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, pseudonymize, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, pseudonymize, mask, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -352,6 +358,7 @@ export class Store {
         opts.systemPrompt ?? null,
         opts.agent ? JSON.stringify(opts.agent) : null,
         opts.pseudonymize === undefined || opts.pseudonymize === null ? null : opts.pseudonymize ? 1 : 0,
+        opts.mask === undefined || opts.mask === null ? null : opts.mask ? 1 : 0,
         t,
         t,
       );
@@ -370,6 +377,7 @@ export class Store {
       systemPrompt: from?.systemPrompt ?? null,
       agent: from?.agent ?? null,
       pseudonymize: from?.pseudonymize ?? null,
+      mask: from?.mask ?? null,
     });
   }
 
@@ -423,7 +431,7 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize">>,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize" | "mask">>,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
@@ -433,7 +441,7 @@ export class Store {
     const next = { ...cur, ...defined };
     this.db
       .prepare(
-        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, updated_at = ? WHERE id = ?",
+        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, mask = ?, updated_at = ? WHERE id = ?",
       )
       .run(
         next.title,
@@ -444,6 +452,7 @@ export class Store {
         next.openDocuments?.length ? JSON.stringify(next.openDocuments) : null,
         next.agent ? JSON.stringify(next.agent) : null,
         next.pseudonymize === undefined || next.pseudonymize === null ? null : next.pseudonymize ? 1 : 0,
+        next.mask === undefined || next.mask === null ? null : next.mask ? 1 : 0,
         opts.touch === false ? cur.updatedAt : now(),
         id,
       );

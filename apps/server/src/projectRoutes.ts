@@ -12,6 +12,8 @@ const Patch = z.object({
   description: z.string().max(2000).optional(),
   defaults: z.object({ model: z.string().nullable().optional(), effort: z.enum(EFFORTS).nullable().optional() }).optional(),
   modules: z.array(z.object({ file: z.string(), enabled: z.boolean() })).optional(),
+  pseudonymize: z.boolean().optional(),
+  mask: z.boolean().optional(),
 });
 const AddModule = z.object({ title: z.string().min(1).max(120) });
 

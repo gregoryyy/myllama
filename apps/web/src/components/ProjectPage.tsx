@@ -131,9 +131,13 @@ export function ProjectPage({ projectId, models, defaultModel }: { projectId: st
               ))}
             </select>
           </label>
-          <label className="flex items-center gap-1.5" title="Replace the names in your privacy list before sending to online models">
+          <label className="flex items-center gap-1.5" title="New chats replace the names in your privacy list before sending to online models">
             <input type="checkbox" checked={!!p.pseudonymize} onChange={(e) => void apply(() => api.patchProject(projectId, { pseudonymize: e.target.checked }))} />
-            <span className="text-neutral-500">pseudonymize names</span>
+            <span className="text-neutral-500">mask names</span>
+          </label>
+          <label className="flex items-center gap-1.5" title="New chats mask emails, phone numbers and other identifiers before sending to online models">
+            <input type="checkbox" checked={!!p.mask} onChange={(e) => void apply(() => api.patchProject(projectId, { mask: e.target.checked }))} />
+            <span className="text-neutral-500">mask identifiers</span>
           </label>
         </section>
 

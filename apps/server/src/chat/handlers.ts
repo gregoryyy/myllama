@@ -3,7 +3,7 @@
 //   POST /api/nodes/:id/edit      new sibling of a user message, then a reply   (DESIGN.md §4.2)
 //   POST /api/nodes/:id/retry     new sibling of an assistant message           (DESIGN.md §4.4)
 //   POST /api/nodes/:id/branch    a new chat sharing the history up to a node
-//   PATCH /api/conversations/:id  title, active leaf, project, prompt, documents, agent, privacy
+//   PATCH /api/conversations/:id  title, active leaf, project, prompt, documents, agent, privacy (names, masking)
 //   POST /api/tool-approvals/:id  your answer to an "ask" tool call
 import type { Context } from "hono";
 import { z } from "zod";
@@ -42,6 +42,7 @@ const SendBody = z.object({
   systemPrompt: z.string().max(200_000).nullable().optional(),
   agent: AgentField,
   pseudonymize: z.boolean().nullable().optional(),
+  mask: z.boolean().nullable().optional(),
 });
 const EditBody = z.object({ ...ReplyOptions, conversationId: z.string(), text: z.string().min(1).max(1_000_000), modelRef: z.string().min(3), attachments: AttachmentsField });
 const RetryBody = z.object({ ...ReplyOptions, conversationId: z.string(), modelRef: z.string().min(3).optional() });
@@ -56,6 +57,7 @@ const PatchConversation = z
     openDocuments: z.array(z.string()).max(50).optional(),
     agent: AgentField,
     pseudonymize: z.boolean().nullable().optional(),
+    mask: z.boolean().nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
@@ -96,6 +98,7 @@ async function userTurn(
       systemPrompt: args.systemPrompt?.trim() || null,
       agent: args.agent ? { ...args.agent, cwd: agentFolder(args.agent.cwd) } : null,
       pseudonymize: args.pseudonymize ?? null,
+      mask: args.mask ?? null,
     });
   }
   const userNode = store.insertNode({ conversationId: conversation.id, parentId: args.parentId, role: "user", content: [{ type: "text", text: args.text }, ...attachmentParts] });
