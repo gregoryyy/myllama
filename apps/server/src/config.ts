@@ -88,8 +88,12 @@ export const ConfigSchema = z.looseObject({
     .looseObject({
       claude: z
         .enum(["top", "all", "off"])
-        .default("top")
-        .meta({ title: "Claude Code skills", description: "Use the skills in ~/.claude/skills: top (your own skills), all (also the synced copies of Anthropic's skills), off." }),
+        .default("off")
+        .meta({
+          title: "Claude Code skills",
+          description:
+            "off (default): myllama uses only its own skills (~/.myllama/skills, project skills); import a Claude Code skill on the Skills page to make it myllama's. top / all: also use ~/.claude/skills directly (all includes the synced copies of Anthropic's skills).",
+        }),
       disabled: z.array(z.string()).default([]).meta({ title: "Turned-off skills" }),
     })
     .prefault({})

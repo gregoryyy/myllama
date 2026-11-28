@@ -692,8 +692,12 @@ A project is a folder:
 - Skills page: list, search, enabled per project, token size, last used.
 
 *As built (M10):* `skills.ts` scans `~/.myllama/skills`, `projects/<id>/skills` (that project's chats
-only) and `~/.claude/skills` (`config.yaml` `skills.claude`: `top`, `all` for the nested synced
-skills, or `off`), first name wins in that order, and watches the folders. The index is a system
+only) and, only when turned on, `~/.claude/skills` (`config.yaml` `skills.claude`: `off` by default,
+`top`, or `all` for the nested synced skills), first name wins in that order, and watches the
+folders. myllama's skills are its own: Claude Code's would bring the user's coding tooling into
+every chat, so the Skills page imports them instead (`POST /api/skills/import` copies the folder
+into `~/.myllama/skills` without dot files, caches or symlinks; `read_skill_file` maps a path into
+another copy of the skill folder, such as the Claude Code one it came from, onto the copy). The index is a system
 segment ("Skills index" in the meter). Tool-calling models get `load_skill` and `read_skill_file`
 (text files inside the skill folder only, realpath-checked; absolute and `~/` paths that point inside
 it are accepted, since skills often name their files that way). Other models, including the Claude

@@ -215,6 +215,8 @@ export const api = {
   skills: (projectId?: string | null) => request<SkillInfo[]>(`/api/skills${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
   skill: (name: string, projectId?: string | null) =>
     request<SkillDetail>(`/api/skills/${encodeURIComponent(name)}${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
+  claudeSkills: () => request<SkillInfo[]>("/api/skills/claude"),
+  importSkill: (name: string) => request<SkillInfo[]>("/api/skills/import", json("POST", { name })),
   setSkillEnabled: (name: string, enabled: boolean) => request<SkillInfo[]>(`/api/skills/${encodeURIComponent(name)}/enabled`, json("PUT", { enabled })),
   createSkill: (body: { name: string; description: string; projectId: string | null }) => request<{ name: string; file: string }>("/api/skills", json("POST", body)),
 

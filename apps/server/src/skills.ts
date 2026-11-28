@@ -1,9 +1,9 @@
 // Skills (DESIGN.md §6.4): folders with SKILL.md (frontmatter name + description) and optional
 // resources — the same format as Claude Code / Agent Skills, so existing skills work unchanged.
 // Only a one-line index goes into the context; the model loads a skill's body when it needs it.
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
+import { cpSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { estimateTokens, type SkillInfo } from "@myllama/core";
 import { HOME } from "./config.ts";
 import { splitFrontmatter } from "./projects.ts";
@@ -44,6 +44,9 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** A project's own skills (`projects/<id>/skills/`); they apply to that project's chats. */
 export type ProjectSkillsDir = (projectId: string) => string;
 
+/** Claude Code's skills folder (import source; used directly only when config skills.claude is on). */
+export const CLAUDE_SKILLS_DIR = join(homedir(), ".claude", "skills");
+
 export class Skills {
   private cache: Loaded[] | null = null;
   private projectCache = new Map<string, Loaded[]>();
@@ -58,7 +61,7 @@ export class Skills {
 
   static defaultSources(opts: { claude: "top" | "all" | "off" }): SkillSource[] {
     const out: SkillSource[] = [{ dir: join(HOME, "skills"), kind: "myllama", depth: 1 }];
-    if (opts.claude !== "off") out.push({ dir: join(homedir(), ".claude", "skills"), kind: "claude", depth: opts.claude === "all" ? 3 : 1 });
+    if (opts.claude !== "off") out.push({ dir: CLAUDE_SKILLS_DIR, kind: "claude", depth: opts.claude === "all" ? 3 : 1 });
     return out;
   }
 
@@ -173,7 +176,11 @@ export class Skills {
     if (!s.enabled) return { ok: false, text: `The skill "${s.name}" is turned off.` };
     // skills often name their files by full path (~/.claude/skills/<name>/x.md): accept that too
     const expanded = path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
-    const abs = isAbsolute(expanded) ? expanded : resolve(s.dir, expanded);
+    let abs = isAbsolute(expanded) ? expanded : resolve(s.dir, expanded);
+    // a path into another copy of this skill (e.g. the Claude Code folder it was imported from) means
+    // the same file in this one
+    const folder = `${sep}${s.dir.split(sep).pop()}${sep}`;
+    if (isAbsolute(expanded) && !abs.startsWith(s.dir + sep) && abs.includes(folder)) abs = join(s.dir, abs.slice(abs.lastIndexOf(folder) + folder.length));
     let real: string;
     try {
       real = realpathSync(abs);
@@ -219,6 +226,37 @@ export class Skills {
   static validName(name: string): boolean {
     return NAME.test(name);
   }
+}
+
+/** Claude Code's skills (its own and, one level down, the synced ones), for importing. */
+export function claudeSkills(dir = CLAUDE_SKILLS_DIR): SkillInfo[] {
+  // its own skills first, then the synced ones
+  return new Skills(() => [{ dir, kind: "claude", depth: 3 }], () => [])
+    .list()
+    .sort((a, b) => Number(a.source === "claude-synced") - Number(b.source === "claude-synced") || a.name.localeCompare(b.name));
+}
+
+/**
+ * Copy a skill folder from `sourceRoot` into `targetRoot/<name>`: SKILL.md and its files, without dot
+ * files, caches or symlinks. The copy is the importer's own from then on.
+ */
+export function importSkill(srcDir: string, sourceRoot: string, targetRoot: string, name: string): string {
+  const src = realpathSync(srcDir);
+  if (!src.startsWith(realpathSync(sourceRoot) + sep)) throw new Error("that folder isn't a Claude Code skill");
+  if (!existsSync(join(src, "SKILL.md"))) throw new Error("that folder has no SKILL.md");
+  const clean = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+  if (!Skills.validName(clean)) throw new Error(`"${name}" can't be used as a folder name`);
+  const dst = join(targetRoot, clean);
+  if (existsSync(dst)) throw new Error(`a myllama skill named ${clean} exists already`);
+  cpSync(src, dst, {
+    recursive: true,
+    filter: (p) => {
+      const b = basename(p);
+      if (p !== src && (b.startsWith(".") || b === "__pycache__" || b === "node_modules")) return false;
+      return !lstatSync(p).isSymbolicLink();
+    },
+  });
+  return dst;
 }
 
 function listResources(dir: string, base = dir, out: string[] = [], depth = 0): string[] {

@@ -1,5 +1,6 @@
 // Skills page API (DESIGN.md §6.4): list, turn on/off, read, create.
 import { existsSync, mkdirSync } from "node:fs";
+import { CLAUDE_SKILLS_DIR, claudeSkills, importSkill } from "./skills.ts";
 import { join, relative } from "node:path";
 import type { Hono } from "hono";
 import type { SkillDetail, SkillInfo } from "@myllama/core";
@@ -22,6 +23,12 @@ export function mountSkillRoutes(app: Hono, deps: { skills: Skills; store: Store
   const project = (q: string | undefined) => (q && deps.projectExists(q) ? q : null);
 
   app.get("/api/skills", (c) => c.json(withUsage(skills.list(project(c.req.query("projectId"))))));
+
+  /** Claude Code's skills, to import into myllama (whether or not they're used directly). */
+  app.get("/api/skills/claude", (c) => {
+    const mine = join(HOME, "skills");
+    return c.json(claudeSkills().map((s) => ({ ...s, imported: existsSync(join(mine, s.name)) })));
+  });
 
   app.get("/api/skills/:name", (c) => {
     const s = skills.get(c.req.param("name"), project(c.req.query("projectId")));
@@ -62,6 +69,22 @@ export function mountSkillRoutes(app: Hono, deps: { skills: Skills; store: Store
     skills.invalidate();
     skills.watch(); // the folder may be new
     return c.json({ name, file: relative(HOME, join(dir, "SKILL.md")).split("\\").join("/") }, 201);
+  });
+
+  /** Copy a Claude Code skill into ~/.myllama/skills: it becomes a myllama skill you can edit. */
+  app.post("/api/skills/import", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { name?: string } | null;
+    const s = claudeSkills().find((x) => x.name === body?.name);
+    if (!s) return c.json({ error: "no Claude Code skill by that name" }, 404);
+    try {
+      mkdirSync(join(HOME, "skills"), { recursive: true });
+      importSkill(s.path, CLAUDE_SKILLS_DIR, join(HOME, "skills"), s.name);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 409);
+    }
+    skills.invalidate();
+    skills.watch(); // the folder may be new
+    return c.json(withUsage(skills.list()), 201);
   });
 
   app.post("/api/skills/reload", (c) => {

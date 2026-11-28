@@ -58,7 +58,8 @@ export function SkillsPage({ name }: { name: string | null }) {
     const t = q.trim().toLowerCase();
     return t ? list.filter((s) => s.name.includes(t) || s.description.toLowerCase().includes(t)) : list;
   }, [list, q]);
-  const claudeMode = ((settings.data?.config.skills as { claude?: string } | undefined)?.claude ?? "top") as "top" | "all" | "off";
+  const claudeMode = ((settings.data?.config.skills as { claude?: string } | undefined)?.claude ?? "off") as "top" | "all" | "off";
+  const [importing, setImporting] = useState(false);
   const onCount = list.filter((s) => s.enabled).length;
   const indexTokens = list.filter((s) => s.enabled).reduce((n, s) => n + Math.ceil((s.name.length + s.description.length + 4) / 4), 0);
 
@@ -89,33 +90,32 @@ export function SkillsPage({ name }: { name: string | null }) {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Skills</h1>
           <p className="text-sm text-neutral-500">
-            Instructions for particular kinds of tasks, in the same format as Claude Code skills (a folder with a SKILL.md). Only a one-line index goes with each chat (
-            {onCount} on, ≈{formatTokens(indexTokens)} tokens); the model loads a skill when a request matches it. Type <code className="text-xs">/skill name</code> in the composer
-            to use one yourself.
+            myllama's own instructions for particular kinds of tasks: folders with a SKILL.md in <code className="text-xs">~/.myllama/skills</code> (or a project's{" "}
+            <code className="text-xs">skills</code> folder), the same format as Claude Code skills. Only a one-line index goes with each chat ({onCount} on, ≈
+            {formatTokens(indexTokens)} tokens); the model loads a skill when a request matches it. Type <code className="text-xs">/skill name</code> in the composer to use one
+            yourself. Claude Code's skills stay out of myllama unless you import them.
           </p>
         </div>
         {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>}
 
         <div className="flex flex-wrap items-center gap-2">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search skills" aria-label="Search skills" className={`${input} min-w-0 flex-1`} />
-          <label className="flex items-center gap-1.5 text-sm text-neutral-500">
-            Claude Code skills
-            <select value={claudeMode} onChange={(e) => void setClaude(e.target.value)} className={input} aria-label="Claude Code skills">
-              <option value="top">~/.claude/skills</option>
-              <option value="all">including synced</option>
-              <option value="off">off</option>
-            </select>
-          </label>
+          <button type="button" className={btn} onClick={() => setImporting((c) => !c)} aria-expanded={importing}>
+            Import from Claude Code…
+          </button>
           <button type="button" className={btn} onClick={() => setCreating((c) => !c)}>
             New skill
           </button>
         </div>
         {creating && <NewSkill onDone={() => setCreating(false)} />}
+        {importing && <ImportPanel claudeMode={claudeMode} onClaudeMode={(m) => void setClaude(m)} onError={setError} />}
 
         <div className="flex flex-col divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {skills.isLoading && <div className="px-4 py-3 text-sm text-neutral-500">Loading…</div>}
           {!skills.isLoading && shown.length === 0 && (
-            <div className="px-4 py-3 text-sm text-neutral-500">{list.length ? "No skill matches." : "No skills yet. Add one, or put skill folders in ~/.myllama/skills."}</div>
+            <div className="px-4 py-3 text-sm text-neutral-500">
+              {list.length ? "No skill matches." : "No skills yet. Create one, import one from Claude Code, or put skill folders in ~/.myllama/skills."}
+            </div>
           )}
           {shown.map((s) => (
             <div
@@ -142,6 +142,69 @@ export function SkillsPage({ name }: { name: string | null }) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Claude Code's skills: copy one into myllama (it becomes myllama's own), or use them all directly. */
+function ImportPanel({ claudeMode, onClaudeMode, onError }: { claudeMode: "top" | "all" | "off"; onClaudeMode: (m: string) => void; onError: (e: string | null) => void }) {
+  const qc = useQueryClient();
+  const claude = useQuery({ queryKey: ["skills", "claude"], queryFn: api.claudeSkills });
+  const [busy, setBusy] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+      <p className="text-sm text-neutral-500">
+        Import copies a skill from <code className="text-xs">~/.claude/skills</code> into <code className="text-xs">~/.myllama/skills</code>. The copy is myllama's: edit
+        it here without touching Claude Code's, which stays as it is.
+      </p>
+      <div className="flex max-h-80 flex-col divide-y divide-neutral-100 overflow-y-auto dark:divide-neutral-800">
+        {claude.isLoading && <div className="py-2 text-sm text-neutral-500">Loading…</div>}
+        {claude.data?.length === 0 && <div className="py-2 text-sm text-neutral-500">No skills in ~/.claude/skills.</div>}
+        {claude.data?.map((s) => (
+          <div key={s.path} className="flex items-start gap-3 py-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span className="text-sm font-medium">{s.name}</span>
+                {s.source === "claude-synced" && <span className="rounded bg-neutral-100 px-1.5 text-xs text-neutral-500 dark:bg-neutral-800">synced</span>}
+              </div>
+              <div className="line-clamp-2 text-xs text-neutral-500">{s.description}</div>
+            </div>
+            {s.imported ? (
+              <button type="button" className={`${btn} text-xs`} onClick={() => navigate(`/skills/${encodeURIComponent(s.name)}`)}>
+                Imported
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`${btn} text-xs`}
+                disabled={busy !== null}
+                onClick={async () => {
+                  onError(null);
+                  setBusy(s.name);
+                  try {
+                    qc.setQueryData(["skills"], await api.importSkill(s.name));
+                    void qc.invalidateQueries({ queryKey: ["skills"] });
+                  } catch (err) {
+                    onError((err as Error).message);
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              >
+                {busy === s.name ? "Importing…" : "Import"}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <label className="flex flex-wrap items-center gap-1.5 border-t border-neutral-100 pt-2 text-xs text-neutral-500 dark:border-neutral-800">
+        Or use Claude Code's skills directly in every chat (not recommended: they come with Claude Code's own work):
+        <select value={claudeMode} onChange={(e) => onClaudeMode(e.target.value)} className="rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 dark:border-neutral-700" aria-label="Use Claude Code skills directly">
+          <option value="off">no</option>
+          <option value="top">its own skills</option>
+          <option value="all">including synced</option>
+        </select>
+      </label>
     </div>
   );
 }

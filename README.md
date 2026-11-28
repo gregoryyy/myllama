@@ -309,12 +309,16 @@ passages with the message.
 
 Skills are instructions for particular kinds of tasks, in the same format as Claude Code and Agent
 Skills: a folder with a `SKILL.md` (frontmatter `name` and `description`) and any files it refers
-to. Existing Claude Code skills work unchanged.
+to. myllama has its own skills, apart from Claude Code's, so its chats don't pick up the skills you
+use for coding work.
 
-- **Where they come from:** `~/.myllama/skills/`, a project's `skills/` folder (only in that
-  project's chats), and `~/.claude/skills/`. Claude Code's are on by default; the Skills page can
-  include its synced skills too, or leave Claude's out. A name is used once: a project's skill wins
-  over yours, and yours over Claude's.
+- **Where they come from:** `~/.myllama/skills/` and a project's `skills/` folder (only in that
+  project's chats). A name is used once: a project's skill wins over yours.
+- **From Claude Code:** **Import from Claude Code…** on the Skills page copies a skill from
+  `~/.claude/skills` into `~/.myllama/skills`, unchanged; from then on it is myllama's (edit it
+  without touching Claude Code's). Paths in it that point into the Claude Code folder still find the
+  copy's files. Using `~/.claude/skills` directly in every chat is still possible (config
+  `skills.claude: top` or `all`) but off by default.
 - **In a chat:** only a one-line index (name and description) goes with each message. When a request
   matches, a model that calls tools uses `load_skill`, then `read_skill_file` for the files the skill
   refers to (relative paths or the skill's full path both work). Models without tools, including
@@ -324,8 +328,8 @@ to. Existing Claude Code skills work unchanged.
 - **By hand:** type `/skill name` at the start of a message (the composer suggests names). The skill
   goes in front of that message.
 - **The Skills page** (sidebar) lists them with a switch each, their size when loaded, and how often
-  and when they were last used. Your skills and project skills open in the editor; Claude's are
-  read-only. **New skill** creates one for all chats or for a project.
+  and when they were last used. Your skills and project skills open in the editor (Claude's, when
+  used directly, are read-only). **New skill** creates one for all chats or for a project.
 
 ## MCP servers
 

@@ -1104,6 +1104,8 @@ export interface SkillDetail extends SkillInfo {
 }
 
 export interface SkillInfo {
+  /** GET /api/skills/claude: a copy is already in ~/.myllama/skills */
+  imported?: boolean;
   name: string;
   description: string;
   /** myllama: ~/.myllama/skills · project: <project>/skills · claude: ~/.claude/skills · claude-synced: Claude's synced copies */

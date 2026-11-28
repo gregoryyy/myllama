@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { skillCommand, userMessage } from "./context.ts";
-import { mayBeSkillRequest, skillRequest, Skills } from "./skills.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { claudeSkills, importSkill, mayBeSkillRequest, skillRequest, Skills } from "./skills.ts";
 
 function skill(root: string, dir: string, md: string, files: Record<string, string> = {}) {
   mkdirSync(join(root, dir), { recursive: true });
@@ -78,6 +79,33 @@ describe("Skills", () => {
     expect(top.readFile("gist", "link.md")).toMatchObject({ ok: false, text: expect.stringContaining("inside the skill") });
     expect(top.readFile("gist", "img.png").ok).toBe(false);
     expect(top.readFile("gist", "scripts")).toMatchObject({ ok: false, text: expect.stringContaining("scripts/run.py") });
+  });
+});
+
+describe("importing Claude Code skills", () => {
+  it("lists Claude's skills and copies one into myllama's folder (no dot files or symlinks)", () => {
+    const { root } = setup();
+    const claude = join(root, "claude");
+    writeFileSync(join(claude, "design", ".secret"), "x");
+    symlinkSync(join(root, "secret.txt"), join(claude, "design", "link.md"));
+    writeFileSync(join(claude, "design", "notes.md"), "notes");
+    expect(claudeSkills(claude).map((s) => `${s.name}:${s.source}`)).toEqual(["design:claude", "gist:claude", "pdf:claude-synced"]);
+    const mine = join(root, "imported");
+    mkdirSync(mine);
+    const dst = importSkill(join(claude, "design"), claude, mine, "design");
+    expect(readFileSync(join(dst, "SKILL.md"), "utf8")).toContain("Compare.");
+    expect(existsSync(join(dst, "notes.md"))).toBe(true);
+    expect(existsSync(join(dst, ".secret"))).toBe(false);
+    expect(existsSync(join(dst, "link.md"))).toBe(false);
+    expect(() => importSkill(join(claude, "design"), claude, mine, "design")).toThrow(/exists already/);
+    expect(() => importSkill(join(root, "mine", "gist"), claude, mine, "gist")).toThrow(/isn't a Claude Code skill/);
+  });
+
+  it("reads a file named by its path in the folder the skill was imported from", () => {
+    const { top, root } = setup();
+    // gist's SKILL.md (as an imported copy) may still say ~/.claude/skills/gist/lenses.md
+    expect(top.readFile("gist", join(root, "claude", "gist", "lenses.md"))).toEqual({ ok: true, text: "# Lenses\nvcoo" });
+    expect(top.readFile("gist", join(root, "elsewhere", "lenses.md")).ok).toBe(false);
   });
 });
 

@@ -98,7 +98,7 @@ research:                  # runs on the chat's model
     maxCostUsd: 2.00       # API models only; 0 = no limit
 
 skills:                    # ~/.myllama/skills and projects/<id>/skills are always read
-  claude: top              # ~/.claude/skills: top | all (also synced/) | off
+  claude: off              # also use ~/.claude/skills directly: off | top | all (import is the better way)
   disabled: []             # skill names turned off (the switches on the Skills page)
 
 tools:
