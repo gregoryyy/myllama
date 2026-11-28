@@ -88,7 +88,7 @@ describe("CodexProvider", () => {
       expect(r.input).toBe(transcriptPrompt(history));
       expect(text(evs)).toBe("Your name is Ada.");
       expect(evs).toContainEqual({ type: "thinking_delta", text: "thinking" });
-      expect(evs.find((e) => e.type === "usage")).toMatchObject({ usage: { inputTokens: 1200, outputTokens: 30, reasoningTokens: 10, cacheReadTokens: 1000 } });
+      expect(evs.find((e) => e.type === "usage")).toMatchObject({ usage: { inputTokens: 1200, outputTokens: 30, reasoningTokens: 10, cacheReadTokens: 1000, contextTokens: 1200 } });
       expect(evs).toContainEqual({ type: "provider_state", state: { threadId: "th1", model: "gpt-5.5", turns: 1 } });
       expect(evs.at(-1)).toEqual({ type: "done", stopReason: "end" });
     } finally {
@@ -129,6 +129,8 @@ describe("CodexProvider", () => {
     const rows = evs.flatMap((e) => (e.type === "agent_tool" ? [e.call] : []));
     expect(rows.map((r) => `${r.name}:${r.status}:${r.summary}`)).toEqual(["Bash:running:Run: ls", "Bash:done:Run: ls", "Patch:done:Edit w/a.md, +w/b.md"]);
     expect(evs).toContainEqual({ type: "provider_state", state: { threadId: "th9", model: "gpt-5.5", turns: 1, cwd: "/w" } });
+    // several model calls: the summed input isn't the context size
+    expect(evs.find((e) => e.type === "usage")).toMatchObject({ usage: { contextTokens: null } });
   });
 
   it("explains failures", async () => {

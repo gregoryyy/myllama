@@ -251,7 +251,10 @@ approval and the answer's tool rows are the same as for other models. Agent mode
 `agent` column (`{ cwd, approvals }`, migration v11): Claude Code gets the `claude_code` tool preset and
 system prompt (myllama's appended), `settingSources: ["project"]`, `permissionMode` `default` or
 `acceptEdits`, and `canUseTool` asks myllama, which shows the call (diff or command) with Allow / Deny,
-matched to the streamed `tool_use` by `toolUseID`. Its own tool calls are reported as `agent_tool`
+matched to the streamed `tool_use` by `toolUseID`. After M12 the agent's tool set was cut to
+`Read`, `Edit`, `Write`, `Bash`, `Glob`, `Grep` (+ `WebSearch`/`WebFetch` with web search): measured
+on Haiku, the first call's context went from 35.2k (the full `claude_code` preset) to 9.0k, keeping
+Claude Code's own system prompt (a short custom prompt would save another 3k but lose its guidance). Its own tool calls are reported as `agent_tool`
 events (started on `content_block_stop`, finished from the `tool_result`). Sessions carry the folder in
 provider state and resume only in the same folder. Codex uses `@openai/codex-sdk` with the installed
 binary: models from `codex debug models`, `read-only` sandbox in chat mode, `workspace-write` (no
@@ -647,7 +650,15 @@ Each segment is tagged with its source so the meter and "View context" can show 
   and OpenAI a local estimate (model tokenizer when known, otherwise a chars/4 heuristic marked "≈"),
   corrected after each response from the provider's reported usage (`prompt_eval_count` for Ollama,
   `usage.input_tokens` for the APIs).
-  *As built (M4):* no local tokenizers. Each answer stores the heuristic size of what it was sent;
+  *Revised after M12:* a calibrated total is split into myllama's segments, scaled only within
+0.8–1.25 (tokenizer differences), and a `provider` segment for the rest (Claude Code's or Codex's
+own prompt and tools, chat templates), so that overhead isn't shown as part of the system prompt.
+Usage carries `contextTokens`, the first model call's input: Claude Code's from the first
+`message_start`, Codex's only when it made one call (`null` otherwise). Anchors and calibration use
+it, since `inputTokens` sums every call of an agent run or tool loop; agent mode calibrates under
+`<ref>#agent`. Migration v13 cleared the Claude Code / Codex calibrations learned before.
+
+*As built (M4):* no local tokenizers. Each answer stores the heuristic size of what it was sent;
   the next estimate is that answer's reported input tokens plus the heuristic growth since, scaled
   by a per-model ratio learned from consecutive sends (so fixed overhead such as chat templates or
   Claude Code's own prompt cancels out). A per-model offset covers the first send of a chat. Measured:

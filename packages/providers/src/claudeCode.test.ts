@@ -228,7 +228,7 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
       ),
     );
     const o = calls[0]!.options;
-    expect(o).toMatchObject({ cwd: "/w", tools: { type: "preset", preset: "claude_code" }, settingSources: ["project"], permissionMode: "acceptEdits", maxTurns: 200 });
+    expect(o).toMatchObject({ cwd: "/w", tools: ["Read", "Edit", "Write", "Bash", "Glob", "Grep"], settingSources: ["project"], permissionMode: "acceptEdits", maxTurns: 200 });
     expect(o.systemPrompt).toMatchObject({ type: "preset", preset: "claude_code" });
     // the permission callback goes to the host
     const sig = new AbortController().signal;
@@ -272,5 +272,22 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
     expect(o.maxTurns).toBe(16);
     expect(await o.canUseTool!("mcp__myllama__calculator", {}, { signal: new AbortController().signal, toolUseID: "x", requestId: "r" } as never)).toMatchObject({ behavior: "allow" });
     expect(await o.canUseTool!("Bash", {}, { signal: new AbortController().signal, toolUseID: "y", requestId: "r" } as never)).toMatchObject({ behavior: "deny" });
+  });
+});
+
+describe("ClaudeCodeProvider usage of multi-call runs", () => {
+  const messageStart = (input: number, cacheRead: number): SDKMessage =>
+    ({ type: "stream_event", event: { type: "message_start", message: { usage: { input_tokens: input, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0 } } }, parent_tool_use_id: null, uuid: "u", session_id: "s" }) as unknown as SDKMessage;
+
+  it("reports the first call's context apart from the summed input", async () => {
+    const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [messageStart(100, 30_000), messageStart(200, 31_000), streamText("x"), result("s", { num_turns: 2, usage: { input_tokens: 300, output_tokens: 5, cache_read_input_tokens: 61_000, cache_creation_input_tokens: 0 } })], []) });
+    const evs = await collect(p.chat({ model: "opus", messages: history }, new AbortController().signal));
+    expect(evs.find((e) => e.type === "usage")).toMatchObject({ usage: { inputTokens: 61_300, contextTokens: 30_100 } });
+  });
+
+  it("marks the context unknown when several calls ran and none was seen", async () => {
+    const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamText("x"), result("s", { num_turns: 3 })], []) });
+    const evs = await collect(p.chat({ model: "opus", messages: history }, new AbortController().signal));
+    expect(evs.find((e) => e.type === "usage")).toMatchObject({ usage: { contextTokens: null } });
   });
 });

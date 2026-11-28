@@ -164,6 +164,11 @@ export interface Usage {
   outputTokensPerSec?: number;
   /** true when counts are estimates rather than provider-reported */
   estimated?: boolean;
+  /**
+   * The context the model was sent: input of the first model call (with cache). inputTokens sums all
+   * calls when an agent or the tool loop made several; null: several calls, first size unknown.
+   */
+  contextTokens?: number | null;
 }
 
 export type ChatEvent =
@@ -676,7 +681,9 @@ export type ContextSegmentKind =
   | "history"
   | "sources"
   | "documents"
-  | "draft";
+  | "draft"
+  /** what the provider adds that myllama doesn't see (Claude Code's or Codex's own prompt and tools, chat templates) */
+  | "provider";
 
 export interface ContextItem {
   label: string;

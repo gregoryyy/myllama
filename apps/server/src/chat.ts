@@ -75,6 +75,7 @@ export const handleApproval = withErrors(async (c) => {
   const body = await parse(c, ApprovalBody);
   return answerApproval(c.req.param("id")!, body.approve) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
 });
+import { calibrationKey } from "./context.ts";
 import { attachmentsOf, assembleContext, skillCommand, compactablePrefix, heuristicTotal, keepsThinking, modelSwitchNote, previousSample, type ContextService } from "./context.ts";
 import type { Projects } from "./projects.ts";
 import { fetchPageText } from "./pages.ts";
@@ -399,6 +400,8 @@ function streamReply(
   const conversation = store.updateConversation(args.conversation.id, { activeLeafId: assistantNode.id })!;
   const path = activePath(store.visibleNodes(conversation), userNode.id);
   const skillsByTool = context.skillsByTool(rm.ref, rm.model.capabilities.tools);
+  // agent mode (Claude Code / Codex with their own tools): its context is calibrated apart
+  const agentMode = !!conversation.agent && AGENT_PROVIDERS.has(providers.typeOf(rm.providerId) ?? "");
   const prompts = context.promptParts(conversation, null, rm.ref, { skillsByTool });
   // `/skill name …`: the skill goes in front of the message (context.ts); count the use once
   const asked = skillCommand(nodeText(userNode));
@@ -433,7 +436,7 @@ function streamReply(
     const fileOpts = context.fileOptions(rm.model, win.window, conversation.projectId);
     {
       const pre = assembleContext({ ...fileOpts, prompts, path, summary, modelRef: rm.ref, turnDocs });
-      const m = await context.measure(pre, rm.model, provider, { signal: abort.signal });
+      const m = await context.measure(pre, rm.model, provider, { signal: abort.signal, agent: agentMode });
       const keep = providers.config.compaction.keepTurns;
       if (win.autoCompactAt && m.total > win.autoCompactAt && compactablePrefix(pre.history, keep).length) {
         await send({ type: "compaction", status: "running" });
@@ -460,11 +463,12 @@ function streamReply(
     if (resume && typeof resume.threadId === "string" && store.threadAdvanced(resume.threadId, Number(resume.turns ?? 0))) resume = undefined;
     const recordEstimate = async () => {
       const heuristic = heuristicTotal(assembled);
-      const m = await context.measure(assembled, rm.model, provider, { signal: abort.signal }).catch(() => null);
+      const m = await context.measure(assembled, rm.model, provider, { signal: abort.signal, agent: agentMode }).catch(() => null);
       store.setContextEstimate(assistantNode.id, heuristic, m?.total ?? heuristic);
       // what the context was made of, for the growth chart (DESIGN.md §6.6)
       const segments: Partial<Record<string, number>> = {};
       for (const seg of assembled.segments) segments[seg.kind] = (segments[seg.kind] ?? 0) + Math.round(seg.tokens * (m?.scale ?? 1));
+      if (m?.overhead) segments.provider = m.overhead;
       const prev = previousSample(assembled, rm.ref);
       // only when the session is actually resumed does it carry the previous answer's thinking
       return {
@@ -788,8 +792,10 @@ function streamReply(
         }
         if (roundUsage) {
           record(roundUsage, round === 0 ? "chat" : "tool_loop", round === 0);
-          if (round === 0 && !roundUsage.estimated && roundUsage.inputTokens > 0)
-            store.recordCalibration(rm.ref, { heuristic: sent.heuristic, reported: roundUsage.inputTokens, prev: sent.prev });
+          // calibrate on the context of the first model call (an agent's usage sums all its calls)
+          const reported = roundUsage.contextTokens === null ? 0 : (roundUsage.contextTokens ?? roundUsage.inputTokens);
+          if (round === 0 && !roundUsage.estimated && reported > 0)
+            store.recordCalibration(calibrationKey(rm.ref, agentMode), { heuristic: sent.heuristic, reported, prev: sent.prev });
           usage = usage
             ? {
                 ...roundUsage,
@@ -800,6 +806,8 @@ function streamReply(
                 cacheWriteTokens: (usage.cacheWriteTokens ?? 0) + (roundUsage.cacheWriteTokens ?? 0) || undefined,
                 ttftMs: usage.ttftMs,
                 durationMs: (usage.durationMs ?? 0) + (roundUsage.durationMs ?? 0),
+                // the context is the first round's; later rounds add tool results to it
+                contextTokens: usage.contextTokens === undefined ? usage.inputTokens : usage.contextTokens,
               }
             : roundUsage;
           await send({ type: "usage", usage });

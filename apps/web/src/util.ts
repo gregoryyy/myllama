@@ -60,6 +60,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   "claude-code": "Claude (subscription)",
+  codex: "Codex (subscription)",
 };
 
 export function providerLabel(id: string): string {

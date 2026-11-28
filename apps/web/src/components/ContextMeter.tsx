@@ -21,6 +21,7 @@ const SEGMENT_COLOR: Record<ContextSegment["kind"], string> = {
   sources: "#f59e0b",
   history: "#3b82f6",
   draft: "#22c55e",
+  provider: "#a8a29e",
 };
 
 const METHOD_NOTE: Record<ContextView["method"], string> = {

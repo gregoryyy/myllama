@@ -55,6 +55,11 @@ const WEB_PROMPT =
 /** Turns allowed when tools are on (each tool call is a turn). */
 const WEB_MAX_TURNS = 16;
 const AGENT_MAX_TURNS = 200;
+/**
+ * Agent mode's tools: reading, editing and running commands. Claude Code's full set (subagents,
+ * notebooks, to-do lists, plan mode…) costs ~35k tokens per call in tool definitions; these ~9k.
+ */
+export const AGENT_TOOLS = ["Read", "Edit", "Write", "Bash", "Glob", "Grep"];
 const AGENT_PROMPT =
   "You are working in the user's folder from myllama, a local chat app. The user sees your tool calls and approves edits " +
   "and commands. Format replies in Markdown.";
@@ -318,7 +323,7 @@ export class ClaudeCodeProvider implements Provider {
       ...(agent
         ? {
             cwd: agent.cwd,
-            tools: { type: "preset", preset: "claude_code" },
+            tools: web ? [...AGENT_TOOLS, ...WEB_TOOLS] : AGENT_TOOLS,
             settingSources: ["project"],
             permissionMode: agent.approvals === "edits" ? "acceptEdits" : "default",
             systemPrompt: { type: "preset", preset: "claude_code", append: [AGENT_PROMPT, system || null].filter(Boolean).join("\n\n") },
@@ -354,6 +359,9 @@ export class ClaudeCodeProvider implements Provider {
     let newSession: string | undefined;
     let usage: { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined;
     let resultAt: number | undefined;
+    // the first model call's input (usage.input sums every call of a multi-turn run)
+    let firstContext: number | undefined;
+    let turns = 1;
     // tool inputs being streamed (by block index), the agent's own calls (by id), sources found so far
     const toolInput = new Map<number, { id: string; name: string; json: string }>();
     const agentCalls = new Map<string, ToolCallRecord>();
@@ -370,6 +378,10 @@ export class ClaudeCodeProvider implements Provider {
         switch (msg.type) {
           case "stream_event": {
             const ev = msg.event;
+            if (ev.type === "message_start" && firstContext === undefined) {
+              const u = ev.message.usage as { input_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
+              firstContext = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) || undefined;
+            }
             if (ev.type === "content_block_start" && ev.content_block.type === "tool_use" && !ev.content_block.name.startsWith(hostPrefix)) {
               toolInput.set(ev.index, { id: ev.content_block.id, name: ev.content_block.name, json: "" });
             } else if (ev.type === "content_block_delta" && ev.delta.type === "input_json_delta" && toolInput.has(ev.index)) {
@@ -440,6 +452,7 @@ export class ClaudeCodeProvider implements Provider {
           case "result": {
             resultAt = performance.now();
             newSession = msg.session_id;
+            turns = (msg as { num_turns?: number }).num_turns ?? 1;
             const u = msg.usage;
             usage = {
               input: u.input_tokens ?? 0,
@@ -486,6 +499,7 @@ export class ClaudeCodeProvider implements Provider {
           outputTokens: usage.output,
           cacheReadTokens: usage.cacheRead,
           cacheWriteTokens: usage.cacheWrite,
+          contextTokens: firstContext ?? (turns > 1 ? null : undefined),
           ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
           durationMs: Math.round(ended - started),
           outputTokensPerSec: genSec > 0.05 ? Math.round((usage.output / genSec) * 10) / 10 : undefined,

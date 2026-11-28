@@ -213,6 +213,11 @@ const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+  // v13: Claude Code / Codex calibrations were learned from usage summed over several model calls
+  // (agent runs, tool use) and mixed agent mode in: start them over
+  `
+  DELETE FROM token_calibration WHERE model_ref LIKE 'claude-code:%' OR model_ref LIKE 'codex:%';
+  `,
 ];
 
 export function newId(): string {

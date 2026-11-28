@@ -238,6 +238,8 @@ export class CodexProvider implements Provider {
     let error: string | undefined;
     let usage: { input: number; cached: number; output: number; reasoning: number } | undefined;
     const emitted = new Map<string, number>();
+    /** Codex ran commands, tools or searches: several model calls, so usage is a sum */
+    let multi = false;
     const turnsBefore = typeof req.resume?.turns === "number" && resumeId ? req.resume.turns : 0;
 
     const attempt = async function* (this: CodexProvider, resume: string | undefined): AsyncGenerator<ChatEvent, boolean> {
@@ -269,6 +271,7 @@ export class CodexProvider implements Provider {
                 yield item.type === "agent_message" ? { type: "text_delta", text: sep + add } : { type: "thinking_delta", text: add };
               }
             } else if (item.type === "web_search") {
+              multi = true;
               if (ev.type === "item.started") yield { type: "search", status: "searching", query: item.query };
             } else if (item.type === "error") {
               /* non-fatal notices */
@@ -276,6 +279,7 @@ export class CodexProvider implements Provider {
               const rec = itemRecord(item, done);
               if (rec) {
                 produced = true;
+                multi = true;
                 yield { type: "agent_tool", call: rec };
               }
             }
@@ -315,6 +319,7 @@ export class CodexProvider implements Provider {
           outputTokens: usage.output,
           reasoningTokens: usage.reasoning || undefined,
           cacheReadTokens: usage.cached || undefined,
+          contextTokens: multi ? null : usage.input,
           ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
           durationMs: Math.round(ended - started),
           outputTokensPerSec: genSec > 0.05 ? Math.round((usage.output / genSec) * 10) / 10 : undefined,

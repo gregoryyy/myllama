@@ -1,21 +1,36 @@
 # myllama
 
-A local chat app for Ollama, your Claude subscription (through Claude Code), Anthropic, OpenAI and
-OpenAI-compatible servers (Codex comes later). See [DESIGN.md](DESIGN.md) for the full design and milestones.
+A local chat app for Ollama, your Claude and Codex subscriptions (through Claude Code and the Codex
+CLI), Anthropic, OpenAI and OpenAI-compatible servers. Everything runs on this machine; state lives in
+`~/.myllama/`. See [DESIGN.md](DESIGN.md) for the full design.
 
-**Status: milestones M1–M3.** Chat with local Ollama models, Claude and OpenAI models through their
-APIs, or any OpenAI-compatible server — and switch between them mid-chat. Answers stream as markdown
-(code, math, tables, mermaid) with visible thinking, a model picker grouped by provider, a thinking
-effort control, saved chat history and per-call token usage. Messages can be copied, edited, retried
-(with the same or another model) or branched, and ‹ 1/3 › arrows switch between versions. A Settings
-page edits API keys, providers, model overrides and the config files.
+**Status: all milestones in DESIGN.md (M1–M12) are built.** What it does:
+
+- **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
+  (code, math, tables, mermaid) with visible thinking; messages can be edited, retried (with the same
+  or another model) or branched, with ‹ 1/3 › arrows between versions.
+- **Projects** with their own prompts and documents, a chat-level system prompt, and a **context
+  meter** that shows what goes into each request, with compaction when a chat gets long.
+- **Canvas** for documents the model writes or edits (versions, diffs, export).
+- **Web search** with citations, **deep research** that runs as a background job and writes a cited
+  report into the canvas, and a **library** of your own folders searched by meaning and keyword, cited
+  by file and page.
+- **Files** (PDF, Office, images) attached to messages, **tools** with per-call approval,
+  **skills** in the Claude Code format, and **MCP servers**.
+- **Agent mode**: Claude or Codex works in a folder you pick, with edits and commands shown (and, for
+  Claude, approved) in the answer.
+- **Local models**: pull, inspect and manage Ollama models. **Stats**: tokens, cost, speed and
+  budgets per model, project and chat.
 
 ## Requirements
 
 - Node 24 or newer (uses the built-in `node:sqlite`)
 - pnpm
-- At least one of: Ollama running locally with a chat model pulled, an Anthropic API key, an OpenAI
-  API key, or an OpenAI-compatible server (LM Studio, vLLM, llama.cpp…)
+- At least one of: Ollama running locally with a chat model pulled, Claude Code logged in with a
+  Claude plan (`claude`), the Codex CLI logged in with a ChatGPT plan (`codex login`), an Anthropic
+  API key, an OpenAI API key, or an OpenAI-compatible server (LM Studio, vLLM, llama.cpp…)
+- Optional: [uv](https://docs.astral.sh/uv/) for the Python extraction service (better PDF tables,
+  Office files, OCR); without it a built-in fallback reads PDFs and Word files.
 
 ## Run
 
@@ -36,16 +51,21 @@ Other commands: `pnpm test` (unit tests), `pnpm typecheck`.
 
 Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 
-- `data/myllama.db` — chats (as a message tree), usage events, editor history. Created on first start.
+- `data/myllama.db` — chats (as a message tree), usage events, editor history, canvas documents, the
+  library index and research jobs. Created on first start.
+- `data/files/` — attached files (stored once per content) and extracted text; `data/research/` —
+  notes and sources of deep research runs.
 - `AGENTS.md` — optional global system prompt, sent with every chat (Settings → Prompt).
 - `projects/<id>/` — one folder per project: `project.yaml`, `AGENTS.md`, `prompts/*.md`, `skills/` (see below).
 - `skills/<name>/SKILL.md` — your own skills (see Skills).
 - `mcp.yaml` — MCP servers, in the same shape as Claude Desktop's `mcpServers` (see MCP servers).
 - `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`,
-  `user.name`, `compaction.auto | threshold | keepTurns | model`.
-- `providers.yaml` — per provider: `type` (ollama | anthropic | openai), `enabled`, `baseUrl`,
-  `apiKey` (a reference such as `${keychain:anthropic}` or `${env:MY_KEY}`), `api` (responses | chat),
-  `refusalFallbacks`, `promptCaching`. Ollama, Anthropic and OpenAI are built in; entries here
+  `user.name`, `compaction.*`, `canvas.auto`, `extraction.*`, `tools` (approval per tool), `library.*`,
+  `skills.*`, `research.*`, `budgets`.
+- `providers.yaml` — per provider: `type` (ollama | anthropic | openai | claude-code | codex),
+  `enabled`, `baseUrl`, `apiKey` (a reference such as `${keychain:anthropic}` or `${env:MY_KEY}`), `api`
+  (responses | chat), `refusalFallbacks`, `promptCaching`, `binary` (claude-code, codex). Ollama,
+  Anthropic, OpenAI, Claude (subscription) and Codex (subscription) are built in; entries here
   override them or add OpenAI-compatible servers.
 - `models.yaml` — `overrides.<provider:model>`: `numCtx`, `keepAlive`, `contextWindow`,
   `maxOutputTokens`, `temperature`, `effortLevels`, `pricing`.
@@ -53,7 +73,7 @@ Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 All three files are optional and can be edited in **Settings** or by hand; either way the other side
 updates live. Settings keeps your comments and any sections it doesn't know (e.g. `search:`). A file
 with an error is not applied — the last valid version stays in use and Settings shows the error.
-See `config.example/` for the full planned layout.
+See `config.example/` for an annotated example of each file.
 
 **API keys** go in Settings → Providers. They are stored in the macOS Keychain (service `myllama`)
 and `providers.yaml` only holds the reference; keys are never sent to the browser.
@@ -110,7 +130,7 @@ provider so it never falls back to API billing.
 
 ## Codex subscription
 
-Pick a model under **Codex** to chat with OpenAI's Codex on your ChatGPT plan. Install it with
+Pick a model under **Codex (subscription)** to chat with OpenAI's Codex on your ChatGPT plan. Install it with
 `npm install -g @openai/codex` and log in once with `codex login`. It runs through the Codex SDK with
 your `codex` binary; API-key variables are removed so it never bills an API key, and usage is recorded
 as "subscription".
@@ -128,7 +148,9 @@ The **Agent** control in a chat's header lets Claude (subscription) or Codex wor
 (type a path, **Choose…** for the macOS folder dialog, or a recent folder). The folder's `CLAUDE.md` /
 `AGENTS.md` and project settings apply, and the composer says where it's working.
 
-- **Claude** uses Claude Code's own tools (Read, Edit, Write, Bash, Grep…). Reading and read-only
+- **Claude** uses Claude Code's prompt and its core tools: Read, Edit, Write, Bash, Glob and Grep
+  (plus web search and fetch when web search is on). Its other tools (subagents, notebooks, to-do
+  lists) are left out: their definitions cost about 26k tokens on every call. Reading and read-only
   commands run; edits and other commands show in the answer with **Allow / Deny**, as a diff or the
   command line, before they run. *Accept edits, ask before commands* lets edits through.
 - **Codex** has no per-command approval in `codex exec`: it runs in its `workspace-write` sandbox, which
@@ -220,6 +242,11 @@ the breakdown by part (expand history to see the largest turns), the window, the
   Claude subscription). A chat's first send is an estimate (typically within 10–15%).
 - Ollama: the window is the context Ollama actually loaded the model with (often far below the
   trained window), once the model has run.
+- What the provider adds on top of what myllama sends is its own part, not spread over yours: for
+  Claude (subscription) and Codex that is their own prompt and tool definitions ("Claude Code's own
+  prompt and tools"), a few thousand tokens in a chat and about 9k for Claude in agent mode. The estimate uses the
+  first model call of an answer (an agent's or a tool loop's reported input sums all its calls), and
+  agent mode is calibrated apart from chat mode.
 
 **Compaction** summarizes older turns into a structured summary (goals, decisions, facts, files, open
 questions) and sends that instead; the last 4 turns always go verbatim. It runs automatically before
@@ -264,8 +291,8 @@ page, writing a new one there, or saving from the canvas. Each has a context mod
 - **manual:** sent only when a message mentions it, e.g. `@packing-list`.
 - **off:** never sent.
 
-PDF and Word files need the extraction pipeline (M8), and search over large documents needs the
-index (M9); for now documents are plain text files.
+Project documents are text files (Markdown, plain text). PDF and Word files can be attached to messages
+or searched through the library, but not added as project documents yet.
 
 ## Files
 
@@ -437,12 +464,14 @@ The server listens on `127.0.0.1` only and rejects requests whose `Host` or `Ori
 ## Layout
 
 ```
-apps/server         Hono server: SQLite store, SSE chat endpoints, settings service, secrets, usage events
-apps/web            React UI: sidebar, chat, composer, model picker (⌘K), projects, context meter, settings
+apps/server         Hono server: SQLite store, SSE chat endpoints, context assembly and meter, tool loop,
+                    skills, MCP client, library index, research jobs, uploads, settings, secrets, stats
+apps/web            React UI: sidebar, chat, composer, model picker (⌘K), canvas, projects, library,
+                    skills, stats, settings
 packages/core       shared types (provider interface, chat events, conversation tree, usage, settings)
-packages/providers  provider adapters: Ollama (native API), Claude subscription (Agent SDK), Anthropic
-                    (Messages API), OpenAI (Responses /
-                    Chat Completions)
+packages/providers  provider adapters: Ollama (native API), Claude subscription (Agent SDK), Codex
+                    subscription (Codex SDK), Anthropic (Messages API), OpenAI (Responses / Chat
+                    Completions)
 packages/search     web search providers (SearXNG, Brave, Tavily, DuckDuckGo, Wikipedia)
 packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)
 packages/editor     markdown editor (CodeMirror 6) used for every prompt file
@@ -463,8 +492,8 @@ config.example      sample ~/.myllama files
 ## Known limits
 
 - Anthropic and OpenAI adapters are covered by tests against recorded API stream formats; the
-  OpenAI adapter was also run live against Ollama's OpenAI-compatible endpoint. Neither was run
-  against the real Anthropic or OpenAI APIs while building M3.
+  OpenAI adapter was also run live against Ollama's OpenAI-compatible endpoint. Neither has been run
+  against the real Anthropic or OpenAI APIs yet (no API keys were used while building).
 - Earlier thinking isn't replayed to Claude: history is sent as text, which keeps model switching
   simple but drops the model's previous reasoning.
 - The OpenAI models endpoint reports no context window; set `contextWindow` in Settings → Models if

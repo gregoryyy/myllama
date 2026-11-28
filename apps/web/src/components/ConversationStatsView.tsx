@@ -8,10 +8,11 @@ import { seriesColor, StackedArea, type AreaPoint } from "./charts.tsx";
 /** segment kinds grouped into the parts the growth chart shows; order = color slot */
 const GROUPS: Array<{ key: string; label: string; kinds: string[] }> = [
   { key: "history", label: "History", kinds: ["history", "draft"] },
-  { key: "system", label: "Instructions", kinds: ["global", "project", "module", "chat_system", "note", "canvas"] },
+  { key: "system", label: "Instructions", kinds: ["global", "project", "module", "chat_system", "note", "canvas", "skills"] },
   { key: "documents", label: "Documents", kinds: ["documents", "project_docs"] },
   { key: "sources", label: "Web sources", kinds: ["sources"] },
   { key: "summary", label: "Summary", kinds: ["summary"] },
+  { key: "provider", label: "Provider's own prompt and tools", kinds: ["provider"] },
 ];
 const GROUP_OF = new Map(GROUPS.flatMap((g) => g.kinds.map((k) => [k, g.key] as const)));
 

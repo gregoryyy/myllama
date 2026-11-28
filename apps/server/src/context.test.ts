@@ -177,3 +177,25 @@ describe("token calibration", () => {
     expect(calls).toBe(1); // cached
   });
 });
+
+describe("provider overhead and agent usage", () => {
+  it("keeps myllama's segments within tokenizer differences and shows the rest as the provider's own", async () => {
+    const { splitOverhead, calibrationKey } = await import("./context.ts");
+    // Claude Code in agent mode: 1.2k of ours, 45k reported
+    expect(splitOverhead(45_000, 1_200)).toEqual({ scale: 1.25, overhead: 43_500 });
+    // a local model a little under the estimate: no overhead
+    expect(splitOverhead(900, 1_000)).toEqual({ scale: 0.9, overhead: 0 });
+    expect(calibrationKey("claude-code:haiku", true)).toBe("claude-code:haiku#agent");
+    expect(calibrationKey("claude-code:haiku", false)).toBe("claude-code:haiku");
+  });
+
+  it("anchors on the first call's context, not the sum of an agent's calls", async () => {
+    const { previousSample } = await import("./context.ts");
+    const node = (usage: Record<string, unknown>): MessageNode =>
+      ({ id: "a", role: "assistant", modelRef: "m", content: [], usage: { inputTokens: 90_000, outputTokens: 10, ...usage }, contextEstimate: 2_000, createdAt: "t" }) as unknown as MessageNode;
+    const a = (n: MessageNode) => ({ messages: [], segments: [], history: [n] });
+    expect(previousSample(a(node({ contextTokens: 30_000 })), "m")?.reported).toBe(30_000);
+    expect(previousSample(a(node({})), "m")?.reported).toBe(90_000);
+    expect(previousSample(a(node({ contextTokens: null })), "m")).toBeNull();
+  });
+});
