@@ -537,6 +537,7 @@ export function ChatView({
             provider: searchProvider,
           }}
           library={{ on: cs.libraryOn, onChange: (v) => void cs.saveLibrary(v), ready: tc.libraryReady, byTool: tc.abilities(modelRef).tools }}
+          documents={conversationId ? { mode: cs.retrieval, own: cs.retrievalOwn, onChange: (m) => void cs.saveRetrieval(m), byTool: tc.abilities(modelRef).tools } : undefined}
           calculator={{
             on: tc.selectedTools.includes("calculator"),
             onChange: (v) => tc.setSelectedTools([...tc.selectedTools.filter((t) => t !== "calculator"), ...(v ? ["calculator"] : [])]),

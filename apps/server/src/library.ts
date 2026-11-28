@@ -413,6 +413,15 @@ export class Library {
     return r ? toFile(r) : undefined;
   }
 
+  /** Indexed files with their size in tokens (for retrieval handles). */
+  docList(): Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number; title: string | null }> {
+    return this.db
+      .prepare(
+        "SELECT f.id, f.rel, f.root, f.pages, f.title, COALESCE(SUM(c.tokens), 0) AS tokens FROM library_files f LEFT JOIN library_chunks c ON c.file_id = f.id WHERE f.status = 'indexed' GROUP BY f.id ORDER BY f.rel",
+      )
+      .all() as Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number; title: string | null }>;
+  }
+
   fileText(id: number): string | null {
     const r = this.db.prepare("SELECT sha FROM library_files WHERE id = ?").get(id) as { sha: string | null } | undefined;
     if (!r?.sha) return null;

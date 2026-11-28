@@ -6,6 +6,7 @@ import type { CanvasWriter } from "../canvasWriter.ts";
 import { fetchPageText } from "../pages.ts";
 import { stripPlaceholders, type NameMap } from "../pseudonyms.ts";
 import { builtIns, findTool, requestApproval } from "../tools.ts";
+import type { RetrievalScope } from "../retrieval.ts";
 import type { ChatCtx, ResolvedModel } from "./models.ts";
 
 /**
@@ -44,6 +45,8 @@ export interface ToolTurn {
   attachments: AttachmentRef[];
   /** sources found so far in this answer; web_search adds to it */
   sources: WebSource[];
+  /** documents to read by handle and the reading budget (M21) */
+  retrieval?: RetrievalScope;
 }
 
 /** Run one tool call: policy, approval, the tool, and its row in the answer. Returns what the model gets. */
@@ -57,7 +60,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: realArgs, status: "running" };
   t.writer.parts.push({ type: "tool_call", call: rec });
   let policy = ctx.providers.config.toolPolicies[call.name] ?? tool?.defaultPolicy ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
-  let out: { content: string; summary: string; isError?: boolean };
+  let out: { content: string; summary: string; isError?: boolean; pulled?: number };
   // rules (hooks) see the real values; they may stop the call, make it ask first, or change its arguments
   const gate = offered ? await ctx.hooks.gate("before_tool", { conversation: t.conversation, call: { ...call, arguments: realArgs } }) : null;
   for (const f of gate?.firings ?? []) t.writer.parts.push({ type: "rule", firing: f });
@@ -95,7 +98,9 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         projectId: t.conversation.projectId,
         onSkill: (name) => ctx.store.skillUsed(name),
         sources: t.sources,
+        retrieval: t.retrieval,
       });
+      if (out.pulled) rec.pulled = out.pulled;
     } catch (err) {
       out = { content: `Error: ${(err as Error).message}`, summary: `${tool.info.title} failed: ${(err as Error).message}`, isError: true };
     }

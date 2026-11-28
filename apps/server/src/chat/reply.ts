@@ -16,6 +16,7 @@ import {
   type ReplyParams,
   type ServerChatEvent,
   type ChatEvent,
+  type AttachmentRef,
   type StopReason,
   type ToolCall,
   type Usage,
@@ -45,6 +46,7 @@ import { presearch, type SourcesPart } from "./presearch.ts";
 import { answerSkillRequest } from "./skillRequests.ts";
 import { openInbox, steerNote, type SteerInbox } from "./steering.ts";
 import { AgentRows, runToolCall, toolsForTurn, type ToolTurn } from "./toolRunner.ts";
+import { docSource, RETRIEVAL_TOOLS, type RetrievalScope } from "../retrieval.ts";
 
 export interface ReplyArgs {
   conversation: Conversation;
@@ -83,6 +85,8 @@ class ReplyTurn {
   private readonly providerType: string | undefined;
   /** names → placeholders for this chat and provider (on, non-local, names listed) */
   private readonly pseudo: NameMap | null;
+  /** documents to read by handle this turn, and its reading budget (M21) */
+  private retrieval: RetrievalScope | null = null;
   /** agent mode (Claude Code / Codex with their own tools): its context is calibrated apart */
   private readonly agentMode: boolean;
   private readonly skillsByTool: boolean;
@@ -170,7 +174,17 @@ class ReplyTurn {
     const { rm } = this.args;
     const native = this.args.webSearch === "native" && !!rm.model.capabilities.nativeWebSearch;
     const attachments = this.path.flatMap((n) => attachmentsOf(n));
-    const toolDefs = toolsForTurn(this.ctx, rm, [...(this.args.tools ?? []), ...(this.args.library ? ["library_search"] : [])], attachments.length > 0, native, this.conversation.projectId ?? null);
+    // retrieval by handles (M21): with documents to read from, models that call tools get list/outline/read
+    const retrieval = this.retrievalScope(attachments);
+    const toolDefs = toolsForTurn(
+      this.ctx,
+      rm,
+      [...(this.args.tools ?? []), ...(this.args.library ? ["library_search"] : []), ...(retrieval ? RETRIEVAL_TOOLS : [])],
+      attachments.length > 0,
+      native,
+      this.conversation.projectId ?? null,
+    );
+    this.retrieval = retrieval;
     store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));
     const pre = await presearch({
       message: nodeText(this.args.userNode),
@@ -198,6 +212,26 @@ class ReplyTurn {
     await send({ type: "final", node: finished, conversation: store.getConversation(this.conversation.id) ?? this.conversation });
   }
 
+  /**
+   * What this turn can read by handle: the library (if the chat uses it), the project's pinned documents
+   * not sent whole, and big attachments. Null when there's nothing to read, or in eager mode without the library.
+   */
+  private retrievalScope(attachments: AttachmentRef[]): RetrievalScope | null {
+    const { context, library, projectDocs, uploads } = this.ctx;
+    const { mode, budget } = context.retrieval(this.conversation);
+    const pid = this.conversation.projectId ?? null;
+    const pinned = pid ? projectDocs.forContext(pid, null).pinned : [];
+    const libraryOn = !!this.args.library;
+    if (mode === "eager" && !libraryOn) return null;
+    const source = docSource({
+      library: libraryOn ? library : null,
+      projectDocs: mode === "eager" ? [] : pinned.map((d) => ({ file: d.file, title: d.title, text: d.text })),
+      attachments: mode === "eager" ? [] : attachments,
+      attachmentText: (sha) => uploads.text(sha),
+    });
+    return source.list().length ? { mode, source, budget: { used: 0, limit: budget } } : null;
+  }
+
   /** The context (DESIGN.md §6.1), compacting first when it would overflow (§6.5). */
   private async prepareContext(): Promise<{ assemble: (sourcesBlock?: string) => Assembled; summary: MessageNode | null }> {
     const { context, providers } = this.ctx;
@@ -205,7 +239,7 @@ class ReplyTurn {
     let summary = context.summaryOn(this.conversation, this.path);
     const provider = providers.get(rm.providerId);
     const win = await context.windowInfo(rm.model, provider);
-    const fileOpts = context.fileOptions(rm.model, win.window, this.conversation.projectId);
+    const fileOpts = context.fileOptions(rm.model, win.window, this.conversation.projectId, context.retrieval(this.conversation).mode);
     const assemble = (sourcesBlock?: string) => assembleContext({ ...fileOpts, ...this.contextArgs, summary, sourcesBlock });
     const pre = assemble();
     const m = await context.measure(pre, rm.model, provider, { signal: this.signal, agent: this.agentMode });
@@ -328,7 +362,7 @@ class ReplyTurn {
     };
     let sources = t.sources;
     const toolSources = sources?.results ?? [];
-    const tools: ToolTurn = { ctx, conversation, toolDefs: t.toolDefs, writer, send, signal, pseudo, attachments: t.attachments, sources: toolSources };
+    const tools: ToolTurn = { ctx, conversation, toolDefs: t.toolDefs, writer, send, signal, pseudo, attachments: t.attachments, sources: toolSources, retrieval: this.retrieval ?? undefined };
     // agent providers (Claude Code, Codex) run their own loop: our tools go to them as host tools,
     // and in agent mode their own tool calls show as rows and risky ones are approved here
     const agentProvider = AGENT_PROVIDERS.has(this.providerType ?? "");

@@ -18,6 +18,8 @@ export interface ToolContext {
   skills?: Skills;
   /** the chat's project (its own skills) */
   projectId?: string | null;
+  /** documents to read by handle, and the turn's reading budget (M21) */
+  retrieval?: import("./retrieval.ts").RetrievalScope;
   /** a skill was loaded (usage tracking) */
   onSkill?: (name: string) => void;
 }
@@ -28,6 +30,8 @@ export interface ToolResult {
   /** one line for the chat, e.g. "Searched the web for “x” · 6 results" */
   summary: string;
   isError?: boolean;
+  /** tokens of documents this call pulled into the context (retrieval tools) */
+  pulled?: number;
 }
 
 export interface BuiltIn {

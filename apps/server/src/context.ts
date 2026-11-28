@@ -15,6 +15,8 @@ import {
   type Conversation,
   type MessageNode,
   type ModelInfo,
+  type ProjectDetail,
+  type RetrievalMode,
   type Provider,
   type TokenMethod,
 } from "@myllama/core";
@@ -27,6 +29,8 @@ import { costOf } from "./pricing.ts";
 import type { Skills } from "./skills.ts";
 import type { ContextContribution, ContextScope } from "./kernel/hooks.ts";
 import { keptBlock } from "./compaction.ts";
+import { handlesBlock, HYBRID_INLINE } from "./retrieval.ts";
+import { DEFAULT_RETRIEVAL_BUDGET } from "./projects.ts";
 import type { NameMap, PrivacyConv } from "./pseudonyms.ts";
 import type { Stats } from "./stats.ts";
 import type { Projects } from "./projects.ts";
@@ -44,6 +48,8 @@ export interface PromptParts {
   skills?: string | null;
   /** what the user asked to be remembered (DESIGN.md §6.7) */
   memory?: { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null;
+  /** documents to read by handle instead of whole (retrieval lazy or hybrid, M21) */
+  handles?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
 }
 
 /** A document sent with this turn: open in the canvas, or @-mentioned from the project. */
@@ -80,6 +86,8 @@ export interface AssembleArgs {
   vision?: boolean;
   /** most tokens of one attached document sent inline (the rest is cut, with a note) */
   inlineLimit?: number;
+  /** attachments bigger than this many tokens become handles (retrieval lazy: 0, hybrid: 2000) */
+  handleOver?: number;
   /** files attached to the draft (meter only) */
   draftAttachments?: AttachmentRef[];
   /** a skill's text for `/skill name` at the start of a message */
@@ -107,7 +115,7 @@ export const IMAGE_TOKENS = 1200;
 export function userMessage(
   text: string,
   attachments: AttachmentRef[],
-  opts: { files?: FileResolver; vision?: boolean; inlineLimit?: number; skillText?: (name: string) => string | null },
+  opts: { files?: FileResolver; vision?: boolean; inlineLimit?: number; skillText?: (name: string) => string | null; handleOver?: number },
 ): { message: ChatMessage; tokens: number } {
   const blocks: string[] = [];
   const cmd = opts.skillText ? skillCommand(text) : null;
@@ -131,6 +139,13 @@ export function userMessage(
       continue;
     }
     const full = estimateTokens(body);
+    // retrieval by handles (M21): a big file isn't sent; the model reads the parts it needs
+    if (opts.handleOver !== undefined && full > opts.handleOver) {
+      blocks.push(
+        `<attachment name="${a.name.replace(/"/g, "'")}" document="att:${a.sha.slice(0, 12)}"${a.pages ? ` pages="${a.pages}"` : ""}>[Not included: ≈${full.toLocaleString("en-US")} tokens. Read what you need with outline, read_section or read_pages (document "att:${a.sha.slice(0, 12)}").]</attachment>`,
+      );
+      continue;
+    }
     let note = "";
     if (opts.inlineLimit && full > opts.inlineLimit) {
       // keep whole pages where possible
@@ -270,6 +285,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
   if (a.prompts.canvas) add("canvas", "Canvas instructions", a.prompts.canvas);
   if (a.prompts.skills) add("skills", "Skills index", a.prompts.skills);
   if (a.prompts.memory) add("memory", "Memory", a.prompts.memory.text, a.prompts.memory.items);
+  if (a.prompts.handles) add("handles", "Documents to read from", a.prompts.handles.text, a.prompts.handles.items);
   if (a.prompts.chatSystem?.trim()) add("chat_system", "Chat system prompt", a.prompts.chatSystem.trim());
 
   const cut = a.summary ? a.path.findIndex((n) => n.id === a.summary!.parentId) : -1;
@@ -475,10 +491,28 @@ export class ContextService {
   ) {}
 
   /** How attachments are sent to this model: images if it can see, documents up to a share of the window. */
-  fileOptions(model: ModelInfo, window: number | null, projectId?: string | null): Pick<AssembleArgs, "files" | "vision" | "inlineLimit" | "skillText"> {
+  /** How a chat gets its documents (its own choice, else its project's; eager outside projects) and its reading budget. */
+  retrieval(conv: { projectId?: string | null; retrieval?: RetrievalMode | null } | null, projectId?: string | null): { mode: RetrievalMode; budget: number } {
+    const pid = conv?.projectId ?? projectId ?? null;
+    let project: ProjectDetail | null = null;
+    try {
+      project = pid && this.deps.projects.exists(pid) ? this.deps.projects.get(pid) : null;
+    } catch {
+      project = null;
+    }
+    return { mode: conv?.retrieval ?? project?.retrieval?.mode ?? "eager", budget: project?.retrieval?.budget ?? DEFAULT_RETRIEVAL_BUDGET };
+  }
+
+  fileOptions(
+    model: ModelInfo,
+    window: number | null,
+    projectId?: string | null,
+    mode: RetrievalMode = "eager",
+  ): Pick<AssembleArgs, "files" | "vision" | "inlineLimit" | "skillText" | "handleOver"> {
     const share = this.deps.config().inlineShare;
     const skills = this.deps.skills;
     return {
+      handleOver: mode === "lazy" ? 0 : mode === "hybrid" ? HYBRID_INLINE : undefined,
       files: this.deps.files,
       vision: model.capabilities.vision,
       inlineLimit: Math.floor((window ?? 32_000) * share),
@@ -540,7 +574,7 @@ export class ContextService {
   }
 
   promptParts(
-    conv: Pick<Conversation, "projectId" | "systemPrompt"> | null,
+    conv: (Pick<Conversation, "projectId" | "systemPrompt"> & { retrieval?: RetrievalMode | null }) | null,
     projectId: string | null | undefined,
     modelRef: string,
     opts: { skillsByTool?: boolean } = {},
@@ -556,10 +590,16 @@ export class ContextService {
       }
     }
     let projectDocs: PromptParts["projectDocs"] = [];
+    let handles: PromptParts["handles"] = null;
     if (pid && this.deps.projectDocs) {
-      projectDocs = this.deps.projectDocs
-        .forContext(pid, null)
-        .pinned.map((d) => ({ file: `projects/${pid}/docs/${d.file}`, title: d.title, text: d.text }));
+      const pinned = this.deps.projectDocs.forContext(pid, null).pinned.map((d) => ({ file: `projects/${pid}/docs/${d.file}`, name: d.file, title: d.title, text: d.text }));
+      // retrieval (M21): lazy sends none whole, hybrid the small ones; the rest are read by handle
+      const mode = this.retrieval(conv, projectId).mode;
+      const whole = pinned.filter((d) => mode === "eager" || (mode === "hybrid" && estimateTokens(d.text) <= HYBRID_INLINE));
+      projectDocs = whole.map(({ name: _n, ...d }) => d);
+      const byHandle = pinned.filter((d) => !whole.includes(d));
+      const block = handlesBlock(byHandle.map((d) => ({ id: `doc:${d.name}`, title: d.title, where: "project documents", tokens: estimateTokens(d.text) })));
+      if (block) handles = { text: block, items: byHandle.map((d) => ({ label: d.title, tokens: estimateTokens(d.text), file: d.file })) };
     }
     return {
       global: this.deps.globalPrompt(),
@@ -567,6 +607,7 @@ export class ContextService {
       projectDocs,
       canvas: cfg.canvasAuto ? CANVAS_INSTRUCTIONS : null,
       skills: this.deps.skills?.indexBlock(opts.skillsByTool ?? true, conv?.projectId ?? projectId) ?? null,
+      handles,
       memory: this.deps.contribute?.({ projectId: pid, conversationId: (conv as { id?: string } | null)?.id ?? null }).memory ?? null,
       chatSystem: conv?.systemPrompt ?? null,
     };
@@ -672,7 +713,7 @@ export class ContextService {
     const summary = this.summaryOn(conv, path);
     const win0 = await this.windowInfo(model, provider);
     const assembled = assembleContext({
-      ...this.fileOptions(model, win0.window, conv?.projectId ?? args.projectId),
+      ...this.fileOptions(model, win0.window, conv?.projectId ?? args.projectId, this.retrieval(conv, args.projectId).mode),
       draftAttachments: args.draftAttachments,
       prompts: this.promptParts(conv ?? { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt ?? null }, args.projectId, model.ref, {
         skillsByTool: this.skillsByTool(model.ref, model.capabilities.tools),

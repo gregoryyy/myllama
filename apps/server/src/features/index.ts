@@ -8,6 +8,11 @@ import { memoryFeature } from "./memory.ts";
 import { privacyFeature } from "./privacy.ts";
 import { researchFeature } from "./research.ts";
 import { rulesFeature } from "./rules.ts";
+import type { Feature as F } from "../kernel/feature.ts";
+import { retrievalTools } from "../retrieval.ts";
+
+/** Reading documents by handle (M21): list_documents, outline, read_section, read_pages. */
+const retrievalFeature: F = { id: "retrieval", title: "Reading by handle", tools: () => retrievalTools() };
 import {
   agentsFeature,
   canvasFeature,
@@ -32,6 +37,7 @@ export function allFeatures(): Feature[] {
     libraryFeature(),
     skillsFeature,
     mcpFeature,
+    retrievalFeature,
     apisFeature(),
     memoryFeature(),
     privacyFeature(),

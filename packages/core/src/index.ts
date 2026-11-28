@@ -296,6 +296,8 @@ export interface ToolCallRecord {
   status: "running" | "done" | "error" | "denied";
   /** denied by a rule (rules.yaml…), not by you */
   blocked?: boolean;
+  /** tokens of documents this call pulled into the context (retrieval) */
+  pulled?: number;
   /** short description for the UI, e.g. "Searched the web for “…”" */
   summary?: string;
   /** what the model got back (truncated for display) */
@@ -898,6 +900,8 @@ export type ContextSegmentKind =
   | "skills"
   /** what the user asked to be remembered (memory.md, a project's memory.md) */
   | "memory"
+  /** documents the model can pull by handle (retrieval, M21) */
+  | "handles"
   | "chat_system"
   | "note"
   | "summary"

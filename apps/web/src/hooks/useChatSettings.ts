@@ -1,6 +1,6 @@
 // Chat-level settings (system prompt, agent folder, pseudonymization, project). A chat that does not
 // exist yet holds them as pending values that are sent with its first message.
-import type { AgentSettings, Conversation, ConversationDetail, PrivacySwitches } from "@myllama/core";
+import type { AgentSettings, Conversation, ConversationDetail, PrivacySwitches, RetrievalMode } from "@myllama/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
@@ -81,6 +81,15 @@ export function useChatSettings(o: {
     patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
   };
 
+  // how documents reach the model (M21): the chat's choice, else its project's (eager outside projects)
+  const retrieval: RetrievalMode = conversation?.retrieval ?? projectQ.data?.retrieval?.mode ?? "eager";
+  const retrievalOwn = conversation?.retrieval ?? null;
+  const saveRetrieval = async (v: RetrievalMode | null) => {
+    if (!conversationId) return;
+    const conv = await api.patchConversation(conversationId, { retrieval: v });
+    patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
+  };
+
   const moveToProject = async (id: string | null) => {
     if (!conversationId) {
       navigate(id ? `/p/${id}/new` : "/");
@@ -110,6 +119,9 @@ export function useChatSettings(o: {
     pendingLibrary,
     libraryOn,
     saveLibrary,
+    retrieval,
+    retrievalOwn,
+    saveRetrieval,
     moveToProject,
   };
 }

@@ -1,7 +1,7 @@
 // Tools (DESIGN.md §4.3, §5.5): one menu in the composer for everything the model can draw on while
 // answering — web search, the library, the calculator — and how each tool call is approved. The
 // tool-call rows shown in an answer live here too.
-import type { McpStatus, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
+import type { McpStatus, RetrievalMode, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
@@ -32,6 +32,7 @@ export function useToolSelection(): [string[], (names: string[]) => void] {
 export type WebHow = "native" | "model" | "first";
 
 const POLICY_LABEL: Record<ToolPolicy, string> = { auto: "runs", ask: "asks first", deny: "off" };
+const DOC_MODE: Record<RetrievalMode, string> = { eager: "whole", hybrid: "small whole, large in parts", lazy: "in parts, by handle" };
 
 interface Props {
   web: {
@@ -45,6 +46,8 @@ interface Props {
     provider: string | null;
   };
   library: { on: boolean; onChange: (v: boolean) => void; ready: boolean; byTool: boolean };
+  /** how documents reach the model (M21); absent for a chat not saved yet */
+  documents?: { mode: RetrievalMode; own: RetrievalMode | null; onChange: (m: RetrievalMode | null) => void; byTool: boolean };
   calculator: { on: boolean; onChange: (v: boolean) => void; available: boolean };
   /** MCP servers switched on (by name) */
   mcp: { on: string[]; onChange: (names: string[]) => void; available: boolean };
@@ -92,7 +95,7 @@ function PolicySelect({ tools, names, title }: { tools: ToolInfo[]; names: strin
   );
 }
 
-export function ToolsMenu({ web, library, calculator, mcp, apis, attachments }: Props) {
+export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, documents }: Props) {
   const tools = useQuery<ToolInfo[]>({ queryKey: ["tools"], queryFn: api.tools, staleTime: 60_000 });
   const servers = useQuery<McpStatus>({ queryKey: ["mcp"], queryFn: api.mcp, staleTime: 30_000 });
   const mcpServers = (servers.data?.servers ?? []).filter((s) => s.enabled);
@@ -186,6 +189,31 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments }: 
           >
             {libActive && library.byTool && <PolicySelect tools={list} names={["library_search"]} title="Library" />}
           </Row>
+          {documents && documents.byTool && (
+            <Row
+              title="Documents"
+              detail={
+                documents.mode === "eager"
+                  ? "Pinned documents and attachments go into the prompt whole."
+                  : documents.mode === "lazy"
+                    ? "The model gets their names and sizes, and reads only the parts it needs."
+                    : "Small documents go in whole; large ones are read in parts."
+              }
+              control={
+                <select
+                  value={documents.own ?? ""}
+                  aria-label="How documents reach the model"
+                  onChange={(e) => documents.onChange((e.target.value || null) as RetrievalMode | null)}
+                  className="mt-0.5 rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 text-xs dark:border-neutral-700"
+                >
+                  <option value="">Default ({DOC_MODE[documents.mode]})</option>
+                  <option value="eager">{DOC_MODE.eager}</option>
+                  <option value="hybrid">{DOC_MODE.hybrid}</option>
+                  <option value="lazy">{DOC_MODE.lazy}</option>
+                </select>
+              }
+            />
+          )}
           {calculator.available && (
             <Row title="Calculator" detail="Exact arithmetic instead of mental math." control={<Switch className="mt-0.5" on={calcActive} onChange={calculator.onChange} label="Calculator" />}>
               {calcActive && <PolicySelect tools={list} names={["calculator"]} title="Calculator" />}

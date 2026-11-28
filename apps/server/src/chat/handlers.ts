@@ -62,6 +62,7 @@ const PatchConversation = z
     pseudonymize: z.boolean().nullable().optional(),
     mask: z.boolean().nullable().optional(),
     library: z.boolean().nullable().optional(),
+    retrieval: z.enum(["eager", "lazy", "hybrid"]).nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
