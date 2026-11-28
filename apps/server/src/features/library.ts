@@ -1,4 +1,5 @@
 // The library (DESIGN.md §5.4): folders indexed for search, the library_search tool, the Library page.
+import { estimateTokens } from "@myllama/core";
 import type { Feature } from "../kernel/feature.ts";
 import { hitLabel, hitSource, Library } from "../library.ts";
 import { mountLibraryRoutes } from "../libraryRoutes.ts";
@@ -52,9 +53,14 @@ export function libraryFeature(): Feature {
             lines.push(`[${n}] ${hitLabel(h)}${h.heading ? ` — ${h.heading}` : ""}\n${h.text}`);
           }
           const files = new Set(hits.map((h) => h.rel)).size;
+          const content = lines.length ? lines.join("\n\n") : `Nothing in the library matches "${query}".`;
+          // the passages are what this search pulled into the context (M21: counted with what's read by handle)
+          const pulled = lines.length ? estimateTokens(content) : 0;
+          if (ctx.retrieval) ctx.retrieval.budget.used += pulled;
           return {
-            content: lines.length ? lines.join("\n\n") : `Nothing in the library matches "${query}".`,
+            content,
             summary: `Searched the library for “${query}” · ${hits.length} passage${hits.length === 1 ? "" : "s"} from ${files} file${files === 1 ? "" : "s"}`,
+            ...(pulled ? { pulled } : {}),
           };
         },
       },

@@ -468,6 +468,29 @@ and the summary is sent instead; the last four turns always go word for word. Th
 automatically before a message would pass 80% of the window, or when you ask. Nothing is deleted: a
 "Compacted here" divider shows the summary, and editing or retrying older messages still works.
 
+Some things must never be summarized away. Start a line of your message with `rule:` ("rule:
+amounts in EUR, never USD"), or mark a message **Keep** with the pin under it: summaries carry it on
+word for word, however many times the chat is compacted. A project can say what its summaries must
+keep (amounts, deadlines, parties…), how long they may be and which model writes them, on its
+settings page under Context.
+
+### Reading documents in parts
+
+Pinning whole documents is simple, but a folder of 500 contracts doesn't fit. In a project's settings
+(Context → documents), or per chat in the Tools menu, documents can instead go **in parts, by
+handle**: the model sees their names and sizes, looks at a document's outline, and reads only the
+sections or pages the question needs. **Hybrid** sends small documents whole and big ones in parts.
+Each answer has a reading budget, and a chip under it shows what it pulled: every search and read,
+with its size.
+
+![The trace of an answer over a 500-file deal room: the question, four library searches of about 4,600 tokens each and a document list, then the answer; 19,029 of 20,000 tokens, by handle](images/retrieval-trace.png)
+
+*What one answer pulled from a deal room of 500 files, instead of all of them.*
+
+Pages the model opens on the web are kept in the chat's scratch store and read back in parts too, and
+it can keep notes there. For a long reading job, it can hand the step to a helper with its own
+context (a sub-chat) and get back only the result.
+
 ---
 
 ## 8. Documents and the canvas

@@ -69,8 +69,15 @@ export function outlineText(sections: Section[]): string {
 /** A section by number ("§3", "3") or by its heading (exact, else the first that contains the words). */
 export function findSection(sections: Section[], which: string): Section | undefined {
   const w = which.trim();
-  const num = /^§?\s*(\d+)$/.exec(w);
-  if (num) return sections.find((s) => s.n === Number(num[1]));
+  // "§5": the 5th entry of the outline
+  const pos = /^§\s*(\d+)$/.exec(w);
+  if (pos) return sections.find((s) => s.n === Number(pos[1]));
+  // "4", "4.2", "Section 4": a heading numbered that way ("4 Change of control"), else the 4th entry
+  const num = /^(?:section|abschnitt|chapter|kapitel)?\s*(\d+(?:\.\d+)*)\.?$/i.exec(w);
+  if (num) {
+    const own = sections.find((s) => new RegExp(`^(?:§\\s*)?${num[1]!.replace(/\./g, "\\.")}(?:[.)\\s]|$)`).test(s.title));
+    return own ?? sections.find((s) => s.n === Number(num[1]));
+  }
   const lower = w.toLowerCase().replace(/^§\d+\s*/, "");
   return sections.find((s) => s.title.toLowerCase() === lower) ?? sections.find((s) => s.title.toLowerCase().includes(lower));
 }
@@ -184,7 +191,7 @@ export function retrievalTools(): BuiltIn[] {
       info: { name: "read_section", title: "Read a section", description: "The model reads one section of a document." },
       def: {
         name: "read_section",
-        description: "Read one section of a document, by its number from outline (§3) or its heading.",
+        description: 'Read one section of a document: "§3" is the third entry of its outline; "4" or a heading\'s words find the heading ("4 Change of control").',
         parameters: {
           type: "object",
           properties: { document: { type: "string", description: "the document's id, e.g. lib:12" }, section: { type: "string", description: "§n or the heading" } },

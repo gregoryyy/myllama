@@ -28,6 +28,9 @@ describe("retrieval by handles", () => {
     ]);
     expect(outlineText(o)).toContain("  §4 2 Price · ≈");
     expect(findSection(o, "§5")?.title).toBe("3 Change of control");
+    expect(findSection(o, "3")?.title).toBe("3 Change of control");
+    expect(findSection(o, "Section 2")?.title).toBe("2 Price");
+    expect(findSection(o, "9")).toBeUndefined();
     expect(findSection(o, "change of control")?.n).toBe(5);
     expect(findSection(o, "nothing")).toBeUndefined();
     expect(outline("plain text, no headings").map((s) => s.title)).toEqual(["(whole document)"]);

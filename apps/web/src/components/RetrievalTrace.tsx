@@ -40,11 +40,11 @@ export function RetrievalTrace({ calls, question, params }: { calls?: ToolCallRe
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false), { escape: true });
   if (!steps.length) return null;
-  const reads = steps.filter((s) => s.kind === "read");
+  const reads = steps.filter((s) => s.kind === "read" || (s.pulled ?? 0) > 0);
   const pulled = params?.retrieval?.pulled ?? steps.reduce((n, s) => n + (s.pulled ?? 0), 0);
   const budget = params?.retrieval?.budget;
   const chip = reads.length
-    ? `Read ${reads.length} part${reads.length === 1 ? "" : "s"}${pulled ? ` · ≈${fmt(pulled)} tokens` : ""}`
+    ? `Pulled ${reads.length} time${reads.length === 1 ? "" : "s"}${pulled ? ` · ≈${fmt(pulled)} tokens` : ""}`
     : `${steps.length} lookup${steps.length === 1 ? "" : "s"}`;
   return (
     <div ref={ref} className="relative">

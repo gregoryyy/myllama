@@ -1,7 +1,7 @@
 // Project pages (DESIGN.md §6.3). "/p/:id" lists the project's chats; "/p/:id/settings" holds the rest:
 // name, defaults for new chats, privacy, prompts (AGENTS.md plus ordered modules, edited in place),
 // project documents, and deleting the project.
-import { EFFORTS, formatTokens, type Conversation, type Effort, type ModelInfo, type ProjectDetail } from "@myllama/core";
+import { EFFORTS, formatTokens, type Conversation, type Effort, type ModelInfo, type ProjectDetail, type ProjectPatch, type RetrievalMode } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
@@ -239,6 +239,8 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
           </label>
         </section>
 
+        <ContextSection p={p} models={models} onPatch={(patch) => void apply(() => api.patchProject(projectId, patch))} />
+
         <section>
           <div className="mb-2 flex items-baseline gap-2">
             <h2 className="text-sm font-semibold">Prompts</h2>
@@ -363,5 +365,77 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
         </section>
       </div>
     </div>
+  );
+}
+
+/** Context settings (M21): how documents reach the model, the reading budget, and what summaries keep. */
+function ContextSection({ p, models, onPatch }: { p: ProjectDetail; models: ModelInfo[]; onPatch: (patch: ProjectPatch) => void }) {
+  const [keep, setKeep] = useState(p.summary?.keep ?? "");
+  const [words, setWords] = useState(p.summary?.maxWords ? String(p.summary.maxWords) : "");
+  const [budget, setBudget] = useState(String(p.retrieval?.budget ?? 20000));
+  useEffect(() => {
+    setKeep(p.summary?.keep ?? "");
+    setWords(p.summary?.maxWords ? String(p.summary.maxWords) : "");
+    setBudget(String(p.retrieval?.budget ?? 20000));
+  }, [p.summary?.keep, p.summary?.maxWords, p.retrieval?.budget]);
+  const field = "rounded-md border border-neutral-200 bg-transparent px-2 py-1 dark:border-neutral-700";
+  return (
+    <section className="flex flex-col gap-2 text-sm">
+      <h2 className="text-sm font-semibold">Context</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-1.5" title="Whole: pinned documents and attachments go into the prompt. In parts: the model gets their names and sizes and reads the parts it needs. Hybrid: small ones whole, large ones in parts.">
+          <span className="text-neutral-500">documents</span>
+          <select value={p.retrieval?.mode ?? "eager"} onChange={(e) => onPatch({ retrieval: { mode: e.target.value as RetrievalMode } })} className={field}>
+            <option value="eager">whole, in the prompt</option>
+            <option value="hybrid">small whole, large in parts</option>
+            <option value="lazy">in parts, read by handle</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5" title="How many tokens one answer may read from documents by handle">
+          <span className="text-neutral-500">reading budget</span>
+          <input
+            value={budget}
+            onChange={(e) => setBudget(e.target.value.replace(/\D/g, ""))}
+            onBlur={() => Number(budget) >= 500 && Number(budget) !== p.retrieval?.budget && onPatch({ retrieval: { budget: Number(budget) } })}
+            className={`${field} w-24 tabular-nums`}
+            aria-label="Reading budget in tokens"
+          />
+          <span className="text-neutral-500">tokens per answer</span>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex min-w-0 flex-1 items-center gap-1.5" title="What a summary of this project's chats must keep, besides goals, decisions and open questions">
+          <span className="shrink-0 text-neutral-500">summaries keep</span>
+          <input
+            value={keep}
+            onChange={(e) => setKeep(e.target.value)}
+            onBlur={() => keep !== (p.summary?.keep ?? "") && onPatch({ summary: { keep: keep.trim() || null } })}
+            placeholder="e.g. amounts, deadlines, parties, open risks"
+            className={`${field} min-w-0 flex-1`}
+          />
+        </label>
+        <label className="flex items-center gap-1.5">
+          <span className="text-neutral-500">at most</span>
+          <input
+            value={words}
+            onChange={(e) => setWords(e.target.value.replace(/\D/g, ""))}
+            onBlur={() => (Number(words) || null) !== (p.summary?.maxWords ?? null) && onPatch({ summary: { maxWords: Number(words) >= 50 ? Number(words) : null } })}
+            placeholder="—"
+            className={`${field} w-20 tabular-nums`}
+            aria-label="Summary length in words"
+          />
+          <span className="text-neutral-500">words, by</span>
+        </label>
+        <ModelPicker models={models} value={p.summary?.model ?? null} onChange={(ref) => onPatch({ summary: { model: ref } })} placement="down" />
+        {p.summary?.model && (
+          <button type="button" className="text-xs text-neutral-500 underline" onClick={() => onPatch({ summary: { model: null } })}>
+            the usual model
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-neutral-500">
+        Lines that start with <code>rule:</code> in your messages, and messages you mark Keep, are carried on word for word through every summary.
+      </p>
+    </section>
   );
 }

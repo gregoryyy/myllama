@@ -5,7 +5,7 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 `~/.myllama/`. The [User Guide](docs/USER_GUIDE.md) describes what it does and how it works;
 [DESIGN.md](docs/DESIGN.md) has the full design.
 
-**Status: milestones M1–M13, M18 and M20 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M13, M18, M20 and M21 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -647,6 +647,37 @@ config.example      sample ~/.myllama files
   shared with the original, not copied. Deleting the original hides it; it is removed for good once
   no branch uses it any more.
 
+## Reading by handle, kept rules and sub-chats
+
+How documents reach the model is a setting per project (project settings → Context) and per chat
+(Tools menu → Documents):
+
+- **whole** (the default): pinned project documents and attachments go into the prompt, as before.
+- **in parts, by handle**: the model gets their names and sizes ("Documents you can read from") and
+  reads only what it needs with `list_documents`, `outline` (a document's headings, sizes and pages),
+  `read_section` (by heading, its number, or §n of the outline) and `read_pages`. Library files (when
+  the chat uses the library), the project's documents and attachments are all documents
+  (`lib:<id>`, `doc:<file>`, `att:<sha>`).
+- **hybrid**: documents under 2,000 tokens go in whole, larger ones by handle.
+
+What an answer reads (sections, pages, library passages) counts against a **reading budget** per
+answer (project settings, default 20,000 tokens); past it, the model is told to answer with what it
+has. A chip under the answer ("Pulled 4 times · ≈19,029 tokens") opens the **trace**: the question,
+each search, outline and read with its size, and the answer.
+
+In these modes a chat also has a **scratch store**: pages `web_fetch` opens are kept there (the model
+gets the start and a handle, `scratch:<id>`), and `save_note` keeps intermediate results. Both stay
+out of the context until read; `search_scratch` finds them by keyword. And models that run
+myllama's tool loop get **`delegate`**: it hands a step ("read these 20 contracts and report the
+change-of-control clauses") to a helper with its own empty context, the same model and masking, the
+tools that run without asking, and its own reading budget; only the result comes back. (Claude Code,
+Codex and Vibe have their own sub-agents.)
+
+**Kept through compaction:** a line that starts with `rule:` in your message, and any message you
+mark **Keep** (the pin under it), is carried on word for word in every later summary, however old.
+A project can also say what its summaries must keep (`summary.keep`, e.g. "amounts, deadlines,
+parties"), how long they may be (`summary.maxWords`) and which model writes them (`summary.model`).
+
 ## Rules
 
 Rules are enforced by myllama around every chat turn, whatever the model says. They live in
@@ -696,8 +727,8 @@ Planned in [DESIGN.md §10.1–10.3](docs/DESIGN.md), in this order:
    services (Settings → Services).
 2. ~~**Hooks, rules and API tools (M18)**~~: built. Rules around every turn (Settings → Rules) and
    tools from OpenAPI specs (Settings → APIs).
-3. **Context engine (M21):** rules kept through compaction, summary preferences, documents pulled
-   on demand through handles instead of pinned, a trace of what each answer pulled, sub-chats.
+3. ~~**Context engine (M21)**~~: built. Rules kept through compaction, summary preferences,
+   documents read by handle, a scratch store, a trace of what each answer pulled, sub-chats.
 4. **Research and knowledge (M14–M17, M27):** clarifying questions, entities and relations with a
    graph view, ontologies and Obsidian, a research workspace of questions, and project templates
    such as due diligence on a deal room.

@@ -7,8 +7,9 @@ context management. Everything runs on `localhost`; state lives in `~/.myllama/`
 Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are built, plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
-Built since: M13 (name detection for masking), M18 (rules and API tools) and M20 (the modular core,
-§10.2). Planned: M14–M17, M19 (§10.1) and M21–M27 (§10.3): context, research, agents and multimodal. The sections describe the design; *As built* notes record where the implementation chose differently or
+Built since: M13 (name detection for masking), M18 (rules and API tools), M20 (the modular core,
+§10.2) and M21 (the context engine). Planned: M14–M17, M19 (§10.1) and M22–M27 (§10.3): research,
+agents and multimodal. The sections describe the design; *As built* notes record where the implementation chose differently or
 went further. For users: the [User Guide](USER_GUIDE.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
 
@@ -152,6 +153,7 @@ nothing outside it needed them.
 | Data and settings | `db.ts` (store, migrations), `config.ts` (schema, YAML files), `secrets.ts`, `stats.ts` + `pricing.ts` + `usage.ts`, `events.ts` (SSE to all windows) |
 | Shared helpers | `jsonReply.ts` (JSON in model replies), `yamlFile.ts` (edit YAML keeping comments, watch a file), `security.ts` (loopback only) |
 | Kernel (M20) | `kernel/feature.ts` (the `Feature` contract, the `Kernel`, the loader), `kernel/hooks.ts` (the hook bus), `kernel/services.ts` (local services, `/api/services`) |
+| Context (M21) | `retrieval.ts` (handles, outline, read tools), `scratch.ts` (per-chat store), `chat/subchat.ts` (delegate), `compaction.ts` (`keptFrom`, `keptBlock`) |
 | Rules and APIs (M18) | `rules.ts` (rule files, matching, commands) + `features/rules.ts` (the hooks), `apis.ts` (OpenAPI → tools) + `features/apis.ts` |
 | Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `rules.ts`, `apis.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents) |
 
@@ -1251,6 +1253,7 @@ voice               GET /voice · POST /voice/transcribe (multipart audio → {t
 rules               GET /rules   (the rules, problems in the files, recent firings)
 apis                GET /apis · POST /apis · PUT /apis/:name/operations · PUT /apis/:name/enabled · POST /apis/:name/reload · DELETE /apis/:name
 services            GET /services · POST /services/:id/restart   (local services, M20)
+keep                PUT /nodes/:id/keep {kept}   (kept word for word through compaction, M21)
 features            GET /features   (each feature: on/off, optional, its hooks, tools and services)
                     POST /tool-approvals/:id · POST /context (meter and "View context")
 research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
@@ -1498,7 +1501,7 @@ anywhere.
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
 | M20 ✓ | Modular core: feature modules, hook bus, service supervisor (no new behaviour) | §10.2 | 3–5 days | every feature loads from `features/`; masking, memory and the library run on the hook bus; all tests pass unchanged |
-| M21 | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, §6 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
+| M21 ✓ | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, §6 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
 | M22 | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
 | M23 | Annotations and marks: highlights and notes on messages, tags and colours on chats | §4.4 (stars), §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
 | M24 | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | §4.7, §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
@@ -1535,6 +1538,33 @@ gets matching slots (composer buttons, answer actions, settings tabs, header men
 UI lives with it.
 
 #### M21 Context engine
+
+*As built (2026-11-28).* **Kept:** `keptFrom()` collects `rule:` lines of user messages (also
+`regel:`, `règle:`, `regla:`) and messages marked Keep (`nodes.kept`, migration v21, `PUT
+/api/nodes/:id/keep`) from the summarized part, after what earlier summaries kept, into
+`CompactionInfo.kept`; the summary segment ends with a "Kept word for word" block. **Summary
+preferences:** `project.yaml summary: {keep, maxWords, model}` go into the summarizer's prompt; the
+model takes precedence over `compaction.model`. **Retrieval:** `conversations.retrieval` (v21), else
+`project.yaml retrieval: {mode, budget}`; eager is the default and changes nothing. In lazy and hybrid
+the pinned project documents not sent whole and big attachments (`handleOver`: 0 or 2,000 tokens)
+become handles, listed in a "Documents you can read from" segment (`handles`) or as attachment stubs.
+`retrieval.ts` has the outline (markdown headings, page ranges from `<!-- page N -->` markers),
+`findSection` (§n = outline position; a bare number or "Section n" = a heading numbered so), and the
+tools `list_documents`, `outline`, `read_section`, `read_pages`; a `DocSource` per turn joins library
+files (`Library.docList()` with token sums; only when the chat uses the library), project documents,
+attachments and the scratch store. Reads and library passages count against the turn's budget
+(`ToolResult.pulled` → `ToolCallRecord.pulled`, `ReplyParams.retrieval`); reads past it are refused
+with a message. **Scratch:** table `scratch` + `scratch_fts` (v22); `web_fetch` keeps pages there in
+lazy/hybrid and returns the first 3,000 characters with a handle; `save_note`, `search_scratch`.
+**Trace:** `RetrievalTrace.tsx`, a vertical graph from the tool rows. **Sub-chats:** `delegate`
+(`chat/subchat.ts`) runs up to six rounds on the same masked model call with the tools whose policy
+is `auto` among the reading and search tools, an empty context, its own budget; only the text comes
+back, its steps in the row's summary; not offered to agent providers. Tested: three compactions kept
+a `rule:` and Claude followed it afterwards; a 504-file library (a generated deal room) answered with
+4 searches (≈19k of a 20k budget) and found all six change-of-control clauses correctly; a local
+model (Qwen 3.8) delegated reading two sections and reported correctly (which showed "section 4"
+meant the heading, now handled). Not built: embeddings for scratch search (keyword only), a
+"Documents" choice for a chat before its first message, the "find the best" idea (§11).
 
 The context window becomes a **view** on a larger store, filled by policy instead of all at once.
 
