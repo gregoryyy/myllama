@@ -1,4 +1,4 @@
-import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type StopReason, type Usage } from "@myllama/core";
+import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type RuleFiring, type StopReason, type Usage } from "@myllama/core";
 import { Markdown, copyText } from "@myllama/markdown";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../util.ts";
@@ -16,6 +16,7 @@ import {
   IconGlobe,
   IconPencil,
   IconRetry,
+  IconShield,
   IconSpeaker,
   IconStar,
   IconColumns,
@@ -30,6 +31,20 @@ import { canSpeak, useReadAloud } from "../speech.ts";
 
 const actionBtn =
   "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
+
+/** A rule that fired (rules.yaml…): which, and what it did. */
+function RuleRow({ firing }: { firing: RuleFiring }) {
+  return (
+    <div className="my-1 flex items-start gap-2 rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-1.5 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+      <IconShield size={14} className="mt-0.5 shrink-0" />
+      <span>
+        <span className="font-medium">Rule “{firing.rule}”</span>
+        <span className="text-indigo-700/80 dark:text-indigo-300/80"> · {firing.detail}</span>
+        <span className="ml-1 text-xs text-indigo-500/80" title={`from ${firing.source}`}>({firing.source})</span>
+      </span>
+    </div>
+  );
+}
 
 /** Read the answer aloud with a voice on this computer; pressed again, stop. */
 function ReadAloudButton({ id, text }: { id: string; text: string }) {
@@ -343,6 +358,8 @@ interface AssistantProps {
   documents?: DocumentRef[];
   /** tools the model called while answering */
   toolCalls?: ToolCallRecord[];
+  /** rules that fired while answering (rules.yaml…) */
+  rules?: RuleFiring[];
   /** messages you added while it was written (steering), with where in the text the model took them */
   steers?: SteerMark[];
   /** a call waiting for your approval */
@@ -579,6 +596,11 @@ export function AssistantMessage(p: AssistantProps) {
       {p.toolCalls?.map((c) => (
         <ToolCallRow key={c.id} call={c} approvalId={p.approval?.callId === c.id ? p.approval.id : undefined} onApprove={p.onApprove} />
       ))}
+      {p.rules
+        ?.filter((r) => r.event !== "after_answer")
+        .map((r, i) => (
+          <RuleRow key={`b${i}`} firing={r} />
+        ))}
       {waiting && (
         <div className="dots py-2 text-2xl leading-none text-neutral-400" aria-label="Waiting for the model">
           <span>•</span>
@@ -622,6 +644,11 @@ export function AssistantMessage(p: AssistantProps) {
           <span>{p.error}</span>
         </div>
       )}
+      {p.rules
+        ?.filter((r) => r.event === "after_answer")
+        .map((r, i) => (
+          <RuleRow key={`a${i}`} firing={r} />
+        ))}
       {!p.streaming && (
         <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
           <Siblings nav={p.siblings} />

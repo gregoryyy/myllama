@@ -236,13 +236,66 @@ export type ContentPart =
   /** a tool the model called while answering (DESIGN.md §5.5) */
   | { type: "tool_call"; call: ToolCallRecord }
   /** a message you sent while this answer was being written, which it took into account (steering) */
-  | { type: "steer"; text: string };
+  | { type: "steer"; text: string }
+  /** a rule that fired during this answer (DESIGN.md §10.1 M18) */
+  | { type: "rule"; firing: RuleFiring };
+
+/** A rule that fired: what it did and why (shown in the answer, Settings → Rules). */
+export interface RuleFiring {
+  rule: string;
+  /** rules.yaml, projects/<id>/rules.yaml, skill <name> */
+  source: string;
+  event: "before_send" | "before_tool" | "after_tool" | "after_answer";
+  action: "block" | "ask" | "rewrite" | "note" | "command";
+  /** one line: what happened */
+  detail: string;
+  tool?: string;
+  conversationId?: string | null;
+  at: string;
+}
+
+/** An API whose operations become tools (GET /api/apis). */
+export interface ApiInfo {
+  name: string;
+  /** the spec's title */
+  title: string;
+  spec: string;
+  baseUrl: string | null;
+  auth: "none" | "bearer" | "header" | "query";
+  /** the key is stored (or none is needed) */
+  keySet: boolean;
+  enabled: boolean;
+  status: "ready" | "error" | "off" | "loading";
+  error?: string;
+  operations: Array<{ id: string; tool: string; method: string; path: string; summary: string; chosen: boolean; policy: ToolPolicy }>;
+}
+
+/** Settings → Rules (GET /api/rules). */
+export interface RuleInfo {
+  rules: Array<{
+    name: string;
+    on: RuleFiring["event"];
+    action: RuleFiring["action"];
+    tool?: string;
+    match?: string;
+    project?: string;
+    skill?: string;
+    message?: string;
+    enabled: boolean;
+    source: string;
+  }>;
+  errors: string[];
+  /** recent firings, newest first */
+  log: RuleFiring[];
+}
 
 export interface ToolCallRecord {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
   status: "running" | "done" | "error" | "denied";
+  /** denied by a rule (rules.yaml…), not by you */
+  blocked?: boolean;
   /** short description for the UI, e.g. "Searched the web for “…”" */
   summary?: string;
   /** what the model got back (truncated for display) */

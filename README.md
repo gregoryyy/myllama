@@ -5,7 +5,7 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 `~/.myllama/`. The [User Guide](docs/USER_GUIDE.md) describes what it does and how it works;
 [DESIGN.md](docs/DESIGN.md) has the full design.
 
-**Status: milestones M1–M13 and M20 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M13, M18 and M20 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -72,6 +72,9 @@ Everything lives in `~/.myllama/` (override with `MYLLAMA_HOME`):
 - `skills/<name>/SKILL.md` — your own skills (see Skills).
 - `mcp.yaml` — MCP servers, in the same shape as Claude Desktop's `mcpServers` (see MCP servers).
 - `pseudonyms.yaml` — names to replace before text goes to online models (see Privacy).
+- `rules.yaml` — rules myllama enforces around every chat turn (see Rules); a project's
+  `rules.yaml` applies to its chats.
+- `apis.yaml` — APIs whose operations become tools (see API tools).
 - `memory.md` — what every chat is told about you (see Memory and search); a project's
   `memory.md` is for its chats.
 - `config.yaml` — `server.port`, `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens`,
@@ -644,6 +647,38 @@ config.example      sample ~/.myllama files
   shared with the original, not copied. Deleting the original hides it; it is removed for good once
   no branch uses it any more.
 
+## Rules
+
+Rules are enforced by myllama around every chat turn, whatever the model says. They live in
+`~/.myllama/rules.yaml` (Settings → Rules), a project's `rules.yaml` (its chats only) and a skill's
+`rules.yaml` (while the skill is loaded in the chat). Each rule fires on one event, can be limited to
+a tool (`tool: mcp__github__*`), a project, a skill or text matching a regex (`match:`), and does one
+thing:
+
+| Event | Actions |
+|---|---|
+| `before_send`: the request about to go to the model (your messages and tool results; real values, before masking) | `block` (not sent; you see why), `rewrite`, `note` (an instruction added to the request), `command` |
+| `before_tool`: a tool call the model made | `block` (the model is told why, however often it tries), `ask` (you approve it, even if the tool normally runs by itself), `rewrite` (its arguments), `command` |
+| `after_tool`: what the tool returned | `block` (withheld from the model), `rewrite` (e.g. redact), `command` |
+| `after_answer`: the finished answer | `note` (shown under it), `command` |
+
+A `command` rule runs your script with `sh` in `~/.myllama`; it gets the event as JSON on stdin.
+Exit 2 says no (stderr is the reason); or print JSON: `{"decision": "allow" | "deny" | "ask",
+"message", "arguments", "text"}`. Every firing shows in the answer as a "Rule" row, and Settings →
+Rules lists the rules, any problems in the files and the last firings. `config.example/rules.yaml`
+has examples.
+
+## API tools
+
+An API with an OpenAPI 3 description becomes tools: Settings → APIs, give it a name, the spec's URL
+(or a file in `~/.myllama`), a base URL if the spec names none, and how its key is sent (Bearer
+token, a header or a URL parameter). The key goes to the Keychain; `apis.yaml` only holds a
+reference. Tick the operations models may call, then switch the API on for a chat in the composer's
+Tools menu. Calls that only read (GET) run by themselves, the others ask first; change it per
+operation. Results come back as the HTTP status and the body (JSON pretty-printed, cut at 20,000
+characters). With masking on they get placeholders, like MCP tools. Agent mode (Claude, Codex, Vibe)
+gets them too, as myllama's tools. Specs from a URL are cached, so the tools keep working offline.
+
 ## Services and features
 
 Settings → **Services** lists the programs myllama works with: the Python worker and MCP servers
@@ -659,8 +694,8 @@ Planned in [DESIGN.md §10.1–10.3](docs/DESIGN.md), in this order:
 
 1. ~~**Modular core (M20)**~~: built. Features are modules on one set of hooks, with supervised local
    services (Settings → Services).
-2. **Hooks, rules and API tools (M18):** fixed rules before and after messages and tool calls; tools
-   from OpenAPI specs.
+2. ~~**Hooks, rules and API tools (M18)**~~: built. Rules around every turn (Settings → Rules) and
+   tools from OpenAPI specs (Settings → APIs).
 3. **Context engine (M21):** rules kept through compaction, summary preferences, documents pulled
    on demand through handles instead of pinned, a trace of what each answer pulled, sub-chats.
 4. **Research and knowledge (M14–M17, M27):** clarifying questions, entities and relations with a

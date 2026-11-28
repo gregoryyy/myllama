@@ -432,6 +432,7 @@ export function ChatView({
                 documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
                 calls={convStats.data?.perNode[n.id]}
                 toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
+                rules={n.content.flatMap((p) => (p.type === "rule" ? [p.firing] : []))}
                 steers={l ? l.steers : steerMarks(n.content)}
                 approval={l?.approval}
                 onApprove={(id, ok) => {
@@ -534,6 +535,11 @@ export function ChatView({
           mcp={{
             on: tc.selectedTools.flatMap((t) => (t.startsWith("mcp:") ? [t.slice(4)] : [])),
             onChange: (names) => tc.setSelectedTools([...tc.selectedTools.filter((t) => !t.startsWith("mcp:")), ...names.map((n) => `mcp:${n}`)]),
+            available: tc.abilities(modelRef).tools,
+          }}
+          apis={{
+            on: tc.selectedTools.flatMap((t) => (t.startsWith("api:") ? [t.slice(4)] : [])),
+            onChange: (names) => tc.setSelectedTools([...tc.selectedTools.filter((t) => !t.startsWith("api:")), ...names.map((n) => `api:${n}`)]),
             available: tc.abilities(modelRef).tools,
           }}
           attachments={tc.abilities(modelRef).tools && (files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment")))}

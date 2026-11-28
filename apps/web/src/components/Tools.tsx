@@ -48,6 +48,8 @@ interface Props {
   calculator: { on: boolean; onChange: (v: boolean) => void; available: boolean };
   /** MCP servers switched on (by name) */
   mcp: { on: string[]; onChange: (names: string[]) => void; available: boolean };
+  /** APIs switched on (by name, apis.yaml) */
+  apis?: { on: string[]; onChange: (names: string[]) => void; available: boolean };
   attachments: boolean;
 }
 
@@ -90,10 +92,13 @@ function PolicySelect({ tools, names, title }: { tools: ToolInfo[]; names: strin
   );
 }
 
-export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props) {
+export function ToolsMenu({ web, library, calculator, mcp, apis, attachments }: Props) {
   const tools = useQuery<ToolInfo[]>({ queryKey: ["tools"], queryFn: api.tools, staleTime: 60_000 });
   const servers = useQuery<McpStatus>({ queryKey: ["mcp"], queryFn: api.mcp, staleTime: 30_000 });
   const mcpServers = (servers.data?.servers ?? []).filter((s) => s.enabled);
+  const apiList = useQuery({ queryKey: ["apis"], queryFn: api.apis, staleTime: 30_000 });
+  const apisShown = (apiList.data?.apis ?? []).filter((a) => a.enabled);
+  const apisActive = apis?.available ? apisShown.filter((a) => a.status === "ready" && apis.on.includes(a.name)).map((a) => a.name) : [];
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false), { escape: true });
@@ -102,7 +107,7 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
   const libActive = library.on && library.ready;
   const calcActive = calculator.on && calculator.available;
   const mcpActive = mcp.available ? mcpServers.filter((s) => s.status === "ready" && mcp.on.includes(s.name)).map((s) => s.name) : [];
-  const active = [webActive && "Web", libActive && "Library", calcActive && "Calculator", ...mcpActive].filter(Boolean) as string[];
+  const active = [webActive && "Web", libActive && "Library", calcActive && "Calculator", ...mcpActive, ...apisActive].filter(Boolean) as string[];
   const provider = searchProviderName(web.provider);
   const howLabel: Record<WebHow, string> = {
     native: `${web.nativeLabel ?? "the model's own search"}`,
@@ -215,6 +220,38 @@ export function ToolsMenu({ web, library, calculator, mcp, attachments }: Props)
               </button>
             </div>
           )}
+          {apis?.available && apisShown.length > 0 && (
+            <div className="mt-1 border-t border-neutral-100 pt-1 dark:border-neutral-800">
+              <div className="px-1 pt-1 text-xs font-medium text-neutral-500">APIs</div>
+              {apisShown.map((a) => {
+                const ops = a.operations.filter((o) => o.chosen);
+                return (
+                  <Row
+                    key={a.name}
+                    title={a.title === a.name ? a.name : `${a.name} · ${a.title}`}
+                    detail={
+                      a.status === "ready"
+                        ? `${ops.length} operation${ops.length === 1 ? "" : "s"}: ${ops.slice(0, 3).map((o) => o.id).join(", ")}${ops.length > 3 ? "…" : ""}${a.keySet ? "" : " · no key yet"}`
+                        : a.status === "loading"
+                          ? "Loading the spec…"
+                          : (a.error ?? "Off")
+                    }
+                    control={
+                      <Switch
+                        on={apisActive.includes(a.name)}
+                        disabled={a.status !== "ready"}
+                        onChange={(v) => apis.onChange(v ? [...apis.on.filter((n) => n !== a.name), a.name] : apis.on.filter((n) => n !== a.name))}
+                        label={a.name}
+                      />
+                    }
+                  />
+                );
+              })}
+              <button type="button" className="px-1 text-xs text-neutral-500 underline" onClick={() => navigate("/settings/apis")}>
+                Operations and keys
+              </button>
+            </div>
+          )}
           {attachments && <p className="px-1 pt-1 text-xs text-neutral-500">With files attached, the model can also read pages that didn't fit into the message.</p>}
         </div>
       )}
@@ -298,7 +335,7 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
           <IconTool size={13} className="shrink-0" />
           <span className={`truncate ${call.status === "running" && !waiting ? "animate-pulse" : ""} ${call.status === "error" ? "text-red-600" : ""}`}>
             {waiting ? `Wants to: ${label}` : label}
-            {call.status === "denied" ? " (declined)" : ""}
+            {call.status === "denied" ? (call.blocked || call.summary?.includes("blocked by a rule") ? " (blocked)" : " (declined)") : ""}
           </span>
           {(call.result || details) && <IconChevronRight size={12} className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />}
         </button>

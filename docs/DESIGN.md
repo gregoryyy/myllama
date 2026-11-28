@@ -7,8 +7,8 @@ context management. Everything runs on `localhost`; state lives in `~/.myllama/`
 Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are built, plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
-Built since: M13 (name detection for masking) and M20 (the modular core, §10.2). Planned: M14–M19
-(§10.1) and M21–M27 (§10.3): hooks and rules, then context, research, agents and multimodal work. The sections describe the design; *As built* notes record where the implementation chose differently or
+Built since: M13 (name detection for masking), M18 (rules and API tools) and M20 (the modular core,
+§10.2). Planned: M14–M17, M19 (§10.1) and M21–M27 (§10.3): context, research, agents and multimodal. The sections describe the design; *As built* notes record where the implementation chose differently or
 went further. For users: the [User Guide](USER_GUIDE.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
 
@@ -152,7 +152,8 @@ nothing outside it needed them.
 | Data and settings | `db.ts` (store, migrations), `config.ts` (schema, YAML files), `secrets.ts`, `stats.ts` + `pricing.ts` + `usage.ts`, `events.ts` (SSE to all windows) |
 | Shared helpers | `jsonReply.ts` (JSON in model replies), `yamlFile.ts` (edit YAML keeping comments, watch a file), `security.ts` (loopback only) |
 | Kernel (M20) | `kernel/feature.ts` (the `Feature` contract, the `Kernel`, the loader), `kernel/hooks.ts` (the hook bus), `kernel/services.ts` (local services, `/api/services`) |
-| Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents) |
+| Rules and APIs (M18) | `rules.ts` (rule files, matching, commands) + `features/rules.ts` (the hooks), `apis.ts` (OpenAPI → tools) + `features/apis.ts` |
+| Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `rules.ts`, `apis.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents) |
 
 `index.ts` builds the kernel (settings, store, providers, projects, documents, stats, the worker,
 uploads, the hook bus, the service registry) and loads the features (§10.2). The web app mirrors the split: `ChatView.tsx`
@@ -1247,6 +1248,8 @@ steer               POST /nodes/:id/steer   (a running answer or research job; 4
 search              GET /chats/search?q=    (chats whose messages or title contain every word)
 memory              GET /memory?projectId= · POST /memory {text, projectId?}
 voice               GET /voice · POST /voice/transcribe (multipart audio → {text, model, ms})
+rules               GET /rules   (the rules, problems in the files, recent firings)
+apis                GET /apis · POST /apis · PUT /apis/:name/operations · PUT /apis/:name/enabled · POST /apis/:name/reload · DELETE /apis/:name
 services            GET /services · POST /services/:id/restart   (local services, M20)
 features            GET /features   (each feature: on/off, optional, its hooks, tools and services)
                     POST /tool-approvals/:id · POST /context (meter and "View context")
@@ -1332,7 +1335,7 @@ serves masking, the semantic layer (M15–M16) and research (M17), so it comes f
 | M15 | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, §5.4, §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
 | M17 | Research workspace: a tree of questions you and the model edit, run and answer | M14, M15, §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
-| M18 | Hooks and hard rules; tools from OpenAPI specs | §5.5, §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
+| M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | §5.5, §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
 | M19 | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
 
 #### M13 Named-entity detection for masking
@@ -1413,6 +1416,29 @@ claims attached to the question and, after M15, linked to entities. A synthesis 
 into the canvas from the answered tree. Clarifying questions (M14) apply per question.
 
 #### M18 Hooks, hard rules and tools from APIs
+
+*As built (2026-11-28).* **Rules** are in `rules.yaml` (not `hooks.yaml`), a project's `rules.yaml`
+and a skill's folder `rules.yaml` (not front matter; read each time, active while the chat's path
+loaded the skill by `/skill` or `load_skill`). `rules.ts` parses and validates them (event × action,
+regexes, rewrite needs match and replace), `features/rules.ts` answers the hooks: `before_send` (in
+the reply's model call, before masking, so rules see real values; each rule shows once per answer;
+a block ends the answer with "Not sent: …"), `before_tool` (block → a denied call marked `blocked`,
+the model told not to retry another way; ask → approval even for `auto` tools, with the rule's
+message; rewrite → arguments), `after_tool` (block withholds, rewrite redacts), `after_answer` (notes,
+added before the answer is saved). Firings are `{type: "rule"}` parts shown as rows; the last 200 are
+in `GET /api/rules`. Commands run with `/bin/sh -c` in `~/.myllama`, the event as JSON on stdin,
+exit 2 = deny, stdout JSON = `{decision, message, arguments, text}`, other failures are reported and
+let the turn go on. The hook bus gained result-returning calls (`beforeSend`, `gate`, `afterTool`,
+`afterAnswer`) and `extra_tools` / `tool_impl` for tools that change while running. **APIs**:
+`apis.ts` reads OpenAPI 3 (JSON or YAML, local `$ref`s), one tool per operation (`api__<api>__<id>`,
+≤64 characters), parameters and JSON body as the tool's schema, auth none | bearer | header | query
+from `${keychain:api-<name>}`; GET/HEAD default to `auto`, others to `ask` (a tool's new
+`defaultPolicy`), config.yaml `tools:` overrides per operation. Specs from URLs are cached in
+`data/apis/`. Selected per chat as `api:<name>` in the Tools menu; agents get them as host tools.
+Tested live: a block rule stopped web_fetch twice when the model retried with another URL; an ask
+rule made the calculator wait for approval; before_send blocked a message with a password and a note
+made the model answer in German; Claude listed and added notes through a local API (adding asked
+first) and was blocked from deleting one by a rule.
 
 - **Hooks:** rules in `hooks.yaml` (or a skill's front matter, active while it's loaded, or a
   project's) on `before_send`, `before_tool`, `after_tool` and `after_answer`, matched by tool, skill,

@@ -15,6 +15,7 @@ import {
   type MessageNode,
   type ReplyParams,
   type ServerChatEvent,
+  type ChatEvent,
   type StopReason,
   type ToolCall,
   type Usage,
@@ -190,9 +191,11 @@ class ReplyTurn {
     if (answer.sources) content.push(answer.sources);
     if (answer.thinking) content.push({ type: "thinking", text: answer.thinking });
     content.push(...answer.parts);
+    // rules on the finished answer: notes shown with it
+    const text = answer.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
+    for (const firing of await this.ctx.hooks.afterAnswer({ conversation: this.conversation, nodeId: this.assistantNode.id, text })) content.push({ type: "rule", firing });
     const finished = store.finishNode(this.assistantNode.id, { content, usage: answer.usage, stopReason: answer.stopReason, error: answer.error, providerState: answer.providerState });
     await send({ type: "final", node: finished, conversation: store.getConversation(this.conversation.id) ?? this.conversation });
-    await this.ctx.hooks.emit("after_answer", { conversation: this.conversation, nodeId: finished.id });
   }
 
   /** The context (DESIGN.md §6.1), compacting first when it would overflow (§6.5). */
@@ -333,7 +336,24 @@ class ReplyTurn {
     const agentRows = new AgentRows(tools);
     const agent = agentProvider && conversation.agent ? agentRows.request(conversation.agent) : undefined;
     // pseudonymization: the request goes out with placeholders, the answer comes back with the real values
-    const modelChat = pseudo ? pseudonymizedChat((r, s) => rm.provider.chat(r, s), pseudo) : (r: ChatRequest, s: AbortSignal) => rm.provider.chat(r, s);
+    const masked = pseudo ? pseudonymizedChat((r, s) => rm.provider.chat(r, s), pseudo) : (r: ChatRequest, s: AbortSignal) => rm.provider.chat(r, s);
+    // rules see the request with real values (before masking); each rule shows once per answer
+    const fired = new Set<string>();
+    const hooks = ctx.hooks;
+    const modelChat = async function* (req: ChatRequest, sig: AbortSignal): AsyncGenerator<ChatEvent> {
+      const v = await hooks.beforeSend({ conversation, providerId: rm.providerId, messages: req.messages });
+      for (const f of v.firings) {
+        const key = `${f.source}/${f.rule}`;
+        if (fired.has(key)) continue;
+        fired.add(key);
+        writer.parts.push({ type: "rule", firing: f });
+      }
+      if (v.block) {
+        yield { type: "done", stopReason: "error", error: `Not sent: ${v.block}` };
+        return;
+      }
+      yield* masked({ ...req, messages: v.messages }, sig);
+    };
     const billing = providers.billingOf(rm.providerId);
     const usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: rm.providerId, modelRef: rm.ref, billing, contextWindow: rm.model.contextWindow };
 

@@ -38,6 +38,8 @@ export interface BuiltIn {
   local?: boolean;
   /** why it can't be used right now (shown in the Tools menu) */
   unavailable?: () => string | undefined;
+  /** approval when config.yaml `tools:` doesn't set one (default: runs) */
+  defaultPolicy?: ToolPolicy;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");

@@ -1,0 +1,44 @@
+# Rules myllama enforces around every chat turn, whatever the model says (Settings → Rules).
+# A project's projects/<id>/rules.yaml applies to its chats; a skill's rules.yaml while it's loaded.
+#
+#   on:      before_send | before_tool | after_tool | after_answer
+#   action:  block | ask | rewrite | note | command   (not every action fits every event)
+#   tool:    a tool name; * matches anything (mcp__github__*, api__*)
+#   match:   a regular expression (case-insensitive) the call, message, result or answer must contain
+#   project, skill: limit the rule to a project's chats / to chats where the skill is loaded
+rules:
+  - name: No internal hosts
+    on: before_tool
+    tool: web_fetch
+    match: intranet\.example\.com
+    action: block
+    message: Internal hosts are off limits.
+
+  - name: Ask before writing to an API
+    on: before_tool
+    tool: api__*
+    match: '"body"'
+    action: ask
+    message: This sends data to an API. Go ahead?
+
+  - name: Hide card numbers in tool results
+    on: after_tool
+    action: rewrite
+    match: \b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b
+    replace: "[card]"
+
+  - name: No passwords to models
+    on: before_send
+    match: password\s*[:=]
+    action: block
+    message: The message contains a password.
+
+  # Your own check: the event comes as JSON on stdin. Exit 2 says no (stderr is the reason), or print
+  # JSON: {"decision": "allow" | "deny" | "ask", "message": "…", "arguments": {…}, "text": "…"}
+  - name: Check shell commands
+    on: before_tool
+    tool: Bash
+    action: command
+    command: ./checks/bash-guard.sh
+    timeout: 5
+    enabled: false

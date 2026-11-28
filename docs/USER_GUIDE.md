@@ -338,6 +338,25 @@ MCP servers add tools: a file system, your notes, an issue tracker. Set them up 
 (paste your Claude Desktop configuration, or edit `mcp.yaml`). Each server shows its status, tools
 and log; switch it on for a chat in the Tools menu. Their tools ask first by default.
 
+### APIs
+
+Any web service with an OpenAPI description can become tools. In Settings → APIs you give it a name,
+the address of its description, and its key (kept in the Keychain), then tick the operations a model
+may use: "list notes", "add a note". Switch the API on in the Tools menu like an MCP server. Reading
+runs by itself; anything that changes data asks you first.
+
+### Rules
+
+Rules are what myllama enforces whatever the model says. Write them in Settings → Rules (or in a
+project's or a skill's `rules.yaml`): never fetch an internal host, ask before any call that writes
+to an API, black out card numbers in tool results, don't send a message that contains a password,
+add "check the numbers" under answers that have numbers, or run your own script to decide. A rule
+that fires shows in the answer, so you always see why a call was blocked or a result changed.
+
+![An answer that listed and added notes through an API; deleting a note was blocked, shown by a row reading Rule “Notes are never deleted” · Blocked api__notes__deleteNote](images/rule-blocked.png)
+
+*A rule stopped the model from deleting a note; it said so and went on.*
+
 ### Skills
 
 A skill is a folder with instructions for a kind of task (the format Claude Code uses). Only a
@@ -584,9 +603,10 @@ Everything is in `~/.myllama/`:
 | `skills/` | your skills |
 | `config.yaml`, `providers.yaml`, `models.yaml` | general settings, providers, per-model overrides |
 | `mcp.yaml`, `pseudonyms.yaml` | MCP servers; names and patterns to mask |
+| `rules.yaml`, `apis.yaml` | rules around every chat turn; APIs that become tools |
 
 **Settings** has tabs for General, Prompt, Memory, Voice, Providers, Models, Local models, Search,
-MCP, Privacy, Services and Files. **Services** shows the programs myllama works with (the Python
+MCP, APIs, Privacy, Rules, Services and Files. **Services** shows the programs myllama works with (the Python
 worker, MCP servers, whisper.cpp, Ollama, the Claude, Codex and Vibe apps) and whether each is
 running, with a Restart button for the ones myllama starts; below them, the features myllama is made
 of, where optional ones (memory, privacy, voice, stars, chat search) can be turned off. Each edits these same files, keeping your comments; you can also edit them by hand and the

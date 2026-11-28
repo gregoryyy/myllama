@@ -27,7 +27,9 @@ export function toolsForTurn(ctx: ChatCtx, rm: ResolvedModel, selected: string[]
   const policies = ctx.providers.config.toolPolicies;
   // MCP: "mcp:<server>" selects a server's tools; full names (from a retried answer) select one tool
   const mcp = ctx.mcp.defs(want).filter((d) => (policies[d.name] ?? ctx.mcp.defaultPolicy(d.name)) !== "deny");
-  return [...builtIns().filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny").map((t) => t.def), ...mcp];
+  // tools from features that change while running (API tools from apis.yaml)
+  const extra = ctx.hooks.extraTools(want).filter((d) => policies[d.name] !== "deny");
+  return [...builtIns().filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny").map((t) => t.def), ...mcp, ...extra];
 }
 
 export interface ToolTurn {
@@ -48,25 +50,32 @@ export interface ToolTurn {
 export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ content: string; isError?: boolean }> {
   const { ctx, pseudo } = t;
   // with pseudonymization the model writes placeholders: tools on this machine get the real values,
-  // tools that send things out (web, MCP servers) keep the placeholders
-  const tool = findTool(call.name) ?? ctx.mcp.tool(call.name);
-  const realArgs = pseudo ? pseudo.mapStrings(call.arguments, (s) => pseudo.restore(s)) : call.arguments;
-  const runArgs = pseudo && !tool?.local ? call.arguments : realArgs;
+  // tools that send things out (web, MCP servers, APIs) keep the placeholders
+  const tool = findTool(call.name) ?? ctx.mcp.tool(call.name) ?? ctx.hooks.toolImpl(call.name);
+  const offered = !!tool && t.toolDefs.some((d) => d.name === call.name);
+  let realArgs = pseudo ? pseudo.mapStrings(call.arguments, (s) => pseudo.restore(s)) : call.arguments;
   const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: realArgs, status: "running" };
   t.writer.parts.push({ type: "tool_call", call: rec });
-  const policy = ctx.providers.config.toolPolicies[call.name] ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
+  let policy = ctx.providers.config.toolPolicies[call.name] ?? tool?.defaultPolicy ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
   let out: { content: string; summary: string; isError?: boolean };
-  // rules and guardrails (hooks) may stop a call before its policy is even asked
-  const gate = tool && t.toolDefs.some((d) => d.name === call.name) ? await ctx.hooks.gate("before_tool", { conversation: t.conversation, call: { ...call, arguments: realArgs } }) : null;
-  if (!tool || !t.toolDefs.some((d) => d.name === call.name)) {
+  // rules (hooks) see the real values; they may stop the call, make it ask first, or change its arguments
+  const gate = offered ? await ctx.hooks.gate("before_tool", { conversation: t.conversation, call: { ...call, arguments: realArgs } }) : null;
+  for (const f of gate?.firings ?? []) t.writer.parts.push({ type: "rule", firing: f });
+  if (gate && !gate.block) {
+    if (gate.arguments !== realArgs) rec.arguments = realArgs = gate.arguments;
+    if (gate.ask && policy === "auto") policy = "ask";
+  }
+  const runArgs = pseudo && !tool?.local ? pseudo.mapStrings(realArgs, (s) => pseudo.pseudonymize(s)) : realArgs;
+  if (!tool || !offered) {
     out = { content: `There is no tool named ${call.name}.`, summary: `Unknown tool ${call.name}`, isError: true };
-  } else if (gate) {
-    out = { content: `This call was blocked by a rule: ${gate.block}`, summary: `${tool.info.title}: blocked (${gate.block})`, isError: true };
+  } else if (gate?.block) {
+    out = { content: `This call was blocked by a rule: ${gate.block} Don't try it again in another way; answer without it, or tell the user.`, summary: `${tool.info.title}: blocked by a rule (${gate.block})`, isError: true };
     rec.status = "denied";
+    rec.blocked = true;
   } else if (policy === "deny") {
     out = { content: "This tool is turned off.", summary: `${tool.info.title}: turned off`, isError: true };
     rec.status = "denied";
-  } else if (policy === "ask" && !(await approve(t, rec))) {
+  } else if (policy === "ask" && !(await approve(t, rec, gate?.ask))) {
     rec.status = "denied";
     out = { content: "The user declined this tool call. Answer without it, or ask the user.", summary: `${tool.info.title}: declined` };
   } else {
@@ -91,6 +100,10 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
       out = { content: `Error: ${(err as Error).message}`, summary: `${tool.info.title} failed: ${(err as Error).message}`, isError: true };
     }
     rec.ms = Math.round(performance.now() - t0);
+    // rules on the result (with real values): redact, replace
+    const after = await ctx.hooks.afterTool({ conversation: t.conversation, call: { ...call, arguments: realArgs }, content: pseudo ? pseudo.restore(out.content) : out.content, isError: out.isError });
+    for (const f of after.firings) t.writer.parts.push({ type: "rule", firing: f });
+    if (after.firings.length) out = { ...out, content: pseudo ? pseudo.pseudonymize(after.content) : after.content, isError: after.isError };
   }
   if (rec.status === "running") rec.status = out.isError ? "error" : "done";
   const shown = pseudo ? pseudo.restore(out.content) : out.content;
@@ -98,7 +111,6 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   rec.result = shown.length > 4000 ? `${shown.slice(0, 4000)}…` : shown;
   if (out.isError && rec.status === "error") rec.error = shown.slice(0, 300);
   await t.send({ type: "tool", call: { ...rec } });
-  await ctx.hooks.emit("after_tool", { conversation: t.conversation, call: { ...call, arguments: realArgs }, content: out.content, isError: out.isError });
   return { content: pseudo ? pseudo.pseudonymize(out.content) : out.content, isError: out.isError };
 }
 

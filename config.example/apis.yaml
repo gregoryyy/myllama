@@ -1,0 +1,12 @@
+# APIs whose operations become tools (Settings → APIs). Keys are references like ${keychain:api-name},
+# never literal keys: add the key in Settings → APIs and it goes to the Keychain.
+apis:
+  weather:
+    spec: https://api.example.com/openapi.json   # a URL, or a file relative to ~/.myllama
+    baseUrl: https://api.example.com/v1          # optional: else the spec's first server
+    auth:
+      type: header                               # none | bearer | header | query
+      name: X-Api-Key
+      secret: ${keychain:api-weather}
+    operations: [getForecast, listStations]       # which become tools (all when left out)
+    timeout: 30

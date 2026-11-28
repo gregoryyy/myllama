@@ -2,7 +2,8 @@
 // Masking answers `privacy`, memory adds to `context` and `offer_tools`; rules and guardrails (M18,
 // M22) will use `before_tool` and the others. Hooks run in priority order (lower first), then in the
 // order features registered them.
-import type { Conversation, ToolCall } from "@myllama/core";
+import type { ChatMessage, Conversation, RuleFiring, ToolCall, ToolDef } from "@myllama/core";
+import type { BuiltIn } from "../tools.ts";
 import type { NameMap, PrivacyConv, PrivacyParts } from "../pseudonyms.ts";
 
 export interface ContextScope {
@@ -24,17 +25,42 @@ export interface HookMap {
   context: (s: ContextScope) => ContextContribution | null;
   /** which built-in tools a turn offers (add or remove names) */
   offer_tools: (s: { projectId: string | null; want: Set<string> }) => void;
-  /** before a tool runs: block it with a reason the model sees */
-  before_tool: (s: { conversation: Conversation; call: ToolCall }) => Promise<{ block: string } | void> | { block: string } | void;
-  /** after a tool ran */
-  after_tool: (s: { conversation: Conversation; call: ToolCall; content: string; isError?: boolean }) => Promise<void> | void;
-  /** an answer is finished (saved) */
-  after_answer: (s: { conversation: Conversation; nodeId: string }) => Promise<void> | void;
+  /** before a request goes to the model: block it, or change its messages */
+  before_send: (s: { conversation: Conversation; providerId: string; messages: ChatMessage[] }) => Promise<SendVerdict | void> | SendVerdict | void;
+  /** before a tool runs: block it with a reason the model sees, make it ask first, or change its arguments */
+  before_tool: (s: { conversation: Conversation; call: ToolCall }) => Promise<ToolVerdict | void> | ToolVerdict | void;
+  /** after a tool ran: change or replace what the model gets back */
+  after_tool: (s: { conversation: Conversation; call: ToolCall; content: string; isError?: boolean }) => Promise<ResultVerdict | void> | ResultVerdict | void;
+  /** an answer is done, before it's saved: notes to add to it */
+  after_answer: (s: { conversation: Conversation; nodeId: string; text: string }) => Promise<{ firings?: RuleFiring[] } | void> | { firings?: RuleFiring[] } | void;
+  /** tools a feature offers that change while running (API tools): their definitions for the selection */
+  extra_tools: (s: { want: Set<string> }) => ToolDef[];
+  /** …and the tool behind one of those names */
+  tool_impl: (s: { name: string }) => BuiltIn | undefined;
   /** before older turns are summarized */
   before_compact: (s: { conversationId: string }) => Promise<void> | void;
 }
 
 export type HookName = keyof HookMap;
+
+/** What a before_send hook decided (firings are shown in the answer). */
+export interface SendVerdict {
+  block?: string;
+  messages?: ChatMessage[];
+  firings?: RuleFiring[];
+}
+export interface ToolVerdict {
+  block?: string;
+  /** ask before running, even if the tool runs without asking */
+  ask?: string;
+  arguments?: Record<string, unknown>;
+  firings?: RuleFiring[];
+}
+export interface ResultVerdict {
+  content?: string;
+  isError?: boolean;
+  firings?: RuleFiring[];
+}
 
 interface Entry<K extends HookName> {
   fn: HookMap[K];
@@ -78,29 +104,99 @@ export class HookBus {
     return out;
   }
 
+  /** Tool definitions features add for this selection. */
+  extraTools(want: Set<string>): ToolDef[] {
+    return this.list("extra_tools").flatMap((e) => e.fn({ want }));
+  }
+
+  /** The tool a feature has under this name. */
+  toolImpl(name: string): BuiltIn | undefined {
+    for (const e of this.list("tool_impl")) {
+      const t = e.fn({ name });
+      if (t) return t;
+    }
+    return undefined;
+  }
+
   /** Run each in order, for its effect (offer_tools). */
   each(name: "offer_tools", arg: Parameters<HookMap["offer_tools"]>[0]): void {
     for (const e of this.list(name)) e.fn(arg);
   }
 
-  /** Run each in order, awaiting; the first block stops the call (before_tool). A failing hook doesn't stop the turn. */
-  async gate(name: "before_tool", arg: Parameters<HookMap["before_tool"]>[0]): Promise<{ block: string; feature: string } | null> {
+  /** before_send: each hook sees the messages the one before it left; the first block stops. A failing hook doesn't stop the turn. */
+  async beforeSend(arg: Parameters<HookMap["before_send"]>[0]): Promise<Required<Pick<SendVerdict, "messages" | "firings">> & { block?: string }> {
+    let messages = arg.messages;
+    const firings: RuleFiring[] = [];
+    for (const e of this.list("before_send")) {
+      try {
+        const r = await e.fn({ ...arg, messages });
+        if (!r) continue;
+        firings.push(...(r.firings ?? []));
+        if (r.block) return { block: r.block, messages, firings };
+        if (r.messages) messages = r.messages;
+      } catch (err) {
+        console.warn(`[hooks] before_send (${e.feature}): ${(err as Error).message}`);
+      }
+    }
+    return { messages, firings };
+  }
+
+  /** before_tool: arguments pass from hook to hook; the first block stops; any "ask" makes the call ask. */
+  async gate(name: "before_tool", arg: Parameters<HookMap["before_tool"]>[0]): Promise<{ block?: string; ask?: string; arguments: Record<string, unknown>; firings: RuleFiring[]; feature?: string }> {
+    let args = arg.call.arguments;
+    let ask: string | undefined;
+    const firings: RuleFiring[] = [];
     for (const e of this.list(name)) {
       try {
-        const r = await e.fn(arg);
-        if (r && typeof r.block === "string") return { block: r.block, feature: e.feature };
+        const r = await e.fn({ ...arg, call: { ...arg.call, arguments: args } });
+        if (!r) continue;
+        firings.push(...(r.firings ?? []));
+        if (r.block) return { block: r.block, arguments: args, firings, feature: e.feature };
+        if (r.ask) ask ??= r.ask;
+        if (r.arguments) args = r.arguments;
       } catch (err) {
         console.warn(`[hooks] before_tool (${e.feature}): ${(err as Error).message}`);
       }
     }
-    return null;
+    return { ask, arguments: args, firings };
   }
 
-  /** Run each in order, awaiting, for its effect (after_tool, after_answer, before_compact). Failures are logged, not thrown. */
-  async emit<K extends "after_tool" | "after_answer" | "before_compact">(name: K, arg: Parameters<HookMap[K]>[0]): Promise<void> {
+  /** after_tool: the result passes from hook to hook. */
+  async afterTool(arg: Parameters<HookMap["after_tool"]>[0]): Promise<{ content: string; isError?: boolean; firings: RuleFiring[] }> {
+    let { content, isError } = arg;
+    const firings: RuleFiring[] = [];
+    for (const e of this.list("after_tool")) {
+      try {
+        const r = await e.fn({ ...arg, content, isError });
+        if (!r) continue;
+        firings.push(...(r.firings ?? []));
+        if (r.content !== undefined) content = r.content;
+        if (r.isError !== undefined) isError = r.isError;
+      } catch (err) {
+        console.warn(`[hooks] after_tool (${e.feature}): ${(err as Error).message}`);
+      }
+    }
+    return { content, isError, firings };
+  }
+
+  /** after_answer: notes from every hook. */
+  async afterAnswer(arg: Parameters<HookMap["after_answer"]>[0]): Promise<RuleFiring[]> {
+    const out: RuleFiring[] = [];
+    for (const e of this.list("after_answer")) {
+      try {
+        out.push(...((await e.fn(arg))?.firings ?? []));
+      } catch (err) {
+        console.warn(`[hooks] after_answer (${e.feature}): ${(err as Error).message}`);
+      }
+    }
+    return out;
+  }
+
+  /** Run each in order, awaiting, for its effect (before_compact). Failures are logged, not thrown. */
+  async emit(name: "before_compact", arg: Parameters<HookMap["before_compact"]>[0]): Promise<void> {
     for (const e of this.list(name)) {
       try {
-        await (e.fn as (a: typeof arg) => Promise<void> | void)(arg);
+        await e.fn(arg);
       } catch (err) {
         console.warn(`[hooks] ${name} (${e.feature}): ${(err as Error).message}`);
       }

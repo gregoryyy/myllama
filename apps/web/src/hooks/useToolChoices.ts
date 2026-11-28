@@ -77,7 +77,7 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
   const toolsFor = (ref: ModelRef): string[] | undefined => {
     if (!abilities(ref).tools) return undefined;
     const web = webSearchOn && effectiveHow(ref) === "model" ? ["web_search", "web_fetch"] : [];
-    return [...selectedTools.filter((t) => t === "calculator" || t.startsWith("mcp:")), ...web];
+    return [...selectedTools.filter((t) => t === "calculator" || t.startsWith("mcp:") || t.startsWith("api:")), ...web];
   };
 
   return {

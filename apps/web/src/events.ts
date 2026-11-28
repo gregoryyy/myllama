@@ -15,7 +15,9 @@ export type ServerEvent =
   | { type: "research_changed"; conversationId: string; nodeId: string }
   | { type: "pseudonyms_changed" }
   | { type: "memory_changed" }
-  | { type: "names_found"; conversationId: string | null };
+  | { type: "names_found"; conversationId: string | null }
+  | { type: "rules_changed" }
+  | { type: "apis_changed" };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

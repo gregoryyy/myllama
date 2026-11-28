@@ -12,6 +12,8 @@ import { PromptTab } from "./PromptTab.tsx";
 import { MemoryTab } from "./MemoryTab.tsx";
 import { VoiceTab } from "./VoiceTab.tsx";
 import { ServicesTab } from "./ServicesTab.tsx";
+import { RulesTab } from "./RulesTab.tsx";
+import { ApisTab } from "./ApisTab.tsx";
 import { OllamaTab } from "./OllamaTab.tsx";
 import { McpTab } from "./McpTab.tsx";
 import { PrivacyTab } from "./Privacy.tsx";
@@ -27,7 +29,9 @@ const TABS = [
   { id: "ollama", label: "Local models" },
   { id: "search", label: "Search" },
   { id: "mcp", label: "MCP" },
+  { id: "apis", label: "APIs" },
   { id: "privacy", label: "Privacy" },
+  { id: "rules", label: "Rules" },
   { id: "services", label: "Services" },
   { id: "files", label: "Files" },
 ] as const;
@@ -956,6 +960,8 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
             {active === "memory" && <MemoryTab />}
             {active === "voice" && <VoiceTab />}
             {active === "services" && <ServicesTab />}
+            {active === "rules" && <RulesTab />}
+            {active === "apis" && <ApisTab />}
             {active === "ollama" && <OllamaTab />}
             {active === "providers" && <ProvidersTab view={settings.data} />}
             {active === "models" && <ModelsTab view={settings.data} models={models} />}

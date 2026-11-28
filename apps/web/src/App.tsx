@@ -47,6 +47,11 @@ function useLiveConfig() {
             void qc.invalidateQueries({ queryKey: ["pseudonyms"] });
             void qc.invalidateQueries({ queryKey: ["foundNames"] });
           }
+          if (ev.type === "rules_changed") void qc.invalidateQueries({ queryKey: ["rules"] });
+          if (ev.type === "apis_changed") {
+            void qc.invalidateQueries({ queryKey: ["apis"] });
+            void qc.invalidateQueries({ queryKey: ["tools"] });
+          }
           if (ev.type === "memory_changed") {
             void qc.invalidateQueries({ queryKey: ["memory"] });
             void qc.invalidateQueries({ queryKey: ["context"] });

@@ -26,6 +26,10 @@ export type ServerEvent =
   | { type: "pseudonyms_changed" }
   /** names were found (and masked) in a chat */
   | { type: "names_found"; conversationId: string | null }
+  /** rules.yaml (or a project's) changed */
+  | { type: "rules_changed" }
+  /** apis.yaml changed (or a spec loaded) */
+  | { type: "apis_changed" }
   /** a memory was saved (memory.md, a project's memory.md) */
   | { type: "memory_changed" };
 

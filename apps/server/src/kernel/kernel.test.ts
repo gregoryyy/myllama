@@ -25,15 +25,29 @@ describe("hook bus", () => {
       throw new Error("broken rule");
     }, { feature: "broken" });
     bus.on("before_tool", ({ call }) => (call.name === "web_fetch" ? { block: "no fetching here" } : undefined), { feature: "rules" });
-    expect(await bus.gate("before_tool", { conversation, call: { id: "1", name: "calculator", arguments: {} } })).toBeNull();
-    expect(await bus.gate("before_tool", { conversation, call: { id: "2", name: "web_fetch", arguments: {} } })).toEqual({ block: "no fetching here", feature: "rules" });
+    expect((await bus.gate("before_tool", { conversation, call: { id: "1", name: "calculator", arguments: {} } })).block).toBeUndefined();
+    expect(await bus.gate("before_tool", { conversation, call: { id: "2", name: "web_fetch", arguments: {} } })).toMatchObject({ block: "no fetching here", feature: "rules" });
     let ran = 0;
-    bus.on("after_answer", () => {
+    bus.on("before_compact", () => {
       throw new Error("x");
     });
-    bus.on("after_answer", () => void ran++);
-    await bus.emit("after_answer", { conversation, nodeId: "n" });
+    bus.on("before_compact", () => void ran++);
+    await bus.emit("before_compact", { conversationId: "c" });
     expect(ran).toBe(1);
+  });
+
+  it("passes changed arguments and results from hook to hook, and collects asks", async () => {
+    const bus = new HookBus();
+    const firing = { rule: "r", source: "rules.yaml", event: "before_tool" as const, action: "rewrite" as const, detail: "d", at: "" };
+    bus.on("before_tool", ({ call }) => ({ arguments: { ...call.arguments, q: String(call.arguments.q).replace("secret", "x") }, firings: [firing] }));
+    bus.on("before_tool", ({ call }) => (call.arguments.q === "a x" ? { ask: "check it" } : undefined));
+    const g = await bus.gate("before_tool", { conversation, call: { id: "1", name: "t", arguments: { q: "a secret" } } });
+    expect(g).toMatchObject({ arguments: { q: "a x" }, ask: "check it", firings: [firing] });
+    bus.on("after_tool", ({ content }) => ({ content: content.replace(/\d{4}/g, "####") }));
+    expect((await bus.afterTool({ conversation, call: { id: "1", name: "t", arguments: {} }, content: "pin 1234" })).content).toBe("pin ####");
+    bus.on("before_send", ({ messages }) => (messages.some((m) => m.content.includes("forbidden")) ? { block: "no" } : { messages: [...messages, { role: "system", content: "note" }] }));
+    expect((await bus.beforeSend({ conversation, providerId: "p", messages: [{ role: "user", content: "hi" }] })).messages).toHaveLength(2);
+    expect((await bus.beforeSend({ conversation, providerId: "p", messages: [{ role: "user", content: "forbidden" }] })).block).toBe("no");
   });
 
   it("merges context contributions and takes the first privacy map", () => {
