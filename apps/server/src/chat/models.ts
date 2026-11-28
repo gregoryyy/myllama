@@ -20,6 +20,8 @@ import { HttpError } from "./http.ts";
 
 /** most rounds of tool calls in one answer */
 export const MAX_TOOL_ROUNDS = 8;
+/** …and in agent mode with myllama's workspace tools (M22) */
+export const AGENT_MAX_ROUNDS = 40;
 
 /** Providers that run their own tool loop: myllama's tools go to them as host tools. */
 export const AGENT_PROVIDERS = new Set(["claude-code", "codex", "vibe"]);

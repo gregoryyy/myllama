@@ -47,10 +47,10 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
     const tools = !!m?.capabilities.tools;
     return { native: !!m?.capabilities.nativeWebSearch, tools, provider: !!searchProvider, nativeLabel: m ? (NATIVE_SEARCH_LABEL[m.provider] ?? null) : null };
   };
-  /** models that can work in a folder (agent mode) */
+  /** models that can work in a folder (agent mode): the agent apps, and any model that calls tools (M22) */
   const agentCapable = (ref: ModelRef) => {
-    const p = chatModels.find((x) => x.ref === ref)?.provider;
-    return p === "claude-code" || p === "codex" || p === "vibe";
+    const m = chatModels.find((x) => x.ref === ref);
+    return m?.provider === "claude-code" || m?.provider === "codex" || m?.provider === "vibe" || !!m?.capabilities.tools;
   };
   const webModesFor = (ref: ModelRef): WebHow[] => {
     const a = abilities(ref);

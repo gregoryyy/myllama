@@ -339,12 +339,33 @@ export class ClaudeCodeProvider implements Provider {
         }
         return base.canUseTool!(name, input, o);
       },
-      // steering: messages sent while Claude works reach it after a tool call, or when it would stop
-      ...(req.steer
+      // steering: messages sent while Claude works reach it after a tool call, or when it would stop;
+      // guardrails (myllama's): every one of the agent's own tool calls is checked before it runs
+      ...(req.steer || agent?.guard
         ? {
             hooks: {
-              PostToolUse: [{ hooks: [async () => steerHook(req.steer!, "PostToolUse")] }],
-              Stop: [{ hooks: [async () => steerHook(req.steer!, "Stop")] }],
+              ...(req.steer
+                ? {
+                    PostToolUse: [{ hooks: [async () => steerHook(req.steer!, "PostToolUse")] }],
+                    Stop: [{ hooks: [async () => steerHook(req.steer!, "Stop")] }],
+                  }
+                : {}),
+              ...(agent?.guard
+                ? {
+                    PreToolUse: [
+                      {
+                        hooks: [
+                          async (input: unknown): Promise<HookJSONOutput> => {
+                            const i = input as { tool_name?: string; tool_input?: Record<string, unknown>; tool_use_id?: string };
+                            if (!i.tool_name || i.tool_name.startsWith(hostPrefix)) return {};
+                            const why = await agent.guard!({ id: i.tool_use_id ?? "", name: i.tool_name, arguments: i.tool_input ?? {} });
+                            return why ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } } : {};
+                          },
+                        ],
+                      },
+                    ],
+                  }
+                : {}),
             },
           }
         : {}),

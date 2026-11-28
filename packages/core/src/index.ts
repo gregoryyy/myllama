@@ -148,6 +148,8 @@ export interface AgentRequest {
   approvals: AgentApprovals;
   /** ask the user about one of the agent's own tool calls */
   approve(call: ToolCall, prompt: { title?: string; description?: string }): Promise<boolean>;
+  /** myllama's guardrails: why this call may not run (null: it may) */
+  guard?(call: ToolCall): Promise<string | null> | string | null;
 }
 
 /** A chat's agent mode settings (stored on the conversation). */

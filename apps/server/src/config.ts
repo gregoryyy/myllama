@@ -4,6 +4,7 @@
 //   validates the result, then writes atomically. Invalid files never take effect: the last good
 //   config stays in use and the error is reported.
 // - A directory watcher reloads on external edits and emits "change".
+import type { Guardrails } from "./guardrails.ts";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
@@ -132,6 +133,31 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Features" }),
+  guardrails: z
+    .looseObject({
+      folders: z.array(z.string()).default([]).meta({ title: "Extra folders", description: "Folders agents may use besides a chat's working folder." }),
+      commands: z
+        .looseObject({
+          deny: z.array(z.string()).default([]).meta({ title: "Commands never run", description: "Patterns (* matches anything), e.g. git push*. Built-in: sudo, rm -rf /, piping into sh…" }),
+          allow: z.array(z.string()).default([]).meta({ title: "Only these commands", description: "When set, agents may run only commands matching one of these." }),
+        })
+        .prefault({}),
+      hosts: z
+        .looseObject({
+          deny: z.array(z.string()).default([]).meta({ title: "Hosts never used" }),
+          allow: z.array(z.string()).default([]).meta({ title: "Only these hosts", description: "When set, fetching and API calls may only go to these (e.g. *.example.com)." }),
+        })
+        .prefault({}),
+      budget: z
+        .looseObject({
+          tokens: z.number().int().min(0).default(0).meta({ title: "Tokens per answer", description: "0: no limit" }),
+          minutes: z.number().min(0).default(0).meta({ title: "Minutes per answer", description: "0: no limit" }),
+          usd: z.number().min(0).default(0).meta({ title: "Dollars per answer", description: "0: no limit" }),
+        })
+        .prefault({}),
+    })
+    .prefault({})
+    .meta({ title: "Guardrails", description: "Limits for agents, workflows and chats, enforced by myllama whatever the model says." }),
   privacy: z
     .looseObject({
       detectNames: z
@@ -263,6 +289,8 @@ export interface AppConfig {
   memoryEnabled: boolean;
   /** dictation: the whisper.cpp model (null: look for one) and the spoken language */
   voice: { model: string | null; language: string };
+  /** limits for agents, workflows and chats (M22) */
+  guardrails: Guardrails;
   /** optional features left out (config.yaml features.disabled) */
   disabledFeatures: string[];
   /** finding names to mask that aren't on the list */
@@ -337,6 +365,7 @@ function derive(
     memoryEnabled: cfg.memory.enabled !== false,
     voice: { model: cfg.voice.model?.trim() || null, language: cfg.voice.language.trim() || "auto" },
     disabledFeatures: cfg.features.disabled,
+    guardrails: { folders: cfg.guardrails.folders, commands: { allow: cfg.guardrails.commands.allow, deny: cfg.guardrails.commands.deny }, hosts: { allow: cfg.guardrails.hosts.allow, deny: cfg.guardrails.hosts.deny }, budget: { ...cfg.guardrails.budget } },
     nameDetection: { setting: cfg.privacy.detectNames, model: cfg.privacy.detectModel?.trim() || null, places: cfg.privacy.detectPlaces },
     budgets: cfg.budgets,
     workerEnabled: cfg.extraction.worker === "auto",

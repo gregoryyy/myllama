@@ -1,11 +1,12 @@
 // Tools in a chat turn (DESIGN.md §5.5): which ones are offered, running a call (policy, approval,
 // pseudonymization, its row in the answer), and the rows and approvals of an agent's own tools.
-import type { AgentRequest, AttachmentRef, Conversation, ServerChatEvent, ToolCall, ToolCallRecord, ToolDef, WebSource } from "@myllama/core";
+import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatEvent, ToolCall, ToolCallRecord, ToolDef, WebSource } from "@myllama/core";
 import { webSearch } from "@myllama/search";
 import type { CanvasWriter } from "../canvasWriter.ts";
 import { fetchPageText } from "../pages.ts";
 import { stripPlaceholders, type NameMap } from "../pseudonyms.ts";
 import { builtIns, findTool, requestApproval } from "../tools.ts";
+import { checkCall } from "../guardrails.ts";
 import type { RetrievalScope } from "../retrieval.ts";
 import type { ChatCtx, ResolvedModel } from "./models.ts";
 
@@ -47,6 +48,8 @@ export interface ToolTurn {
   sources: WebSource[];
   /** documents to read by handle and the reading budget (M21) */
   retrieval?: RetrievalScope;
+  /** the chat's working folder, for workspace tools (M22) */
+  workspace?: { cwd: string };
   /** hand a step to a helper chat (M21) */
   delegate?: (task: string, signal: AbortSignal) => Promise<{ text: string; steps: string[] }>;
 }
@@ -102,6 +105,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         sources: t.sources,
         retrieval: t.retrieval,
         delegate: t.delegate,
+        workspace: t.workspace,
         conversationId: t.conversation.id,
         saveScratch: (item) => ctx.scratch.save(t.conversation.id, item),
       });
@@ -165,11 +169,21 @@ export class AgentRows {
     return rec;
   }
 
-  /** The agent-mode request for the provider: the folder, how much asks first, and the approval callback. */
+  /** The agent-mode request for the provider: the folder, how much asks first, the approval callback and the guardrails. */
   request(settings: NonNullable<Conversation["agent"]>): AgentRequest {
     return {
       cwd: settings.cwd,
       approvals: settings.approvals,
+      guard: async (call) => {
+        const t = this.t as ToolTurn;
+        if (!t.ctx) return null;
+        const why = checkCall(t.ctx.providers.config.guardrails, settings.cwd, call);
+        if (!why) return null;
+        const firing: RuleFiring = { rule: "Guardrail", source: "config.yaml guardrails", event: "before_tool", action: "block", detail: `Blocked ${call.name}: ${why}`, tool: call.name, conversationId: t.conversation?.id, at: new Date().toISOString() };
+        this.t.writer.parts.push({ type: "rule", firing });
+        this.row({ id: call.id || `guard-${Date.now()}`, name: call.name, arguments: call.arguments, status: "denied", blocked: true, summary: `${call.name}: blocked by a guardrail (${why})` });
+        return `${why}. This is a guardrail set by the user; don't try to get around it.`;
+      },
       approve: async (call, prompt) => {
         const rec = this.row({ id: call.id, name: call.name, arguments: call.arguments, status: "running", summary: this.rows.get(call.id)?.summary ?? prompt.title ?? call.name });
         const ok = await approve(this.t, rec, prompt.title);

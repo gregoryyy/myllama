@@ -23,6 +23,8 @@ export interface ToolContext {
   conversationId?: string;
   /** keep something in the chat's scratch store (M21); returns its id and size */
   saveScratch?: (item: { kind: "page" | "note" | "result"; title: string; text: string; source?: string | null }) => { id: number; tokens: number };
+  /** agent mode for models that call tools (M22): the chat's working folder */
+  workspace?: { cwd: string };
   /** hand a step to a helper with its own context (M21 sub-chats) */
   delegate?: (task: string, signal: AbortSignal) => Promise<{ text: string; steps: string[] }>;
   /** documents to read by handle, and the turn's reading budget (M21) */

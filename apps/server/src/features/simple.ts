@@ -13,6 +13,9 @@ import { mountStarRoutes } from "../starRoutes.ts";
 import { mountStatsRoutes } from "../statsRoutes.ts";
 import { mountUploadRoutes } from "../uploadRoutes.ts";
 import { mountVoiceRoutes, Voice } from "../voice.ts";
+import { workspaceTools } from "../workspace.ts";
+import { checkCall } from "../guardrails.ts";
+import type { RuleFiring } from "@myllama/core";
 
 export const settingsFeature: Feature = {
   id: "settings",
@@ -135,6 +138,17 @@ export const ollamaFeature: Feature = {
 export const agentsFeature: Feature = {
   id: "agents",
   title: "Subscriptions and agent mode",
+  // agent mode for any model that calls tools: the chat's folder as a workspace (M22)
+  tools: () => workspaceTools(),
+  // guardrails (M22): the folder, commands and hosts, for myllama's tools in every chat
+  hooks: (k) => ({
+    before_tool: ({ conversation, call }) => {
+      const why = checkCall(k.settings.config.guardrails, conversation.agent?.cwd ?? null, call);
+      if (!why) return;
+      const firing: RuleFiring = { rule: "Guardrail", source: "config.yaml guardrails", event: "before_tool", action: "block", detail: `Blocked ${call.name}: ${why}`, tool: call.name, conversationId: conversation.id, at: new Date().toISOString() };
+      return { block: `${why} (a guardrail)`, firings: [firing] };
+    },
+  }),
   services: (k) => [
     providerService(k.providers, "claude-code", "Claude Code"),
     providerService(k.providers, "codex", "Codex CLI"),

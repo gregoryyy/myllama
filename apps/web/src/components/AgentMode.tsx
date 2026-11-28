@@ -68,7 +68,7 @@ export function AgentMenu({
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        title={on ? `Agent mode in ${value!.cwd}${supported ? "" : " (needs a Claude subscription or Codex model)"}` : "Agent mode: let Claude Code or Codex work in a folder"}
+        title={on ? `Agent mode in ${value!.cwd}${supported ? "" : " (needs a model that calls tools)"}` : "Agent mode: let the model work in a folder"}
         className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs disabled:opacity-50 ${
           on
             ? supported
@@ -86,10 +86,10 @@ export function AgentMenu({
           <div>
             <div className="font-medium">Agent mode</div>
             <p className="text-xs text-neutral-500">
-              Claude (subscription) or Codex works in a folder with its own tools. Claude reads freely and asks you in the answer before edits and commands.
-              Codex has no per-command approval: it runs in a sandbox that can only change files in this folder, with no network. The folder's CLAUDE.md /
-              AGENTS.md apply.
-              {!supported && " Pick a Claude subscription or Codex model to use it."}
+              The model works in a folder. Claude (subscription) uses its own tools and asks you before edits and commands; Codex runs in a sandbox
+              that can only change files in this folder; other models that call tools get myllama's: list, read and search files (by themselves), write,
+              edit and run commands (after asking). Guardrails (Settings → General → Guardrails) keep every agent inside the folder.
+              {!supported && " Pick a model that calls tools to use it."}
             </p>
           </div>
           <div className="flex gap-1.5">

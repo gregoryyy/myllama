@@ -41,7 +41,10 @@ import { pseudonymizedChat, type NameMap } from "../pseudonyms.ts";
 import { activeSearchProvider } from "../search.ts";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent } from "../usage.ts";
-import { AGENT_PROVIDERS, MAX_TOOL_ROUNDS, type ChatCtx, type ResolvedModel } from "./models.ts";
+import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, type ChatCtx, type ResolvedModel } from "./models.ts";
+import { WORKSPACE_TOOLS } from "../workspace.ts";
+import { overBudget } from "../guardrails.ts";
+import { costOf } from "../pricing.ts";
 import { presearch, type SourcesPart } from "./presearch.ts";
 import { answerSkillRequest } from "./skillRequests.ts";
 import { openInbox, steerNote, type SteerInbox } from "./steering.ts";
@@ -88,6 +91,12 @@ class ReplyTurn {
   private readonly pseudo: NameMap | null;
   /** documents to read by handle this turn, and its reading budget (M21) */
   private retrieval: RetrievalScope | null = null;
+
+  /** agent mode with myllama's own workspace tools (M22): the chat's folder, for models that run our tool loop */
+  private get workspace(): { cwd: string } | null {
+    const agent = this.args.conversation.agent;
+    return agent && !AGENT_PROVIDERS.has(this.providerType ?? "") && this.args.rm.model.capabilities.tools ? { cwd: agent.cwd } : null;
+  }
   /** agent mode (Claude Code / Codex with their own tools): its context is calibrated apart */
   private readonly agentMode: boolean;
   private readonly skillsByTool: boolean;
@@ -187,6 +196,8 @@ class ReplyTurn {
         ...(retrieval ? RETRIEVAL_TOOLS : []),
         // sub-chats for models that run our tool loop (agents have their own sub-agents)
         ...(retrieval && !AGENT_PROVIDERS.has(this.providerType ?? "") ? ["delegate"] : []),
+        // agent mode for models that call tools (M22): the chat's folder is their workspace
+        ...(this.workspace ? WORKSPACE_TOOLS : []),
       ],
       attachments.length > 0,
       native,
@@ -374,7 +385,23 @@ class ReplyTurn {
     };
     let sources = t.sources;
     const toolSources = sources?.results ?? [];
-    const tools: ToolTurn = { ctx, conversation, toolDefs: t.toolDefs, writer, send, signal, pseudo, attachments: t.attachments, sources: toolSources, retrieval: this.retrieval ?? undefined };
+    const tools: ToolTurn = {
+      ctx,
+      conversation,
+      toolDefs: t.toolDefs,
+      writer,
+      send,
+      signal,
+      pseudo,
+      attachments: t.attachments,
+      sources: toolSources,
+      retrieval: this.retrieval ?? undefined,
+      workspace: this.workspace ?? undefined,
+    };
+    // agents work in more rounds than a chat answer (M22)
+    const maxRounds = this.workspace ? AGENT_MAX_ROUNDS : MAX_TOOL_ROUNDS;
+    const started = Date.now();
+    const pricing = providers.pricing(rm.ref);
     // agent providers (Claude Code, Codex) run their own loop: our tools go to them as host tools,
     // and in agent mode their own tool calls show as rows and risky ones are approved here
     const agentProvider = AGENT_PROVIDERS.has(this.providerType ?? "");
@@ -402,7 +429,7 @@ class ReplyTurn {
     };
     // sub-chats (M21): a helper with its own context, the same model and masking, the tools that run
     // without asking (no approvals inside a helper), and a reading budget of its own
-    const SUB_TOOLS = new Set([...RETRIEVAL_TOOLS, "library_search", "web_search", "web_fetch", "calculator", "read_attachment"]);
+    const SUB_TOOLS = new Set([...RETRIEVAL_TOOLS, "library_search", "web_search", "web_fetch", "calculator", "read_attachment", "list_files", "read_file", "search_files"]);
     tools.delegate = async (task, sig) => {
       const subDefs = t.toolDefs.filter((d) => SUB_TOOLS.has(d.name) && (providers.config.toolPolicies[d.name] ?? "auto") === "auto");
       const sub: ToolTurn = {
@@ -553,7 +580,7 @@ class ReplyTurn {
             await send({ type: "tool", call: { ...skill.record } });
             if (skill.loaded) store.skillUsed(skill.loaded);
             loopMessages = [...loopMessages, { role: "assistant", content: roundText.trim() }, { role: "user", content: skill.reply }];
-            if (round + 1 >= MAX_TOOL_ROUNDS) finalRound = true;
+            if (round + 1 >= maxRounds) finalRound = true;
             continue;
           }
           held = false;
@@ -561,7 +588,7 @@ class ReplyTurn {
         }
         if (!(roundStop === "tool_use" && calls.length > 0 && !signal.aborted && !finalRound)) {
           // a steering message that came in while the model finished: the answer goes on with it
-          const late = !signal.aborted && !roundError && round + 1 < MAX_TOOL_ROUNDS + 4 ? takeSteer() : null;
+          const late = !signal.aborted && !roundError && round + 1 < maxRounds + 4 ? takeSteer() : null;
           if (late) {
             loopMessages = [...loopMessages, { role: "assistant", content: roundText }, { role: "user", content: late }];
             continueFrom = providerState; // agents continue their own session
@@ -595,8 +622,15 @@ class ReplyTurn {
         const between = takeSteer();
         if (between && results.length) results[results.length - 1] = { ...results.at(-1)!, content: `${results.at(-1)!.content}\n\n${between}` };
         loopMessages = [...loopMessages, { role: "assistant", content: roundText, toolCalls: calls, raw }, ...results];
+        // guardrails: the answer's budget (tokens, time, money); past it, one last turn to wrap up (M22)
+        const over = !finalRound && usage ? overBudget(providers.config.guardrails, { tokens: usage.inputTokens + usage.outputTokens, ms: Date.now() - started, usd: pricing ? costOf(pricing, usage) : 0 }) : null;
+        if (over) {
+          finalRound = true;
+          writer.parts.push({ type: "rule", firing: { rule: "Budget", source: "config.yaml guardrails", event: "before_tool", action: "block", detail: `Stopped working: ${over}`, conversationId: conversation.id, at: new Date().toISOString() } });
+          loopMessages = [...loopMessages, { role: "user", content: `Stop here: the budget for this answer is used up (${over}). Answer now from what you have, without calling tools, and say what's left to do.` }];
+        }
         // out of rounds: one more turn that has to answer from what it found
-        if (round + 1 >= MAX_TOOL_ROUNDS) {
+        else if (round + 1 >= maxRounds) {
           finalRound = true;
           loopMessages = [
             ...loopMessages,
