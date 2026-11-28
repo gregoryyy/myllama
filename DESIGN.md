@@ -7,8 +7,8 @@ context management. Everything runs on `localhost`; state lives in `~/.myllama/`
 Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are built, plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
-Planned next: M13–M19 (§10.1), from entity detection for masking to a knowledge graph, a research
-workspace, hooks and notebooks. The sections describe the design; *As built* notes record where the implementation chose differently or
+Built since: M13, name detection for masking. Planned: M14–M19 (§10.1) and M20–M27 (§10.3), starting
+with a modular core (§10.2), then context, research, agents and multimodal work. The sections describe the design; *As built* notes record where the implementation chose differently or
 went further. For users: the User Guide (`docs/USER_GUIDE.md`) describes what the app does and how it works; README.md
 covers setup and reference.
 
@@ -1427,6 +1427,137 @@ into the canvas from the answered tree. Clarifying questions (M14) apply per que
   unless allowed, writes only to a scratch folder), so models can execute code during an answer; and
   scheduled background scripts, which need a job scheduler (also the base for scheduled automations).
 
+### 10.2 Structure: a modular monolith
+
+Decided 2026-11-28, before the milestones below add many more features. myllama stays **one server
+process** (one user, one machine, one SQLite file: separate services would add network hops and
+split state for nothing), but its features become **modules** that plug in through one contract and
+one set of hooks. Heavy or foreign-language work runs in **supervised local services**, and outside
+code comes in through **open interfaces** only.
+
+| Layer | What | Today | After M20 |
+|---|---|---|---|
+| Feature modules | A feature declares what it adds: routes, its config.yaml section (schema), migrations, built-in tools, context parts, events, UI slots | `index.ts` (~360 lines) wires every feature by hand; 80 files in one folder | `apps/server/src/features/<name>/` with a `Feature` object each; `index.ts` loads the list; a feature can be turned off |
+| Hook bus | `before_send`, `assemble_context`, `before_tool`, `after_tool`, `after_answer`, `before_compact` | Each feature hooks in its own way (masking wraps the provider, memory is a context part, the library is a tool) | Masking, name detection, memory, the library and the context engine use the bus; M18's user rules and M22's guardrails run on it too |
+| Local services | Processes myllama starts and watches: health, capabilities, install on demand, restart | The Python worker (extraction, OCR, GLiNER), whisper.cpp, Ollama, the agent CLIs, MCP servers, each started its own way | One `Service` contract and a Services view in Settings; split the Python worker only when dependencies clash |
+| Outside code | MCP (tools, then resources and prompts), OpenAPI tools (M18), skills | MCP tools, skills | Same, wider. No third-party code inside the server: that needs a stable API and isolation |
+
+The `Feature` contract (sketch):
+
+```ts
+interface Feature {
+  id: string;                                 // "memory", "voice", "names"…
+  config?: ZodObject;                         // its config.yaml section
+  migrations?: string[];                      // its own, numbered within the feature
+  routes?(app: Hono, ctx: Ctx): void;
+  tools?(ctx: Ctx, chat: ChatScope): ToolDef[];
+  context?(ctx: Ctx, chat: ChatScope): ContextPart[];
+  hooks?: Partial<Record<HookName, Hook>>;   // ordered by priority; a hook can change, block or note
+  services?: ServiceSpec[];                   // processes it needs
+}
+```
+
+### 10.3 Planned: M20–M27
+
+Collected on 2026-11-28 (second batch). Order: **M20 first** (the structure), then M18 (its hooks
+become the bus), M21 with sub-chats, M15–M17 with **M27 as their test case**, then M22. M23–M26 fit
+anywhere.
+
+| # | Scope | Builds on | Size | Done when |
+|---|---|---|---|---|
+| M20 | Modular core: feature modules, hook bus, service supervisor (no new behaviour) | §10.2 | 3–5 days | every feature loads from `features/`; masking, memory and the library run on the hook bus; all tests pass unchanged |
+| M21 | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, §6 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
+| M22 | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
+| M23 | Annotations and marks: highlights and notes on messages, tags and colours on chats | §4.4 (stars), §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
+| M24 | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | §4.7, §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
+| M25 | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, §3.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
+| M26 | An OpenAI-compatible endpoint for other apps | §3, §6 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
+| M27 | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
+
+#### M20 Modular core
+
+Moves code without changing behaviour, feature by feature, each step with the full test suite.
+Order: the hook bus and `Feature` contract; then memory, voice, stars and search (small, self-contained);
+then masking and name detection (the `before_send` hook replaces wrapping the provider); then the
+library, skills and MCP; then research and agent mode. The `Service` contract (start, health,
+capabilities, install extras, restart with backoff, logs) takes over the Python worker first, then
+whisper.cpp and the agent CLIs. A Services view in Settings shows each one's state. The frontend
+gets matching slots (composer buttons, answer actions, settings tabs, header menus) so a feature's
+UI lives with it.
+
+#### M21 Context engine
+
+The context window becomes a **view** on a larger store, filled by policy instead of all at once.
+
+- **Kept rules.** Lines marked as rules (in AGENTS.md, a project prompt or a chat: `rule:` or a
+  pinned message) are never summarized away: compaction keeps them word for word, whatever their age,
+  overriding the keep-recent rule.
+- **Summary preferences.** Per project: what a summary must keep (decisions, numbers, open
+  questions, names), how long it may be, and which model writes it.
+- **On-demand retrieval.** Instead of pinning whole documents, the model gets handles: a file tree,
+  document outlines, `read_section(doc, heading)`, `read_pages(file, from, to)`, search tools. It
+  pulls what the current step needs. Pinning stays for what must always be there.
+- **Retrieval policy.** Per project and chat: eager (pin), lazy (handles only) or hybrid (pin small,
+  handle large), with a token budget for pulled content per turn.
+- **Retrieval trace.** Each answer shows what it pulled, in order, as a small graph (question →
+  searches → sections read → claims), next to the context meter.
+- **An outside store per chat.** Downloads, fetched pages, notes, intermediate results and
+  embeddings made on the fly live in a scratch area the model can list, search and read, but which
+  isn't in the context until read.
+- **Sub-chats.** A step can be handed to a sub-chat with its own context (a question, the handles it
+  may use, a budget); only its result comes back. Shared with M22's sub-agents.
+
+#### M22 Agent workspace and orchestration
+
+- **Workspace:** a file tree of the agent's folder and a terminal pane beside the chat (the user's
+  shell in that folder, and the agent's commands as they run).
+- **Tools and goals:** more built-in tools (fetch, file search, diff, run a test command) and a goal
+  field: "find X using these tools until Y" with a budget, the agent choosing the steps.
+- **Sub-agents:** tasks split off with their own context and tools. First case: a research sub-agent
+  reads 50 files of a data room and returns summaries (or embeddings) to the orchestrating chat.
+- **Fixed workflows:** steps written as a workflow file (inputs, steps, which model or tool, what
+  passes on), run the same way each time, with a trace of each step that can be read and re-run.
+  Explainable where an agent choosing its own steps isn't.
+- **Guardrails:** M18's hooks plus allowlists (folders, commands, hosts), budgets (tokens, time,
+  money) and required approvals, enforced on the bus for agents, workflows and chats alike.
+
+#### M23 Annotations and marks
+
+Select text in a message to highlight it and add a note; tag chats and give them a colour. Notes and
+tags are searchable (FTS, §4.5), listed on a Notes page per tag, and exportable with the chat.
+
+#### M24 Conversation mode
+
+Voice step 2 and 3 of §4.7: speech detection (Silero VAD in the worker or the browser) to know when
+you stop; answers read sentence by sentence while they stream; speaking while it answers steers or
+queues (as ⌘↵ and Enter do); a clear listening / thinking / speaking state. Better local voices
+(Kokoro in the worker) as a choice next to the system voices.
+
+#### M25 More multimodal
+
+- **GGUF from Hugging Face:** pull by `hf.co/<user>/<repo>:<quant>` through Ollama (which supports
+  it), with the vision projector for multimodal models; shown in Local models with their size and
+  capabilities.
+- **Images:** text-to-image and image-to-image through Ollama image models (flux2-klein is installed
+  here), as a tool and a composer mode; results in the chat and as canvas documents with versions.
+- **Audio:** text-to-audio (speech through Kokoro; sounds or music where a local model exists),
+  played in the answer and saved as an attachment.
+
+#### M26 OpenAI-compatible endpoint
+
+`/v1/chat/completions` and `/v1/models` on localhost, with a key per client. A client picks a model
+and optionally a project (`model: "project/<id>/claude-code:sonnet"`), so its prompt, skills,
+library and masking apply. Usage is recorded under the client's name.
+
+#### M27 Research strategy templates: a deal room
+
+A project template describes a research strategy: document types to recognize, what to extract
+(with an ontology, M16), a question tree to start from (M17), a checklist, sub-agents to run (M22) and
+a report layout. The first template is **due diligence on a deal room**: index the folder, classify
+documents (contracts, financials, corporate, HR, IP), extract parties, dates, amounts, obligations,
+change-of-control and termination clauses with page citations, fill a risk checklist, keep a Q&A log,
+and write the report into the canvas. Masking (M13) applies throughout when online models are used.
+
 ---
 
 ## 11. Open questions
@@ -1458,3 +1589,9 @@ into the canvas from the answered tree. Clarifying questions (M14) apply per que
     (as planned)?
 13. **Code that runs on this machine (M19)** — is the browser sandbox (Pyodide) enough, or should
     models run code locally from the start, accepting the sandbox work it needs?
+14. **"Find the best" (M21)** — the idea was cut off: the best model for a step, the best passages to
+    pull, the best context policy for a project, or something else?
+15. **Workflow format (M22)** — YAML steps, a small TypeScript script, or a visual editor over either?
+    Proposed: YAML that the app can also draw.
+16. **The agent's terminal (M22)** — the user's own shell, or a sandboxed one (macOS sandbox, a
+    container)? Proposed: the user's shell for the user, a sandboxed one for the agent's commands.
