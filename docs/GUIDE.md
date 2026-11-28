@@ -66,23 +66,9 @@ live.
 
 ## 2. A tour of the window
 
-```
-┌ sidebar ─────────┬─ header: title · Canvas · Mask · Agent · System prompt · Project ─┐
-│ + New chat       │                                                                 │
-│ Projects  +      │                      Your question            ✎ ⧉              │
-│   Travel Planner │                                                                 │
-│ Today            │  ▸ Thoughts                                                     │
-│   chat A         │  The answer, with sources [1][2] …                             │
-│   chat B         │  ‹ 1/2 › ⧉ ⤓ ↻ ⌄ ▣ ☆ ⑂  Claude · opus · 4.1k in · 380 out      │
-│ Yesterday …      │                                                                 │
-│                  ├─────────────────────────────────────────────────────────────────┤
-│ ☆ Starred        │ 📎  Ask anything…                                               │
-│ Library          │ [model ▾] [effort ▾] [Tools 2] [Research]            ◔ 12%  ➤ │
-│ Skills           │                                                                 │
-│ Stats            │                                                                 │
-│ Settings         │                                                                 │
-└──────────────────┴─────────────────────────────────────────────────────────────────┘
-```
+![A chat in the Lisbon trip project: the sidebar with projects and chats, the chat's header controls, an answer with numbered source chips, and the composer](images/chat.png)
+
+*A chat inside a project. Left: projects, chats and the app's pages. Top: the chat's own settings. Bottom: the composer.*
 
 - **Sidebar:** new chat, your projects (each with its chats underneath), all chats by date, and the
   app's pages: **Starred**, **Library**, **Skills**, **Stats** and **Settings**. It can be hidden.
@@ -111,6 +97,10 @@ The model picker groups models by provider, shows what each can do (images, tool
 size) and greys out providers that aren't available, with the reason ("no API key", "not logged
 in"). Local models are managed in **Settings → Local models**: see what's loaded, pull new models,
 load or unload them, and make variants (for example with a larger context).
+
+![The model picker open over a chat, listing local Ollama models with their size, context and capability icons, and unavailable providers at the bottom with the reason](images/model-picker.png)
+
+*The model picker (⌘K): models with what they can do, and providers that aren't set up, with why.*
 
 ### How the subscriptions are used
 
@@ -156,6 +146,10 @@ The ☆ under an answer bookmarks it. **Starred** in the sidebar lists every sta
 question, a few lines of the answer, and the chat it's in, newest first and searchable. Opening one
 takes you to it in its chat, switches to its version if needed, and highlights it.
 
+![The Starred page listing two starred answers with their questions, excerpts, project and chat](images/starred.png)
+
+*The Starred page.*
+
 ### What an answer tells you
 
 The stats line under an answer shows the model, tokens in and out, speed, time to the first token
@@ -168,6 +162,10 @@ and, for API models, the cost. **Click it** to see how the answer was made:
   citation check.
 
 These details are stored with each answer, so you can always tell later how a result came about.
+
+![The 'How this answer was made' popover under an answer: model Haiku 5.5, provider Claude (subscription), effort low, 200k context window, web search by the provider's own search, library off, and the token breakdown](images/answer-details.png)
+
+*Click an answer's stats line to see how it was made.*
 
 ### Chat settings in the header
 
@@ -197,6 +195,10 @@ Type these at the start of a message:
 Everything an answer may use, apart from the conversation, is switched on in the composer. The
 **Tools** button opens one menu with a switch for each; it shows how many are on.
 
+![The Tools menu open above the composer with switches for Web search, Library and Calculator, and a per-tool 'Each call: runs' setting](images/tools.png)
+
+*The Tools menu: one switch per source or tool, and whether each call runs or asks first.*
+
 ### Web search
 
 With **Web search** on, answers cite numbered sources and list them under the answer. You choose
@@ -224,6 +226,14 @@ With **Library** on in a chat, models that call tools search it themselves; othe
 passages with your message. Citations name the **file and page**, and open the text at that page.
 The Library switch belongs to the chat and is remembered; a project can turn it on for all its new
 chats.
+
+![The Library page: one indexed folder with 4 files and 5 passages, the embedding model, a search box to try, and the file list with pages, passages and the extractor used](images/library.png)
+
+*The Library page: folders, index status, a search to try, and the files.*
+
+![An answer that searched the library twice and answers from a quarterly report and meeting notes](images/library-answer.png)
+
+*An answer drawing on the library. Each search shows what it looked for and how many passages it found.*
 
 ### Files
 
@@ -267,6 +277,10 @@ every step, and can be resumed after a stop, a budget limit or a restart without
 work. You can have it pause after planning so you can edit the sub-questions first. Budgets limit
 time, sources and cost.
 
+![A deep research answer: a card saying 3 sub-questions and 41 sources were researched in 58 seconds, a short direct answer in the chat, and the full report open in the canvas](images/research.png)
+
+*Deep research: the run's card and short answer in the chat, the report in the canvas.*
+
 ### Citations and checking them
 
 Each `[n]` in an answer becomes a chip: hover for the source, click to pin it. myllama checks the
@@ -286,6 +300,11 @@ A project groups chats that share instructions, documents and defaults: a thesis
 
 - **Opening a project** shows its chats, newest first (searchable when there are many), and a line
   saying what new chats start with.
+
+![A project's page: its name and description, Settings and New chat buttons, a line saying new chats use Haiku 5.5 at low effort, and the list of its chats](images/project-chats.png)
+
+*A project opens on its chats.*
+
 - **Settings** (on the project page) holds everything else:
   - name and description;
   - the model and effort for new chats;
@@ -294,6 +313,10 @@ A project groups chats that share instructions, documents and defaults: a thesis
     and off and drag into order (a module can apply only to some models, e.g. local ones);
   - **documents** the chats can use;
   - deleting the project (its folder goes to a trash folder; its chats stay).
+
+![Project settings: model and effort for new chats, the library and masking defaults, the AGENTS.md instructions in the editor, and two prompt modules, one limited to ollama models](images/project-settings.png)
+
+*Project settings: defaults for new chats and the project's instructions, with modules you can switch and reorder.*
 
 Instructions may use `{{date}}`, `{{project.name}}` and `{{user.name}}`. HTML comments in them are
 notes for you and aren't sent. Each part shows how many tokens it costs per message.
@@ -329,6 +352,10 @@ near the compaction threshold and red when the message won't fit. Click it for t
 (instructions, documents, sources, history, with the largest turns), the model's window, the space
 kept for the answer, **View context** (the exact request), **Compact now**, and the chat's **Stats**.
 
+![The context panel: about 1,759 of 200,000 tokens used, a bar with the auto-compact threshold, and a breakdown into Claude Code's own prompt and tools, canvas instructions and history](images/context.png)
+
+*The context panel, opened from the ring in the composer.*
+
 The numbers are exact for Anthropic models (counted by the provider) and estimates for the rest,
 corrected after each answer by what the provider reported. For subscription models, the program's
 own prompt and tools show as a separate part, so your own parts aren't inflated.
@@ -348,6 +375,10 @@ When an answer's main result is a deliverable (a report, a letter, a spec, code,
 table, an SVG or a diagram), the model writes it as a **document**. It streams into the canvas next
 to the chat, and the chat gets a short note and a card. You can also open any answer or code block
 in the canvas, or start an empty document.
+
+![A packing list written as a document: the chat on the left with a short note and a document card, the canvas on the right with Preview, Edit, Split and Diff views, version v1, Save to project and Export](images/canvas.png)
+
+*A document in the canvas, next to the chat that wrote it.*
 
 - **Versions:** every change is a version. Model edits change only the parts they need to. Your own
   typing saves as one version per editing session. Step through versions, see a **Diff**, or
@@ -397,6 +428,14 @@ values back in the answer:
   checksums), optionally IP addresses, and your own patterns (e.g. a customer number). The same
   value always gets the same placeholder, however it's written.
 
+![The Mask menu in a chat's header with the Names switch (2 names from your list) and the Identifiers switch (email addresses, phone numbers, IBANs, card numbers) both on](images/mask-menu.png)
+
+*The Mask menu: a switch for names and one for identifiers.*
+
+![View context for a masked chat: the user's message is sent as 'Draft a short email to [PERSON_1] at [ORG_1] ([EMAIL_1], [PHONE_1])' and the earlier answer also uses [PERSON_1]](images/view-context.png)
+
+*View context shows what actually goes to the model. The chat shows the real names; the model sees placeholders.*
+
 Masking covers everything sent for that chat: messages, history, instructions, attachments,
 documents, library passages, tool results, summaries, deep research and citation checks. Tools on
 your machine get the real values; web searches and MCP servers get placeholders. **View context**
@@ -405,6 +444,10 @@ shows exactly what is sent. Local models always get the real text.
 A local model can **find names** in a chat, a pasted text or a document and suggest them for the
 list; you choose which to add. That text never goes online. The switches can be set per chat and as
 defaults per project.
+
+![Settings, Privacy tab: the identifier patterns with examples, a box for your own patterns and for trying a text, and the names list with other forms, kind and placeholder](images/settings-privacy.png)
+
+*Settings → Privacy: patterns, your own patterns, a box to try a text, and the names list.*
 
 Masking doesn't cover images, files an agent reads itself, or names not in your list.
 
@@ -425,6 +468,10 @@ time, the speed, and how full the context was.
   answers have no per-token cost.
 - **Budgets:** daily or monthly limits for all API use, one provider or one project. The composer
   warns before a message that would go over one, and deep research stops at a used-up budget.
+
+![The Stats page: total tokens, API cost, calls and cache hit rate; a chart of tokens per day by provider; tables by provider and by model](images/stats.png)
+
+*The Stats page.*
 
 ---
 
