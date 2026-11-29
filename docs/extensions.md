@@ -65,6 +65,8 @@ export default defineExtension({
   services: (ctx) => [],             // services listed (and restartable) in Settings → Services
   providers: (ctx) => [],            // chat provider types: { type, create(entry) }
   routes: (app, ctx) => {},          // endpoints, mounted at /api/ext/<id>
+  publicPath: "/v1",                  // optional: endpoints other programs call with their own credentials
+  publicRoutes: (app, ctx) => {},     //   (outside the launch token; the extension checks access, M26)
   stop(ctx) {},
 });
 ```
@@ -81,12 +83,13 @@ objects.
 | `chats` | the store methods extensions may use: conversations, nodes, usage, stars, annotations |
 | `db` | the database, for the extension's own tables |
 | `projects`, `documents`, `documentChanged()` | projects; canvas documents |
+| `prompts.system()` | the system prompt a chat in a project starts from (M26) |
 | `uploads.add()` | keep a file the extension made (a sound, M25); a tool returns it in `files` and the answer shows it |
 | `worker` | the Python worker: `addExtras()`, `addRuntime()` (packages for `uv run --with` and environment variables), status, voices, speech |
 | `models` | resolve a model reference, its billing, its options |
 | `search.web()` | the web search set up in Settings → Search |
 | `budgets.blocked()` | whether a budget stops a request |
-| `privacy.namesFor()` | the name map that masks a chat |
+| `privacy.namesFor()`, `privacy.forRequest()` | the name map that masks a chat, or a request outside a chat (a project's switches, M26) |
 | `provide(name, impl)` | offer a contract the core uses (today: `research`, the deep research runner) |
 
 Helpers for routes are in `@myllama/extension-api/http`: `parse(c, schema)` reads a JSON body with a
@@ -154,6 +157,7 @@ parts only** for now.
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks | Settings → Memory, a project's memory, `/remember` |
 | `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |
 | `research` | deep research | background jobs (`provide("research")`) | the Research switch, the run's card, Stop |
+| `openai` | the OpenAI-compatible API for other apps (M26) | `/v1` (`publicPath`, `publicRoutes`), apps and their keys | Settings → Other apps |
 | `notebook` | Python notebooks in the canvas (M19) | outputs per version (its own table), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view; cells run with Pyodide in a sandboxed iframe |
 | `stars` | starred answers | routes | the star button, the Starred page |
 | `voice` | dictation, read aloud, Talk, speech as a file (M25) | whisper.cpp and Kokoro services, the `text_to_speech` tool | dictation, Talk, Settings → Voice |

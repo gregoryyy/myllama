@@ -248,7 +248,7 @@ anywhere. The order since 2026-11-29 is in §5.
 | M23 ✓ | Annotations and marks: highlights and notes on messages, tags and colours on chats | DESIGN.md §4.4 (stars), DESIGN.md §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
 | M24 ✓ | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | DESIGN.md §4.7, DESIGN.md §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
 | M25 ✓ (without images) | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, DESIGN.md §3.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
-| M26 | An OpenAI-compatible endpoint for other apps | DESIGN.md §3, DESIGN.md §6 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
+| M26 ✓ | An OpenAI-compatible endpoint for other apps | DESIGN.md §3, DESIGN.md §6 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
 | M27 | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
 
 ### M20 Modular core
@@ -466,6 +466,28 @@ and optionally a project (`model: "project/<id>/claude-code:sonnet"`), so its pr
 library and masking apply. Usage is recorded under the client's name. Since this opens the API to other apps before
 the review in M28, M26 also brings M28's launch token for myllama's own frontend.
 
+*As built (2026-11-29).* An extension, `openai`, on its own branch: `GET /v1/models` and
+`POST /v1/chat/completions` (OpenAI's format, streamed or not, images as data URLs, the app's own
+tools passed through) at `publicPath: "/v1"`, a new place for endpoints other programs call, outside
+the launch token. Settings → Other apps adds an app with an optional project and shows its key once
+(only a hash is kept). A request gets the project's system prompt (`ctx.prompts.system`), its masking
+for that provider (`ctx.privacy.forRequest`), the budgets and the model's options; usage is recorded
+as kind `api` with the app's name (migration v24, `usage_events.client`) and counted per app.
+**Launch token** (core, `launchToken.ts`): kept until renewed, as you chose; `/api` needs its cookie
+(HttpOnly, SameSite=Strict, named after the server's port, a year), set by opening the link the server
+prints or `just open`; Settings → Services → *Sign other browsers out* renews it.
+**Deviations:** myllama's own tools (skills, the library) aren't offered to these requests: the
+project's prompt, masking and budgets apply, its tools don't. **Verified** on the test instance with
+the official `openai` JavaScript client (7.65) and the Claude Code extension added there (its terms
+accepted for the test, then withdrawn): `/v1/models` listed 44 models; asked to spell "Anna Schmidt"
+backwards in the Travel Planner project with masking on, Claude Haiku answered
+`]-1-_-N-O-S-R-E-P-[`: it saw only the placeholder. Both answers ended with PINEAPPLE, as that
+project's AGENTS.md asks, and a streamed answer came in 6 chunks with its usage. Both requests were
+recorded for the app (kind `api`, the project, subscription billing). Without the link the page asked
+for it; with it the token left the address bar and the cookie stayed out of page scripts; `/api`
+without it and `/v1` without a key answered 401; renewing kept this browser signed in and refused the
+old token. 12 new tests.
+
 ### M27 Research strategy templates for a deal room
 
 A project template describes a research strategy: document types to recognize, what to extract
@@ -660,7 +682,7 @@ is the documents and code analysis since v0.5.1).
 
 | Phase | Milestones | Versions |
 |---|---|---|
-| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint | v0.6.0–v0.6.5 |
+| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |

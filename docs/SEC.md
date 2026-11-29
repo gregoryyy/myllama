@@ -30,6 +30,8 @@ document; the review is still to be done (last section).
 
 1. **Browser ↔ server.** Other web pages open in the same browser can send requests to
    `127.0.0.1:7331`.
+1a. **Other programs ↔ server.** Any program on this computer can reach `127.0.0.1:7331`: myllama's
+   own API (`/api`) and the OpenAI-compatible API for other apps (`/v1`, M26).
 2. **Server ↔ online providers.** Chat content leaves the machine.
 3. **Model output ↔ tools.** A model, possibly steered by injected text, asks to fetch pages, read
    files, run commands or call MCP and API tools.
@@ -44,6 +46,8 @@ document; the review is still to be done (last section).
 | Threat | Designed protection | Where |
 |---|---|---|
 | A web page calls the local API (cross-site requests, DNS rebinding) | loopback-only binding; requests with a non-local `Host` or a foreign `Origin` are refused | ARCH.md §4 (`security.ts`) |
+| Another program on this computer uses myllama's own API | the launch token (M26): `/api` answers only a browser that opened myllama from its link (an HttpOnly, SameSite=Strict cookie per port) or a request with the token; the token file is readable only by its owner and can be renewed | ARCH.md §4 (`launchToken.ts`) |
+| An app given access to `/v1` does more than chat | `/v1` has only models and chat completions, each app needs its own key (kept as a hash, removable at once), requests get the project's masking and the budgets, usage is counted per app | DESIGN.md §3.7 |
 | API keys leak to the browser or into files | keys stay in the Keychain; the browser never receives them after saving; files hold references | ARCH.md §3.2 |
 | Chat content reveals people and identifiers to online providers | masking of listed and detected names, and of identifiers by pattern, with placeholders restored in answers | DESIGN.md §5.5a |
 | Page fetching reaches internal services (SSRF) | `web_fetch` allows public http(s) addresses only, re-checks redirects, limits size and time | DESIGN.md §5.2 |
@@ -58,8 +62,9 @@ document; the review is still to be done (last section).
 
 From the design documents, without a code review:
 
-- **No per-launch token** for the API; protection relies on the loopback binding and the Host and
-  Origin checks.
+- **A program running as the same user can read the launch token file** (`~/.myllama/data/launch-token`,
+  mode 600) and so use `/api`; the token keeps out other users' programs, programs that only reach the
+  port, and pages in the browser.
 - **Files an agent reads itself are not masked** (Claude Code, Codex and Vibe read files directly).
 - **Codex and Vibe can't ask before each command** in agent mode; their sandboxes are the limit.
 - **MCP servers and rule commands run with the user's rights**; myllama doesn't sandbox them.

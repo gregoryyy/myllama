@@ -12,7 +12,9 @@ export type UsageKind =
   | "editor"
   | "embedding"
   | "rerank"
-  | "citation_check";
+  | "citation_check"
+  /** a request from another app through the OpenAI-compatible endpoint (M26) */
+  | "api";
 
 export type Billing = "api" | "subscription" | "local";
 
@@ -41,6 +43,8 @@ export interface UsageEvent {
   estimated: boolean;
   /** context composition at send (tokens per segment kind), for the growth chart */
   segments?: Partial<Record<ContextSegmentKind, number>> | null;
+  /** the app that made the request through the OpenAI-compatible endpoint (M26) */
+  client?: string | null;
 }
 
 // ---------- context assembly and meter (DESIGN.md §6.1, §6.2) ----------

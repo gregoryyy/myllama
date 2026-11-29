@@ -34,7 +34,7 @@ The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SD
 
 ## What it does
 
-**Status: milestones M1–M14, M18, M19 (v1), M20–M25 (M25 without images), M34 and M35 in [ROAD.md](docs/ROAD.md) are built; M15–M17, the rest of M19, M26–M33 and M36 are planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M14, M18, M19 (v1), M20–M26 (M25 without images), M34 and M35 in [ROAD.md](docs/ROAD.md) are built; M15–M17, the rest of M19, M27–M33 and M36 are planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -83,7 +83,13 @@ lists them. Each Node task is also a pnpm script, so `pnpm install`, `pnpm dev`,
 ```bash
 just setup      # checks Node and pnpm, installs, lists the optional tools found
 just dev        # server on 127.0.0.1:7331, UI on http://127.0.0.1:5173 (data in ~/.myllama)
+just open       # opens myllama with its link (needed once per browser)
 ```
+
+myllama answers only browsers that opened it from its link, which the server prints when it starts
+and `just open` opens; after that the browser stays signed in, and bookmarks work. Settings → Services
+→ *Sign other browsers out* makes a new link. This keeps other programs on the computer off
+myllama's own API (`security.launchToken: false` in config.yaml turns it off).
 
 or build once and serve everything from the server:
 
@@ -652,6 +658,14 @@ text file in it is read where it is, nothing is copied, using the same extractio
   the file's text at that page. **Show in Finder** opens the file itself.
 - **Without an embedding model:** search is by keywords only. Pull one in Settings → Local models.
 
+## Other apps (OpenAI-compatible API)
+
+Editors and scripts on this computer can use myllama's models through an OpenAI-compatible API at
+`http://localhost:7331/v1`. Add the app in **Settings → Other apps** (a name, optionally a project) and
+copy its key, shown once; in the app, set the OpenAI base URL to that address and the API key to the
+key. Model ids are myllama's (`GET /v1/models`: `ollama:llama3.2:3b`, `claude-code:sonnet`…). Requests
+get the project's prompt and masking and the budgets; what each app used shows there and in Stats.
+
 ## Local models (Ollama)
 
 **Settings → Local models** does what you'd otherwise do with the `ollama` CLI:
@@ -845,12 +859,12 @@ on the next reload. Turning one on that didn't start with myllama needs a restar
 
 ## Roadmap
 
-Built: M1–M14, M18, M19 (v1), M20–M25 (without images), M34 and M35. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases,
+Built: M1–M14, M18, M19 (v1), M20–M26 (M25 without images), M34 and M35. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases,
 each milestone released as its own version:
 
 1. **v0.6:** the extensions (M34), the subscription providers as extensions (M35), clarifying
-   questions for deep research (M14), a notebook canvas (M19, v1) and GGUF models from Hugging Face
-   with speech as audio files (M25), all built; an OpenAI-compatible endpoint (M26).
+   questions for deep research (M14), a notebook canvas (M19, v1), GGUF models from Hugging Face
+   with speech as audio files (M25) and an OpenAI-compatible endpoint for other apps (M26), all built.
 2. **v0.7, research and knowledge:** entities and relations with a graph view (M15), ontologies and
    Obsidian (M16), a research workspace of questions (M17), and a due-diligence template for a deal
    room as their test case (M27).

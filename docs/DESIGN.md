@@ -9,10 +9,10 @@ A local, single-user chat app that keeps the clean feel of the Ollama chat windo
 multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG) and explicit
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
-Status: implemented, revised 2026-11-29. Built: M1–M14, M18, M19 (v1), M20–M25 (M25 without images), M34 and M35 (ROAD.md §1), plus privacy
+Status: implemented, revised 2026-11-29. Built: M1–M14, M18, M19 (v1), M20–M26 (M25 without images), M34 and M35 (ROAD.md §1), plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 later changes listed in ROAD.md §1, such as per-chat library, answer details and starred answers.
-Planned: M15–M17, M19 later steps (ROAD.md §2), M26–M27 (ROAD.md §3) and M28–M33 and M36 (ROAD.md §4),
+Planned: M15–M17, M19 later steps (ROAD.md §2), M27 (ROAD.md §3) and M28–M33 and M36 (ROAD.md §4),
 in the order of ROAD.md §5. For users: the
 [User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
@@ -236,6 +236,26 @@ restart) and Codex chat, follow-up, retry and agent edits.
 **Terms caveat:** driving your own subscription from a personal local tool is a different case from
 shipping a product that offers others a claude.ai / ChatGPT login. Check the current Anthropic and
 OpenAI consumer terms before relying on this; the providers are off by default and enabled per-user.
+
+### 3.7 OpenAI-compatible endpoint for other apps (M26)
+
+The `openai` extension serves `GET /v1/models` and `POST /v1/chat/completions` in OpenAI's format at
+`http://localhost:<port>/v1`, so an editor or a script uses myllama's models with its own key.
+
+- **Apps and keys:** Settings → Other apps adds an app (a name, optionally a project) and shows its key
+  (`mlk-…`) once; only its hash is kept. Removing the app stops the key at once.
+- **A request** names a model by its myllama reference (`ollama:llama3.2:3b`, `claude-code:sonnet`), or
+  `project/<id>/<ref>` for another project than the app's. It gets the project's system prompt
+  (AGENTS.md and the project's prompt, before the app's own system message), the project's masking for
+  that provider (placeholders out, real names back), the budgets (a used-up one answers 429), the
+  model's options from models.yaml, and `temperature`, `max_tokens`, `reasoning_effort`. Images come as
+  data URLs; the app's own tools pass through and come back as `tool_calls`. `stream: true` answers
+  with SSE chunks and `[DONE]`, with usage at the end when `stream_options.include_usage` is set.
+- **Usage** is recorded as kind `api` with the app's name (`usage_events.client`, migration v24) and
+  counted per app in Settings → Other apps.
+
+*Not built:* myllama's own tools for these requests (skills, the library, web search), the Responses
+API, embeddings.
 
 ### 3.6 Effort / thinking mapping
 

@@ -94,6 +94,8 @@ export function ServicesTab() {
         </div>
       </section>
 
+      <BrowserAccess />
+
       <section className="flex flex-col gap-2">
         <h2 className="font-medium">Features</h2>
         <p className="text-sm text-neutral-500">
@@ -152,5 +154,31 @@ export function ServicesTab() {
         </div>
       </section>
     </div>
+  );
+}
+
+/** The launch token (M26): which browsers may use myllama, and renewing the link. */
+function BrowserAccess() {
+  const session = useQuery({ queryKey: ["session"], queryFn: api.session });
+  const [note, setNote] = useState<string | null>(null);
+  if (!session.data?.tokenRequired) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="font-medium">Browsers</h2>
+      <p className="text-sm text-neutral-500">
+        myllama answers only browsers that opened it from its link (<code>just open</code>), so other programs on this computer can't use its API. Other apps use the
+        OpenAI-compatible API with a key of their own.
+      </p>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          onClick={() => void api.rotateSession().then(() => setNote("Done: this browser stays signed in; other browsers need the new link from `just open`."), (e: Error) => setNote(e.message))}
+        >
+          Sign other browsers out
+        </button>
+        {note && <span className="text-xs text-neutral-500">{note}</span>}
+      </div>
+    </section>
   );
 }

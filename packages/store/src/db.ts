@@ -606,6 +606,7 @@ export class Store {
         e.estimated ? 1 : 0,
       );
     if (e.segments) this.db.prepare("UPDATE usage_events SET segments = ? WHERE rowid = last_insert_rowid()").run(JSON.stringify(e.segments));
+    if (e.client) this.db.prepare("UPDATE usage_events SET client = ? WHERE rowid = last_insert_rowid()").run(e.client);
   }
 
   /** Price API calls recorded before a price was known (rows that already have a cost keep it). */

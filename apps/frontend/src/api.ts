@@ -103,6 +103,9 @@ export const api = {
   services: () => request<ServiceInfo[]>("/api/services"),
   restartService: (id: string) => request<ServiceInfo[]>(`/api/services/${encodeURIComponent(id)}/restart`, { method: "POST" }),
   features: () => request<FeatureInfo[]>("/api/features"),
+  /** a new launch token: this browser stays signed in, the others need the new link (M26) */
+  rotateSession: () => request<{ signedIn: true }>("/api/session/rotate", { method: "POST" }),
+  session: () => request<{ signedIn: true; tokenRequired: boolean }>("/api/session"),
   /** a message for an answer that is still running (steering) */
   steer: (nodeId: string, text: string) =>
     request<{ ok: true; to: "answer" | "research" }>(`/api/nodes/${nodeId}/steer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }),

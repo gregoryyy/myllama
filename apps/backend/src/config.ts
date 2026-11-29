@@ -134,6 +134,15 @@ export const ConfigSchema = z.looseObject({
     })
     .prefault({})
     .meta({ title: "Features" }),
+  security: z
+    .looseObject({
+      launchToken: z
+        .boolean()
+        .default(true)
+        .meta({ title: "Launch token", description: "myllama's own API answers only browsers that opened myllama from its link (`just open`). Turn off only if something else on this computer needs /api." }),
+    })
+    .prefault({})
+    .meta({ title: "Security" }),
   guardrails: z
     .looseObject({
       folders: z.array(z.string()).default([]).meta({ title: "Extra folders", description: "Folders agents may use besides a chat's working folder." }),
@@ -289,6 +298,8 @@ export interface AppConfig {
   guardrails: Guardrails;
   /** optional features left out (config.yaml features.disabled) */
   disabledFeatures: string[];
+  /** /api needs the launch token (M26; config.yaml security.launchToken, MYLLAMA_LAUNCH_TOKEN=off) */
+  launchToken: boolean;
   /** finding names to mask that aren't on the list */
   nameDetection: { setting: "auto" | "worker" | "model" | "off"; model: string | null; places: boolean };
   budgets: Budget[];
@@ -361,6 +372,7 @@ function derive(
     memoryEnabled: cfg.memory.enabled !== false,
     voice: { model: cfg.voice.model?.trim() || null, language: cfg.voice.language.trim() || "auto" },
     disabledFeatures: cfg.features.disabled,
+    launchToken: process.env.MYLLAMA_LAUNCH_TOKEN === "off" ? false : cfg.security.launchToken,
     guardrails: { folders: cfg.guardrails.folders, commands: { allow: cfg.guardrails.commands.allow, deny: cfg.guardrails.commands.deny }, hosts: { allow: cfg.guardrails.hosts.allow, deny: cfg.guardrails.hosts.deny }, budget: { ...cfg.guardrails.budget } },
     nameDetection: { setting: cfg.privacy.detectNames, model: cfg.privacy.detectModel?.trim() || null, places: cfg.privacy.detectPlaces },
     budgets: cfg.budgets,
