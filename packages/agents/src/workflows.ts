@@ -22,7 +22,7 @@ import { join } from "node:path";
 import type { WorkflowInfo } from "@myllama/core";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { HOME } from "./config.ts";
+import { HOME } from "@myllama/common/paths";
 
 export const WORKFLOWS_DIR = join(HOME, "workflows");
 const NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;

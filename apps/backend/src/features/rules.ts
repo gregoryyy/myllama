@@ -5,7 +5,7 @@ import { activePath, nodeText, type ChatMessage, type Conversation, type RuleFir
 import { broadcast } from "../events.ts";
 import type { Feature, Kernel } from "../kernel/feature.ts";
 import { PROJECTS_DIR } from "../projects.ts";
-import { rewrite, rewriteDeep, Rules, runCommand, textMatches, type Rule, type RuleEvent } from "../rules.ts";
+import { rewrite, rewriteDeep, Rules, runCommand, textMatches, type Rule, type RuleEvent } from "@myllama/agents/rules";
 
 /** Skills loaded in a chat: asked for with `/skill name`, or loaded by the model (load_skill). */
 export function loadedSkills(k: Pick<Kernel, "store">, conv: Conversation): string[] {

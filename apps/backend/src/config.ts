@@ -4,7 +4,7 @@
 //   validates the result, then writes atomically. Invalid files never take effect: the last good
 //   config stays in use and the error is reported.
 // - A directory watcher reloads on external edits and emits "change".
-import type { Guardrails } from "./guardrails.ts";
+import type { Guardrails } from "@myllama/agents/guardrails";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { join } from "node:path";

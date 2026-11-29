@@ -21,7 +21,7 @@ import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
 import { Stats } from "./stats.ts";
 import { Scratch } from "@myllama/retrieval/scratch";
-import { Workflows } from "./workflows.ts";
+import { Workflows } from "@myllama/agents/workflows";
 import { Uploads } from "./uploads.ts";
 import { Worker } from "./worker.ts";
 

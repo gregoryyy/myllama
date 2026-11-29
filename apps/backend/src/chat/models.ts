@@ -2,7 +2,7 @@
 import { clampEffort, parseModelRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
 import type { HookBus } from "../kernel/hooks.ts";
 import type { Scratch } from "@myllama/retrieval/scratch";
-import type { Workflows } from "../workflows.ts";
+import type { Workflows } from "@myllama/agents/workflows";
 import type { SearchSettings } from "@myllama/search";
 import type { ContextService } from "../context.ts";
 import type { Store } from "@myllama/store/db";

@@ -6,7 +6,7 @@ import type { CanvasWriter } from "../canvasWriter.ts";
 import { fetchPageText } from "@myllama/research/pages";
 import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
 import { builtIns, findTool, requestApproval } from "@myllama/tools/tools";
-import { checkCall } from "../guardrails.ts";
+import { checkCall } from "@myllama/agents/guardrails";
 import type { RetrievalScope } from "@myllama/tools/retrieval";
 import type { ChatCtx, ResolvedModel } from "./models.ts";
 

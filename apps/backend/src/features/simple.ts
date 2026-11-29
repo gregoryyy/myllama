@@ -13,9 +13,9 @@ import { mountStarRoutes } from "../starRoutes.ts";
 import { mountStatsRoutes } from "../statsRoutes.ts";
 import { mountUploadRoutes } from "../uploadRoutes.ts";
 import { KOKORO_DIR, kokoroFiles, mountVoiceRoutes, Voice, type Speaker } from "../voice.ts";
-import { inside, runShell, walk, workspaceTools } from "../workspace.ts";
+import { inside, runShell, walk, workspaceTools } from "@myllama/agents/workspace";
 import { readFileSync, realpathSync } from "node:fs";
-import { checkCall } from "../guardrails.ts";
+import { checkCall } from "@myllama/agents/guardrails";
 import type { RuleFiring } from "@myllama/core";
 
 export const settingsFeature: Feature = {

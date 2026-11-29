@@ -44,8 +44,8 @@ import { activeSearchProvider } from "../search.ts";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent } from "../usage.ts";
 import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, resolveModel, type ChatCtx, type ResolvedModel } from "./models.ts";
-import { WORKSPACE_TOOLS } from "../workspace.ts";
-import { goalNote, overBudget, parseGoal } from "../guardrails.ts";
+import { WORKSPACE_TOOLS } from "@myllama/agents/workspace";
+import { goalNote, overBudget, parseGoal } from "@myllama/agents/guardrails";
 import { costOf } from "../pricing.ts";
 import { presearch, type SourcesPart } from "./presearch.ts";
 import { answerSkillRequest } from "./skillRequests.ts";
@@ -55,7 +55,7 @@ import { docSource, RETRIEVAL_TOOLS, type RetrievalScope } from "@myllama/tools/
 import { pool, runSubchat } from "./subchat.ts";
 import { builtIns } from "@myllama/tools/tools";
 import { RoundLoop, type RoundsInput, type RoundsResult } from "./roundLoop.ts";
-import { lines, parseInvocation, render, renderDeep, type StepOutput, type Workflow } from "../workflows.ts";
+import { lines, parseInvocation, render, renderDeep, type StepOutput, type Workflow } from "@myllama/agents/workflows";
 
 export interface ReplyArgs {
   conversation: Conversation;
