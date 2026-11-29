@@ -37,8 +37,12 @@ typecheck:
 metrics:
     pnpm -s metrics
 
-# Everything to run before a commit: types, tests (including the metrics limits)
-check: typecheck test
+# Everything to run before a commit: types, tests (including the metrics limits), the docs' wording
+check: typecheck test unslop
+
+# Headings and stock phrases of generated text in the docs (.claude/skills/unslop/SKILL.md)
+unslop *FILES:
+    @cd "{{justfile_directory()}}" && node utils/unslop.mjs {{FILES}}
 
 # --- Instances --------------------------------------------------------------------------------------
 # A separate myllama with its own data folder, so testing never touches ~/.myllama. The server port

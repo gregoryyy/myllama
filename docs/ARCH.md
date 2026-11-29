@@ -1,4 +1,4 @@
-# ARCH: how myllama is built
+# Architecture of myllama
 
 The architecture: the stack, the apps and packages and what may depend on what, the structure
 decision behind them, configuration files and the server's API. [DESIGN.md](DESIGN.md) describes
@@ -29,20 +29,16 @@ flowchart LR
   end
 
   subgraph Providers
-    Ollama[(Ollama :11434)]
-    Anth[Anthropic Messages API]
-    OAI[OpenAI Responses / Chat API]
-    Mis[Mistral API]
-    CC[Claude Code via Agent SDK]
-    Cx[Codex via Codex SDK]
-    Vb[Mistral Vibe CLI]
+    Local[(Local: Ollama)]
+    APIs[APIs: Anthropic, OpenAI, Mistral, OpenAI-compatible]
+    Subs[Subscriptions on this machine: Claude Code, Codex, Vibe]
   end
 
   subgraph Py["py-worker (Python, optional)"]
-    Extract[Extraction: PDF / Office / HTML / OCR]
+    Extract[Extraction, OCR, name detection, voices]
   end
 
-  DB[(SQLite: myllama.db\n+ FTS5 + sqlite-vec)]
+  DB[(SQLite: myllama.db, FTS5, sqlite-vec)]
   FS[[~/.myllama/ files]]
   Lib[[Library folder]]
 
@@ -150,7 +146,7 @@ composes hooks (`useChatStream`, `useModelChoice`, `useToolChoices`, `useChatSet
 
 ---
 
-## 2. Structure: a modular monolith
+## 2. The modular monolith
 
 Decided 2026-11-28. myllama is **one server process** (one user, one machine, one SQLite file:
 separate services would add network hops and split state for nothing), but its features are

@@ -1,4 +1,4 @@
-# Myllama: Code Metrics
+# Code metrics
 
 Static metrics of the codebase, measured by `pnpm metrics` (`utils/code-metrics.mjs`), comparing
 **v0.4.5** (before the restructure) with **v0.5.1** (after it). The script parses every source file

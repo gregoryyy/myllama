@@ -92,7 +92,8 @@ just start      # http://127.0.0.1:7331
 
 | Command | What it does |
 |---|---|
-| `just check` | type check and tests, including the code-metrics limits; run it before a commit |
+| `just check` | type check, tests (including the code-metrics limits) and `just unslop`; run it before a commit |
+| `just unslop [FILES]` | flag slop in the docs: "label: tagline" headings and stock phrases (rules in `.claude/skills/unslop/SKILL.md`) |
 | `just test [FILES]` | the tests, or only some, e.g. `just test apps/backend/src/voice.test.ts` |
 | `just typecheck` | type check every package |
 | `just metrics` | complexity, sizes, package dependencies and import cycles ([docs/code-metrics.md](docs/code-metrics.md)) |
@@ -566,7 +567,7 @@ mcpServers:
   `mcp__server__tool` and **ask first** by default; change that per server or per tool in Settings →
   MCP. Text results go to the model; images and audio are only described.
 
-## Privacy: pseudonymized names and identifiers
+## Pseudonymized names and identifiers
 
 Names you list, and identifiers such as email addresses and phone numbers, are replaced by
 placeholders before a chat's text goes to an online model, and turned back in the answer. The

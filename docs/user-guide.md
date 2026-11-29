@@ -21,7 +21,7 @@ and the full list of settings, see the [README](../README.md); for the technical
 4. [Chatting](#4-chatting)
 5. [What an answer can draw on](#5-what-an-answer-can-draw-on)
 6. [Projects](#6-projects)
-7. [Context: what the model sees](#7-context-what-the-model-sees)
+7. [What the model sees](#7-what-the-model-sees)
 8. [Documents and the canvas](#8-documents-and-the-canvas)
 9. [Agent mode](#9-agent-mode)
 10. [Privacy and masking](#10-privacy-and-masking)
@@ -140,7 +140,7 @@ A conversation is a tree, not a list. That is what makes these safe to use:
 - **Branch** (⑂): opens a new chat that continues from that answer. The history is shared, not
   copied; deleting the original only hides it until no branch needs it.
 
-### Writing while an answer runs: queue or steer
+### Queue or steer while an answer runs
 
 You don't have to wait for a long answer (an agent at work, a research run) to finish before writing
 the next thing. Type in the composer while it runs:
@@ -482,7 +482,7 @@ notes for you and aren't sent. Each part shows how many tokens it costs per mess
 
 ---
 
-## 7. Context: what the model sees
+## 7. What the model sees
 
 ### The order
 

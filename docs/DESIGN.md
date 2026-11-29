@@ -1,4 +1,4 @@
-# DESIGN: how myllama's capabilities work
+# Design of myllama's capabilities
 
 What each capability does, how it behaves and how it is built, one section per area (providers,
 chat, search and research, library, tools, privacy, context, documents). The architecture is in
@@ -163,7 +163,7 @@ Official `@mistralai/mistralai` SDK, Chat Completions, streaming (`mistral.ts`; 
 - Tested against a fake server (request shape, thinking/tool-call streaming, alias folding, the
   effort retry, a rejected key); not yet against the live API.
 
-### 3.5 Subscriptions: Claude Code, Codex and Mistral Vibe on this machine
+### 3.5 Claude Code, Codex and Mistral Vibe subscriptions
 
 These reuse the user's own logged-in CLI, so usage counts against their subscription instead of
 API billing. They are **agents**, not plain completion endpoints, which changes a few things.
@@ -636,7 +636,7 @@ online model is chosen and something would be replaced.
 
 *Not covered:* images, and files an agent (Claude Code, Codex, Vibe) reads itself.
 
-### 5.6 Model behavior policy: routing and source verification
+### 5.6 Routing and source verification
 
 There is no behavior policy file and no router. The composer's switches decide what an answer may
 draw on (web search, library, tools, research), and each answer records them (§5.4 "Answer details").
@@ -723,7 +723,7 @@ Each segment is tagged with its source so the meter and "View context" can show 
   use it, since `inputTokens` sums every call of an agent run or tool loop; agent mode calibrates
   under `<ref>#agent`. Migration v13 cleared the Claude Code / Codex calibrations learned before.
 
-### 6.3 Projects: modular prompts
+### 6.3 Projects and modular prompts
 
 A project is a folder:
 

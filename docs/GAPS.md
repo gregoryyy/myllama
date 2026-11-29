@@ -1,4 +1,4 @@
-# GAPS: design questions
+# Design questions
 
 Design questions for myllama, with their answers, the assumptions behind each answer, and comments.
 Open questions are the gaps still to close; answered ones stay here so the reasoning can be found
@@ -21,21 +21,21 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 | G9 | Knowledge graph scope | proposed |
 | G10 | Entity types | open |
 | G11 | What "perform graph" means | open |
-| G12 | LLMWiki: a tool or a pattern | proposed |
+| G12 | LLMWiki as a tool or a pattern | proposed |
 | G13 | Code that runs on this machine | open |
 | G14 | "Find the best" in context management | open |
 | G15 | Workflow format | answered |
 | G16 | The agent's terminal | proposed |
-| G17 | Code structure: services, plugins or a modular monolith | answered |
+| G17 | Services, plugins or a modular monolith | answered |
 | G18 | Folder and package layout | answered |
 | G19 | What stays in the backend | answered |
 | G20 | Dependencies and the lockfile's size | answered |
-| G21 | Masking: the list or detection | answered |
+| G21 | Masking by list or by detection | answered |
 | G22 | Name detection engine and thresholds | answered |
-| G23 | Voice: local, or cloud speech APIs | answered |
+| G23 | Local voice or cloud speech APIs | answered |
 | G24 | Version numbers | answered |
 | G25 | Document names | answered |
-| G26 | Task runner: pnpm scripts or just | answered |
+| G26 | pnpm scripts or just | answered |
 | G27 | Code-metric limits | answered |
 | G28 | Measuring development time | open |
 
@@ -115,7 +115,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 - **Status:** open
 - **Comments:** the plan has queries and answering from the graph; algorithms would come later.
 
-### G12 LLMWiki: a tool or a pattern
+### G12 LLMWiki as a tool or a pattern
 - **Question:** Integrate a specific tool, or build the pattern of a wiki the model keeps up to date?
 - **Status:** proposed
 - **Answer proposed:** the pattern: one Markdown page per important entity, versioned like canvas
@@ -149,7 +149,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 
 ## Architecture and code
 
-### G17 Code structure: services, plugins or a modular monolith
+### G17 Services, plugins or a modular monolith
 - **Question:** Split myllama into services, add a plugin system, or keep one server with modules?
 - **Status:** answered (2026-11-28, M20)
 - **Answer:** a modular monolith: one server process; features as modules on one hook bus; heavy or
@@ -192,7 +192,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
   (11 entries, only for drawing PDF pages), `pnpm dedupe`, and loading Mermaid and Shiki's grammars
   only when a chat needs them (smaller bundle, same lockfile).
 
-### G21 Masking: the list or detection
+### G21 Masking by list or by detection
 - **Question:** Do names have to be listed to be masked?
 - **Status:** answered (2026-11-28, M13)
 - **Answer:** no: names found by detection are masked too, with a lasting placeholder and a notice
@@ -208,7 +208,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 - **Comments:** small chat models (3B) took capitalized German nouns for names and followed
   instructions inside the text; revisit thresholds with more languages.
 
-### G23 Voice: local, or cloud speech APIs
+### G23 Local voice or cloud speech APIs
 - **Question:** Use cloud speech-to-speech APIs (OpenAI Realtime and the like) for voice?
 - **Status:** answered (2026-11-28, M24 built on it)
 - **Answer:** no: dictation with whisper.cpp, reading aloud with system voices or Kokoro, all local.
@@ -233,7 +233,7 @@ The process these answers belong to is described in [SDLC.md](SDLC.md).
   documents that keep changing during development are upper case (`IDEA.md`, `SDLC.md`, `ARCH.md`, `DESIGN.md`, `ROAD.md`, `RELEASE.md`,
   `GAPS.md`), as is `README.md`.
 
-### G26 Task runner: pnpm scripts or just
+### G26 pnpm scripts or just
 - **Question:** Replace pnpm scripts with a justfile?
 - **Status:** answered (2026-11-29)
 - **Answer:** both: pnpm scripts for Node tasks (dev, test, typecheck, metrics), a justfile for

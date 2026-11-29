@@ -1,4 +1,4 @@
-# SDLC: how myllama is built
+# How myllama is developed
 
 How changes to myllama are made, checked, recorded and released. This is the process as it actually
 runs, not an ideal. Its purpose is in [IDEA.md](IDEA.md): find the most reliable way to build software
@@ -71,7 +71,8 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
 | [user-guide.md](user-guide.md) | the app for its users, with screenshots | the UI or behaviour changes |
 | [code-metrics.md](code-metrics.md) | the code's measured state, compared between versions | the structure changes |
 
-Documents that keep changing during development are upper case; documents with a fixed role are
+Documents follow the writing rules of the `unslop` skill (`.claude/skills/unslop/SKILL.md`,
+checked by `just unslop`). Documents that keep changing during development are upper case; documents with a fixed role are
 lower case (GAPS.md G25). Code comments refer to sections as `DESIGN.md §6.2` or `ARCH.md §2`, so
 section numbers stay stable.
 

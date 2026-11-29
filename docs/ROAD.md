@@ -1,4 +1,4 @@
-# ROAD: what is built and what comes next
+# Roadmap
 
 The milestones: those built (their story is in [RELEASE.md](RELEASE.md), their design in
 [DESIGN.md](DESIGN.md)) and those planned, with scope, size and when each is done. Open design
@@ -396,7 +396,7 @@ speakers in the room (echo).
 and optionally a project (`model: "project/<id>/claude-code:sonnet"`), so its prompt, skills,
 library and masking apply. Usage is recorded under the client's name.
 
-### M27 Research strategy templates: a deal room
+### M27 Research strategy templates for a deal room
 
 A project template describes a research strategy: document types to recognize, what to extract
 (with an ontology, M16), a question tree to start from (M17), a checklist, sub-agents to run (M22) and

@@ -1,10 +1,10 @@
-# IDEA: what myllama is for
+# Idea and purpose of myllama
 
 myllama has two ideas behind it: a product idea (the app itself) and a process idea (how it was built,
 and what that is meant to show). The [README](../README.md) states the goals in short; this page
 explains them.
 
-## The product: one window for every model, with the user in control
+## The product
 
 myllama is a local chat app. It puts every model one person uses in one window: local models through
 Ollama, the Claude, ChatGPT/Codex and Mistral plans they already pay for (through Claude Code, the
@@ -30,7 +30,7 @@ than automatic and hidden:
 How the process runs day to day is in [SDLC.md](SDLC.md). The [user guide](user-guide.md) describes the app for its users; [DESIGN.md](DESIGN.md) describes how
 it is built.
 
-## The process: building software with a minimum of human input
+## The process
 
 myllama is also an experiment in how software gets built. Its **general goal** is to find the most
 reliable way to build software that needs a minimum of human input for a maximum of control. The

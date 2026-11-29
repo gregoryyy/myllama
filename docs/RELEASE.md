@@ -1,4 +1,4 @@
-# Myllama: Release Notes
+# Release notes
 
 One entry per tagged version, newest first. Each lists what's new, where the build departed from the
 plan in [ROAD.md](ROAD.md) and [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
@@ -43,11 +43,11 @@ their own changes.
 
 ---
 
-## v0.5.0 — Packages: apps/backend, apps/frontend and the server's parts
+## v0.5.0 — Packages for the backend and frontend and the server's parts
 
 **Timestamp** 20261129 13:52 on Day 3
 
-### The v0.5 line: a structure the next milestones build on
+### The v0.5 line
 
 v0.5 turns the server's 61-file folder into packages with declared, acyclic dependencies, gives the
 frontend feature folders, and splits the three largest files. Nothing a user sees changes; what
@@ -104,7 +104,7 @@ backend.
 
 ---
 
-## v0.4.5 — Codebase: complexity hotspots split up
+## v0.4.5 — Complexity hotspots split up
 
 **Timestamp** 20261129 13:12 on Day 3
 
@@ -176,7 +176,7 @@ backend.
   changes, and React's DOM is left alone.
 
 **Insights**
-- Anchoring on text rather than layout was the decision that made highlights robust; everything
+- Anchoring on text rather than layout was the decision that kept highlights in place across re-renders; everything
   else followed from it.
 
 ---
@@ -249,7 +249,7 @@ backend.
 
 **Timestamp** 20261128 18:27 on Day 2
 
-### The v0.4 line: from features to a platform
+### The v0.4 line
 
 v0.4 turns myllama from a growing list of features into a structure later work plugs into, and
 then uses that structure for the three biggest pieces since the first release: rules (M18), a
@@ -339,7 +339,7 @@ open interfaces: MCP, OpenAPI tools (M18) and skills.
 
 **Timestamp** 20261128 17:32 on Day 2
 
-### The v0.3 line: privacy that doesn't depend on a list, and everyday features
+### The v0.3 line
 
 v0.3 closes the main weakness of masking (names had to be listed in advance) and adds the
 everyday features users of other chat apps expect: memory, search across chats, comparing models
@@ -407,7 +407,7 @@ the full list with a switch for each.
 
 ---
 
-## v0.2.6 — After M12: privacy, Mistral, refactor, guide
+## v0.2.6 — Privacy, Mistral, refactor and the guide after M12
 
 **Timestamp** 20261128 10:10 on Day 2
 
@@ -539,7 +539,7 @@ the full list with a switch for each.
 
 **Timestamp** 20261128 01:08 on Day 2
 
-### The v0.2 line: tools, knowledge and agents
+### The v0.2 line
 
 v0.2 is the largest line: it turns a chat client into a working environment. It adds files and a
 tool runtime (M8), a searchable library with page citations (M9), skills and MCP (M10), Claude Code
@@ -622,7 +622,7 @@ Guide.
 
 **Timestamp** 20261127 23:48 on Day 1
 
-### The v0.1 line: structure for real work
+### The v0.1 line
 
 v0.1 adds what turns single chats into ongoing work: an editor, projects with modular prompts, a
 context meter and compaction (M4), a canvas for documents and project documents (M5), and an
