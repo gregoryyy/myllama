@@ -223,7 +223,8 @@ The process these answers belong to is described in [SDLC.md](SDLC.md).
 - **Question:** How are versions numbered?
 - **Status:** answered (2026-11-29)
 - **Answer:** tags on main: v0.0.x for M1–M3, v0.1.x for M4–M6, v0.2.x for M7–M12, v0.3.x for M13,
-  v0.4.x from M20. A `.0` version starts a line of work and gets a longer entry in RELEASE.md.
+  v0.4.x from M20, v0.5.x the package structure; planned v0.6–v0.9 for the four phases in ROAD.md §5,
+  one version per milestone. A `.0` version starts a line of work and gets a longer entry in RELEASE.md.
 - **Comments:** `just release X.Y.Z "message"` tags only when RELEASE.md has the entry.
 
 ### G25 Document names

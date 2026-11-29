@@ -34,7 +34,7 @@ The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SD
 
 ## What it does
 
-**Status: milestones M1–M13, M18 and M20–M24 in [ROAD.md](docs/ROAD.md) are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M13, M18 and M20–M24 in [ROAD.md](docs/ROAD.md) are built; M14–M17, M19 and M25–M33 are planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -820,26 +820,17 @@ takes effect when myllama starts again.
 
 ## Roadmap
 
-Planned in [ROAD.md](docs/ROAD.md) (§2 and §3), in this order:
+Built: M1–M13, M18 and M20–M24. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases, each
+milestone released as its own version:
 
-1. ~~**Modular core (M20)**~~: built. Features are modules on one set of hooks, with supervised local
-   services (Settings → Services).
-2. ~~**Hooks, rules and API tools (M18)**~~: built. Rules around every turn (Settings → Rules) and
-   tools from OpenAPI specs (Settings → APIs).
-3. ~~**Context engine (M21)**~~: built. Rules kept through compaction, summary preferences,
-   documents read by handle, a scratch store, a trace of what each answer pulled, sub-chats.
-4. **Research and knowledge (M14–M17, M27):** clarifying questions, entities and relations with a
-   graph view, ontologies and Obsidian, a research workspace of questions, and project templates
-   such as due diligence on a deal room.
-5. ~~**Agents (M22)**~~: built. Agent mode for any tool-calling model, a workspace pane, sub-agents,
-   workflows, goals and guardrails.
-
-~~Annotations and tags (M23)~~ and ~~conversation mode (M24)~~ are built: highlights with notes, chat
-tags and colours, the Notes page; hands-free talking with Kokoro voices.
-
-Anywhere in between: GGUF models
-from Hugging Face, image and audio generation (M25), an OpenAI-compatible endpoint (M26) and a
-notebook canvas (M19).
+1. **v0.6:** clarifying questions for deep research (M14), a notebook canvas (M19), GGUF models from
+   Hugging Face with image and audio generation (M25), an OpenAI-compatible endpoint (M26).
+2. **v0.7, research and knowledge:** entities and relations with a graph view (M15), ontologies and
+   Obsidian (M16), a research workspace of questions (M17), and a due-diligence template for a deal
+   room as their test case (M27).
+3. **v0.8:** privacy coverage for images, addresses and agent reads (M30), retrieval quality (M31),
+   MCP and skills complete (M32), everyday polish (M33).
+4. **v0.9:** a security review (M28) and a check against the live provider APIs (M29).
 
 ## Known limits
 

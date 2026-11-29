@@ -53,8 +53,8 @@ All built and verified against their "done when" (see each section's *As built* 
 ## 2. Milestones M13–M19 (planned 2026-11-28)
 
 Ideas collected on 2026-11-28, ordered by value for one daily user and by what each needs from the
-ones before it. None is built yet. One piece runs through them: **finding entities in text** (M13)
-serves masking, the semantic layer (M15–M16) and research (M17), so it comes first.
+ones before it. M13 and M18 are built. One piece runs through them: **finding entities in text**
+(M13) serves masking, the semantic layer (M15–M16) and research (M17), so it comes first.
 
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
@@ -193,7 +193,7 @@ first) and was blocked from deleting one by a rule.
 
 Collected on 2026-11-28 (second batch). Order: **M20 first** (the structure), then M18 (its hooks
 become the bus), M21 with sub-chats, M15–M17 with **M27 as their test case**, then M22. M23–M26 fit
-anywhere.
+anywhere. The order since 2026-11-29 is in §5.
 
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
@@ -394,7 +394,8 @@ speakers in the room (echo).
 
 `/v1/chat/completions` and `/v1/models` on localhost, with a key per client. A client picks a model
 and optionally a project (`model: "project/<id>/claude-code:sonnet"`), so its prompt, skills,
-library and masking apply. Usage is recorded under the client's name.
+library and masking apply. Usage is recorded under the client's name. Since this opens the API to other apps before
+the review in M28, M26 also brings M28's launch token for myllama's own frontend.
 
 ### M27 Research strategy templates for a deal room
 
@@ -404,3 +405,82 @@ a report layout. The first template is **due diligence on a deal room**: index t
 documents (contracts, financials, corporate, HR, IP), extract parties, dates, amounts, obligations,
 change-of-control and termination clauses with page citations, fill a risk checklist, keep a Q&A log,
 and write the report into the canvas. Masking (M13) applies throughout when online models are used.
+
+---
+
+## 4. Milestones M28–M33 (planned 2026-11-29)
+
+Collected on 2026-11-29 from the known limits in the README, the gaps in [SEC.md](SEC.md) and the
+open questions in GAPS.md: work that no earlier milestone covers.
+
+| # | Scope | Builds on | Size | Done when |
+|---|---|---|---|---|
+| M28 | Security review and hardening: the review SEC.md lists, a launch token for the API, dependency audits in the checks | SEC.md | 3–5 days | every area in SEC.md's review order has findings with a severity and a fix or a GAPS.md entry; the API refuses a request without the token; `just check` fails on a dependency with a known vulnerability |
+| M29 | Live provider check: the real Anthropic, OpenAI and Mistral APIs and a signed-in Vibe, costs against the dashboards, earlier thinking replayed to Claude | M3, M6, DESIGN.md §3 | 2–3 days | a test day on each provider totals within 5% of its dashboard; a five-turn Claude chat sends its earlier thinking back |
+| M30 | Privacy coverage: images, street addresses and birth dates, files an agent reads itself | M13, DESIGN.md §5.5a | 1–2 weeks | a scanned letter reaches a cloud model with its names blacked out; addresses and birth dates are masked; a file read in agent mode reaches the model masked |
+| M31 | Retrieval quality: a reranker, folder scopes, indexed project documents, long attachments indexed, audio attachments transcribed, a retrieval eval | M9, M21, DESIGN.md §5.4 | ~1 week | on a 30-question eval over the library the reranker puts more right sections in the top five; a chat scoped to one folder cites only that folder; an attached audio file is transcribed |
+| M32 | MCP and skills complete: MCP resources, prompts, sampling and OAuth sign-in; skill switches per project, `@skill`, skill scripts | M10, GAPS.md G13 | ~1 week | an MCP server signed in with OAuth offers its resources and prompts in the composer; a skill turned off in one project stays on in another; `@skill` loads a skill |
+| M33 | Everyday polish: titles written by the model, two answers streaming at once, ⌘K in the editor, pasted images, a YAML mode for config files, the canvas asking before it creates a document | DESIGN.md §4, §7 | 3–5 days | a new chat gets a written title; two chats stream at the same time; ⌘K rewrites a selection; a pasted image becomes an attachment |
+
+### M28 Security review and hardening
+
+Goes through the code in SEC.md's order: the API boundary (`security.ts`, routes), page fetching,
+agent tools and guardrails, masking, rendering, uploads, dependencies. Each finding gets a severity
+and either a fix with a test or a GAPS.md entry. Adds a token made at each launch that the frontend
+sends with every request (the loopback binding and the Host and Origin checks stay), and `pnpm audit`
+and `pip-audit` in `just check`. MCP servers and rule commands keep running with the user's rights;
+the review decides whether a macOS sandbox profile for them is worth it.
+
+### M29 Live provider check
+
+Needs API keys, which the user enters in Settings. Runs the recorded-format tests' scenarios against
+the live APIs and a signed-in Vibe, fixes what differs, and compares a day's totals with each
+provider's dashboard (M6's "done when", never checked). Claude chats send the previous turns'
+thinking blocks back with their signatures while the model stays the same; a switch to another model
+falls back to text, as now.
+
+### M30 Privacy coverage
+
+- **Images:** text found by OCR in the Python worker is checked by the same detection, and matching
+  regions are blacked out before an image leaves the machine.
+- **Patterns:** street addresses and birth dates, per language.
+- **Agent reads:** in agent mode the subscription's own file tools are turned off and myllama's file
+  tools, which go through masking, are offered instead (Claude Code allows this; for Codex and Vibe
+  the gap stays and is shown).
+
+### M31 Retrieval quality
+
+A local reranker (a cross-encoder in the worker) over the fused hits; folder scopes in the composer;
+the "indexed" mode for project documents; long attachments indexed like library files for the chat
+they belong to; audio attachments transcribed by whisper. A 30-question eval over a test library
+measures each change.
+
+### M32 MCP and skills complete
+
+MCP resources and prompts in the composer, sampling routed to the chat's model with approval, and
+OAuth sign-in for HTTP servers. Skills: switches per project, `@skill` in the composer. Skill scripts
+run only once GAPS.md G13 (code that runs on this machine) is answered, through the agent's terminal
+and its guardrails.
+
+### M33 Everyday polish
+
+Titles written by a small local model after the first answer; more than one chat streaming at a
+time; ⌘K commands on an editor selection; pasted images become attachments; a YAML mode with schema
+checks for the config files; `canvas.auto: ask`.
+
+---
+
+## 5. Order (2026-11-29)
+
+The planned milestones in four phases. Each milestone is released as its own version when it is
+done; a phase is one line of versions, started by its first milestone's `.0`.
+
+| Phase | Milestones | Versions |
+|---|---|---|
+| 1 | M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.3 |
+| 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
+| 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |
+| 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
+
+M16 is in phase 2 because M27 uses its ontology. M26 opens the API to other apps before the security
+review in phase 4, so it brings its own keys per client and the launch token from M28 with it.
