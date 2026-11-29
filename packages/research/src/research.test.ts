@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatEvent, ChatMessage, WebSource } from "@myllama/core";
 import { checkUrl, htmlToText, isPrivateAddress, fetchPageText } from "./pages.ts";
-import { DEFAULT_BUDGET, parsePlan, renumber, researchBudgetFrom, runResearch, type ResearchDeps, type ResearchOut } from "./research.ts";
+import { answersNote, DEFAULT_BUDGET, parseClarify, parsePlan, renumber, researchBudgetFrom, runResearch, type ResearchDeps, type ResearchOut } from "./research.ts";
 
 async function* reply(text: string, extra: ChatEvent[] = []): AsyncGenerator<ChatEvent> {
   for (const e of extra) yield e;
@@ -30,6 +30,24 @@ describe("parsePlan", () => {
       { question: "two", query: "two" },
     ]);
     expect(parsePlan("no json here", "What is Q?", 5)).toEqual([{ question: "What is Q?", query: "What is Q?" }]);
+  });
+});
+
+describe("clarifying questions (M14)", () => {
+  it("reads the questions in fences or prose, caps them at four, and reads 'specific' as none", () => {
+    const five = Array.from({ length: 5 }, (_, i) => ({ question: `Q${i}?`, suggestion: `s${i}` }));
+    expect(parseClarify("```json\n" + JSON.stringify({ specific: false, questions: five }) + "\n```")).toHaveLength(4);
+    expect(parseClarify('{"specific": true, "questions": [{"question": "x?"}]}')).toEqual([]);
+    expect(parseClarify("no JSON here")).toEqual([]);
+    expect(parseClarify('{"specific":false,"questions":[{"question":"  Who for? ","suggestion":" a report for my team "},{"suggestion":"x"}]}')).toEqual([
+      { question: "Who for?", suggestion: "a report for my team" },
+    ]);
+  });
+
+  it("lists only the questions that got an answer", () => {
+    expect(answersNote([{ question: "Region?", answer: "Portugal" }, { question: "Depth?", answer: "  " }])).toBe("Before the research, the user clarified:\n- Region? Portugal\n\n");
+    expect(answersNote([])).toBe("");
+    expect(answersNote(undefined)).toBe("");
   });
 });
 
@@ -234,6 +252,64 @@ describe("runResearch jobs: checkpoints, resume, budgets", () => {
   }
   const lastState = (outs: ResearchOut[]) => (outs.filter((o) => o.type === "state").at(-1) as Extract<ResearchOut, { type: "state" }>).state;
   const lastCheckpoint = (outs: ResearchOut[]) => (outs.filter((o) => o.type === "checkpoint").at(-1) as Extract<ResearchOut, { type: "checkpoint" }>).checkpoint;
+
+  it("asks clarifying questions about a vague question and pauses; the answers shape the plan and the report (M14)", async () => {
+    const isClarify = (m: ChatMessage[]) => m.at(-1)!.content.includes("decide whether it needs clarifying");
+    const prompts = { clarify: [] as string[], plan: [] as string[], report: [] as string[] };
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        const last = req.messages.at(-1)!.content;
+        if (isClarify(req.messages)) {
+          prompts.clarify.push(last);
+          return reply('Sure: {"specific":false,"questions":[{"question":"Which region?","suggestion":"Europe"},{"question":"Since when?","suggestion":"the last five years"}]}');
+        }
+        if (isPlan(req.messages)) prompts.plan.push(last);
+        if (isReport(req.messages)) prompts.report.push(last);
+        return isPlan(req.messages) ? reply(planOf(1)) : isReport(req.messages) ? reply("Done [1].") : reply("- n [1]");
+      },
+      search: searchFake,
+      fetchPage: fetchFake,
+    };
+    const first = await go(deps, { clarify: true });
+    expect(first.at(-1)).toMatchObject({ type: "done", ok: false, paused: true });
+    const asked = lastState(first);
+    expect(asked.status).toBe("awaiting_answers");
+    expect(asked.clarify?.questions).toEqual([
+      { question: "Which region?", suggestion: "Europe" },
+      { question: "Since when?", suggestion: "the last five years" },
+    ]);
+    expect(prompts.plan).toEqual([]);
+    // answered: it plans and reports with the answers, and doesn't ask again
+    const answers = [
+      { question: "Which region?", answer: "Portugal" },
+      { question: "Since when?", answer: "" },
+    ];
+    const second = await go(deps, { clarify: true, questions: asked.clarify!.questions, answers });
+    expect(prompts.clarify).toHaveLength(1);
+    expect(prompts.plan[0]).toContain("the user clarified:\n- Which region? Portugal\n");
+    expect(prompts.plan[0]).not.toContain("Since when?");
+    expect(prompts.report[0]).toContain("- Which region? Portugal");
+    expect(lastState(second)).toMatchObject({ status: "done", clarify: { answers } });
+  });
+
+  it("goes straight to planning when the model finds the question specific, or its reply can't be read", async () => {
+    for (const answer of ['{"specific":true}', "I can't tell.", '{"specific":false,"questions":[]}']) {
+      const calls: string[] = [];
+      const deps: ResearchDeps = {
+        llm: (req) => {
+          const last = req.messages.at(-1)!.content;
+          if (last.includes("decide whether it needs clarifying")) return calls.push("clarify"), reply(answer);
+          calls.push(isPlan(req.messages) ? "plan" : isReport(req.messages) ? "report" : "step");
+          return isPlan(req.messages) ? reply(planOf(1)) : isReport(req.messages) ? reply("Done [1].") : reply("- n [1]");
+        },
+        search: searchFake,
+        fetchPage: fetchFake,
+      };
+      const outs = await go(deps, { clarify: true });
+      expect(calls).toEqual(["clarify", "plan", "step", "report"]);
+      expect(lastState(outs).status).toBe("done");
+    }
+  });
 
   it("pauses after the plan for review, then resumes from the (edited) plan without planning again", async () => {
     const asked: string[] = [];

@@ -34,6 +34,8 @@ export interface ChatCtx {
   search: () => SearchSettings;
   /** current deep research budget (config.yaml `research:`) */
   researchBudget: () => ResearchBudget;
+  /** ask clarifying questions before planning a vague question (config.yaml `research.clarify`: auto, the default, or off; M14) */
+  researchClarify: () => boolean;
   /** pause research runs after planning for the user to edit the plan (config.yaml `research.reviewPlan`) */
   researchReviewPlan: () => boolean;
   /** deep research (the research extension), or undefined when it's off */

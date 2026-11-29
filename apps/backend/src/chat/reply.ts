@@ -499,6 +499,7 @@ class ReplyTurn {
         effort: args.effort,
         budget: ctx.researchBudget(),
         reviewPlan: ctx.researchReviewPlan(),
+        clarify: ctx.researchClarify(),
         sourcesLabel: mode === "native" ? (NATIVE_SEARCH_LABEL[this.providerType ?? ""] ?? "web search") : `research via ${ourSearch}`,
         privacy: this.pseudo?.parts,
       },

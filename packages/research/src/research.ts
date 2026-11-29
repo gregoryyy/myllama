@@ -5,7 +5,7 @@
 // - mode "myllama": myllama searches and reads pages; the model writes notes from them (works with any model).
 // - mode "native":  the model searches/reads with its provider's own tools (Claude API, OpenAI, Claude Code).
 // Dependencies are injected so the runner can be tested without network or models.
-import type { ChatEvent, ChatMessage, Effort, ResearchState, ResearchStep, Usage, WebSource } from "@myllama/core";
+import type { ChatEvent, ChatMessage, Clarification, ClarifyAnswer, Effort, ResearchState, ResearchStep, Usage, WebSource } from "@myllama/core";
 import { findCitations } from "@myllama/core";
 import { firstJson } from "@myllama/common/jsonReply";
 
@@ -73,6 +73,11 @@ export interface ResearchInput {
   checkpoint?: ResearchCheckpoint | null;
   /** stop after planning so the user can edit the plan */
   reviewPlan?: boolean;
+  /** before planning, ask clarifying questions when the question is vague (M14) */
+  clarify?: boolean;
+  /** the questions asked and what the user answered ([] when skipped); planning and the report follow them */
+  questions?: Clarification[];
+  answers?: ClarifyAnswer[];
 }
 
 export interface ResearchDeps {
@@ -188,6 +193,45 @@ async function pool<T>(items: T[], limit: number, fn: (item: T, i: number) => Pr
 
 // ---------------------------------------------------------------- runner
 
+/** The clarifying step's prompt (M14): ask only what would change the research, with a likely answer for each. */
+export function clarifyPrompt(question: string, ctx: string): string {
+  return (
+    `Before web research on the question below, decide whether it needs clarifying. Ask only what would change what ` +
+    `to research or how to write it up: scope, time range, region, depth, or what the report is for. If the question ` +
+    `(with the conversation) is specific enough, don't ask.\n` +
+    (ctx ? `\nConversation so far (for context):\n${ctx}\n` : "") +
+    `\nQuestion: ${question}\n\n` +
+    `Reply with JSON only, no prose. Specific enough: {"specific":true}. Otherwise: {"specific":false,"questions":` +
+    `[{"question":"…","suggestion":"…"}]} with 2–4 short questions. Each suggestion is the answer you would go with if ` +
+    `the user doesn't say, written as the answer itself in a few words ("Europe, 2020 to today"), not as a sentence ` +
+    `about assuming it. Write them in the language of the question.`
+  );
+}
+
+/** The questions in the model's reply; none when it says the question is specific (or the reply can't be read). */
+export function parseClarify(reply: string): Clarification[] {
+  return (
+    firstJson(reply, (parsed) => {
+      const p = parsed as { specific?: unknown; questions?: unknown } | null;
+      if (!p || typeof p !== "object") return undefined;
+      if (p.specific === true || !Array.isArray(p.questions)) return [];
+      return p.questions
+        .map((q) => ({
+          question: String((q as { question?: unknown })?.question ?? "").trim().slice(0, 300),
+          suggestion: String((q as { suggestion?: unknown })?.suggestion ?? "").trim().slice(0, 300),
+        }))
+        .filter((q) => q.question)
+        .slice(0, 4);
+    }) ?? []
+  );
+}
+
+/** What the user said to the clarifying questions, for the plan and the report. */
+export function answersNote(answers: ClarifyAnswer[] | undefined): string {
+  const said = (answers ?? []).filter((a) => a.answer.trim());
+  return said.length ? `Before the research, the user clarified:\n${said.map((a) => `- ${a.question} ${a.answer.trim()}`).join("\n")}\n\n` : "";
+}
+
 /** What the user added while the research ran, for the prompts of the steps after it. */
 function addedNote(deps: ResearchDeps): string {
   const added = deps.added?.() ?? [];
@@ -295,7 +339,27 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
   };
 
   const ctx = transcript(input.context);
+  if (input.answers) state.clarify = { questions: input.questions ?? [], answers: input.answers };
   yield snapshot();
+
+  // ---- 0. clarifying questions (M14): a new job with a vague question pauses here for answers
+  if (!cp?.steps.length && input.clarify && !input.answers) {
+    const ask = await collect(deps, { messages: [{ role: "user", content: clarifyPrompt(input.question, ctx) }], effort: input.effort === "off" ? undefined : "low" }, signal);
+    if (ask.usage) yield account(ask.usage, "plan");
+    if (stopped()) {
+      finish("stopped");
+      yield snapshot();
+      return yield { type: "done", ok: false, error: stopped() ?? "stopped", notes: "" };
+    }
+    // a failed or unreadable reply doesn't hold the research up: it plans without asking
+    const questions = ask.error ? [] : parseClarify(ask.text);
+    if (questions.length) {
+      state.clarify = { questions };
+      finish("awaiting_answers");
+      yield snapshot();
+      return yield { type: "done", ok: false, notes: "", paused: true };
+    }
+  }
 
   // ---- 1. plan (skipped when resuming a job that has one)
   if (cp?.steps.length) {
@@ -316,6 +380,7 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
       `sub-questions that together answer it, each with a short web search query.\n` +
       (ctx ? `\nConversation so far (for context):\n${ctx}\n` : "") +
       `\nQuestion: ${input.question}\n\n` +
+      answersNote(input.answers) +
       `Reply with JSON only, no prose: {"subquestions":[{"question":"…","query":"…"}]}`;
     const plan = await collect(deps, { messages: [{ role: "user", content: planPrompt }], effort: input.effort === "off" ? undefined : "low" }, signal);
     if (plan.usage) yield account(plan.usage, "plan");
@@ -475,7 +540,7 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
       role: "user",
       content:
         (ctx ? `Conversation so far:\n${ctx}\n\n` : "") +
-        `Question: ${input.question}\n\n${addedNote(deps)}Research notes:\n\n${notes}\n\nSources:\n${sourceList}\n\n` +
+        `Question: ${input.question}\n\n${answersNote(input.answers)}${addedNote(deps)}Research notes:\n\n${notes}\n\nSources:\n${sourceList}\n\n` +
         `Write the report in Markdown. Start with a short direct answer (one paragraph, no heading), then sections with ` +
         `"## " headings for the details, then "## Open questions" if the notes leave gaps or disagree. Use only the notes. ` +
         `Cite with the source numbers from the Sources list in square brackets, like [3] or [1][4]` +

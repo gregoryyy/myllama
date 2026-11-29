@@ -1,7 +1,7 @@
 // Deep research (DESIGN.md §5.3): the run's card above the answer — status, each sub-question, what it
 // cost, and the job's controls: Stop, Resume, editing the plan when the run waits for review, and
 // opening the report in the canvas.
-import { formatTokens, type ResearchState, type ResearchStepStatus } from "@myllama/core";
+import { formatTokens, type ClarifyAnswer, type ResearchState, type ResearchStepStatus } from "@myllama/core";
 import { useEffect, useState } from "react";
 import { IconAlert, IconCheck, IconChevronRight, IconFlask } from "@myllama/ui/icons";
 import { formatMs } from "@myllama/ui/util";
@@ -24,6 +24,8 @@ export interface ResearchActions {
   busy: boolean;
   onStop: () => void;
   onResume: (plan?: Array<{ question: string; query?: string }>) => void;
+  /** answers to the clarifying questions ([] skips them; M14) */
+  onAnswer: (answers: ClarifyAnswer[]) => void;
   onOpenReport: (documentId: string) => void;
 }
 
@@ -37,6 +39,45 @@ function elapsed(state: ResearchState, now: number): string {
 
 function usd(n: number): string {
   return n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
+}
+
+/** Clarifying questions before planning (M14): each comes with the answer the model would assume, so starting
+ *  right away accepts those; change any, clear one to leave it open, or skip them all. */
+function QuestionsForm({ state, actions }: { state: ResearchState; actions?: ResearchActions }) {
+  const questions = state.clarify?.questions ?? [];
+  const [answers, setAnswers] = useState(() => questions.map((q) => q.suggestion));
+  const start = () => actions?.onAnswer(questions.map((q, i) => ({ question: q.question, answer: answers[i]?.trim() ?? "" })));
+  return (
+    <form
+      className="space-y-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start();
+      }}
+    >
+      <p className="text-xs text-neutral-500">A few questions first, so the research covers what you mean. The suggested answers are what it assumes if you don't change them.</p>
+      {questions.map((q, i) => (
+        <label key={i} className="block space-y-0.5">
+          <span className="block text-sm">{q.question}</span>
+          <input
+            value={answers[i] ?? ""}
+            onChange={(e) => setAnswers((a) => a.map((x, k) => (k === i ? e.target.value : x)))}
+            placeholder={q.suggestion || "leave open"}
+            aria-label={q.question}
+            className="w-full rounded-md border border-neutral-200 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900"
+          />
+        </label>
+      ))}
+      <div className="flex gap-2 pt-0.5">
+        <button type="submit" className={btnPrimary} disabled={!actions || actions.busy}>
+          Start research
+        </button>
+        <button type="button" className={btn} disabled={!actions || actions.busy} onClick={() => actions?.onAnswer([])}>
+          Skip the questions
+        </button>
+      </div>
+    </form>
+  );
 }
 
 /** The plan while the run waits for review: edit, remove or add sub-questions, then start. */
@@ -91,7 +132,8 @@ function PlanEditor({ state, actions }: { state: ResearchState; actions?: Resear
 /** Live view of a deep research run: overall status, then each sub-question and its progress. */
 export function ResearchCard({ state, actions }: { state: ResearchState; actions?: ResearchActions }) {
   const running = RUNNING.includes(state.status);
-  const [open, setOpen] = useState(running || state.status === "awaiting_plan");
+  const waiting = state.status === "awaiting_plan" || state.status === "awaiting_answers";
+  const [open, setOpen] = useState(running || waiting);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!running) return;
@@ -100,14 +142,16 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
     return () => clearInterval(t);
   }, [running]);
   useEffect(() => {
-    if (state.status === "awaiting_plan") setOpen(true);
-  }, [state.status]);
+    if (waiting) setOpen(true);
+  }, [waiting]);
 
   const done = state.steps.filter((s) => s.status === "done").length;
   const headline =
     state.status === "planning"
       ? "Planning the research…"
-      : state.status === "awaiting_plan"
+      : state.status === "awaiting_answers"
+        ? `${state.clarify?.questions.length ?? 0} question${state.clarify?.questions.length === 1 ? "" : "s"} before the research starts`
+        : state.status === "awaiting_plan"
         ? `Plan ready: ${state.steps.length} sub-questions to review`
         : state.status === "researching"
           ? `Researching ${done}/${state.steps.length} sub-questions`
@@ -127,7 +171,7 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
     state.spentUsd ? `${usd(state.spentUsd)}${state.maxCostUsd ? ` of ${usd(state.maxCostUsd)}` : ""}` : null,
   ].filter(Boolean);
   // a run can continue unless it finished cleanly (a limited one can gather the rest)
-  const resumable = !running && state.status !== "awaiting_plan" && state.steps.length > 0 && (state.status !== "done" || !!state.limited);
+  const resumable = !running && !waiting && state.steps.length > 0 && (state.status !== "done" || !!state.limited);
 
   return (
     <div className="mb-4 rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-800">
@@ -159,6 +203,15 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
           {spend.length > 0 && <span className="text-xs text-neutral-500">{spend.join(" · ")}</span>}
         </div>
       )}
+      {state.clarify?.answers
+        ?.filter((a) => a.answer.trim())
+        .map((a, i) => (
+          <div key={`clarified-${i}`} className="mt-1.5 ml-6 flex items-start gap-2 rounded-lg bg-violet-50/70 px-2.5 py-1 text-sm dark:bg-violet-950/30" title="Your answer to a question before the research">
+            <span className="min-w-0 text-neutral-700 dark:text-neutral-300">
+              <span className="text-neutral-500">{a.question}</span> {a.answer}
+            </span>
+          </div>
+        ))}
       {state.added?.map((t, i) => (
         <div key={`added-${i}`} className="mt-1.5 ml-6 flex items-start gap-2 rounded-lg bg-amber-50/70 px-2.5 py-1 text-sm dark:bg-amber-950/30" title="Taken into account by the steps after it and the report">
           <span className="shrink-0 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">You added</span>
@@ -167,7 +220,9 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
       ))}
       {open && (
         <div className="mt-2 space-y-1.5 pl-6">
-          {state.status === "awaiting_plan" ? (
+          {state.status === "awaiting_answers" ? (
+            <QuestionsForm state={state} actions={actions} />
+          ) : state.status === "awaiting_plan" ? (
             <PlanEditor state={state} actions={actions} />
           ) : (
             <>

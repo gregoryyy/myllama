@@ -59,6 +59,7 @@ export function chatFeature(): Feature {
         research: () => k.provided.research,
         search: () => searchSettings(settings, secrets),
         researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
+        researchClarify: () => (settings.data("config") as { research?: { clarify?: unknown } }).research?.clarify !== "off",
         researchReviewPlan: () => ((settings.data("config") as { research?: { reviewPlan?: unknown } }).research?.reviewPlan ?? false) === true,
       };
     },

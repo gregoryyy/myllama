@@ -88,6 +88,7 @@ function useResearchChat(p: ChatSlotProps) {
               busy: p.busy,
               onStop: () => stop(m.node.id),
               onResume: (plan) => p.follow(`${base}/${m.node.id}/resume`, plan ? { plan } : {}),
+              onAnswer: (answers) => p.follow(`${base}/${m.node.id}/resume`, answers.length ? { answers } : { skip: true }),
               onOpenReport: (id) => p.openDocument(id),
             }}
           />

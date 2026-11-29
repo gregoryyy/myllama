@@ -13,14 +13,22 @@ const isPlan = (r: ChatRequest) => r.messages.at(-1)!.content.includes("Reply wi
 const isReport = (r: ChatRequest) => r.messages.at(-1)!.content.includes("Research notes:");
 
 /** A fake model: a 3-step plan, notes per step (optionally slow), and a report. */
-function fakeProvider(opts: { slowSteps?: boolean; calls?: string[] } = {}): Provider {
+function fakeProvider(opts: { slowSteps?: boolean; calls?: string[]; prompts?: string[] } = {}): Provider {
   return {
     id: "fake",
     status: async () => ({ id: "fake", available: true }),
     listModels: async () => [],
     async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-      const kind = isPlan(req) ? "plan" : isReport(req) ? "report" : (/Your part: (.*)/.exec(req.messages.at(-1)!.content)?.[1] ?? "step");
+      const last = req.messages.at(-1)!.content;
+      const kind = last.includes("decide whether it needs clarifying")
+        ? "clarify"
+        : isPlan(req)
+          ? "plan"
+          : isReport(req)
+            ? "report"
+            : (/Your part: (.*)/.exec(last)?.[1] ?? "step");
       opts.calls?.push(kind);
+      opts.prompts?.push(last);
       if (kind !== "plan" && kind !== "report" && opts.slowSteps) {
         await new Promise((r, j) => {
           const t = setTimeout(r, 400);
@@ -28,7 +36,9 @@ function fakeProvider(opts: { slowSteps?: boolean; calls?: string[] } = {}): Pro
         });
       }
       const text =
-        kind === "plan"
+        kind === "clarify"
+          ? JSON.stringify({ specific: false, questions: [{ question: "Which country?", suggestion: "Germany" }] })
+          : kind === "plan"
           ? JSON.stringify({ subquestions: [{ question: "A", query: "a" }, { question: "B", query: "b" }, { question: "C", query: "c" }] })
           : kind === "report"
             ? "The answer is 42 [1].\n\n## Details\n\nMore [2]."
@@ -155,6 +165,49 @@ describe("ResearchJobs", () => {
     await t.jobs.resume(t.node.id, [{ question: "A" }, { question: "D", query: "d" }]);
     await finish(t.jobs, t.node.id);
     expect(calls).toEqual(["A", "D", "report"]);
+  });
+
+  it("pauses for clarifying questions; answered, it plans with them and still stops for plan review (M14)", async () => {
+    const calls: string[] = [];
+    const prompts: string[] = [];
+    const p = fakeProvider({ calls, prompts });
+    const t = setup(p);
+    t.jobs.start({ conversation: t.conversation, nodeId: t.node.id, model: model(p), input: { ...t.input, clarify: true, reviewPlan: true } });
+    await finish(t.jobs, t.node.id);
+    const asked = researchOf(t.store.getNode(t.node.id)!.content);
+    expect(asked.status).toBe("awaiting_answers");
+    expect(asked.clarify).toEqual({ questions: [{ question: "Which country?", suggestion: "Germany" }] });
+    expect(calls).toEqual(["clarify"]);
+    expect((t.store.db.prepare("SELECT status FROM research_jobs").get() as { status: string }).status).toBe("paused");
+
+    await t.jobs.resume(t.node.id, undefined, [{ question: "Which country?", answer: "Portugal" }]);
+    await finish(t.jobs, t.node.id);
+    const planned = researchOf(t.store.getNode(t.node.id)!.content);
+    expect(planned.status).toBe("awaiting_plan");
+    expect(planned.clarify).toEqual({ questions: [{ question: "Which country?", suggestion: "Germany" }], answers: [{ question: "Which country?", answer: "Portugal" }] });
+    expect(prompts.at(-1)).toContain("the user clarified:\n- Which country? Portugal");
+    // after plan review the answers still reach the report, and nothing is asked again
+    calls.length = 0;
+    await t.jobs.resume(t.node.id);
+    await finish(t.jobs, t.node.id);
+    expect(calls).toEqual(["A", "B", "C", "report"]);
+    expect(prompts.at(-1)).toContain("- Which country? Portugal");
+    expect(researchOf(t.store.getNode(t.node.id)!.content).status).toBe("done");
+  });
+
+  it("goes on without the questions when they are skipped", async () => {
+    const calls: string[] = [];
+    const prompts: string[] = [];
+    const p = fakeProvider({ calls, prompts });
+    const t = setup(p);
+    t.jobs.start({ conversation: t.conversation, nodeId: t.node.id, model: model(p), input: { ...t.input, clarify: true } });
+    await finish(t.jobs, t.node.id);
+    calls.length = 0;
+    await t.jobs.resume(t.node.id, undefined, []);
+    await finish(t.jobs, t.node.id);
+    expect(calls).toEqual(["plan", "A", "B", "C", "report"]);
+    expect(prompts.some((x) => x.includes("the user clarified"))).toBe(false);
+    expect(researchOf(t.store.getNode(t.node.id)!.content)).toMatchObject({ status: "done", clarify: { answers: [] } });
   });
 
   it("resumes jobs the server stopped in the middle", async () => {

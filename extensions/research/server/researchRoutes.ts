@@ -1,4 +1,4 @@
-// Deep research jobs API, under /api/ext/research: stop, resume (optionally with an edited plan) and watch a running job.
+// Deep research jobs API, under /api/ext/research: stop, resume (with an edited plan, or answers to the clarifying questions) (optionally with an edited plan) and watch a running job.
 // Resume and watch stream the job's progress like a chat answer.
 import type { Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -33,7 +33,7 @@ export function mountResearchRoutes(app: Hono, deps: { jobs: ResearchJobs; store
   app.post("/:nodeId/resume", async (c) => {
     const nodeId = c.req.param("nodeId");
     if (!store.getNode(nodeId)) return c.json({ error: "answer not found" }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { plan?: Array<{ question?: unknown; query?: unknown }> };
+    const body = (await c.req.json().catch(() => ({}))) as { plan?: Array<{ question?: unknown; query?: unknown }>; answers?: Array<{ question?: unknown; answer?: unknown }>; skip?: unknown };
     const plan = Array.isArray(body.plan)
       ? body.plan
           .flatMap((p) =>
@@ -43,8 +43,16 @@ export function mountResearchRoutes(app: Hono, deps: { jobs: ResearchJobs; store
           )
           .slice(0, 8)
       : undefined;
+    // answers to the clarifying questions (M14); `skip` goes on without them
+    const answers = body.skip === true
+      ? []
+      : Array.isArray(body.answers)
+        ? body.answers
+            .flatMap((a) => (typeof a?.question === "string" && typeof a.answer === "string" ? [{ question: a.question.slice(0, 300), answer: a.answer.slice(0, 1000) }] : []))
+            .slice(0, 4)
+        : undefined;
     try {
-      await jobs.resume(nodeId, plan);
+      await jobs.resume(nodeId, plan, answers);
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
     }

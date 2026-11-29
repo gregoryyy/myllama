@@ -91,6 +91,7 @@ search:
 research:                  # runs on the chat's model
   maxSubquestions: 5
   concurrency: 3
+  clarify: auto            # ask 2–4 questions first when a question is vague: auto | off
   reviewPlan: false        # pause after planning so you can edit the sub-questions
   budget:
     maxSources: 40

@@ -421,8 +421,9 @@ export interface ResearchStep {
 }
 
 export interface ResearchState {
-  /** awaiting_plan: paused for the user to edit and approve the plan; interrupted: the server stopped mid-run */
-  status: "planning" | "awaiting_plan" | "researching" | "writing" | "done" | "error" | "stopped" | "interrupted";
+  /** awaiting_answers: paused for the user to answer clarifying questions (M14); awaiting_plan: paused for the user to
+   *  edit and approve the plan; interrupted: the server stopped mid-run */
+  status: "planning" | "awaiting_answers" | "awaiting_plan" | "researching" | "writing" | "done" | "error" | "stopped" | "interrupted";
   /** "native": the model searches with its provider's tool; "myllama": myllama searches and reads pages */
   mode: "native" | "myllama";
   steps: ResearchStep[];
@@ -443,6 +444,20 @@ export interface ResearchState {
   documentId?: string;
   /** what you added while it ran (steering); used by the steps after it and the report */
   added?: string[];
+  /** clarifying questions asked before planning (M14), each with the answer the model would assume; then what was answered
+   *  ([] when the questions were skipped) */
+  clarify?: { questions: Clarification[]; answers?: ClarifyAnswer[] };
+}
+
+/** A clarifying question for deep research, with the answer the model would assume if you don't say. */
+export interface Clarification {
+  question: string;
+  suggestion: string;
+}
+
+export interface ClarifyAnswer {
+  question: string;
+  answer: string;
 }
 
 export type NodeRole = "user" | "assistant" | "system" | "summary";

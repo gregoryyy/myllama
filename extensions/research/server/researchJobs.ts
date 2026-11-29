@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clampEffort } from "@myllama/core";
-import type { ChatMessage, ContentPart, Conversation, Effort, ModelInfo, Provider, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
+import type { ChatMessage, ClarifyAnswer, ContentPart, Conversation, Effort, ModelInfo, Provider, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import type { DatabaseSync } from "node:sqlite";
 import type { ChatStore, ResearchJobInput, ResearchRunner, ResolvedModel, ServerEvent } from "@myllama/extension-api/server";
@@ -149,8 +149,11 @@ export class ResearchJobs implements ResearchRunner {
     this.launch(args.nodeId, args.model);
   }
 
-  /** Continue a stopped, limited, interrupted or plan-review job; `plan` replaces the sub-questions. */
-  async resume(nodeId: string, plan?: Array<{ question: string; query?: string }>): Promise<void> {
+  /**
+   * Continue a stopped, limited, interrupted or paused job: `plan` replaces the sub-questions (plan review),
+   * `answers` answer the clarifying questions ([] skips them; M14).
+   */
+  async resume(nodeId: string, plan?: Array<{ question: string; query?: string }>, answers?: ClarifyAnswer[]): Promise<void> {
     if (this.live.has(nodeId)) return;
     const row = this.row(nodeId);
     if (!row) throw new Error("there is no research run for this answer");
@@ -176,9 +179,15 @@ export class ResearchJobs implements ResearchRunner {
       });
       cp = { steps, results, elapsedMs: cp?.elapsedMs ?? 0, spentUsd: cp?.spentUsd ?? 0, tokens: cp?.tokens ?? { input: 0, output: 0 } };
     }
-    // a resumed job gets its time budget again for the remaining work; plan review only happens once
+    // a resumed job gets its time budget again for the remaining work; plan review happens once, so only
+    // a job that has no plan yet (it paused for clarifying questions) still stops to review one
     if (cp) cp = { ...cp, elapsedMs: 0 };
-    const input = { ...row.input, reviewPlan: false };
+    let input: JobInput = { ...row.input, reviewPlan: cp?.steps.length || plan?.length ? false : row.input.reviewPlan };
+    // the questions are asked once: answered or skipped, the run goes on to planning
+    if (answers || row.input.answers) {
+      const st = this.d.store.getNode(nodeId)?.content.find((p): p is Extract<ContentPart, { type: "research" }> => p.type === "research")?.state;
+      input = { ...input, clarify: false, questions: row.input.questions ?? st?.clarify?.questions ?? [], answers: answers ?? row.input.answers };
+    }
     this.save({ nodeId, conversationId: row.conversationId, modelRef: row.modelRef, input, checkpoint: cp, status: "running" });
     this.launch(nodeId, await this.d.resolve(row.modelRef));
   }
@@ -267,7 +276,19 @@ export class ResearchJobs implements ResearchRunner {
     const prevDoc = node.content.find((p): p is Extract<ContentPart, { type: "research" }> => p.type === "research")?.state.documentId;
     const report = new ReportRun({ jobs: this, d: this.d, nodeId, conversation, model: m, live, input, prevDoc });
     const runs = runResearch(
-      { question: input.question, context: input.context, system: input.system, mode: input.mode, effort: input.effort, budget: input.budget, checkpoint: row.checkpoint, reviewPlan: input.reviewPlan },
+      {
+        question: input.question,
+        context: input.context,
+        system: input.system,
+        mode: input.mode,
+        effort: input.effort,
+        budget: input.budget,
+        checkpoint: row.checkpoint,
+        reviewPlan: input.reviewPlan,
+        clarify: input.clarify,
+        questions: input.questions,
+        answers: input.answers,
+      },
       this.researchDeps(nodeId, conversation, m, input),
       live.abort.signal,
     );
