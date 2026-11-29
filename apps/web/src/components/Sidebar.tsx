@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
+import { colorDot } from "./annotations.tsx";
 import { TitleInput, useRenameChat } from "./RenameChat.tsx";
 import { dateBucket, storage, type DateBucket } from "../util.ts";
-import { IconBooks, IconSearch, IconStar, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
+import { IconBooks, IconNote, IconSearch, IconStar, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "./icons.tsx";
 
 const OPEN_KEY = "myllama.openProjects";
 
@@ -19,6 +20,7 @@ export function Sidebar({
   libraryActive,
   skillsActive,
   starredActive,
+  notesActive,
   onClose,
 }: {
   activeId: string | null;
@@ -29,6 +31,7 @@ export function Sidebar({
   libraryActive?: boolean;
   skillsActive?: boolean;
   starredActive?: boolean;
+  notesActive?: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -108,6 +111,7 @@ export function Sidebar({
       >
         {c.branchedFrom && <IconBranch size={13} className="shrink-0 text-neutral-400" aria-label="branch" />}
         <span className="truncate">{c.title}</span>
+        {c.color && <span className={`ml-auto size-2 shrink-0 rounded-full ${colorDot[c.color]}`} aria-label={`${c.color} label`} />}
       </a>
       <button
         type="button"
@@ -233,6 +237,19 @@ export function Sidebar({
         >
           <IconStar size={16} />
           Starred
+        </a>
+        <a
+          href="/notes"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("/notes");
+          }}
+          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
+            notesActive ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
+          }`}
+        >
+          <IconNote size={16} />
+          Notes
         </a>
         <a
           href="/library"

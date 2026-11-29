@@ -11,6 +11,7 @@ import { StatsPage } from "./components/StatsPage.tsx";
 import { LibraryPage } from "./components/LibraryPage.tsx";
 import { SkillsPage } from "./components/SkillsPage.tsx";
 import { StarredPage } from "./components/StarredPage.tsx";
+import { NotesPage } from "./components/NotesPage.tsx";
 import { SearchPage } from "./components/SearchPage.tsx";
 import { IconSidebar } from "./components/icons.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
@@ -57,6 +58,10 @@ function useLiveConfig() {
             void qc.invalidateQueries({ queryKey: ["context"] });
           }
           if (ev.type === "research_changed") void qc.invalidateQueries({ queryKey: ["conversation", ev.conversationId] });
+          if (ev.type === "annotations_changed") {
+            void qc.invalidateQueries({ queryKey: ["annotations"] });
+            void qc.invalidateQueries({ queryKey: ["tags"] });
+          }
           if (ev.type === "skills_changed") {
             void qc.invalidateQueries({ queryKey: ["skills"] });
             void qc.invalidateQueries({ queryKey: ["context"] });
@@ -122,6 +127,8 @@ export function App() {
           ? "Starred"
           : route.page === "search"
             ? "Search"
+          : route.page === "notes"
+            ? route.tag ? `Notes · #${route.tag}` : "Notes"
         : route.page === "library"
           ? "Library"
         : route.page === "skills"
@@ -158,7 +165,7 @@ export function App() {
           <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
             <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"}
-              statsActive={route.page === "stats"} starredActive={route.page === "starred"}
+              statsActive={route.page === "stats"} starredActive={route.page === "starred"} notesActive={route.page === "notes"}
               libraryActive={route.page === "library"} skillsActive={route.page === "skills"} onClose={() => toggleSidebar(false)} />
           </div>
         </>
@@ -190,6 +197,8 @@ export function App() {
             <StarredPage />
           ) : route.page === "search" ? (
             <SearchPage />
+          ) : route.page === "notes" ? (
+            <NotesPage tag={route.tag} />
           ) : route.page === "skills" ? (
             <SkillsPage name={route.name} />
           ) : route.page === "library" ? (

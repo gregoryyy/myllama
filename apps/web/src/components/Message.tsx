@@ -222,6 +222,7 @@ export function UserMessage({ text, pending, siblings, onEdit, busy, attachments
         </div>
       )}
       <div
+        data-hl
         className={`max-w-[85%] whitespace-pre-wrap break-words rounded-3xl bg-neutral-100 px-4 py-2.5 leading-7 dark:bg-neutral-800 ${
           pending ? "opacity-70" : ""
         }`}

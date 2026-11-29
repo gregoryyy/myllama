@@ -1,6 +1,7 @@
-// The chat's header controls (documents, privacy, agent folder, system prompt, project), portaled
+// The chat's header controls (tags and colour, documents, privacy, agent folder, system prompt, project), portaled
 // into the app header's #header-actions slot.
-import type { AgentSettings, PrivacySwitches } from "@myllama/core";
+import type { AgentSettings, Conversation, PrivacySwitches } from "@myllama/core";
+import { ChatLabelMenu } from "./annotations.tsx";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AgentMenu } from "./AgentMode.tsx";
@@ -11,6 +12,8 @@ import { PrivacyMenu } from "./Privacy.tsx";
 
 export function ChatHeaderActions(p: {
   conversationId: string | null;
+  /** for its tags, colour and notes (M23) */
+  conversation?: Conversation;
   busy: boolean;
   documents: { openIds: string[]; canvasShown: boolean; onOpen: (id: string) => void; onToggleCanvas: () => void; onNew: () => void };
   privacy: { value: PrivacySwitches; projectDefault: { pseudonymize: boolean; mask: boolean }; onChange: (patch: Partial<PrivacySwitches>) => Promise<void>; localModel: boolean };
@@ -25,6 +28,7 @@ export function ChatHeaderActions(p: {
   if (!headerEl) return null;
   return createPortal(
     <>
+      {p.conversation && <ChatLabelMenu conversation={p.conversation} />}
       {p.conversationId && (
         <DocumentsMenu
           conversationId={p.conversationId}

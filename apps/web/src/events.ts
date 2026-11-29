@@ -17,7 +17,9 @@ export type ServerEvent =
   | { type: "memory_changed" }
   | { type: "names_found"; conversationId: string | null }
   | { type: "rules_changed" }
-  | { type: "apis_changed" };
+  | { type: "apis_changed" }
+  /** highlights or notes in a chat changed */
+  | { type: "annotations_changed"; conversationId: string };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

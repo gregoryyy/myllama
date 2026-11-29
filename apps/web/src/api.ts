@@ -48,6 +48,8 @@ import type {
   ProjectDetail,
   ProjectPatch,
   StarredAnswer,
+  Annotation,
+  ChatColor,
   ChatSearchResult,
   MemoryView,
   Transcript,
@@ -104,7 +106,7 @@ export const api = {
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
   patchConversation: (
     id: string,
-    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; retrieval?: RetrievalMode | null },
+    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; retrieval?: RetrievalMode | null; tags?: string[]; color?: ChatColor | null },
   ) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
@@ -121,6 +123,16 @@ export const api = {
   starNode: (nodeId: string, starred: boolean) =>
     request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
   starred: () => request<StarredAnswer[]>("/api/starred"),
+  // ----- highlights, notes and tags (DESIGN.md §10.3 M23)
+  annotations: (f: { conversationId?: string; tag?: string } = {}) =>
+    request<Annotation[]>(`/api/annotations?${new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1])).toString()}`),
+  addAnnotation: (body: { conversationId: string; nodeId: string; quote: string; occurrence: number; note?: string; color?: ChatColor; tags?: string[] }) =>
+    request<Annotation>("/api/annotations", json("POST", body)),
+  patchAnnotation: (id: string, patch: { note?: string; color?: ChatColor; tags?: string[] }) => request<Annotation>(`/api/annotations/${id}`, json("PATCH", patch)),
+  deleteAnnotation: (id: string) => request<void>(`/api/annotations/${id}`, { method: "DELETE" }),
+  tags: () => request<{ tag: string; highlights: number; chats: number }[]>("/api/tags"),
+  chatExportUrl: (id: string) => `/api/conversations/${id}/export`,
+  notesExportUrl: (tag?: string | null) => `/api/notes/export${tag ? `?tag=${encodeURIComponent(tag)}` : ""}`,
   keepNode: (nodeId: string, kept: boolean) => request<MessageNode>(`/api/nodes/${nodeId}/keep`, json("PUT", { kept })),
   searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
   rules: () => request<RuleInfo>("/api/rules"),

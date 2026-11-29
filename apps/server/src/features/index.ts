@@ -3,6 +3,7 @@
 import type { Feature } from "../kernel/feature.ts";
 import { apisFeature } from "./apis.ts";
 import { chatFeature } from "./chat.ts";
+import { notesFeature } from "./notes.ts";
 import { libraryFeature } from "./library.ts";
 import { memoryFeature } from "./memory.ts";
 import { privacyFeature } from "./privacy.ts";
@@ -45,6 +46,7 @@ export function allFeatures(): Feature[] {
     privacyFeature(),
     voiceFeature(),
     starsFeature,
+    notesFeature,
     chatSearchFeature,
     ollamaFeature,
     researchFeature,

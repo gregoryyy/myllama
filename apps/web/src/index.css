@@ -31,6 +31,13 @@ body {
   @apply text-sm;
 }
 
+/* Highlights in messages (M23), painted with the CSS Custom Highlight API */
+::highlight(ml-yellow) { background-color: rgb(250 204 21 / 0.38); }
+::highlight(ml-green) { background-color: rgb(34 197 94 / 0.3); }
+::highlight(ml-blue) { background-color: rgb(56 189 248 / 0.32); }
+::highlight(ml-pink) { background-color: rgb(236 72 153 / 0.26); }
+::highlight(ml-purple) { background-color: rgb(139 92 246 / 0.28); }
+
 .thinking-text {
   @apply whitespace-pre-wrap text-sm leading-6 text-neutral-500 dark:text-neutral-400;
 }

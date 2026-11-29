@@ -6,6 +6,7 @@
 //   PATCH /api/conversations/:id  title, active leaf, project, prompt, documents, agent, privacy (names, masking), library
 //   POST /api/tool-approvals/:id  your answer to an "ask" tool call
 //   POST /api/nodes/:id/steer     a message for an answer that is still being written (steering.ts)
+import { cleanTags } from "../features/notes.ts";
 import type { Context } from "hono";
 import { z } from "zod";
 import { EFFORTS, NATIVE_SEARCH_LABEL, type ChatMessage, type ContentPart, type Conversation, type Effort, type MessageNode, type WebSearchMode } from "@myllama/core";
@@ -63,6 +64,8 @@ const PatchConversation = z
     mask: z.boolean().nullable().optional(),
     library: z.boolean().nullable().optional(),
     retrieval: z.enum(["eager", "lazy", "hybrid"]).nullable().optional(),
+    tags: z.array(z.string().max(60)).max(20).optional(),
+    color: z.enum(["yellow", "green", "blue", "pink", "purple"]).nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
@@ -185,7 +188,7 @@ export const handlePatchConversation = withErrors<ChatCtx>(async (c, { store, pr
   const { activeLeafId: _leaf, openDocuments: _docs, ...changes } = body;
   const updated = store.updateConversation(
     conversation.id,
-    { ...body, agent },
+    { ...body, agent, ...(body.tags ? { tags: cleanTags(body.tags) } : {}) },
     // switching versions or documents isn't new activity; renaming, moving or other settings are
     { touch: Object.values(changes).some((v) => v !== undefined) },
   );

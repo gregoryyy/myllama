@@ -364,6 +364,28 @@ export interface CompactionInfo {
   kept?: KeptItem[];
 }
 
+/** The colours of highlights and chats (M23). */
+export type ChatColor = "yellow" | "green" | "blue" | "pink" | "purple";
+export const CHAT_COLORS: readonly ChatColor[] = ["yellow", "green", "blue", "pink", "purple"];
+
+/** A highlighted passage of a message, with your note and tags (M23). */
+export interface Annotation {
+  id: string;
+  conversationId: string;
+  nodeId: string;
+  /** the highlighted text, as selected */
+  quote: string;
+  /** which occurrence of the quote in the message (0: the first) */
+  occurrence: number;
+  note: string;
+  color: ChatColor;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  /** the chat's title (in lists across chats) */
+  chatTitle?: string;
+}
+
 /** A rule or message that compaction keeps word for word. */
 export interface KeptItem {
   text: string;
@@ -446,8 +468,10 @@ export interface ChatSearchResult {
   conversation: { id: string; title: string; projectId: string | null; updatedAt: string };
   /** the title matches too */
   titleMatch: boolean;
-  /** matching messages; the snippet marks matches with \u0001 … \u0002 */
-  hits: Array<{ nodeId: string; role: "user" | "assistant"; snippet: string; createdAt: string }>;
+  /** matching messages (and highlights' notes); the snippet marks matches with \u0001 … \u0002 */
+  hits: Array<{ nodeId: string; role: "user" | "assistant" | "note"; snippet: string; createdAt: string; annotationId?: string }>;
+  /** the chat's tags that match */
+  tagMatch?: string[];
 }
 
 /** Memory: what chats are told about you (GET /api/memory). */
@@ -563,6 +587,10 @@ export interface Conversation {
   library?: boolean | null;
   /** how documents reach the model; null: the project's default (eager outside projects) */
   retrieval?: RetrievalMode | null;
+  /** your tags (M23) */
+  tags?: string[];
+  /** a colour for the chat in the sidebar (M23) */
+  color?: ChatColor | null;
   rootId: string | null;
   activeLeafId: string | null;
   branchedFrom?: string | null;

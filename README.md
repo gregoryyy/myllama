@@ -22,7 +22,7 @@ What it does:
 - **Privacy masking** for online models: names on your list, names found on this computer (GLiNER or
   a local model) and identifiers such as emails and IBANs become placeholders, and answers come back
   with the real values.
-- **Memory** across chats, **search** across chats, **starred** answers, **side-by-side** model
+- **Memory** across chats, **search** across chats, **starred** answers, **highlights and notes** with tags, **side-by-side** model
   comparison, and **queue or steer** messages while an answer runs.
 - **Voice**: dictate messages (transcribed on this computer with whisper.cpp) and have answers read
   aloud.
@@ -461,7 +461,7 @@ Memory goes to online models too, masked like the rest of a chat that masks name
 **Search across chats** (the magnifier in the sidebar, or ⌘⇧F) finds words in every message and
 chat title. Every word must occur; the last one may be the start of a word. Results are chats, best
 match first, with up to three matching messages; opening one jumps to it in its chat, switching to its
-version if needed. The index is SQLite FTS5 in the myllama database, kept current as messages are
+version if needed. Highlights, notes and chat tags are searched too. The index is SQLite FTS5 in the myllama database, kept current as messages are
 written.
 
 ## Voice
@@ -672,6 +672,10 @@ config.example      sample ~/.myllama files
   columns button under it. Not with deep research or agent mode.
 - **Star** (☆ under an answer) bookmarks it. **Starred** in the sidebar lists your starred answers
   with their question and chat; opening one jumps to it, switching to its version if needed.
+- **Highlight** text in a message by selecting it: pick a colour, add a note and tags. Chats get
+  tags and a colour (the tag button in the header), and **Export with notes** downloads a chat as
+  Markdown with its highlights. **Notes** in the sidebar lists highlights by tag and exports them;
+  search finds notes and tags.
 - **Branch** opens a new chat whose history is the conversation up to that answer. The history is
   shared with the original, not copied. Deleting the original hides it; it is removed for good once
   no branch uses it any more.
@@ -764,7 +768,9 @@ Planned in [DESIGN.md §10.1–10.3](docs/DESIGN.md), in this order:
 5. ~~**Agents (M22)**~~: built. Agent mode for any tool-calling model, a workspace pane, sub-agents,
    workflows, goals and guardrails.
 
-Anywhere in between: annotations and tags (M23), hands-free voice conversation (M24), GGUF models
+~~Annotations and tags (M23)~~ are built: highlights with notes, chat tags and colours, the Notes page.
+
+Anywhere in between: hands-free voice conversation (M24), GGUF models
 from Hugging Face, image and audio generation (M25), an OpenAI-compatible endpoint (M26) and a
 notebook canvas (M19).
 

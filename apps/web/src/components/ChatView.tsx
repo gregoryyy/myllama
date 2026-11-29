@@ -28,6 +28,7 @@ import { navigate } from "../router.ts";
 import { SystemPromptDialog } from "./ChatSettings.tsx";
 import { folderName } from "./AgentMode.tsx";
 import { ChatHeaderActions } from "./ChatHeaderActions.tsx";
+import { HighlightLayer } from "./annotations.tsx";
 import { CompactionDivider } from "./CompactionDivider.tsx";
 import { ChatNotice } from "./ChatNotice.tsx";
 import { Composer } from "./Composer.tsx";
@@ -593,6 +594,7 @@ export function ChatView({
   const header = (
     <ChatHeaderActions
       conversationId={conversationId}
+      conversation={conversation}
       busy={busy}
       documents={{
         openIds: openDocs,
@@ -683,7 +685,8 @@ export function ChatView({
     <div className="flex h-full min-w-0 flex-1 flex-col">
       {header}
       {systemDialog}
-      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
+      <div ref={scrollRef} onScroll={onScroll} className="relative flex-1 overflow-y-auto">
+        {conversationId && <HighlightLayer conversationId={conversationId} container={scrollRef} />}
         <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
           {path.map((n) => {
             const divider =

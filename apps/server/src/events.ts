@@ -30,6 +30,8 @@ export type ServerEvent =
   | { type: "rules_changed" }
   /** apis.yaml changed (or a spec loaded) */
   | { type: "apis_changed" }
+  /** highlights or notes in a chat changed */
+  | { type: "annotations_changed"; conversationId: string }
   /** a memory was saved (memory.md, a project's memory.md) */
   | { type: "memory_changed" };
 

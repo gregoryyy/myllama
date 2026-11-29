@@ -4,12 +4,12 @@ A local, single-user chat app that keeps the clean feel of the Ollama chat windo
 multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG) and explicit
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
-Status: implemented, revised 2026-11-28. All milestones (M1–M12, §10) are built, plus privacy
+Status: implemented, revised 2026-11-29. All milestones (M1–M12, §10) are built, plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
 Built since: M13 (name detection for masking), M18 (rules and API tools), M20 (the modular core,
-§10.2), M21 (the context engine) and M22 (agents: workspace, sub-agents, workflows, goals,
-guardrails). Planned: M14–M17, M19 (§10.1) and M23–M27 (§10.3). The sections describe the design; *As built* notes record where the implementation chose differently or
+§10.2), M21 (the context engine), M22 (agents: workspace, sub-agents, workflows, goals,
+guardrails) and M23 (highlights, notes and tags). Planned: M14–M17, M19 (§10.1) and M24–M27 (§10.3). The sections describe the design; *As built* notes record where the implementation chose differently or
 went further. For users: the [User Guide](USER_GUIDE.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
 
@@ -156,7 +156,7 @@ nothing outside it needed them.
 | Agents (M22) | `workspace.ts` (workspace tools), `guardrails.ts` (folder, commands, hosts, budget, `/goal`), `workflows.ts` + `ReplyTurn.runWorkflow`, `chat/subchat.ts` (`delegate_each`) |
 | Context (M21) | `retrieval.ts` (handles, outline, read tools), `scratch.ts` (per-chat store), `chat/subchat.ts` (delegate), `compaction.ts` (`keptFrom`, `keptBlock`) |
 | Rules and APIs (M18) | `rules.ts` (rule files, matching, commands) + `features/rules.ts` (the hooks), `apis.ts` (OpenAPI → tools) + `features/apis.ts` |
-| Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `rules.ts`, `apis.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents) |
+| Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `rules.ts`, `apis.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents), `notes.ts` (highlights, notes, tags, Markdown export; M23) |
 
 `index.ts` builds the kernel (settings, store, providers, projects, documents, stats, the worker,
 uploads, the hook bus, the service registry) and loads the features (§10.2). The web app mirrors the split: `ChatView.tsx`
@@ -1248,7 +1248,9 @@ conversations       GET list · GET/PATCH/DELETE :id · GET :id/documents · GET
 messages            POST /messages (SSE) · POST /nodes/:id/edit (SSE) · /retry (SSE) · /branch · /check-citations
 starred             PUT /nodes/:id/star · GET /starred
 steer               POST /nodes/:id/steer   (a running answer or research job; 409 when it isn't running)
-search              GET /chats/search?q=    (chats whose messages or title contain every word)
+search              GET /chats/search?q=    (chats whose messages, title, highlights and notes contain every word; chat tags)
+annotations         GET /annotations?conversationId=&tag= · POST · PATCH/DELETE :id · GET /tags   (M23)
+export              GET /conversations/:id/export (Markdown with highlights) · GET /notes/export?tag=   (M23)
 memory              GET /memory?projectId= · POST /memory {text, projectId?}
 voice               GET /voice · POST /voice/transcribe (multipart audio → {text, model, ms})
 rules               GET /rules   (the rules, problems in the files, recent firings)
@@ -1506,7 +1508,7 @@ anywhere.
 | M20 ✓ | Modular core: feature modules, hook bus, service supervisor (no new behaviour) | §10.2 | 3–5 days | every feature loads from `features/`; masking, memory and the library run on the hook bus; all tests pass unchanged |
 | M21 ✓ | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, §6 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
 | M22 ✓ | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
-| M23 | Annotations and marks: highlights and notes on messages, tags and colours on chats | §4.4 (stars), §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
+| M23 ✓ | Annotations and marks: highlights and notes on messages, tags and colours on chats | §4.4 (stars), §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
 | M24 | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | §4.7, §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
 | M25 | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, §3.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
 | M26 | An OpenAI-compatible endpoint for other apps | §3, §6 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
@@ -1637,6 +1639,20 @@ Codex and Vibe beyond their sandboxes.
 
 Select text in a message to highlight it and add a note; tag chats and give them a colour. Notes and
 tags are searchable (FTS, §4.5), listed on a Notes page per tag, and exportable with the chat.
+
+*As built (2026-11-29).* A highlight (`annotations`, migration v23) is stored as its **quote and which
+occurrence** of it in the message's text, not as DOM offsets, so it survives re-rendering and a
+different theme; it is painted with the **CSS Custom Highlight API** (`::highlight(ml-green)` …),
+which leaves React's DOM alone, and repainted when the messages change. Selecting text in an answer
+or your own message (snapped to whole words) shows five colours and *Note…*; clicking a highlight
+opens its note, tags and colour, or removes it. Tags are lower case, without `#`, words joined by `-`.
+Notes are indexed in `annotations_fts` (quote, note, tags), and chat search returns them as **Note**
+hits; a chat's own tags are matched too. Chats get tags and a colour in the header (a dot in the
+sidebar, with the note count). The **Notes** page groups highlights by tag (a highlight with two tags
+shows under both), `/notes?tag=x` lists one tag with the chats tagged with it, and both export as
+Markdown. *Export with notes* writes the chat's active path with each message's highlights after it.
+Verified on the test instance: a highlight made by mouse, with a note and tags, was found by search
+("board memo"), listed under #todo, and exported with the chat (`notes.test.ts` covers the same).
 
 #### M24 Conversation mode
 

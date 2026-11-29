@@ -71,7 +71,7 @@ live.
 *A chat inside a project. Left: projects, chats and the app's pages. Top: the chat's own settings. Bottom: the composer.*
 
 - **Sidebar:** new chat, your projects (each with its chats underneath), all chats by date, and the
-  app's pages: **Starred**, **Library**, **Skills**, **Stats** and **Settings**. It can be hidden.
+  app's pages: **Starred**, **Notes**, **Library**, **Skills**, **Stats** and **Settings**. It can be hidden.
 - **Chat:** your messages on the right, answers on the left, rendered as Markdown with code, math,
   tables and diagrams. Under each answer is a row of actions and a stats line.
 - **Header:** the chat's title (click to rename) and the chat's own settings: its canvas documents,
@@ -180,7 +180,8 @@ research and agent mode, which run with one model.
 The magnifier at the top of the sidebar (or ⌘⇧F) searches every message and chat title. Type a few
 words: every one must occur, and the last may be the start of a word ("sourdough sched"). Results
 are chats, best match first, each with up to three matching messages and the words highlighted.
-Opening a message takes you to it in its chat, on the right version.
+Opening a message takes you to it in its chat, on the right version. Your highlights and notes are
+searched too (shown as **Note**), and so are chat tags.
 
 ### Memory
 
@@ -231,6 +232,28 @@ takes you to it in its chat, switches to its version if needed, and highlights i
 ![The Starred page listing two starred answers with their questions, excerpts, project and chat](images/starred.png)
 
 *The Starred page.*
+
+### Highlights, notes and tags
+
+Select text in an answer, or in one of your own messages, and a small bar offers five colours and
+**Note…**. A colour highlights the passage; *Note…* highlights it and opens a note. The selection
+takes whole words. Click a highlight later to change its colour, write or edit its note, give it
+tags (`todo change-of-control`; the `#` is optional), or remove it.
+
+![An answer with a passage highlighted in green and its note open below it: the five colours, the note "Verify lib:109 before the board memo, the id is only inferred", the tags todo and change-of-control, and Done](images/highlight.png)
+
+*A highlight with its note and tags. The header shows the chat's colour, its first tag and "1 note".*
+
+The tag button at the left of a chat's header gives the **chat** a colour (a dot next to it in the
+sidebar) and tags of its own, and exports it: **Export with notes** downloads the chat as Markdown
+with each message's highlights and notes after it.
+
+**Notes** in the sidebar lists every highlight with its note, grouped by tag; a highlight with two
+tags appears under both. Pick a tag to see only its highlights, and the chats tagged with it.
+**Export** downloads what is shown as Markdown. Opening a note takes you to the passage in its chat.
+Search finds notes and tags too (see *Finding old chats*).
+
+![The Notes page: tag chips for change-of-control, deal-room, due-diligence and todo, and the highlight with its note listed under #change-of-control and under #todo](images/notes.png)
 
 ### What an answer tells you
 
