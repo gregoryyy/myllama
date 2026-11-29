@@ -71,6 +71,17 @@ export interface LibraryProviders {
   config: { providers: Array<{ id: string; type: string; baseUrl?: string }> };
 }
 
+/**
+ * A cached PDF extraction made by another PDF engine than the worker's current one (pdfplumber, or
+ * PyMuPDF through its extension): it is extracted again. Without a ready worker the cache is kept,
+ * since the built-in fallback reads less.
+ */
+export function staleEngine(extractor: string, path: string, worker: Pick<Worker, "ready" | "status">): boolean {
+  if (!path.toLowerCase().endsWith(".pdf") || !worker.ready) return false;
+  const current = worker.status.capabilities?.pdf?.split(" ")[0];
+  return !!current && extractor !== current;
+}
+
 export class Library {
   private queue = Promise.resolve();
   private watchers: FSWatcher[] = [];
@@ -307,9 +318,10 @@ export class Library {
     const metaCache = join(this.d.cacheDir, `${sha}.meta.json`);
     let markdown: string;
     let meta: { title: string | null; pages: number | null; extractor: string };
-    if (existsSync(cache) && existsSync(metaCache)) {
+    const cached = existsSync(cache) && existsSync(metaCache) ? (JSON.parse(readFileSync(metaCache, "utf8")) as typeof meta) : null;
+    if (cached && !staleEngine(cached.extractor, path, this.d.worker)) {
       markdown = readFileSync(cache, "utf8");
-      meta = JSON.parse(readFileSync(metaCache, "utf8")) as typeof meta;
+      meta = cached;
     } else {
       const x = await extractPath(this.d.worker, path, path);
       markdown = x.markdown;

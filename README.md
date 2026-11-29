@@ -918,4 +918,4 @@ each milestone released as its own version:
 Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). The optional extensions in `extensions/optional/` are
 Apache-2.0 too, but the subscription providers drive the providers' own agents under those providers'
 terms, and `pymupdf` installs PyMuPDF (AGPL-3.0) into the worker; both at your own risk. The Python
-worker's own PDF engine is pdfplumber (MIT). `just licenses` lists the dependencies' licenses.
+worker's own PDF engine is pdfplumber (MIT). `just licenses` lists the dependencies' licenses; [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has them all.

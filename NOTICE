@@ -1,7 +1,8 @@
 myllama
 Copyright 2026 Gregor Heinrich
 
-This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+This product is licensed under the Apache License, Version 2.0 (see LICENSE). The licenses of the
+npm packages it uses are listed in THIRD-PARTY-NOTICES.md (`just licenses --notice` writes it).
 
 The subscription provider extensions in extensions/optional/ use the providers' own
 agents and SDKs, which have their own terms; they are added by the user at their own risk
