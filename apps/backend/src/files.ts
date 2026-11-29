@@ -13,7 +13,7 @@ import { z } from "zod";
 import type { RawFile } from "@myllama/core";
 import { HOME } from "./config.ts";
 import type { Store } from "@myllama/store/db";
-import { broadcast } from "./events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import { writeAtomic } from "./projects.ts";
 
 const ALLOWED = [

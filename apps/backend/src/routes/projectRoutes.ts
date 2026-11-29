@@ -3,7 +3,7 @@ import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { EFFORTS } from "@myllama/core";
 import type { Store } from "@myllama/store/db";
-import { broadcast } from "../events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import { ProjectError, type Projects } from "../projects.ts";
 
 const Create = z.object({ name: z.string().min(1).max(120), description: z.string().max(2000).optional() });

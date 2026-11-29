@@ -2,7 +2,7 @@
 // Ollama-type provider (default: the built-in "ollama").
 import type { Context, Hono } from "hono";
 import { z } from "zod";
-import { broadcast } from "../events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import { OllamaAdmin } from "../ollamaAdmin.ts";
 import type { Providers } from "../providers.ts";
 

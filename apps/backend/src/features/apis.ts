@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { Apis } from "@myllama/agents/apis";
 import { HttpError, parse, withErrors } from "../chat/http.ts";
-import { broadcast } from "../events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import type { Feature } from "../kernel/feature.ts";
 
 const SaveBody = z.object({

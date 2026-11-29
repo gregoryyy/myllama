@@ -1,6 +1,6 @@
 // Memory (DESIGN.md §6.4a): memory.md and a project's memory.md go into chats (the `context` hook),
 // models that call tools can add with `remember`, and Settings → Memory edits them.
-import { broadcast } from "../events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import type { Feature } from "../kernel/feature.ts";
 import { Memory, mountMemoryRoutes } from "../memory.ts";
 

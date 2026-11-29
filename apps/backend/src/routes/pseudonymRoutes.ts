@@ -7,7 +7,7 @@ import type { Store } from "@myllama/store/db";
 import type { Providers } from "../providers.ts";
 import { findNamesPrompt, parseFoundNames } from "@myllama/privacy/nameFinder";
 import { parseNameList, type Pseudonyms } from "@myllama/privacy/pseudonyms";
-import type { Uploads } from "../uploads.ts";
+import type { Uploads } from "@myllama/retrieval/uploads";
 
 const KINDS: PseudonymKind[] = ["person", "org", "place", "other"];
 const CHUNK = 8000;

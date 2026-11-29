@@ -7,7 +7,7 @@ import type { SearchSettings } from "@myllama/search";
 import type { ContextService } from "../context.ts";
 import type { Store } from "@myllama/store/db";
 import type { Documents } from "@myllama/documents/documents";
-import type { Library } from "../library.ts";
+import type { Library } from "@myllama/retrieval/library";
 import type { Mcp } from "../mcp.ts";
 import type { ProjectDocs } from "../projectDocs.ts";
 import type { Projects } from "../projects.ts";
@@ -16,7 +16,7 @@ import type { NameMap } from "@myllama/privacy/pseudonyms";
 import type { ResearchBudget } from "@myllama/research/research";
 import type { ResearchJobs } from "../researchJobs.ts";
 import type { Skills } from "../skills.ts";
-import type { Uploads } from "../uploads.ts";
+import type { Uploads } from "@myllama/retrieval/uploads";
 import { HttpError } from "./http.ts";
 
 /** most rounds of tool calls in one answer */

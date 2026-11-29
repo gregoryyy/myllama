@@ -2,7 +2,7 @@
 // §5.4) and myllama's web search (DESIGN.md §5.2). Results become numbered sources the model cites.
 import type { ContentPart, ServerChatEvent, WebSource } from "@myllama/core";
 import { webSearch, type SearchSettings } from "@myllama/search";
-import { hitSource, libraryBlock, type Library } from "../library.ts";
+import { hitSource, libraryBlock, type Library } from "@myllama/retrieval/library";
 import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
 import { queryFrom, sourcesBlock } from "../search.ts";
 

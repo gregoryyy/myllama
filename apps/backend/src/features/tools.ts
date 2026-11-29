@@ -1,6 +1,6 @@
 // Skills (DESIGN.md §6.4) and MCP servers (§5.5): what models can load or call besides the built-in tools.
 import { join } from "node:path";
-import { broadcast } from "../events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import type { Feature } from "../kernel/feature.ts";
 import { Mcp } from "../mcp.ts";
 import { mountMcpRoutes } from "../routes/mcpRoutes.ts";

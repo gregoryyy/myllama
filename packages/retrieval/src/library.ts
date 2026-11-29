@@ -6,12 +6,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
-import { libraryUrl, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type WebSource } from "@myllama/core";
+import { libraryUrl, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type ModelInfo, type WebSource } from "@myllama/core";
 import { chunkMarkdown } from "@myllama/retrieval/chunk";
-import type { AppConfig } from "./config.ts";
 import type { Store } from "@myllama/store/db";
-import { broadcast } from "./events.ts";
-import type { Providers } from "./providers.ts";
+import { broadcast } from "@myllama/kernel/events";
 import { canExtract, extractPath } from "./uploads.ts";
 import type { Worker } from "./worker.ts";
 
@@ -60,6 +58,19 @@ function f32(v: number[]): Uint8Array {
   return new Uint8Array(new Float32Array(v).buffer);
 }
 
+/** The library's settings (config.yaml library:). */
+export interface LibraryConfig {
+  roots: Array<{ path: string; name?: string; include?: string[]; exclude?: string[] }>;
+  embedModel: string | null;
+  topK: number;
+}
+
+/** What the library needs from the providers: the models, and where the Ollama providers are. */
+export interface LibraryProviders {
+  models(): Promise<ModelInfo[]>;
+  config: { providers: Array<{ id: string; type: string; baseUrl?: string }> };
+}
+
 export class Library {
   private queue = Promise.resolve();
   private watchers: FSWatcher[] = [];
@@ -74,8 +85,8 @@ export class Library {
     private readonly d: {
       store: Store;
       worker: Worker;
-      providers: Providers;
-      config: () => AppConfig;
+      providers: LibraryProviders;
+      config: () => { library: LibraryConfig };
       cacheDir: string;
     },
   ) {

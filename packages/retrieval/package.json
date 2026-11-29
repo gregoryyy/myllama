@@ -12,8 +12,12 @@
   },
   "dependencies": {
     "@myllama/core": "workspace:*",
+    "@myllama/kernel": "workspace:*",
+    "@myllama/research": "workspace:*",
     "@myllama/store": "workspace:*",
-    "@myllama/tools": "workspace:*"
+    "@myllama/tools": "workspace:*",
+    "mammoth": "^1.13.0",
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "@types/node": "^26.6.11"

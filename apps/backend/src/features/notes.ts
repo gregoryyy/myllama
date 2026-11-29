@@ -11,7 +11,7 @@ import { activePath, CHAT_COLORS, nodeText, type Annotation, type Conversation }
 import { z } from "zod";
 import { HttpError, parse, withErrors } from "../chat/http.ts";
 import type { Store } from "@myllama/store/db";
-import { broadcast } from "../events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import type { Feature } from "../kernel/feature.ts";
 
 /** A tag as stored: lower-case words joined by -, without #. */

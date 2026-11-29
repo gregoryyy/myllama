@@ -3,7 +3,7 @@
 // jobs, so they keep going when the page is closed; progress goes out as live events.
 import { randomUUID } from "node:crypto";
 import type { OllamaInstalled, OllamaModelDetail, OllamaPullJob, OllamaRunning } from "@myllama/core";
-import { broadcast } from "./events.ts";
+import { broadcast } from "@myllama/kernel/events";
 
 /** Modelfile text → the structured fields /api/create takes (newer Ollama rejects `modelfile`). */
 export function parseModelfile(text: string): {

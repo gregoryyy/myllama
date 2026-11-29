@@ -1,7 +1,7 @@
 // The library (DESIGN.md §5.4): folders indexed for search, the library_search tool, the Library page.
 import { estimateTokens } from "@myllama/core";
 import type { Feature } from "../kernel/feature.ts";
-import { hitLabel, hitSource, Library } from "../library.ts";
+import { hitLabel, hitSource, Library } from "@myllama/retrieval/library";
 import { mountLibraryRoutes } from "../routes/libraryRoutes.ts";
 import { join } from "node:path";
 import { DATA_DIR } from "../config.ts";

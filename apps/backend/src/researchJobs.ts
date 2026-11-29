@@ -9,7 +9,7 @@ import type { ChatMessage, ContentPart, Conversation, Effort, ModelInfo, Provide
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import type { Store } from "@myllama/store/db";
 import type { Documents } from "@myllama/documents/documents";
-import { broadcast } from "./events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "@myllama/stats/usage";
 import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps, type ResearchOut } from "@myllama/research/research";

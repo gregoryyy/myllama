@@ -22,8 +22,8 @@ import { loopbackOnly } from "./security.ts";
 import { Stats } from "@myllama/stats/stats";
 import { Scratch } from "@myllama/retrieval/scratch";
 import { Workflows } from "@myllama/agents/workflows";
-import { Uploads } from "./uploads.ts";
-import { Worker } from "./worker.ts";
+import { Uploads } from "@myllama/retrieval/uploads";
+import { Worker } from "@myllama/retrieval/worker";
 
 const VERSION = "0.1.0";
 

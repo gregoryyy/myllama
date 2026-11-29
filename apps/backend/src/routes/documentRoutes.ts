@@ -9,7 +9,7 @@ import { z } from "zod";
 import { activePath, DOC_TYPES, type CanvasDocument, type DocType } from "@myllama/core";
 import type { Store } from "@myllama/store/db";
 import { DocumentConflict, type Documents } from "@myllama/documents/documents";
-import { broadcast } from "../events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import type { ProjectDocs } from "../projectDocs.ts";
 import { ProjectError, slugify, type Projects } from "../projects.ts";
 

@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { userMessage } from "./context.ts";
 import { Store } from "@myllama/store/db";
-import { Uploads } from "./uploads.ts";
-import type { Worker } from "./worker.ts";
+import { Uploads } from "@myllama/retrieval/uploads";
+import type { Worker } from "@myllama/retrieval/worker";
 
 const FIXTURE = join(import.meta.dirname, "../../../services/py-worker/tests/fixtures/report.pdf");
 const noWorker = { handles: () => false, settled: async () => undefined } as unknown as Worker;

@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { estimateTokens, type AttachmentRef, type UploadInfo } from "@myllama/core";
-import { broadcast } from "./events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import { htmlToText } from "@myllama/research/pages";
 import type { Worker } from "./worker.ts";
 

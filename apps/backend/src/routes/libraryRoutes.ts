@@ -12,7 +12,7 @@ import { existsSync, statSync } from "node:fs";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import type { Settings } from "../config.ts";
-import { expandHome, type Library } from "../library.ts";
+import { expandHome, type Library } from "@myllama/retrieval/library";
 
 async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T | Response> {
   const parsed = schema.safeParse(await c.req.json().catch(() => null));

@@ -9,7 +9,7 @@ import { compactablePrefix, compactionInfo, summaryFor, summaryText, type Contex
 import type { Projects } from "../projects.ts";
 import type { Store } from "@myllama/store/db";
 import type { Providers } from "../providers.ts";
-import type { Uploads } from "../uploads.ts";
+import type { Uploads } from "@myllama/retrieval/uploads";
 import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "@myllama/stats/usage";
 import type { HookBus } from "@myllama/kernel/hooks";

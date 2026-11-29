@@ -1,5 +1,5 @@
 // Settings, secrets and live-update routes (DESIGN.md §8, §9).
-import { broadcast, subscribe, type ServerEvent } from "../events.ts";
+import { broadcast, subscribe, type ServerEvent } from "@myllama/kernel/events";
 import type { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";

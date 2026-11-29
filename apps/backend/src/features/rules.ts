@@ -2,7 +2,7 @@
 // enforced on the hook bus around every chat turn. See rules.ts for the file format.
 import { join } from "node:path";
 import { activePath, nodeText, type ChatMessage, type Conversation, type RuleFiring } from "@myllama/core";
-import { broadcast } from "../events.ts";
+import { broadcast } from "@myllama/kernel/events";
 import type { Feature, Kernel } from "../kernel/feature.ts";
 import { PROJECTS_DIR } from "../projects.ts";
 import { rewrite, rewriteDeep, Rules, runCommand, textMatches, type Rule, type RuleEvent } from "@myllama/agents/rules";
