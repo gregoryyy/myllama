@@ -167,7 +167,8 @@ Official `@mistralai/mistralai` SDK, Chat Completions, streaming (`mistral.ts`; 
 ### 3.5 Claude Code, Codex and Mistral Vibe subscriptions
 
 These reuse the user's own logged-in CLI, so usage counts against their subscription instead of
-API billing. They are **agents**, not plain completion endpoints, which changes a few things.
+API billing. Since M35 they are provider extensions in `extensions/subscriptions/`, added by the user
+at their own risk and run only after the user accepts the provider's terms (ARCH.md §2.1). They are **agents**, not plain completion endpoints, which changes a few things.
 
 | | Claude Code | Codex |
 |---|---|---|

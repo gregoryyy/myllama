@@ -1,0 +1,37 @@
+{
+  "name": "@myllama/ext-claude-code",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Claude through your own Claude Code login, on your Claude plan.",
+  "type": "module",
+  "myllama": {
+    "id": "claude-code",
+    "title": "Claude Code (Claude plan)",
+    "description": "Claude through your own Claude Code login, on your Claude plan.",
+    "api": 1,
+    "order": 10,
+    "server": "./server/index.ts",
+    "risk": {
+      "provider": "Anthropic (Claude plans)",
+      "terms": "https://www.anthropic.com/legal/consumer-terms",
+      "needs": [
+        "your Claude Code login on this machine (`claude`)",
+        "Claude Code, run as a separate process on this machine",
+        "your plan's usage limits"
+      ],
+      "note": "Anthropic's terms restrict using Claude plan credentials in other products; whether this use is allowed is between you and Anthropic."
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
+    "@myllama/providers": "workspace:*",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.332"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

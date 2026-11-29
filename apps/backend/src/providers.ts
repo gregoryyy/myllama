@@ -3,16 +3,26 @@
 // models.yaml overrides (context window, effort levels).
 import type { ModelInfo, Provider, ProviderStatus } from "@myllama/core";
 import { join } from "node:path";
-import { AnthropicProvider, ClaudeCodeProvider, CodexProvider, MistralProvider, OllamaProvider, OpenAIProvider, VibeProvider } from "@myllama/providers";
+import { AnthropicProvider, MistralProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
+import type { ExtensionRisk } from "@myllama/extension-api/manifest";
+import type { ProviderType } from "@myllama/extension-api/server";
 import { builtInPricing, type Pricing } from "@myllama/stats/pricing";
 import { HOME, type AppConfig, type ModelOverride, type ProviderConfig } from "./config.ts";
 import type { Secrets } from "./secrets.ts";
 
 const TTL_MS: Record<string, number> = { ollama: 15_000 };
 const REMOTE_TTL_MS = 10 * 60_000;
-const SUPPORTED_TYPES = new Set(["ollama", "anthropic", "openai", "mistral", "claude-code", "codex", "vibe"]);
-/** Providers that run on the user's own plan through a local CLI login. */
+const CORE_TYPES = new Set(["ollama", "anthropic", "openai", "mistral"]);
+/** Providers that run on the user's own plan through a local CLI login; they come from extensions (M35). */
 export const SUBSCRIPTION_TYPES = new Set(["claude-code", "codex", "vibe"]);
+
+/** A provider type an extension registered, with what the user has to accept to use it. */
+export interface RegisteredType {
+  factory: ProviderType;
+  extension: string;
+  title: string;
+  risk?: ExtensionRisk;
+}
 
 interface Entry {
   config: ProviderConfig;
@@ -25,6 +35,7 @@ interface Entry {
 
 export class Providers {
   private entries = new Map<string, Entry>();
+  private types = new Map<string, RegisteredType>();
   config!: AppConfig;
 
   constructor(
@@ -34,6 +45,20 @@ export class Providers {
     this.rebuild(config);
   }
 
+  /** A provider type from an extension (Claude Code, Codex, Vibe…); call rebuild() afterwards. */
+  registerType(factory: ProviderType, from: Omit<RegisteredType, "factory">): void {
+    this.types.set(factory.type, { factory, ...from });
+  }
+
+  /** The extension behind a provider type, its terms and whether this entry accepted them. */
+  extensionOf(id: string): { extension: string; title: string; risk?: ExtensionRisk; accepted: string | null } | null {
+    const e = this.entries.get(id);
+    const t = e && this.types.get(e.config.type);
+    if (!e || !t) return null;
+    const accepted = typeof e.config.options.termsAccepted === "string" ? e.config.options.termsAccepted : null;
+    return { extension: t.extension, title: t.title, risk: t.risk, accepted };
+  }
+
   /** Recreate provider instances from config (keeps nothing: keys or URLs may have changed). */
   rebuild(config: AppConfig): void {
     this.config = config;
@@ -41,24 +66,16 @@ export class Providers {
   }
 
   private create(pc: ProviderConfig): Entry {
-    if (!SUPPORTED_TYPES.has(pc.type)) return { config: pc, provider: null, unavailable: `provider type "${pc.type}" is not supported yet` };
     if (!pc.enabled) return { config: pc, provider: null, unavailable: "disabled" };
+    const ext = this.types.get(pc.type);
+    if (ext) {
+      if (ext.risk && typeof pc.options.termsAccepted !== "string")
+        return { config: pc, provider: null, unavailable: `accept ${ext.risk.provider}'s terms in Settings → Providers first (at your own risk)` };
+      return { config: pc, provider: ext.factory.create({ id: pc.id, options: pc.options }) };
+    }
+    if (SUBSCRIPTION_TYPES.has(pc.type)) return { config: pc, provider: null, unavailable: `not added: run \`just extension add ${pc.type}\` and restart (at your own risk)` };
+    if (!CORE_TYPES.has(pc.type)) return { config: pc, provider: null, unavailable: `provider type "${pc.type}" is not supported` };
     if (pc.type === "ollama") return { config: pc, provider: new OllamaProvider({ baseUrl: pc.baseUrl ?? "http://127.0.0.1:11434" }) };
-    if (pc.type === "claude-code") {
-      const binary = typeof pc.options.binary === "string" && pc.options.binary ? pc.options.binary : undefined;
-      // sessions live in their own working folder, apart from real Claude Code projects
-      return { config: pc, provider: new ClaudeCodeProvider({ id: pc.id, cwd: join(HOME, "claude-code"), executable: binary }) };
-    }
-    if (pc.type === "codex") {
-      const binary = typeof pc.options.binary === "string" && pc.options.binary ? pc.options.binary : undefined;
-      return { config: pc, provider: new CodexProvider({ id: pc.id, cwd: join(HOME, "codex"), executable: binary }) };
-    }
-    if (pc.type === "vibe") {
-      const binary = typeof pc.options.binary === "string" && pc.options.binary ? pc.options.binary : undefined;
-      const models = Array.isArray(pc.options.models) ? pc.options.models.filter((m): m is string => typeof m === "string" && !!m.trim()).map((m) => m.trim()) : undefined;
-      const contextWindow = typeof pc.options.contextWindow === "number" ? pc.options.contextWindow : undefined;
-      return { config: pc, provider: new VibeProvider({ id: pc.id, cwd: join(HOME, "vibe"), executable: binary, models, contextWindow }) };
-    }
 
     const key = this.secrets.resolve(pc.apiKey);
     if (pc.type === "anthropic") {

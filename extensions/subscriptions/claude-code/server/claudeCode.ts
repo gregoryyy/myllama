@@ -17,11 +17,14 @@
 import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
-import { StreamClock } from "./timing.ts";
-import { TextBreaks } from "./textBreaks.ts";
+import { StreamClock } from "@myllama/providers/timing";
+import { TextBreaks } from "@myllama/providers/textBreaks";
 import type { AccountInfo, HookJSONOutput, ModelInfo as SdkModelInfo, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, ToolCallRecord, WebSource } from "@myllama/core";
-import { HOST_SERVER, hostMcpServer } from "./hostMcp.ts";
+import { HOST_SERVER, hostMcpServer } from "@myllama/providers/hostMcp";
+import { transcriptPrompt } from "@myllama/providers/transcript";
+
+export { transcriptPrompt };
 
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }) => Query;
 
@@ -127,20 +130,6 @@ function cleanEnv(): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: "myllama/0.1" };
   for (const k of API_ENV) delete env[k];
   return env;
-}
-
-/** Earlier turns as a transcript, for when there is no session to resume. */
-export function transcriptPrompt(messages: ChatMessage[]): string {
-  const turns = messages.filter((m) => m.role !== "system");
-  const last = turns.at(-1);
-  const earlier = turns.slice(0, -1);
-  if (!earlier.length) return last?.content ?? "";
-  const body = earlier.map((m) => `<${m.role}>\n${m.content}\n</${m.role}>`).join("\n\n");
-  return (
-    "Our conversation so far (earlier replies may have come from other AI models):\n\n" +
-    `<conversation>\n${body}\n</conversation>\n\n` +
-    `Now reply to my latest message:\n\n${last?.content ?? ""}`
-  );
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {

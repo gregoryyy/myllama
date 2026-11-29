@@ -67,7 +67,7 @@ What it does:
 - pnpm
 - At least one of: Ollama running locally with a chat model pulled, Claude Code logged in with a
   Claude plan (`claude`), the Codex CLI logged in with a ChatGPT plan (`codex login`), Mistral Vibe
-  signed in with a Mistral account (`vibe`), an Anthropic, OpenAI or Mistral API key, or an
+  signed in with a Mistral account (`vibe`) (these three as extensions, at your own risk), an Anthropic, OpenAI or Mistral API key, or an
   OpenAI-compatible server (LM Studio, vLLM, llama.cpp…)
 - Optional: whisper.cpp and ffmpeg for dictation (`brew install whisper-cpp ffmpeg`, plus a
   `ggml-*.bin` model in `~/.myllama/models` or `~/.cache/whisper`)
@@ -171,6 +171,21 @@ Tavily (API key, stored like provider keys), DuckDuckGo or Wikipedia. Auto mode 
 order and falls back on failure. DuckDuckGo often blocks scripted requests and Wikipedia isn't
 general web search, so set up SearXNG or a Brave/Tavily key for good results.
 
+## Subscription providers (at your own risk)
+
+Claude Code, Codex and Mistral Vibe let myllama use a plan you already pay for, through that
+provider's agent on this machine. **They are extensions, not part of the core, and are off until you
+add them.** Each provider's terms decide whether using a plan this way is allowed; Anthropic's restrict
+using Claude plan credentials in other products. Using one is between you and that provider
+(`extensions/subscriptions/README.md`).
+
+```bash
+just extension add claude-code    # or codex, vibe; then restart myllama
+```
+
+Settings → Providers then shows the provider's terms and what the extension uses, and asks you to
+accept them before it runs. `just extension remove <name>` takes it out again.
+
 ## Claude subscription
 
 Pick a model under **Claude (subscription)** in the model picker to chat with Claude on your claude.ai
@@ -189,9 +204,9 @@ provider so it never falls back to API billing.
   When the previous answer came from another model, the history is sent as a transcript instead.
 - Sessions are stored by Claude Code under `~/.claude/projects/` in a folder for `~/.myllama/claude-code`,
   separate from your own projects.
-- Personal use only: Anthropic's terms don't allow offering claude.ai login in a product for others.
-- Turn it off in Settings → Providers. `providers.yaml` → `claude-code: { binary: /path/to/claude }`
-  uses your installed `claude` instead of the SDK's bundled one.
+- Added with `just extension add claude-code`, at your own risk (above). It runs your installed `claude`
+  when one is on the PATH, else the SDK's bundled copy; `providers.yaml` →
+  `claude-code: { binary: /path/to/claude }` picks another.
 
 ## Codex subscription
 

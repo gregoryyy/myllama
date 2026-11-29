@@ -28,6 +28,17 @@ export interface ProviderSettingsView {
   status: ProviderStatus;
   builtIn: boolean;
   options: Record<string, unknown>;
+  /**
+   * For Claude Code, Codex and Vibe (M35): whether their extension is added, and the terms the user
+   * accepts to use it at their own risk.
+   */
+  extension?: {
+    added: boolean;
+    id: string;
+    risk?: { provider: string; terms: string; needs: string[]; note: string };
+    /** when the user accepted the terms (ISO date), or null */
+    accepted: string | null;
+  };
 }
 
 export interface SettingsFileView {

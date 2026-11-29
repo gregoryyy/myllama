@@ -25,12 +25,22 @@ export interface ServerExtension {
   hooks?(ctx: ExtensionContext): ExtensionHooks;
   tools?(ctx: ExtensionContext): BuiltIn[];
   services?(ctx: ExtensionContext): Service[];
+  /** chat providers it adds: each one a provider type that providers.yaml entries can use */
+  providers?(ctx: ExtensionContext): ProviderType[];
   /** its endpoints; `app` is mounted at /api/ext/<id> once every extension started */
   routes?(app: Hono, ctx: ExtensionContext): void;
   stop?(ctx: ExtensionContext): void | Promise<void>;
 }
 
 export const defineExtension = (e: ServerExtension): ServerExtension => e;
+
+/** A provider type an extension adds (M35): Claude Code, Codex and Vibe are extensions of this kind. */
+export interface ProviderType {
+  /** the `type` in providers.yaml ("claude-code") */
+  type: string;
+  /** a provider for one providers.yaml entry: its id and its other fields (binary, models…) */
+  create(entry: { id: string; options: Record<string, unknown> }): Provider;
+}
 
 /** The settings an extension can read (config.yaml, as myllama read it). */
 export interface HostConfig {

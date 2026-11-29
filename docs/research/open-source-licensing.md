@@ -64,11 +64,13 @@ own key and is bound by the provider's terms, as in Jan, Open WebUI, LibreChat a
    `pyproject.toml`. Apache-2.0 adds an explicit patent grant and needs a `NOTICE` file only if one
    is kept.
 2. PyMuPDF replaced, or the worker published separately under AGPL.
-3. The subscription providers decided: shipped as optional extensions the user adds at their own
-   risk, or left out of the published repository.
+3. ~~The subscription providers decided~~: done in M35. They are extensions in
+   `extensions/subscriptions/`, off until the user adds them, with the provider's terms shown and
+   accepted at the user's own risk; the core no longer depends on either SDK.
 4. The remaining screenshots and the two worker test PDFs checked for content the owner may not
    publish.
 5. The OrgFab references in README, IDEA.md and SDLC.md kept or removed, as the owner decides.
-6. A third-party notice listing the dependencies' licenses (generated, e.g. `pnpm licenses list`).
+6. A third-party notice listing the dependencies' licenses: `just licenses --notice > THIRD-PARTY-NOTICES.md`
+   (`just licenses` lists the ones to check; the subscription extensions' packages are listed apart).
 7. The primary policy text of Anthropic, OpenAI and Mistral read before publishing; the reports
    above changed several times in 2026.

@@ -423,7 +423,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M32 | MCP and skills complete: MCP resources, prompts, sampling and OAuth sign-in; skill switches per project, `@skill`, skill scripts | M10, GAPS.md G13 | ~1 week | an MCP server signed in with OAuth offers its resources and prompts in the composer; a skill turned off in one project stays on in another; `@skill` loads a skill |
 | M33 | Everyday polish: titles written by the model, two answers streaming at once, ⌘K in the editor, pasted images, a YAML mode for config files, the canvas asking before it creates a document | DESIGN.md §4, §7 | 3–5 days | a new chat gets a written title; two chats stream at the same time; ⌘K rewrites a selection; a pasted image becomes an attachment |
 | M34 ✓ | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
-| M35 | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
+| M35 ✓ | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
 
 ### M28 Security review and hardening
 
@@ -552,6 +552,22 @@ which changed several times in 2026; the core shouldn't carry that decision for 
 
 Depends on M34's extension API. User-installed extensions in general wait for M28, but these three
 are first-party code the user chooses to add, so they run like the M34 extensions.
+
+
+*As built (2026-11-29).* `extensions/subscriptions/{claude-code,codex,vibe}`, each a package with its
+SDK dependency, a `risk` field in its manifest and a server part that registers a provider type
+(`ProviderType` in `@myllama/extension-api/server`). The loader reads `extensions/` and
+`~/.myllama/extensions/`; `just extension add|remove <name>` links one into the latter and prints its
+terms. The registry builds an added type only after `termsAccepted` is set (Settings → Providers,
+"Accept and use at my own risk", `PUT /api/providers/:id/terms`); without the extension the provider is
+listed as "not added". `@myllama/providers` no longer depends on either SDK; the host-tools MCP server,
+transcripts and timing stay there for the extensions to share. **Deviations:** Claude Code still runs
+through `@anthropic-ai/claude-agent-sdk`, now pointed at the user's installed `claude` when one is on
+the PATH; replacing the SDK with the CLI's own stream protocol needs the host tools over HTTP MCP and
+approvals through `--permission-prompt-tool`, and is left for later. The subscription type names stay
+known to the core (agent mode, billing, labels key on them). **Verified** on a test instance: not added
+→ "not added" with the command; added → the risk box; accepted → connected; a chat with Haiku 5.5
+through Claude Code answered. 314 tests pass, 3 new for the registry.
 
 ---
 

@@ -225,6 +225,17 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | stars | starring answers | the star button, the Starred page |
 | voice | whisper.cpp, Kokoro (services) | dictation, Talk, read aloud, Settings → Voice |
 
+**Provider extensions (M35).** `extensions/subscriptions/` holds `claude-code`, `codex` and `vibe`. Their
+server part returns `providers: () => [{ type, create(entry) }]`; the registry
+(`apps/backend/src/providers.ts`) builds an entry of that type from the factory, and lists a
+subscription type with no extension as "not added". They are **not loaded from the repository**: the
+loader reads `extensions/` and `~/.myllama/extensions/`, and `just extension add <name>` links one into
+the latter. Their manifest has a `risk` field (whose terms apply, a link to them, what the extension
+uses, a note); until the user accepts it in Settings → Providers (`termsAccepted` in providers.yaml,
+`PUT /api/providers/:id/terms`), the provider stays unavailable. Their SDKs
+(`@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk`) are dependencies of the extensions only; shared
+parts (the host-tools MCP server, transcripts, stream timing) stay in `@myllama/providers`.
+
 ---
 
 ## 3. Configuration

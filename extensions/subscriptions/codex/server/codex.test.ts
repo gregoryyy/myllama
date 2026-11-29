@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { CodexOptions, ThreadEvent, ThreadOptions } from "@openai/codex-sdk";
 import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "@myllama/core";
-import { transcriptPrompt } from "./claudeCode.ts";
+import { transcriptPrompt } from "@myllama/providers/transcript";
 import { codexEffort, CodexProvider, shellCommand } from "./codex.ts";
 
 const cwd = mkdtempSync(join(tmpdir(), "myllama-codex-"));

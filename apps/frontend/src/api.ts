@@ -259,6 +259,7 @@ export const api = {
   rawSettings: (file: ConfigFileName) => request<{ path: string; text: string }>(`/api/settings/${file}/raw`),
   putRawSettings: (file: ConfigFileName, text: string) => request<SettingsView>(`/api/settings/${file}/raw`, json("PUT", { text })),
   setProviderKey: (id: string, value: string) => request<SettingsView>(`/api/providers/${id}/key`, json("PUT", { value })),
+  acceptProviderTerms: (id: string, accepted: boolean) => request<SettingsView>(`/api/providers/${id}/terms`, json("PUT", { accepted })),
   deleteProviderKey: (id: string) => request<SettingsView>(`/api/providers/${id}/key`, { method: "DELETE" }),
   setSearchKey: (name: "brave" | "tavily", value: string) => request<SettingsView>(`/api/search/keys/${name}`, json("PUT", { value })),
   deleteSearchKey: (name: "brave" | "tavily") => request<SettingsView>(`/api/search/keys/${name}`, { method: "DELETE" }),

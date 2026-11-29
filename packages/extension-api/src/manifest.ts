@@ -19,6 +19,30 @@ export interface ExtensionManifest {
   server?: string;
   /** the browser part, relative to the package */
   web?: string;
+  /**
+   * Set for an extension used at the user's own risk (M35): whose service it uses, where its terms
+   * are and what the extension needs. myllama shows this and asks the user to accept it first.
+   */
+  risk?: ExtensionRisk;
+}
+
+export interface ExtensionRisk {
+  /** the service whose terms apply ("Anthropic (Claude plans)") */
+  provider: string;
+  /** a link to those terms */
+  terms: string;
+  /** what the extension needs or does, one line each ("your local Claude Code login") */
+  needs: string[];
+  /** why it is at the user's risk, in a sentence */
+  note: string;
+}
+
+function readRisk(r: unknown): ExtensionRisk | undefined | { error: string } {
+  if (r === undefined) return undefined;
+  const x = r as Partial<ExtensionRisk>;
+  if (!x || typeof x.provider !== "string" || typeof x.terms !== "string" || typeof x.note !== "string" || !Array.isArray(x.needs))
+    return { error: "risk needs provider, terms, note and needs" };
+  return { provider: x.provider, terms: x.terms, note: x.note, needs: x.needs.filter((n): n is string => typeof n === "string") };
 }
 
 /** The manifest in a package.json, or why it isn't usable. */
@@ -31,5 +55,7 @@ export function readManifest(pkg: unknown): ExtensionManifest | { error: string 
   if (m.api > API_VERSION) return { error: `written for extension API ${m.api}; this myllama offers ${API_VERSION}` };
   if (m.server !== undefined && typeof m.server !== "string") return { error: "server must be a path" };
   if (m.web !== undefined && typeof m.web !== "string") return { error: "web must be a path" };
-  return { id: m.id, title: m.title.trim(), description: m.description, api: m.api, optional: m.optional !== false, order: typeof m.order === "number" ? m.order : 100, server: m.server, web: m.web };
+  const risk = readRisk(m.risk);
+  if (risk && "error" in risk) return risk;
+  return { id: m.id, title: m.title.trim(), description: m.description, api: m.api, optional: m.optional !== false, order: typeof m.order === "number" ? m.order : 100, server: m.server, web: m.web, risk };
 }

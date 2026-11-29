@@ -1,0 +1,36 @@
+{
+  "name": "@myllama/ext-vibe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mistral through your own Vibe login, on your Le Chat plan.",
+  "type": "module",
+  "myllama": {
+    "id": "vibe",
+    "title": "Mistral Vibe (Mistral plan)",
+    "description": "Mistral through your own Vibe login, on your Le Chat plan.",
+    "api": 1,
+    "order": 10,
+    "server": "./server/index.ts",
+    "risk": {
+      "provider": "Mistral (Le Chat plans)",
+      "terms": "https://mistral.ai/terms",
+      "needs": [
+        "your Mistral Vibe login on this machine (`vibe`)",
+        "Vibe, run as a separate process on this machine",
+        "your plan's usage limits"
+      ],
+      "note": "Your Mistral plan's terms apply to how Vibe is used here; whether this use is allowed is between you and Mistral."
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
+    "@myllama/providers": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

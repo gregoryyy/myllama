@@ -16,6 +16,8 @@ import type { Feature, Kernel } from "./feature.ts";
 
 /** The repository's extensions folder (or $MYLLAMA_EXTENSIONS_DIR). */
 export const EXTENSIONS_DIR = process.env.MYLLAMA_EXTENSIONS_DIR ?? resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../../extensions");
+/** Extensions the user added (M35): links in ~/.myllama/extensions, made by `just extension add`. */
+export const USER_EXTENSIONS_DIR = join(HOME, "extensions");
 
 export interface FoundExtension {
   dir: string;
@@ -24,7 +26,13 @@ export interface FoundExtension {
 }
 
 /** The extension packages in a folder, in start order (manifest `order`, then id). */
-export function findExtensions(root = EXTENSIONS_DIR): FoundExtension[] {
+export function findExtensions(roots: string | string[] = [EXTENSIONS_DIR, USER_EXTENSIONS_DIR]): FoundExtension[] {
+  const out: FoundExtension[] = [];
+  for (const root of Array.isArray(roots) ? roots : [roots]) out.push(...findIn(root));
+  return out.sort((a, b) => (a.manifest?.order ?? 100) - (b.manifest?.order ?? 100) || a.dir.localeCompare(b.dir));
+}
+
+function findIn(root: string): FoundExtension[] {
   if (!existsSync(root)) return [];
   const out: FoundExtension[] = [];
   for (const name of readdirSync(root).sort()) {
@@ -38,7 +46,7 @@ export function findExtensions(root = EXTENSIONS_DIR): FoundExtension[] {
       out.push({ dir, manifest: null, error: `package.json: ${(err as Error).message}` });
     }
   }
-  return out.sort((a, b) => (a.manifest?.order ?? 100) - (b.manifest?.order ?? 100) || a.dir.localeCompare(b.dir));
+  return out;
 }
 
 /** What an extension may use of the kernel (narrow views; see @myllama/extension-api/server). */
@@ -122,7 +130,15 @@ export async function extensionFeatures(found: FoundExtension[] = findExtensions
     const c = (k: Kernel) => (ctx ??= makeContext(k, m.id));
     out.push({
       ...base,
-      init: ext.init ? (k) => ext.init!(c(k)) : undefined,
+      init:
+        ext.init || ext.providers
+          ? async (k) => {
+              // provider types first, so the registry has them when providers.yaml is read again
+              for (const t of ext.providers?.(c(k)) ?? []) k.providers.registerType(t, { extension: m.id, title: m.title, risk: m.risk });
+              if (ext.providers) k.providers.rebuild(k.settings.config);
+              await ext.init?.(c(k));
+            }
+          : undefined,
       hooks: ext.hooks ? (k) => ext.hooks!(c(k)) : undefined,
       tools: ext.tools ? (k) => ext.tools!(c(k)) : undefined,
       services: ext.services ? (k) => ext.services!(c(k)) : undefined,

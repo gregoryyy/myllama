@@ -11,15 +11,15 @@
 // still the thread's latest turn; otherwise (retry, edit, branch, another model) the history goes as a
 // transcript into a new thread.
 import { execFile } from "node:child_process";
-import { StreamClock } from "./timing.ts";
+import { StreamClock } from "@myllama/providers/timing";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Codex, type CodexOptions as SdkOptions, type ModelReasoningEffort, type ThreadEvent, type ThreadItem, type ThreadOptions } from "@openai/codex-sdk";
 import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, ToolCallRecord } from "@myllama/core";
 import { randomUUID } from "node:crypto";
-import { transcriptPrompt } from "./claudeCode.ts";
-import { HOST_SERVER, serveHostTools } from "./hostMcp.ts";
+import { transcriptPrompt } from "@myllama/providers/transcript";
+import { HOST_SERVER, serveHostTools } from "@myllama/providers/hostMcp";
 
 export interface CodexProviderOptions {
   id?: string;

@@ -11,6 +11,38 @@ their own changes.
 
 ---
 
+## v0.6.1 — Subscription providers as extensions at the user's own risk (M35)
+
+**Timestamp** 20261129 15:35 on Day 3
+
+**New**
+- Claude Code, Codex and Mistral Vibe are provider extensions in `extensions/subscriptions/`, apart from
+  the core and off until the user adds them: `just extension add claude-code` (or `codex`, `vibe`)
+  links one into `~/.myllama/extensions`; `just extension remove` takes it out.
+- Each one's manifest names whose terms apply, links them and says what it uses. Settings → Providers
+  shows this and runs the provider only after "Accept and use at my own risk"; the acceptance is stored
+  in `providers.yaml` (`termsAccepted`) and can be withdrawn. A provider whose extension isn't added
+  says so, with the command.
+- The extension API has a provider slot (`providers()` returning `{ type, create }`).
+- `@myllama/providers` no longer depends on the Claude Agent SDK or the Codex SDK; they are
+  dependencies of the extensions only.
+- The Claude Code extension runs the user's installed `claude` when one is on the PATH.
+- `just licenses` lists the npm packages' licenses and flags the ones to check; `--notice` writes a
+  third-party notice. Part of preparing the core for MIT or Apache-2.0
+  ([research/open-source-licensing.md](research/open-source-licensing.md)).
+
+**Deviations from the plan**
+- Claude Code still runs through the Agent SDK rather than the CLI's own stream protocol. Replacing it
+  needs myllama's tools served over HTTP MCP and approvals through `--permission-prompt-tool`; with the
+  extension separated and at the user's risk, that is left for later.
+- The subscription type names stay known to the core: agent mode, billing and labels key on them.
+
+**Insights**
+- The extension API from M34 took a new kind of extension with one added method and a manifest field;
+  the registry change was the only core change of substance.
+- Separating the risky part made the open-source question smaller: the core's licenses are all
+  permissive except PyMuPDF in the optional worker.
+
 ## v0.6.0 — Features as extension packages (M34)
 
 **Timestamp** 20261129 15:30 on Day 3

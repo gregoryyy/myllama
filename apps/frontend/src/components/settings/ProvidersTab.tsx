@@ -18,6 +18,58 @@ function keyStatusText(p: ProviderSettingsView, backend: SettingsView["secretsBa
   return { text: "No key set" };
 }
 
+/** A provider from an extension used at the user's own risk (M35): not added, terms to accept, or accepted. */
+function ExtensionRisk({ p }: { p: ProviderSettingsView }) {
+  const { run, error, busy } = useSettingsAction();
+  const x = p.extension;
+  if (!x) return null;
+  const box = "rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+  if (!x.added)
+    return (
+      <div className={box}>
+        <p className="font-medium">Not added · an extension used at your own risk</p>
+        <p className="mt-1">
+          This provider uses your own plan through the provider's agent on this machine. Whether that is allowed is up to the provider's terms. To add it, run{" "}
+          <code>just extension add {x.id}</code> and restart myllama.
+        </p>
+      </div>
+    );
+  if (!x.risk) return null;
+  if (x.accepted)
+    return (
+      <p className="text-xs text-neutral-500">
+        At your own risk: {x.risk.provider}'s <a className="underline" href={x.risk.terms} target="_blank" rel="noreferrer">terms</a> accepted on {x.accepted}.{" "}
+        <button type="button" className="underline" disabled={busy} onClick={() => void run(() => api.acceptProviderTerms(p.id, false))}>
+          Withdraw
+        </button>
+        {error && <ErrorNote>{error}</ErrorNote>}
+      </p>
+    );
+  return (
+    <div className={box}>
+      <p className="font-medium">At your own risk</p>
+      <p className="mt-1">{x.risk.note}</p>
+      <p className="mt-2">It uses:</p>
+      <ul className="mt-2 list-disc pl-5">
+        {x.risk.needs.map((n) => (
+          <li key={n}>{n}</li>
+        ))}
+      </ul>
+      <p className="mt-2">
+        Read {x.risk.provider}'s{" "}
+        <a className="underline" href={x.risk.terms} target="_blank" rel="noreferrer">
+          terms
+        </a>{" "}
+        before using it.
+      </p>
+      <button type="button" className={`${btnPrimary} mt-3`} disabled={busy} onClick={() => void run(() => api.acceptProviderTerms(p.id, true))}>
+        Accept and use at my own risk
+      </button>
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
+  );
+}
+
 function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: SettingsView["secretsBackend"] }) {
   const { run, error, busy } = useSettingsAction();
   const [key, setKey] = useState("");
@@ -123,12 +175,13 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
             </Field>
           )}
 
+          <ExtensionRisk p={p} />
           {p.type === "claude-code" && (
             <p className="text-sm text-neutral-500">
               Uses your Claude Code login (claude.ai Pro or Max), not an API key, so answers count toward your plan's usage limits. In a chat, Claude Code's own
               tools, MCP servers, skills and settings are off and myllama's tools are offered instead; turn on Agent in a chat's header to let it work in a
               folder. Chat sessions are kept in <code className="break-all">~/.myllama/claude-code</code>. If it says you're not logged in, run{" "}
-              <code>claude</code> in a terminal and log in. For personal use: Anthropic's terms don't allow offering claude.ai login in a product for others.
+              <code>claude</code> in a terminal and log in.
             </p>
           )}
           {p.type === "codex" && (

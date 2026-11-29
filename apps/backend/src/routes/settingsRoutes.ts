@@ -5,7 +5,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ConfigFileName, ProviderSettingsView, SettingsView } from "@myllama/core";
 import { FILE_NAMES, HOME, type Settings } from "../config.ts";
-import type { Providers } from "../providers.ts";
+import { SUBSCRIPTION_TYPES, type Providers } from "../providers.ts";
 import { webSearch } from "@myllama/search";
 import { searchSettings, searchView } from "../search.ts";
 import { SECRET_NAME, type Secrets } from "../secrets.ts";
@@ -23,6 +23,12 @@ const KeyBody = z.object({ value: z.string().min(1).max(10_000) });
 
 function fileName(raw: string): ConfigFileName | null {
   return (FILE_NAMES as string[]).includes(raw) ? (raw as ConfigFileName) : null;
+}
+
+function extensionView(providers: Providers, id: string, type: string): ProviderSettingsView["extension"] {
+  const x = providers.extensionOf(id);
+  if (x) return { added: true, id: x.extension, risk: x.risk, accepted: x.accepted };
+  return SUBSCRIPTION_TYPES.has(type) ? { added: false, id: type, accepted: null } : undefined;
 }
 
 export async function settingsView(settings: Settings, secrets: Secrets, providers: Providers): Promise<SettingsView> {
@@ -43,6 +49,7 @@ export async function settingsView(settings: Settings, secrets: Secrets, provide
       key: needsKey ? secrets.status(secretName, ref) : null,
       status: statuses.find((s) => s.id === pc.id) ?? { id: pc.id, available: false },
       builtIn: pc.builtIn,
+      extension: extensionView(providers, pc.id, pc.type),
       options: {
         ...pc.options,
         ...(pc.refusalFallbacks ? { refusalFallbacks: pc.refusalFallbacks } : {}),
@@ -140,6 +147,24 @@ export function mountSettingsRoutes(app: Hono, settings: Settings, secrets: Secr
     const name = pc.apiKey ? KEYCHAIN_REF.exec(pc.apiKey.trim())?.[1] : undefined;
     if (!name) return c.json({ error: "this key isn't stored by myllama (it comes from an environment variable or the file)" }, 400);
     secrets.delete(name);
+    keysChanged();
+    return c.json(await view());
+  });
+
+  /** Accept (or withdraw) a provider extension's terms (M35): the user uses it at their own risk. */
+  app.put("/api/providers/:id/terms", async (c) => {
+    const id = c.req.param("id");
+    const x = providers.extensionOf(id);
+    if (!x?.risk) return c.json({ error: "this provider has no terms to accept" }, 400);
+    const body = (await c.req.json().catch(() => null)) as { accepted?: unknown } | null;
+    if (typeof body?.accepted !== "boolean") return c.json({ error: "invalid body" }, 400);
+    try {
+      settings.apply("providers", [
+        body.accepted ? { path: ["providers", id, "termsAccepted"], value: new Date().toISOString().slice(0, 10) } : { delete: true, path: ["providers", id, "termsAccepted"] },
+      ]);
+    } catch (err) {
+      return c.json(fail(err), 400);
+    }
     keysChanged();
     return c.json(await view());
   });

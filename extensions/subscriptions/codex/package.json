@@ -1,0 +1,37 @@
+{
+  "name": "@myllama/ext-codex",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OpenAI's Codex through your own Codex CLI login, on your ChatGPT plan.",
+  "type": "module",
+  "myllama": {
+    "id": "codex",
+    "title": "Codex (ChatGPT plan)",
+    "description": "OpenAI's Codex through your own Codex CLI login, on your ChatGPT plan.",
+    "api": 1,
+    "order": 10,
+    "server": "./server/index.ts",
+    "risk": {
+      "provider": "OpenAI (ChatGPT plans)",
+      "terms": "https://openai.com/policies/terms-of-use/",
+      "needs": [
+        "your Codex CLI login on this machine (`codex login`)",
+        "Codex, run as a separate process on this machine",
+        "your plan's usage limits"
+      ],
+      "note": "Your ChatGPT plan's terms apply to how Codex is used here; whether this use is allowed is between you and OpenAI."
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
+    "@myllama/providers": "workspace:*",
+    "@openai/codex-sdk": "0.172.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

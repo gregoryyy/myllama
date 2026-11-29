@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ChatEvent, ChatRequest, Effort, HostTools, ModelInfo, Provider, ProviderStatus } from "@myllama/core";
-import { transcriptPrompt } from "./claudeCode.ts";
+import { transcriptPrompt } from "@myllama/providers/transcript";
 
 export interface VibeProviderOptions {
   id?: string;
