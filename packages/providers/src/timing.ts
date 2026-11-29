@@ -9,13 +9,10 @@ export class StreamClock {
     this.first ??= performance.now();
   }
 
-  get started_(): boolean {
-    return this.first !== undefined;
-  }
-
   /** Time to first token, total time and output speed (null-safe for streams that produced nothing). */
-  stats(outputTokens: number): { ttftMs?: number; durationMs: number; outputTokensPerSec?: number } {
-    const ended = performance.now();
+  /** `endedAt`: when the answer ended, if not now (a CLI may run on briefly after it). */
+  stats(outputTokens: number, endedAt = performance.now()): { ttftMs?: number; durationMs: number; outputTokensPerSec?: number } {
+    const ended = endedAt;
     const genSec = this.first !== undefined ? (ended - this.first) / 1000 : 0;
     return {
       ttftMs: this.first !== undefined ? Math.round(this.first - this.started) : undefined,

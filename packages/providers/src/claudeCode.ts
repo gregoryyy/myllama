@@ -17,6 +17,7 @@
 import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
+import { StreamClock } from "./timing.ts";
 import { TextBreaks } from "./textBreaks.ts";
 import type { AccountInfo, HookJSONOutput, ModelInfo as SdkModelInfo, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, ToolCallRecord, WebSource } from "@myllama/core";
@@ -282,43 +283,45 @@ export class ClaudeCodeProvider implements Provider {
   }
 
   private async *run(req: ChatRequest, signal: AbortSignal, resume: string | undefined): AsyncGenerator<ChatEvent> {
-    const started = performance.now();
-    let firstTokenAt: number | undefined;
-    const system = req.messages
-      .filter((m) => m.role === "system")
-      .map((m) => m.content)
-      .join("\n\n");
-    const lastUser = [...req.messages].reverse().find((m) => m.role === "user");
-    const text = resume ? (lastUser?.content ?? "") : transcriptPrompt(req.messages);
-    // images of the latest message go along as image blocks (streaming-input mode)
-    const images = lastUser?.images ?? [];
-    const prompt: string | AsyncIterable<SDKUserMessage> = images.length
-      ? (async function* () {
-          yield {
-            type: "user",
-            parent_tool_use_id: null,
-            message: {
-              role: "user",
-              content: [
-                ...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mime as "image/png", data: i.data } })),
-                { type: "text" as const, text },
-              ],
-            },
-          } as SDKUserMessage;
-        })()
-      : text;
-
+    const clock = new StreamClock();
     const ac = new AbortController();
     const onAbort = () => ac.abort();
     signal.addEventListener("abort", onAbort);
     const stderr: string[] = [];
+    const options: Options = {
+      ...this.runOptions(req, resume),
+      abortController: ac,
+      stderr: (d: string) => {
+        stderr.push(d);
+        if (stderr.length > 20) stderr.shift();
+      },
+    };
+    const state = new RunState(clock, `mcp__${HOST_SERVER}__`);
+    try {
+      for await (const msg of this.query({ prompt: userPrompt(req, resume), options }) as AsyncIterable<SDKMessage>) yield* state.handle(msg);
+    } catch (err) {
+      if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
+      const detail = stderr.join("").trim().split("\n").slice(-3).join(" ");
+      return yield { type: "done", stopReason: "error", error: `${(err as Error).message}${detail ? ` — ${detail}` : ""}` };
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+    yield* state.finish(req);
+  }
 
+  /** The SDK options for one answer: chat or agent mode, host tools, approvals, hooks, resume. */
+  private runOptions(req: ChatRequest, resume: string | undefined): Options {
+    const system = req.messages
+      .filter((m) => m.role === "system")
+      .map((m) => m.content)
+      .join("\n\n");
     const web = !!req.nativeWebSearch;
     const agent = req.agent;
     const host = req.hostTools?.defs.length ? req.hostTools : undefined;
     const hostPrefix = `mcp__${HOST_SERVER}__`;
     const base = this.baseOptions(web);
-    const options: Options = {
+    const hooks = runHooks(req, hostPrefix);
+    return {
       ...base,
       ...(host ? { mcpServers: { [HOST_SERVER]: { type: "sdk", name: HOST_SERVER, instance: hostMcpServer(host, randomUUID) } } } : {}),
       ...(agent
@@ -333,43 +336,11 @@ export class ClaudeCodeProvider implements Provider {
       // host tools approve themselves (chat.ts); the agent's own tools ask the user; chat mode allows web only
       canUseTool: async (name, input, o) => {
         if (name.startsWith(hostPrefix)) return { behavior: "allow", updatedInput: input };
-        if (agent) {
-          const ok = await agent.approve({ id: o.toolUseID, name, arguments: input }, { title: o.title, description: o.description });
-          return ok ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The user declined this. Ask them how to proceed if you need it." };
-        }
-        return base.canUseTool!(name, input, o);
+        if (!agent) return base.canUseTool!(name, input, o);
+        const ok = await agent.approve({ id: o.toolUseID, name, arguments: input }, { title: o.title, description: o.description });
+        return ok ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The user declined this. Ask them how to proceed if you need it." };
       },
-      // steering: messages sent while Claude works reach it after a tool call, or when it would stop;
-      // guardrails (myllama's): every one of the agent's own tool calls is checked before it runs
-      ...(req.steer || agent?.guard
-        ? {
-            hooks: {
-              ...(req.steer
-                ? {
-                    PostToolUse: [{ hooks: [async () => steerHook(req.steer!, "PostToolUse")] }],
-                    Stop: [{ hooks: [async () => steerHook(req.steer!, "Stop")] }],
-                  }
-                : {}),
-              ...(agent?.guard
-                ? {
-                    PreToolUse: [
-                      {
-                        hooks: [
-                          async (input: unknown): Promise<HookJSONOutput> => {
-                            const i = input as { tool_name?: string; tool_input?: Record<string, unknown>; tool_use_id?: string };
-                            if (!i.tool_name || i.tool_name.startsWith(hostPrefix)) return {};
-                            const why = await agent.guard!({ id: i.tool_use_id ?? "", name: i.tool_name, arguments: i.tool_input ?? {} });
-                            return why ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } } : {};
-                          },
-                        ],
-                      },
-                    ],
-                  }
-                : {}),
-            },
-          }
-        : {}),
-      abortController: ac,
+      ...(hooks ? { hooks } : {}),
       model: req.model,
       includePartialMessages: true,
       persistSession: true,
@@ -378,171 +349,232 @@ export class ClaudeCodeProvider implements Provider {
       thinking: { type: "adaptive", display: "summarized" },
       ...(req.effort && req.effort !== "off" ? { effort: req.effort } : {}),
       ...(resume ? { resume, forkSession: true } : {}),
-      stderr: (d: string) => {
-        stderr.push(d);
-        if (stderr.length > 20) stderr.shift();
+    };
+  }
+}
+
+/** The prompt: the latest message when resuming (else the transcript), with its images as blocks. */
+function userPrompt(req: ChatRequest, resume: string | undefined): string | AsyncIterable<SDKUserMessage> {
+  const lastUser = [...req.messages].reverse().find((m) => m.role === "user");
+  const text = resume ? (lastUser?.content ?? "") : transcriptPrompt(req.messages);
+  const images = lastUser?.images ?? [];
+  if (!images.length) return text;
+  return (async function* () {
+    yield {
+      type: "user",
+      parent_tool_use_id: null,
+      message: {
+        role: "user",
+        content: [...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mime as "image/png", data: i.data } })), { type: "text" as const, text }],
       },
-    };
+    } as SDKUserMessage;
+  })();
+}
 
-    let streamedText = false;
-    const breaks = new TextBreaks();
-    let finalText = "";
-    let error: string | undefined;
-    let stopReason: StopReason = "end";
-    let newSession: string | undefined;
-    let usage: { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined;
-    let resultAt: number | undefined;
-    // the first model call's input (usage.input sums every call of a multi-turn run)
-    let firstContext: number | undefined;
-    let turns = 1;
-    // tool inputs being streamed (by block index), the agent's own calls (by id), sources found so far
-    const toolInput = new Map<number, { id: string; name: string; json: string }>();
-    const agentCalls = new Map<string, ToolCallRecord>();
-    const sources: WebSource[] = [];
-    const addSources = (list: WebSource[]): WebSource[] => {
-      const added = list.filter((r) => r.url && !sources.some((x) => x.url === r.url));
-      sources.push(...added);
-      return added;
-    };
+/**
+ * Hooks for one answer: steering (messages sent while Claude works reach it after a tool call, or when
+ * it would stop) and myllama's guardrails (each of the agent's own tool calls is checked before it runs).
+ */
+function runHooks(req: ChatRequest, hostPrefix: string): Options["hooks"] | undefined {
+  const hooks: NonNullable<Options["hooks"]> = {};
+  if (req.steer) {
+    hooks.PostToolUse = [{ hooks: [async () => steerHook(req.steer!, "PostToolUse")] }];
+    hooks.Stop = [{ hooks: [async () => steerHook(req.steer!, "Stop")] }];
+  }
+  const guard = req.agent?.guard;
+  if (guard)
+    hooks.PreToolUse = [
+      {
+        hooks: [
+          async (input: unknown): Promise<HookJSONOutput> => {
+            const i = input as { tool_name?: string; tool_input?: Record<string, unknown>; tool_use_id?: string };
+            if (!i.tool_name || i.tool_name.startsWith(hostPrefix)) return {};
+            const why = await guard({ id: i.tool_use_id ?? "", name: i.tool_name, arguments: i.tool_input ?? {} });
+            return why ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } } : {};
+          },
+        ],
+      },
+    ];
+  return Object.keys(hooks).length ? hooks : undefined;
+}
 
-    try {
-      const q = this.query({ prompt, options });
-      for await (const msg of q as AsyncIterable<SDKMessage>) {
-        switch (msg.type) {
-          case "stream_event": {
-            const ev = msg.event;
-            if (ev.type === "message_start" && firstContext === undefined) {
-              const u = ev.message.usage as { input_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
-              firstContext = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) || undefined;
-            }
-            if (ev.type === "content_block_start" && ev.content_block.type !== "text" && ev.content_block.type !== "thinking") breaks.interrupt();
-            if (ev.type === "content_block_start" && ev.content_block.type === "tool_use" && !ev.content_block.name.startsWith(hostPrefix)) {
-              toolInput.set(ev.index, { id: ev.content_block.id, name: ev.content_block.name, json: "" });
-            } else if (ev.type === "content_block_delta" && ev.delta.type === "input_json_delta" && toolInput.has(ev.index)) {
-              toolInput.get(ev.index)!.json += ev.delta.partial_json;
-            } else if (ev.type === "content_block_stop" && toolInput.has(ev.index)) {
-              const t = toolInput.get(ev.index)!;
-              toolInput.delete(ev.index);
-              let input: { query?: string; url?: string } & Record<string, unknown> = {};
-              try {
-                input = JSON.parse(t.json || "{}");
-              } catch {
-                /* partial */
-              }
-              if (!WEB_TOOLS.includes(t.name)) {
-                // one of Claude Code's own tools (agent mode)
-                const rec: ToolCallRecord = { id: t.id, name: t.name, arguments: input, status: "running", summary: agentToolSummary(t.name, input) };
-                agentCalls.set(t.id, rec);
-                yield { type: "agent_tool", call: { ...rec } };
-              } else if (t.name === "WebSearch") yield { type: "search", status: "searching", query: input.query ?? "" };
-              else if (input.url) {
-                const added = addSources([{ title: input.url, url: input.url, snippet: "fetched" }]);
-                if (added.length) yield { type: "search", status: "done", results: added };
-              }
-            } else if (ev.type === "content_block_delta") {
-              if (ev.delta.type === "text_delta" && ev.delta.text) {
-                firstTokenAt ??= performance.now();
-                streamedText = true;
-                yield { type: "text_delta", text: breaks.text(ev.delta.text) };
-              } else if (ev.delta.type === "thinking_delta" && ev.delta.thinking) {
-                firstTokenAt ??= performance.now();
-                yield { type: "thinking_delta", text: ev.delta.thinking };
-              }
-            }
-            break;
-          }
-          case "user": {
-            // results of the agent's own tool calls
-            const content = (msg as { message?: { content?: unknown } }).message?.content;
-            if (Array.isArray(content))
-              for (const b of content as Array<{ type?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }>) {
-                const rec = b.type === "tool_result" && b.tool_use_id ? agentCalls.get(b.tool_use_id) : undefined;
-                if (!rec) continue;
-                const text = resultText(b.content);
-                rec.status = b.is_error ? (/declined|denied|rejected/i.test(text) ? "denied" : "error") : "done";
-                rec.result = text.length > 4000 ? `${text.slice(0, 4000)}…` : text;
-                if (b.is_error) rec.error = text.slice(0, 300);
-                yield { type: "agent_tool", call: { ...rec } };
-              }
-            // structured WebSearch result: { query, results: [{ content: [{ title, url, snippet? }] } | string] }
-            const r = (msg as { tool_use_result?: unknown }).tool_use_result as
-              | { results?: Array<string | { content?: Array<{ title?: string; url?: string; snippet?: string }> }> }
-              | undefined;
-            if (r && Array.isArray(r.results)) {
-              const found: WebSource[] = [];
-              for (const entry of r.results)
-                if (typeof entry === "object" && entry && Array.isArray(entry.content))
-                  for (const c of entry.content) if (c.url) found.push({ title: c.title || c.url, url: c.url, snippet: c.snippet ?? "" });
-              const added = addSources(found);
-              if (added.length) yield { type: "search", status: "done", results: added };
-            }
-            break;
-          }
-          case "assistant":
-            if (msg.error) error = ERROR_TEXT[msg.error] ?? `Claude Code error: ${msg.error}`;
-            for (const block of msg.message.content) if (block.type === "text") finalText += block.text;
-            newSession = msg.session_id;
-            break;
-          case "result": {
-            resultAt = performance.now();
-            newSession = msg.session_id;
-            turns = (msg as { num_turns?: number }).num_turns ?? 1;
-            const u = msg.usage;
-            usage = {
-              input: u.input_tokens ?? 0,
-              output: u.output_tokens ?? 0,
-              cacheRead: u.cache_read_input_tokens ?? 0,
-              cacheWrite: u.cache_creation_input_tokens ?? 0,
-            };
-            if (msg.stop_reason === "max_tokens") stopReason = "max_tokens";
-            else if (msg.stop_reason === "refusal") {
-              stopReason = "refusal";
-              error ??= "Claude declined to answer this.";
-            }
-            if (msg.is_error) {
-              stopReason = "error";
-              error ??= msg.subtype === "success" ? msg.result || "Claude Code reported an error" : `Claude Code stopped: ${msg.subtype.replaceAll("_", " ")}`;
-            }
-            break;
-          }
-          default:
-            break;
-        }
+const parseInput = (json: string): { query?: string; url?: string } & Record<string, unknown> => {
+  try {
+    return JSON.parse(json || "{}");
+  } catch {
+    return {}; // partial
+  }
+};
+
+/**
+ * One answer's SDK messages: streamed text and thinking, the agent's own tool calls and their results,
+ * web searches and fetched pages as sources, the session, errors and usage. `handle` maps one SDK
+ * message to ours; `finish` sends the fallback text, usage, the session and done.
+ */
+class RunState {
+  private streamedText = false;
+  private readonly breaks = new TextBreaks();
+  private finalText = "";
+  private error: string | undefined;
+  private stopReason: StopReason = "end";
+  private session: string | undefined;
+  private usage: { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined;
+  private resultAt: number | undefined;
+  /** the first model call's input (usage.input sums every call of a multi-turn run) */
+  private firstContext: number | undefined;
+  private turns = 1;
+  /** tool inputs being streamed, by block index */
+  private readonly toolInput = new Map<number, { id: string; name: string; json: string }>();
+  /** the agent's own calls, by id */
+  private readonly agentCalls = new Map<string, ToolCallRecord>();
+  private readonly sources: WebSource[] = [];
+
+  constructor(
+    private readonly clock: StreamClock,
+    private readonly hostPrefix: string,
+  ) {}
+
+  *handle(msg: SDKMessage): Generator<ChatEvent> {
+    switch (msg.type) {
+      case "stream_event":
+        return yield* this.streamEvent(msg.event);
+      case "user":
+        return yield* this.toolResults(msg as { message?: { content?: unknown }; tool_use_result?: unknown });
+      case "assistant":
+        if (msg.error) this.error = ERROR_TEXT[msg.error] ?? `Claude Code error: ${msg.error}`;
+        for (const block of msg.message.content) if (block.type === "text") this.finalText += block.text;
+        this.session = msg.session_id;
+        return;
+      case "result":
+        return this.result(msg);
+      default:
+        return;
+    }
+  }
+
+  private *streamEvent(ev: Extract<SDKMessage, { type: "stream_event" }>["event"]): Generator<ChatEvent> {
+    switch (ev.type) {
+      case "message_start": {
+        if (this.firstContext !== undefined) return;
+        const u = ev.message.usage as { input_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
+        this.firstContext = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) || undefined;
+        return;
       }
-    } catch (err) {
-      signal.removeEventListener("abort", onAbort);
-      if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
-      const detail = stderr.join("").trim().split("\n").slice(-3).join(" ");
-      return yield { type: "done", stopReason: "error", error: `${(err as Error).message}${detail ? ` — ${detail}` : ""}` };
+      case "content_block_start": {
+        const b = ev.content_block;
+        if (b.type !== "text" && b.type !== "thinking") this.breaks.interrupt();
+        if (b.type === "tool_use" && !b.name.startsWith(this.hostPrefix)) this.toolInput.set(ev.index, { id: b.id, name: b.name, json: "" });
+        return;
+      }
+      case "content_block_delta": {
+        const d = ev.delta;
+        const tool = this.toolInput.get(ev.index);
+        if (d.type === "input_json_delta" && tool) tool.json += d.partial_json;
+        else if (d.type === "text_delta" && d.text) {
+          this.clock.mark();
+          this.streamedText = true;
+          yield { type: "text_delta", text: this.breaks.text(d.text) };
+        } else if (d.type === "thinking_delta" && d.thinking) {
+          this.clock.mark();
+          yield { type: "thinking_delta", text: d.thinking };
+        }
+        return;
+      }
+      case "content_block_stop": {
+        const t = this.toolInput.get(ev.index);
+        if (!t) return;
+        this.toolInput.delete(ev.index);
+        return yield* this.toolCall(t.id, t.name, parseInput(t.json));
+      }
+      default:
+        return;
     }
-    signal.removeEventListener("abort", onAbort);
+  }
 
-    // without partial messages streamed, fall back to the complete text
-    if (!streamedText && finalText && !error) {
-      firstTokenAt ??= performance.now();
-      yield { type: "text_delta", text: finalText };
+  /** A finished tool input: one of the agent's own tools, a web search, or a page fetched. */
+  private *toolCall(id: string, name: string, input: { query?: string; url?: string } & Record<string, unknown>): Generator<ChatEvent> {
+    if (!WEB_TOOLS.includes(name)) {
+      const rec: ToolCallRecord = { id, name, arguments: input, status: "running", summary: agentToolSummary(name, input) };
+      this.agentCalls.set(id, rec);
+      yield { type: "agent_tool", call: { ...rec } };
+    } else if (name === "WebSearch") yield { type: "search", status: "searching", query: input.query ?? "" };
+    else if (input.url) yield* this.found([{ title: input.url, url: input.url, snippet: "fetched" }]);
+  }
+
+  /** Results of the agent's own calls, and WebSearch's structured results. */
+  private *toolResults(msg: { message?: { content?: unknown }; tool_use_result?: unknown }): Generator<ChatEvent> {
+    const content = msg.message?.content;
+    if (Array.isArray(content))
+      for (const b of content as Array<{ type?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }>) {
+        const rec = b.type === "tool_result" && b.tool_use_id ? this.agentCalls.get(b.tool_use_id) : undefined;
+        if (!rec) continue;
+        const text = resultText(b.content);
+        rec.status = b.is_error ? (/declined|denied|rejected/i.test(text) ? "denied" : "error") : "done";
+        rec.result = text.length > 4000 ? `${text.slice(0, 4000)}…` : text;
+        if (b.is_error) rec.error = text.slice(0, 300);
+        yield { type: "agent_tool", call: { ...rec } };
+      }
+    yield* this.found(webSearchResults(msg.tool_use_result));
+  }
+
+  /** Sources not seen before, as a search result event. */
+  private *found(list: WebSource[]): Generator<ChatEvent> {
+    const added = list.filter((r) => r.url && !this.sources.some((x) => x.url === r.url));
+    this.sources.push(...added);
+    if (added.length) yield { type: "search", status: "done", results: added };
+  }
+
+  private result(msg: Extract<SDKMessage, { type: "result" }>): void {
+    this.resultAt = performance.now();
+    this.session = msg.session_id;
+    this.turns = (msg as { num_turns?: number }).num_turns ?? 1;
+    const u = msg.usage;
+    this.usage = { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
+    if (msg.stop_reason === "max_tokens") this.stopReason = "max_tokens";
+    else if (msg.stop_reason === "refusal") {
+      this.stopReason = "refusal";
+      this.error ??= "Claude declined to answer this.";
     }
+    if (msg.is_error) {
+      this.stopReason = "error";
+      this.error ??= msg.subtype === "success" ? msg.result || "Claude Code reported an error" : `Claude Code stopped: ${msg.subtype.replaceAll("_", " ")}`;
+    }
+  }
+
+  *finish(req: ChatRequest): Generator<ChatEvent> {
+    // without partial messages streamed, fall back to the complete text
+    if (!this.streamedText && this.finalText && !this.error) {
+      this.clock.mark();
+      yield { type: "text_delta", text: this.finalText };
+    }
+    const u = this.usage;
     // the CLI keeps running briefly after the answer; time the answer, not the shutdown
-    const ended = resultAt ?? performance.now();
-    if (usage) {
-      const genSec = firstTokenAt !== undefined ? (ended - firstTokenAt) / 1000 : 0;
+    if (u)
       yield {
         type: "usage",
         usage: {
-          inputTokens: usage.input + usage.cacheRead + usage.cacheWrite,
-          outputTokens: usage.output,
-          cacheReadTokens: usage.cacheRead,
-          cacheWriteTokens: usage.cacheWrite,
-          contextTokens: firstContext ?? (turns > 1 ? null : undefined),
-          ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
-          durationMs: Math.round(ended - started),
-          outputTokensPerSec: genSec > 0.05 ? Math.round((usage.output / genSec) * 10) / 10 : undefined,
+          inputTokens: u.input + u.cacheRead + u.cacheWrite,
+          outputTokens: u.output,
+          cacheReadTokens: u.cacheRead,
+          cacheWriteTokens: u.cacheWrite,
+          contextTokens: this.firstContext ?? (this.turns > 1 ? null : undefined),
+          ...this.clock.stats(u.output, this.resultAt),
         },
       };
-    }
-    if (newSession && !error) yield { type: "provider_state", state: { sessionId: newSession, model: req.model, ...(agent ? { cwd: agent.cwd } : {}) } };
-    yield { type: "done", stopReason: error && stopReason === "end" ? "error" : stopReason, ...(error ? { error } : {}) };
+    if (this.session && !this.error) yield { type: "provider_state", state: { sessionId: this.session, model: req.model, ...(req.agent ? { cwd: req.agent.cwd } : {}) } };
+    yield { type: "done", stopReason: this.error && this.stopReason === "end" ? "error" : this.stopReason, ...(this.error ? { error: this.error } : {}) };
   }
+}
+
+/** WebSearch's structured result: { query, results: [{ content: [{ title, url, snippet? }] } | string] }. */
+function webSearchResults(r: unknown): WebSource[] {
+  const results = (r as { results?: Array<string | { content?: Array<{ title?: string; url?: string; snippet?: string }> }> } | undefined)?.results;
+  if (!Array.isArray(results)) return [];
+  const out: WebSource[] = [];
+  for (const entry of results)
+    if (typeof entry === "object" && entry && Array.isArray(entry.content))
+      for (const c of entry.content) if (c.url) out.push({ title: c.title || c.url, url: c.url, snippet: c.snippet ?? "" });
+  return out;
 }
 
 /** A hook's answer that hands waiting steering messages to Claude (nothing when there are none). */
