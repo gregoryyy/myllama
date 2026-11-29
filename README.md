@@ -34,7 +34,7 @@ The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SD
 
 ## What it does
 
-**Status: milestones M1–M13, M18, M20–M24 and M34 in [ROAD.md](docs/ROAD.md) are built; M14–M17, M19 and M25–M33 are planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M14, M18, M20–M24, M34 and M35 in [ROAD.md](docs/ROAD.md) are built; M15–M17, M19 and M25–M33 are planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -842,12 +842,12 @@ on the next reload. Turning one on that didn't start with myllama needs a restar
 
 ## Roadmap
 
-Built: M1–M13, M18, M20–M24 and M34 (non-core features as extension packages, v0.6.0). Planned in
-[ROAD.md](docs/ROAD.md) §5, in four phases, each milestone released as its own version:
+Built: M1–M14, M18, M20–M24, M34 and M35. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases,
+each milestone released as its own version:
 
-1. **v0.6:** the extensions (M34, built), the subscription providers as extensions (M35), clarifying
-   questions for deep research (M14), a notebook canvas (M19), GGUF models from Hugging Face with
-   image and audio generation (M25), an OpenAI-compatible endpoint (M26).
+1. **v0.6:** the extensions (M34), the subscription providers as extensions (M35) and clarifying
+   questions for deep research (M14), all built; a notebook canvas (M19), GGUF models from Hugging
+   Face with image and audio generation (M25), an OpenAI-compatible endpoint (M26).
 2. **v0.7, research and knowledge:** entities and relations with a graph view (M15), ontologies and
    Obsidian (M16), a research workspace of questions (M17), and a due-diligence template for a deal
    room as their test case (M27).
@@ -889,8 +889,8 @@ Built: M1–M13, M18, M20–M24 and M34 (non-core features as extension packages
   docs, tested with fakes). Vibe answers arrive whole, without thinking or per-call rows, and its
   agent mode can't ask before a call.
 - Deep research: it runs on the chat's model (no separate cheaper worker model yet), the optional
-  review pass (checking every claim) isn't automatic (use **Check citations** on the answer), and the
-  clarifying questions step isn't built.
+  review pass (checking every claim) isn't automatic (use **Check citations** on the answer), and
+  clarifying questions are asked only before a run starts, not when one is resumed.
 - Agent mode: no file browser or diff of the whole folder; edits show per tool call. Claude Code's
   subagents and to-do list show as single rows.
 - Library: no reranker yet (fused keyword + vector ranks only), no per-folder scopes in the composer,

@@ -422,7 +422,10 @@ use for coding.
 
 ### Deep research
 
-**Research** in the composer is for questions that need more than one search. The model plans a few
+**Research** in the composer is for questions that need more than one search. When the question is
+vague ("Research electric cars."), it first asks two to four questions: which region, which years, how
+deep, what the report is for. Each comes with the answer it would go with, filled in; change what you
+like and press **Start research**, or **Skip the questions**. Then the model plans a few
 sub-questions, researches them in parallel, takes notes from the pages it reads, and writes a report
 with numbered citations. The report opens in the canvas; the chat gets a short direct answer. A card
 shows each step, the cost so far, and **Stop**.

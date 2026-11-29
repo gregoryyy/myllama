@@ -9,10 +9,10 @@ A local, single-user chat app that keeps the clean feel of the Ollama chat windo
 multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG) and explicit
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
-Status: implemented, revised 2026-11-29. Built: M1–M13, M18, M20–M24 and M34 (ROAD.md §1), plus privacy
+Status: implemented, revised 2026-11-29. Built: M1–M14, M18, M20–M24, M34 and M35 (ROAD.md §1), plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 later changes listed in ROAD.md §1, such as per-chat library, answer details and starred answers.
-Planned: M14–M17, M19 (ROAD.md §2), M25–M27 (ROAD.md §3) and M28–M35 (ROAD.md §4),
+Planned: M15–M17, M19 (ROAD.md §2), M25–M27 (ROAD.md §3) and M28–M33 (ROAD.md §4),
 in the order of ROAD.md §5. For users: the
 [User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
@@ -478,11 +478,18 @@ cache (URL → content, 24h).
 
 A background job, not one long completion.
 
-1. **Plan**: the lead model writes a research plan (sub-questions, source types). With
+1. **Clarify** (M14): for a new run the model first says whether the question is specific enough. If
+   not, it returns 2–4 questions (scope, time range, region, depth, what the report is for), each with
+   the answer it would go with, and the run pauses in `awaiting_answers`. The card shows the questions
+   with those answers filled in; **Start research** sends them (cleared ones stay open), **Skip the
+   questions** goes on without. The answers are stored in the job's input and go into the plan and the
+   report prompts. `research.clarify: off` in config.yaml leaves the step out; an unreadable reply
+   doesn't hold the run up.
+2. **Plan**: the lead model writes a research plan (sub-questions, source types). With
    `research.reviewPlan` the run pauses in `awaiting_plan` so the plan can be edited.
-2. **Gather**: for each sub-question, a worker runs a search → fetch → extract-notes loop with a
+3. **Gather**: for each sub-question, a worker runs a search → fetch → extract-notes loop with a
    per-worker budget (queries, pages, tokens). Workers run in parallel (configurable concurrency).
-3. **Synthesize**: the lead model writes a report with inline citations from the notes, not the raw
+4. **Synthesize**: the lead model writes a report with inline citations from the notes, not the raw
    pages.
 
 Jobs: the research extension (`extensions/research/server/researchJobs.ts`) runs each run as a job keyed by its answer node, apart from
@@ -505,7 +512,7 @@ list appended; the chat text is its first paragraph. Research gets only AGENTS.m
 prompts as its system prompt (no canvas or skills instructions), and stray `<document>` tags are
 filtered.
 
-*Not built:* the library as a research source, clarifying questions, a separate (cheaper or local) worker model, the automatic review
+*Not built:* the library as a research source, a separate (cheaper or local) worker model, the automatic review
 pass, notes saved as files under `~/.myllama/data/research/<id>/`.
 
 ### 5.4 RAG over a shared library folder

@@ -59,7 +59,7 @@ ones before it. M13 and M18 are built. One piece runs through them: **finding en
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
 | M13 ✓ | Names found by a local NER model and masked, not only listed names (built and tested live with GLiNER and with a local model) | DESIGN.md §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
-| M14 | Deep research asks clarifying questions before it plans | DESIGN.md §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
+| M14 ✓ | Deep research asks clarifying questions before it plans | DESIGN.md §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
 | M15 | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §5.4, DESIGN.md §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
 | M17 | Research workspace: a tree of questions you and the model edit, run and answer | M14, M15, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
@@ -97,6 +97,24 @@ Before planning, the research model returns up to four questions, each with a su
 answer, accept the suggestions or skip. The answers go into the plan prompt and the job's `input`,
 so a resumed job keeps them. `research.clarify: auto | off` in config.yaml; `auto` skips the step
 when the question is already specific (the model says so).
+
+*As built (2026-11-29).* In the research engine a new run with `clarify` makes one model call first
+(`clarifyPrompt`): JSON `{"specific": true}`, or 2–4 questions, each with a suggestion written as the
+answer itself ("Europe, 2020 to today"). Questions pause the run in a new status, `awaiting_answers`,
+with `clarify.questions` in its state; an unreadable or failed reply plans without asking. The card
+shows the questions with the suggestions filled in: **Start research** sends what's there (a cleared
+field leaves that question open), **Skip the questions** sends none. `POST /api/ext/research/:id/resume`
+takes `{answers}` or `{skip: true}`; the job stores the questions and answers in its input, so a
+resumed run doesn't ask again, and `answersNote` puts the answered ones into the plan prompt and the
+report prompt. A run that paused for answers still stops for plan review when `reviewPlan` is on.
+Asked only for new runs; the chat composer has no way to answer them (only the card).
+**Verified** on the test instance with a local model (flint:40b, DuckDuckGo): "Research electric
+cars." got four questions (scope, region and time, depth, purpose); with the region changed to
+"Portugal, from 2020 to today", both sub-questions of the plan were about passenger cars in Portugal
+since 2020, and the report said what it found for Portugal and where the sources only had global data.
+"Research heat pumps." skipped went straight to a general plan. The first wording made the model
+write suggestions as "Assume …", so the prompt now asks for the answer itself. 320 tests pass (four
+new for the engine, two for jobs: answered, skipped, with plan review).
 
 ### M15 Semantic extraction and the knowledge graph
 
@@ -581,7 +599,7 @@ is the documents and code analysis since v0.5.1).
 
 | Phase | Milestones | Versions |
 |---|---|---|
-| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions, M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.5 |
+| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.5 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |

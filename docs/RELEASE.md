@@ -11,6 +11,37 @@ their own changes.
 
 ---
 
+## v0.6.2 — Clarifying questions for deep research (M14); Apache-2.0; pdfplumber
+
+**Timestamp** 20261129 16:12 on Day 3
+
+**New**
+- Deep research asks first when a question is vague (M14). The model returns two to four questions
+  (scope, time range, region, depth, what the report is for), each with the answer it would go with,
+  and the run pauses (`awaiting_answers`). The research card shows them with those answers filled
+  in: **Start research** sends what's there, **Skip the questions** goes on without. The answers go
+  into the job's input, the plan and the report; a specific question goes straight to planning.
+  `research.clarify: auto | off` in config.yaml.
+- myllama is licensed Apache-2.0 (`LICENSE`, `NOTICE`, a license field in every package and the worker).
+- The Python worker reads PDFs with pdfplumber (MIT). PyMuPDF (AGPL-3.0) became an optional extension,
+  `just extension add pymupdf`, through the worker's new `addRuntime()` in the extension API.
+- `extensions/subscriptions/` is now `extensions/optional/`: the subscription providers and PyMuPDF,
+  each added by the user at their own risk.
+
+**Deviations from the plan**
+- The questions are answered in the research card only; an answer typed in the composer is a new
+  message.
+
+**Insights**
+- The first prompt asked for "the answer you would assume", and the model wrote every suggestion as
+  "Assume …". Asking for the answer itself, with an example, fixed it; the wording of a prompt
+  shows up in the UI word for word.
+- With a local 40B model the step costs about 15 seconds, and the answers changed what was researched:
+  "Portugal, from 2020 to today" turned both sub-questions of the plan to Portugal since 2020.
+- Committing a shared file by path still takes every change in it: another session's commit of
+  `extension-api/server.ts` took this milestone's half-done lines along, and main didn't typecheck
+  until the rest was pushed. A file both sessions edit needs `git add -p`.
+
 ## v0.6.1 — Subscription providers as extensions at the user's own risk (M35)
 
 **Timestamp** 20261129 15:35 on Day 3
