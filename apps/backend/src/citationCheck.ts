@@ -6,7 +6,7 @@
 // 3. Deterministic guard: a "supported"/"partial" verdict whose quote isn't in the source text is
 //    downgraded to "unclear" — the model can't vouch with invented evidence.
 import { z } from "zod";
-import { firstJson } from "./jsonReply.ts";
+import { firstJson } from "@myllama/common/jsonReply";
 import {
   citedClaims,
   quoteInSource,

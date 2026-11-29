@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
-import { plainText } from "./plainText.ts";
+import { plainText } from "@myllama/common/plainText";
 import { CHAT_COLORS, type AgentSettings, type Annotation, type ChatColor, type ChatSearchResult, type ContentPart, type Conversation, type MessageNode, type UsageEvent } from "@myllama/core";
 import { DATA_DIR } from "./config.ts";
 

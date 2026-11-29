@@ -12,7 +12,7 @@ import { parseDocument } from "yaml";
 import { z } from "zod";
 import { EFFORTS, type ConfigFileName, type Effort, type SettingsOp } from "@myllama/core";
 
-import { DATA_DIR, HOME } from "./paths.ts";
+import { DATA_DIR, HOME } from "@myllama/common/paths";
 
 export { DATA_DIR, HOME };
 

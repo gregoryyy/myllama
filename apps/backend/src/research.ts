@@ -7,7 +7,7 @@
 // Dependencies are injected so the runner can be tested without network or models.
 import type { ChatEvent, ChatMessage, Effort, ResearchState, ResearchStep, Usage, WebSource } from "@myllama/core";
 import { findCitations } from "@myllama/core";
-import { firstJson } from "./jsonReply.ts";
+import { firstJson } from "@myllama/common/jsonReply";
 
 export interface ResearchBudget {
   maxSubquestions: number;

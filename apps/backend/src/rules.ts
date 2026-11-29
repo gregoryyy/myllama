@@ -12,9 +12,9 @@ import { existsSync, readdirSync, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import type { RuleFiring, RuleInfo } from "@myllama/core";
 import { z } from "zod";
-import { HOME } from "./paths.ts";
-import { readYaml, watchFile } from "./yamlFile.ts";
-import { globMatch } from "./glob.ts";
+import { HOME } from "@myllama/common/paths";
+import { readYaml, watchFile } from "@myllama/common/yamlFile";
+import { globMatch } from "@myllama/common/glob";
 
 export const RULES_FILE = join(HOME, "rules.yaml");
 

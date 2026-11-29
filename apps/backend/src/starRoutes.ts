@@ -6,7 +6,7 @@ import { z } from "zod";
 import { nodeText, type StarredAnswer } from "@myllama/core";
 import { parse, withErrors, HttpError } from "./chat/http.ts";
 import type { Store } from "./db.ts";
-import { plainText } from "./plainText.ts";
+import { plainText } from "@myllama/common/plainText";
 
 export { plainText };
 

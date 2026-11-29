@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { parseModelRef, type ChatEvent, type FoundName, type ModelInfo, type NameDetectionStatus, type PseudonymKind } from "@myllama/core";
-import { firstJson } from "./jsonReply.ts";
+import { firstJson } from "@myllama/common/jsonReply";
 
 const KINDS: PseudonymKind[] = ["person", "org", "place", "other"];
 

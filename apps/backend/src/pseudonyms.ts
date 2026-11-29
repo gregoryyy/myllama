@@ -7,7 +7,7 @@ import type { ChatEvent, ChatMessage, ChatRequest, FoundName, MaskPatterns, Pseu
 import { HOME } from "./config.ts";
 import { compileRules, customPrefix, DEFAULT_PATTERNS, maskPatterns, MemoryRegistry, type Rule, type ValueRegistry } from "./masking.ts";
 import { MemoryFoundStore, type Detected, type FoundStore, type NameFinder } from "./nameFinder.ts";
-import { editYaml, readYaml, watchFile } from "./yamlFile.ts";
+import { editYaml, readYaml, watchFile } from "@myllama/common/yamlFile";
 
 export const PSEUDONYMS_FILE = join(HOME, "pseudonyms.yaml");
 

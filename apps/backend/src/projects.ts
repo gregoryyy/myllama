@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { z } from "zod";
 import { EFFORTS, estimateTokens, type ProjectDetail, type ProjectPatch, type ProjectSummary, type PromptModuleInfo } from "@myllama/core";
-import { HOME } from "./paths.ts";
-import { writeAtomic } from "./atomicWrite.ts";
+import { HOME } from "@myllama/common/paths";
+import { writeAtomic } from "@myllama/common/atomicWrite";
 
 export const PROJECTS_DIR = join(HOME, "projects");
 /** tokens a turn may pull through handles (read_section, read_pages…) when a project doesn't say */

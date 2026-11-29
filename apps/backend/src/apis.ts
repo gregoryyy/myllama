@@ -17,7 +17,7 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { DATA_DIR, HOME } from "./config.ts";
 import type { BuiltIn } from "./tools.ts";
-import { editYaml as editYamlFile, readYaml, watchFile } from "./yamlFile.ts";
+import { editYaml as editYamlFile, readYaml, watchFile } from "@myllama/common/yamlFile";
 import type { Document } from "yaml";
 
 /** Edit apis.yaml, keeping comments and writing the map as blocks (not `{…}`). */
