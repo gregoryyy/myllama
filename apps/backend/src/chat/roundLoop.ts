@@ -266,6 +266,8 @@ export class RoundLoop {
           break;
         }
         const results = await this.runCalls(r.calls);
+        // text after the tool calls starts a new paragraph, not glued to this round's last sentence
+        if (r.text.trim()) this.breakBeforeText = true;
         // steering between rounds rides along with the last tool result (every API accepts that)
         const between = this.takeSteer();
         if (between && results.length) results[results.length - 1] = { ...results.at(-1)!, content: `${results.at(-1)!.content}\n\n${between}` };
@@ -343,7 +345,7 @@ export class RoundLoop {
 
   private async onText(text: string, r: Round): Promise<void> {
     if (this.breakBeforeText && text) {
-      // what follows a steering message starts a new paragraph
+      // what follows a steering message or a tool round starts a new paragraph
       this.breakBeforeText = false;
       text = `\n\n${text}`;
     }

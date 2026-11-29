@@ -648,11 +648,24 @@ export interface Conversation {
   updatedAt: string;
 }
 
+/**
+ * A node's text (or thinking). Text written in different tool rounds is stored as separate parts with
+ * the tool calls between them; each round starts a new paragraph instead of running on.
+ */
 export function nodeText(node: Pick<MessageNode, "content">, type: "text" | "thinking" = "text"): string {
-  return node.content
-    .filter((p): p is Extract<ContentPart, { type: "text" | "thinking" }> => p.type === type)
-    .map((p) => p.text)
-    .join("");
+  let out = "";
+  let between = false;
+  for (const p of node.content) {
+    if (p.type !== type) {
+      between = out !== "";
+      continue;
+    }
+    const text = (p as Extract<ContentPart, { type: "text" | "thinking" }>).text;
+    if (between && text && !/\s$/.test(out) && !/^\s/.test(text)) out += "\n\n";
+    out += text;
+    between = false;
+  }
+  return out;
 }
 
 export function nodeSources(node: Pick<MessageNode, "content">): Extract<ContentPart, { type: "sources" }> | undefined {
