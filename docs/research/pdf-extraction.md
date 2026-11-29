@@ -62,7 +62,9 @@ pdfplumber is the worker's PDF engine; pypdfium2 renders scanned pages for OCR. 
 size (1.5× the page's median: `#`, 1.2×: `##`); a "table" of one column or one row is treated as ruled
 lines around text, not a table. PyMuPDF is an optional extension (`extensions/optional/pymupdf`,
 `just extension add pymupdf`): the worker installs pymupdf4llm with `uv run --with` and loads the
-extension's module instead.
+extension's module instead. Extracted text is cached by content; a cached PDF made by the other engine is
+extracted again the next time the library indexes it, so adding or removing the extension takes
+effect with "Rebuild index".
 
 Measured on the worker's fixtures and the README as a 20-page PDF:
 
