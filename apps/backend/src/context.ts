@@ -606,14 +606,16 @@ export class ContextService {
       const block = handlesBlock(byHandle.map((d) => ({ id: `doc:${d.name}`, title: d.title, where: "project documents", tokens: estimateTokens(d.text) })));
       if (block) handles = { text: block, items: byHandle.map((d) => ({ label: d.title, tokens: estimateTokens(d.text), file: d.file })) };
     }
+    const contributed = this.deps.contribute?.({ projectId: pid, conversationId: (conv as { id?: string } | null)?.id ?? null });
     return {
       global: this.deps.globalPrompt(),
       project,
       projectDocs,
-      canvas: cfg.canvasAuto ? CANVAS_INSTRUCTIONS : null,
+      // extensions describe the document types they add (a notebook, M19) after the canvas instructions
+      canvas: cfg.canvasAuto ? [CANVAS_INSTRUCTIONS, contributed?.canvasTypes].filter(Boolean).join("\n\n") : null,
       skills: this.deps.skills?.indexBlock(opts.skillsByTool ?? true, conv?.projectId ?? projectId) ?? null,
       handles,
-      memory: this.deps.contribute?.({ projectId: pid, conversationId: (conv as { id?: string } | null)?.id ?? null }).memory ?? null,
+      memory: contributed?.memory ?? null,
       chatSystem: conv?.systemPrompt ?? null,
     };
   }

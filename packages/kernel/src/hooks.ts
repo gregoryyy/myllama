@@ -14,6 +14,8 @@ export interface ContextScope {
 /** What a feature adds to the prompt (the context service places each part where it belongs). */
 export interface ContextContribution {
   memory?: { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null;
+  /** document types a feature adds to the canvas, described for the model (appended to the canvas instructions) */
+  canvasTypes?: string | null;
 }
 
 export interface HookMap {
@@ -104,10 +106,14 @@ export class HookBus {
     return null;
   }
 
-  /** Every answer, merged in order (context). */
+  /** Every answer, merged in order (context); canvas types from several features are joined. */
   collect(name: "context", arg: ContextScope): ContextContribution {
     const out: ContextContribution = {};
-    for (const e of this.list(name)) Object.assign(out, e.fn(arg) ?? {});
+    for (const e of this.list(name)) {
+      const r = e.fn(arg) ?? {};
+      const types = [out.canvasTypes, r.canvasTypes].filter(Boolean).join("\n\n") || null;
+      Object.assign(out, r, { canvasTypes: types });
+    }
     return out;
   }
 

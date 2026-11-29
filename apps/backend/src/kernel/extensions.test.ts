@@ -108,7 +108,7 @@ describe("extensions", () => {
     expect(bad).toEqual([]);
   });
 
-  it("are the six features M34 moved out", () => {
-    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["apis", "memory", "notes", "research", "stars", "voice"]);
+  it("are the six features M34 moved out and the notebook (M19)", () => {
+    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["apis", "memory", "notebook", "notes", "research", "stars", "voice"]);
   });
 });

@@ -64,7 +64,7 @@ ones before it. M13 and M18 are built. One piece runs through them: **finding en
 | M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
 | M17 | Research workspace: a tree of questions you and the model edit, run and answer | M14, M15, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
 | M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §5.5, DESIGN.md §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
-| M19 | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | DESIGN.md §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
+| M19 ✓ (v1) | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | DESIGN.md §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
 
 ### M13 Named-entity detection for masking
 
@@ -204,6 +204,33 @@ first) and was blocked from deleting one by a rule.
 - **Later:** a `run_python` tool that runs on this machine with uv in a macOS sandbox (no network
   unless allowed, writes only to a scratch folder), so models can execute code during an answer; and
   scheduled background scripts, which need a job scheduler (also the base for scheduled automations).
+
+*As built (v1, 2026-11-29).* An extension, `extensions/notebook`, on a branch of its own
+(`m19-notebook`). A notebook is a Markdown document of type `notebook`: its ```python fences are the
+code cells, so models write and edit it with the canvas's `<document>` and `<edit>` tags; the
+extension describes the type through the `context` hook (`canvasTypes`, new), which the canvas
+instructions append. Two other additions to the core: the `notebook` document type, and the
+`documentViews` slot through which an extension shows a document type in the canvas (with Markdown
+as the fallback when the extension is off). **Running:** Pyodide 314.0.8 (Python 3.14) from
+cdn.jsdelivr.net, in a Web Worker in a hidden iframe sandboxed without same-origin; its CSP allows
+only the CDN. The app reads the chat's attached files and posts them in (`/data/<name>`); one kernel
+per notebook while the page is open, variables carried over, **Run all** stops at the first error,
+**Restart** starts afresh. A cell's printed output, its last value (DataFrames as tables, up to 200
+rows), its matplotlib figures as PNG and its errors (with the cell's own lines) are its output.
+**Outputs per version:** the extension's own table `notebook_outputs` (one row per version,
+`GET`/`PUT /api/ext/notebook/outputs/…`); outputs match cells by index and a hash of the code, and a
+cell whose code is unchanged shows another version's run, marked, until it runs again.
+**Deviations:** library files and allowed URLs aren't handed in yet, only the chat's attachments;
+the model doesn't see the outputs. **Verified** on the test instance: with a synthetic `sales.csv`
+attached, a local model (flint:40b) wrote a notebook of four cells reading `/data/sales.csv`. Run
+all loaded Pyodide and pandas (about 8 s) and showed the data and the totals per region as tables;
+the third cell failed with the model's own `KeyError: 'region'`, and Run all stopped there. The model
+then tried to call a tool named `edit` instead of writing the `<edit>` tag, so the fix was made by
+hand in the canvas: version 2 showed the unchanged cells' version-1 results marked, then ran
+completely (a 12-month table and the chart), while version 1 kept its error. A sandbox check
+notebook couldn't reach myllama's API (through the app or the server's port) or another website,
+saw only `sales.csv` in `/data` and no host folders. 14 new tests (cells, outputs, the server routes,
+the canvas instructions).
 
 ---
 
@@ -599,7 +626,7 @@ is the documents and code analysis since v0.5.1).
 
 | Phase | Milestones | Versions |
 |---|---|---|
-| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.5 |
+| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.5 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |

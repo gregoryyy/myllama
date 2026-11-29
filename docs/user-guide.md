@@ -566,6 +566,12 @@ in the canvas, or start an empty document.
   **Restore** an old one. Versions follow the chat's branches.
 - **Views:** Preview, Edit, Split and Diff. HTML runs in a sandbox with no network; CSV shows as a
   table; SVG and diagrams render.
+- **Notebooks:** ask for a notebook ("Write a notebook that charts the attached sales.csv") and the
+  model writes Markdown with Python cells. Each cell has ▶; **Run all** runs them in order. Python
+  runs in your browser (Pyodide, loaded from the internet the first time), shut off from the network
+  and your files: it sees only the files attached to the chat, at `/data/<name>`. Tables, printed
+  text, charts and errors show under each cell and are kept with the version, so an older version
+  still shows what it gave. Edit cells like any document; **Restart** clears Python's variables.
 - **Working with the model:** select text to **Ask** about it, **Edit with instruction** (only that
   part changes), or **Explain**. Open documents are part of the chat's context, and the model is told
   when you edited them.

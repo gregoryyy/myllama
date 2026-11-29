@@ -43,6 +43,15 @@ export async function loadExtensions(): Promise<void> {
 export const extensions = (): LoadedExtension[] => loaded;
 export const extensionOn = (id: string): boolean => loaded.some((x) => x.id === id);
 
+/** The view an extension gives a document type (the notebook), if any. */
+export function documentView(type: string) {
+  for (const x of loaded) {
+    const v = x.web.documentViews?.[type];
+    if (v) return v;
+  }
+  return null;
+}
+
 /** Each extension's contribution to a chat. A hook: the list is fixed for the page's life, so the hooks run in the same order every render. */
 export function useExtensionChat(p: ChatSlotProps): Array<{ id: string; c: ChatContribution }> {
   return loaded.map((x) => ({ id: x.id, c: x.web.useChat?.(p) ?? {} }));
