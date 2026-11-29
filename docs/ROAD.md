@@ -408,7 +408,7 @@ and write the report into the canvas. Masking (M13) applies throughout when onli
 
 ---
 
-## 4. Milestones M28–M34 (planned 2026-11-29)
+## 4. Milestones M28–M35 (planned 2026-11-29)
 
 Collected on 2026-11-29 from the known limits in the README, the gaps in [SEC.md](SEC.md) and the
 open questions in GAPS.md: work that no earlier milestone covers. M34 came from the question whether
@@ -423,6 +423,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M32 | MCP and skills complete: MCP resources, prompts, sampling and OAuth sign-in; skill switches per project, `@skill`, skill scripts | M10, GAPS.md G13 | ~1 week | an MCP server signed in with OAuth offers its resources and prompts in the composer; a skill turned off in one project stays on in another; `@skill` loads a skill |
 | M33 | Everyday polish: titles written by the model, two answers streaming at once, ⌘K in the editor, pasted images, a YAML mode for config files, the canvas asking before it creates a document | DESIGN.md §4, §7 | 3–5 days | a new chat gets a written title; two chats stream at the same time; ⌘K rewrites a selection; a pasted image becomes an attachment |
 | M34 ✓ | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
+| M35 | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
 
 ### M28 Security review and hardening
 
@@ -526,6 +527,32 @@ turned on again, it came back without a restart. The tests moved with their code
 not what they check; the memory test's context part went to `context.test.ts`); 311 pass, including a loader test (manifests,
 a broken package, routes, turning off and on) and a check that no extension imports `apps/`.
 
+### M35 Subscription providers as extensions
+
+Prepares myllama for publishing under MIT or Apache-2.0 (docs/research/open-source-licensing.md).
+Using a Claude, ChatGPT or Mistral plan through a local agent is governed by each provider's terms,
+which changed several times in 2026; the core shouldn't carry that decision for its users.
+
+- **Provider slot in the extension API:** an extension can register a `Provider` (the interface in
+  `core`), its settings fields and its model overrides. The registry in `apps/backend/src/providers.ts`
+  stops hard-coding the subscription types.
+- **Three provider extensions:** `claude-code`, `codex` and `vibe`, with their SDK dependencies in
+  their own `package.json`. They are not installed with the core: `just extension add <name>` (or
+  copying the package into `~/.myllama/extensions/`) adds one.
+- **Consent:** the manifest names the provider, a link to its terms and what the extension needs (a
+  local CLI login, spawning a process). Enabling it the first time shows this and asks the user to
+  accept it at their own risk; the acceptance is stored with the settings and shown in Settings →
+  Providers.
+- **Claude Code through the CLI:** the extension runs the user's installed `claude` binary instead of
+  `@anthropic-ai/claude-agent-sdk`, the route other tools (Cline) use. Whatever the SDK gave that
+  the CLI's stream output doesn't (hooks for tool approval, account info) is listed, and either
+  rebuilt on the CLI or dropped with a note.
+- **Where they live:** first in `extensions/` of this repository; whether they move to their own
+  repositories is decided when the core is published (GAPS.md).
+
+Depends on M34's extension API. User-installed extensions in general wait for M28, but these three
+are first-party code the user chooses to add, so they run like the M34 extensions.
+
 ---
 
 ## 5. Order (2026-11-29)
@@ -538,11 +565,11 @@ since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 0 | M34 extensions as packages ✓ | v0.5.3 |
-| 1 | M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.3 |
+| 1 | M35 subscription providers as extensions, M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.4 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
-M34 comes first so that M19, M25 and M26 are built as extensions. M16 is in phase 2 because M27
+M34 comes first so that M19, M25 and M26 are built as extensions. M35 opens phase 1 because it is the step that lets the core be published under a permissive license. M16 is in phase 2 because M27
 uses its ontology. M26 opens the API to other apps before the security review in phase 4, so it
 brings its own keys per client and the launch token from M28 with it.
