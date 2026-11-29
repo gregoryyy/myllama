@@ -1,0 +1,34 @@
+{
+  "name": "@myllama/ext-pymupdf",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "PyMuPDF (pymupdf4llm) as the worker's PDF engine instead of pdfplumber: faster, with headings. PyMuPDF is AGPL-3.0.",
+  "type": "module",
+  "myllama": {
+    "id": "pymupdf",
+    "title": "PyMuPDF PDF engine",
+    "description": "PyMuPDF (pymupdf4llm) as the worker's PDF engine instead of pdfplumber: faster, with headings. PyMuPDF is AGPL-3.0.",
+    "api": 1,
+    "order": 10,
+    "server": "./server/index.ts",
+    "risk": {
+      "provider": "PyMuPDF (Artifex, AGPL-3.0)",
+      "terms": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "needs": [
+        "pymupdf4llm and PyMuPDF, installed into the Python worker",
+        "the worker reading PDFs with it instead of pdfplumber"
+      ],
+      "note": "PyMuPDF is licensed under the AGPL-3.0 (or a paid license from Artifex), unlike myllama's Apache-2.0; installing and using it is your choice, and its license applies to your installation."
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/extension-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}
