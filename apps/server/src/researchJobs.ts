@@ -12,7 +12,7 @@ import type { Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
 import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "./pseudonyms.ts";
 import { usageEvent } from "./usage.ts";
-import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps } from "./research.ts";
+import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps, type ResearchOut } from "./research.ts";
 
 export interface JobModel {
   provider: Provider;
@@ -275,7 +275,7 @@ export class ResearchJobs {
     const { store } = this.d;
     const row = this.row(nodeId)!;
     const node = store.getNode(nodeId);
-    let conversation = store.getConversation(row.conversationId);
+    const conversation = store.getConversation(row.conversationId);
     if (!node || !conversation) {
       this.save({ nodeId, status: "finished" });
       return;
@@ -283,176 +283,246 @@ export class ResearchJobs {
     const input = row.input;
     // a resumed run writes a new version of the report it wrote before
     const prevDoc = node.content.find((p): p is Extract<ContentPart, { type: "research" }> => p.type === "research")?.state.documentId;
-    const emit = (e: ServerChatEvent) => {
-      for (const fn of live.listeners) fn(e);
-    };
+    const report = new ReportRun({ jobs: this, d: this.d, nodeId, conversation, model: m, live, input, prevDoc });
+    const runs = runResearch(
+      { question: input.question, context: input.context, system: input.system, mode: input.mode, effort: input.effort, budget: input.budget, checkpoint: row.checkpoint, reviewPlan: input.reviewPlan },
+      this.researchDeps(nodeId, conversation, m, input),
+      live.abort.signal,
+    );
+    for await (const out of runs) await report.handle(out);
+    await report.finish();
+  }
+
+  /** What a run needs from the server: the model (masked when online), search, pages, cost, budgets, steering. */
+  private researchDeps(nodeId: string, conversation: Conversation, m: JobModel, input: JobInput): ResearchDeps {
+    const { store } = this.d;
     const billing = this.d.billing(m.providerId);
     const hide = input.privacy ?? (input.pseudonymize ? { names: true, mask: true } : null);
     const pseudo = hide && billing !== "local" ? (this.d.names?.(hide, conversation.id) ?? null) : null;
     const opts = this.d.options(m.ref);
-    // the answer's parts: the research card, sources, the report document, then the direct answer
-    let state: ResearchState | null = null;
-    let found: WebSource[] = [];
-    const total: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
-    const started = performance.now();
-    let firstTextAt: number | undefined;
-    let report = "";
-    let docOpen = false;
-    const heading = reportTitle(input.question);
-    const title = `Research: ${heading}`;
-    const tags = new TagFilter();
-    const writer = new CanvasWriter({
-      documents: this.d.documents,
-      conversationId: conversation.id,
-      nodeId,
-      modelRef: m.ref,
-      pathIds: new Set([nodeId]),
-      send: async (e) => emit(e),
+    return {
+      llm: (req, signal) =>
+        privacyChat(pseudo, (r, s) => m.provider.chat(r, s))(
+          {
+            model: m.modelId,
+            messages: req.messages,
+            effort: clampEffort(m.model.capabilities.effortLevels, req.effort ?? input.effort),
+            nativeWebSearch: req.nativeWebSearch || undefined,
+            keepAlive: opts.keepAlive,
+            options: { numCtx: opts.numCtx, temperature: opts.temperature, maxOutputTokens: opts.maxOutputTokens },
+          },
+          signal,
+        ),
+      // no names to the search provider
+      search: pseudo ? (q, s) => this.d.search(stripPlaceholders(pseudo.pseudonymize(q)), s) : this.d.search,
+      fetchPage: this.d.fetchPage,
+      cost: (u) =>
+        billing === "api"
+          ? (store.pricer?.({
+              conversationId: conversation.id,
+              nodeId,
+              provider: m.providerId,
+              modelRef: m.ref,
+              kind: "research",
+              billing,
+              inputTokens: u.inputTokens,
+              outputTokens: u.outputTokens,
+              cacheReadTokens: u.cacheReadTokens,
+              cacheWriteTokens: u.cacheWriteTokens,
+              estimated: false,
+            }) ?? null)
+          : null,
+      blocked: () => (billing === "api" ? this.d.budgetBlock(m.providerId, conversation.projectId ?? null) : null),
+      added: () => this.row(nodeId)?.input.added ?? [],
+    };
+  }
+
+  /** for ReportRun: the job's saved row and saving it */
+  rowOf(nodeId: string) {
+    return this.row(nodeId);
+  }
+  saveRow(r: Parameters<ResearchJobs["save"]>[0]): void {
+    this.save(r);
+  }
+}
+
+/**
+ * One run's output turned into the answer: the research card and sources (saved as they change, so other
+ * windows see progress), usage, checkpoints, the report streamed into a canvas document, the notes file,
+ * and finally the answer node with its short direct answer.
+ */
+class ReportRun {
+  private state: ResearchState | null = null;
+  private found: WebSource[] = [];
+  private readonly total: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
+  private readonly started = performance.now();
+  private firstTextAt: number | undefined;
+  private report = "";
+  private docOpen = false;
+  private readonly heading: string;
+  private readonly tags = new TagFilter();
+  private readonly writer: CanvasWriter;
+  private saved = 0;
+  private stopReason: StopReason = "end";
+  private error: string | undefined;
+  private paused = false;
+  private readonly billing: ReturnType<ResearchJobs["d"]["billing"]>;
+
+  constructor(
+    private readonly r: {
+      jobs: ResearchJobs;
+      d: ResearchJobs["d"];
+      nodeId: string;
+      conversation: Conversation;
+      model: JobModel;
+      live: Live;
+      input: JobInput;
+      prevDoc: string | undefined;
+    },
+  ) {
+    this.heading = reportTitle(r.input.question);
+    this.billing = r.d.billing(r.model.providerId);
+    const store = r.d.store;
+    this.writer = new CanvasWriter({
+      documents: r.d.documents,
+      conversationId: r.conversation.id,
+      nodeId: r.nodeId,
+      modelRef: r.model.ref,
+      pathIds: new Set([r.nodeId]),
+      send: async (e) => this.emit(e),
       onCreate: (id) => {
-        const cur = store.getConversation(conversation!.id);
+        const cur = store.getConversation(r.conversation.id);
         if (cur && !cur.openDocuments?.includes(id)) store.updateConversation(cur.id, { openDocuments: [...(cur.openDocuments ?? []), id] }, { touch: false });
       },
-      onChange: (id, versionId, content) => this.d.documentChanged(id, versionId, content),
+      onChange: (id, versionId, content) => r.d.documentChanged(id, versionId, content),
     });
-    const parts = (): ContentPart[] => {
-      const out: ContentPart[] = [];
-      if (state) out.push({ type: "research", state });
-      if (found.length) out.push({ type: "sources", query: input.question, provider: input.sourcesLabel, results: found });
-      return out;
-    };
-    // progress is saved on the answer so other windows and a reload see it
-    let saved = 0;
-    const persist = (force = false) => {
-      if (!force && Date.now() - saved < 1000) return;
-      saved = Date.now();
-      store.setNodeContent(nodeId, [...parts(), ...writer.parts.filter((p) => p.type === "document")]);
-      broadcast({ type: "research_changed", conversationId: conversation!.id, nodeId });
-    };
+  }
 
-    const runs = runResearch(
-      { question: input.question, context: input.context, system: input.system, mode: input.mode, effort: input.effort, budget: input.budget, checkpoint: row.checkpoint, reviewPlan: input.reviewPlan },
-      {
-        llm: (req, signal) =>
-          privacyChat(pseudo, (r, s) => m.provider.chat(r, s))(
-            {
-              model: m.modelId,
-              messages: req.messages,
-              effort: clampEffort(m.model.capabilities.effortLevels, req.effort ?? input.effort),
-              nativeWebSearch: req.nativeWebSearch || undefined,
-              keepAlive: opts.keepAlive,
-              options: { numCtx: opts.numCtx, temperature: opts.temperature, maxOutputTokens: opts.maxOutputTokens },
-            },
-            signal,
-          ),
-        // no names to the search provider
-        search: pseudo ? (q, s) => this.d.search(stripPlaceholders(pseudo.pseudonymize(q)), s) : this.d.search,
-        fetchPage: this.d.fetchPage,
-        cost: (u) =>
-          billing === "api"
-            ? (store.pricer?.({
-                conversationId: conversation!.id,
-                nodeId,
-                provider: m.providerId,
-                modelRef: m.ref,
-                kind: "research",
-                billing,
-                inputTokens: u.inputTokens,
-                outputTokens: u.outputTokens,
-                cacheReadTokens: u.cacheReadTokens,
-                cacheWriteTokens: u.cacheWriteTokens,
-                estimated: false,
-              }) ?? null)
-            : null,
-        blocked: () => (billing === "api" ? this.d.budgetBlock(m.providerId, conversation!.projectId ?? null) : null),
-        added: () => this.row(nodeId)?.input.added ?? [],
-      },
-      live.abort.signal,
+  private emit(e: ServerChatEvent): void {
+    for (const fn of this.r.live.listeners) fn(e);
+  }
+
+  /** the research card and sources */
+  private parts(): ContentPart[] {
+    const out: ContentPart[] = [];
+    if (this.state) out.push({ type: "research", state: this.state });
+    if (this.found.length) out.push({ type: "sources", query: this.r.input.question, provider: this.r.input.sourcesLabel, results: this.found });
+    return out;
+  }
+
+  /** progress is saved on the answer (at most once a second unless forced) so other windows and a reload see it */
+  private persist(force = false): void {
+    if (!force && Date.now() - this.saved < 1000) return;
+    this.saved = Date.now();
+    this.r.d.store.setNodeContent(this.r.nodeId, [...this.parts(), ...this.writer.parts.filter((p) => p.type === "document")]);
+    broadcast({ type: "research_changed", conversationId: this.r.conversation.id, nodeId: this.r.nodeId });
+  }
+
+  async handle(out: ResearchOut): Promise<void> {
+    switch (out.type) {
+      case "state":
+        return this.onState(out.state);
+      case "sources":
+        this.found = out.sources;
+        this.r.live.sources = { type: "search", status: "done", query: this.r.input.question, provider: this.r.input.sourcesLabel, results: this.found };
+        return this.emit(this.r.live.sources);
+      case "checkpoint":
+        return this.r.jobs.saveRow({ nodeId: this.r.nodeId, checkpoint: out.checkpoint });
+      case "text":
+        return this.onText(out.text);
+      case "usage":
+        return this.onUsage(out.usage);
+      case "done":
+        return this.onDone(out);
+    }
+  }
+
+  private onState(next: ResearchState): void {
+    const added = this.r.jobs.rowOf(this.r.nodeId)?.input.added;
+    this.state = added?.length ? { ...next, added } : next;
+    this.r.live.state = this.state;
+    this.emit({ type: "research", state: this.state });
+    this.persist(!RUNNING.includes(next.status));
+  }
+
+  private async onText(text: string): Promise<void> {
+    this.firstTextAt ??= performance.now();
+    if (!this.docOpen) {
+      this.docOpen = true;
+      const id = this.r.prevDoc && this.r.d.documents.get(this.r.prevDoc) ? ` id="${this.r.prevDoc}"` : "";
+      const title = `Research: ${this.heading}`;
+      await this.writer.feed(`<document${id} title="${title.replace(/"/g, "'")}" type="markdown">\n# ${this.heading}\n\n`);
+    }
+    const clean = this.tags.feed(text);
+    this.report += clean;
+    this.r.live.text += clean;
+    if (clean) await this.writer.feed(clean);
+    this.persist();
+  }
+
+  private onUsage(u: Usage): void {
+    this.total.inputTokens += u.inputTokens;
+    this.total.outputTokens += u.outputTokens;
+    this.total.cacheReadTokens = (this.total.cacheReadTokens ?? 0) + (u.cacheReadTokens ?? 0);
+    const { conversation, nodeId, model: m } = this.r;
+    this.r.d.store.insertUsage(
+      usageEvent(
+        { conversationId: conversation.id, nodeId, provider: m.providerId, modelRef: m.ref, kind: "research", billing: this.billing, contextWindow: m.model.contextWindow },
+        u,
+        { contextUsedAtSend: u.inputTokens },
+      ),
     );
+  }
 
-    let stopReason: StopReason = "end";
-    let error: string | undefined;
-    let paused = false;
-    for await (const out of runs) {
-      if (out.type === "state") {
-        const added = this.row(nodeId)?.input.added;
-        state = added?.length ? { ...out.state, added } : out.state;
-        live.state = state;
-        emit({ type: "research", state });
-        persist(!RUNNING.includes(out.state.status));
-      } else if (out.type === "sources") {
-        found = out.sources;
-        live.sources = { type: "search", status: "done", query: input.question, provider: input.sourcesLabel, results: found };
-        emit(live.sources);
-      } else if (out.type === "checkpoint") {
-        this.save({ nodeId, checkpoint: out.checkpoint });
-      } else if (out.type === "text") {
-        firstTextAt ??= performance.now();
-        if (!docOpen) {
-          docOpen = true;
-          const id = prevDoc && this.d.documents.get(prevDoc) ? ` id="${prevDoc}"` : "";
-          await writer.feed(`<document${id} title="${title.replace(/"/g, "'")}" type="markdown">\n# ${heading}\n\n`);
-        }
-        const clean = tags.feed(out.text);
-        report += clean;
-        live.text += clean;
-        if (clean) await writer.feed(clean);
-        persist();
-      } else if (out.type === "usage") {
-        total.inputTokens += out.usage.inputTokens;
-        total.outputTokens += out.usage.outputTokens;
-        total.cacheReadTokens = (total.cacheReadTokens ?? 0) + (out.usage.cacheReadTokens ?? 0);
-        store.insertUsage(
-          usageEvent(
-            { conversationId: conversation.id, nodeId, provider: m.providerId, modelRef: m.ref, kind: "research", billing, contextWindow: m.model.contextWindow },
-            out.usage,
-            { contextUsedAtSend: out.usage.inputTokens },
-          ),
-        );
-      } else if (out.type === "done") {
-        paused = !!out.paused;
-        if (!out.ok && !paused) {
-          stopReason = out.error === "stopped" ? "aborted" : "error";
-          error = out.error === "stopped" ? undefined : out.error;
-          if (state?.status === "stopped" && state.limited) {
-            stopReason = "aborted";
-            error = state.error;
-          }
-        }
-        if (out.notes && state) {
-          try {
-            const dir = join(this.d.dataDir, "research");
-            mkdirSync(dir, { recursive: true });
-            const file = join(dir, `${nodeId}.md`);
-            writeFileSync(file, out.notes, "utf8");
-            state = { ...(state as ResearchState), notesPath: file };
-          } catch {
-            /* notes are a convenience */
-          }
-        }
+  private onDone(out: Extract<ResearchOut, { type: "done" }>): void {
+    this.paused = !!out.paused;
+    if (!out.ok && !this.paused) {
+      this.stopReason = out.error === "stopped" ? "aborted" : "error";
+      this.error = out.error === "stopped" ? undefined : out.error;
+      if (this.state?.status === "stopped" && this.state.limited) {
+        this.stopReason = "aborted";
+        this.error = this.state.error;
       }
     }
+    if (out.notes && this.state) this.saveNotes(out.notes);
+  }
 
-    // close the report document, with its sources, and point the chat to it
-    if (docOpen) {
-      const rest = tags.end();
-      report += rest;
-      if (rest) await writer.feed(rest);
-      if (stopReason === "end") await writer.feed(sourcesSection(found));
-      await writer.feed("\n</document>");
+  /** the run's notes as a Markdown file next to the data (a convenience: failures are ignored) */
+  private saveNotes(notes: string): void {
+    try {
+      const dir = join(this.r.d.dataDir, "research");
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `${this.r.nodeId}.md`);
+      writeFileSync(file, notes, "utf8");
+      this.state = { ...(this.state as ResearchState), notesPath: file };
+    } catch {
+      /* notes are a convenience */
     }
-    await writer.finish();
-    const doc = writer.parts.find((p): p is Extract<ContentPart, { type: "document" }> => p.type === "document");
-    if (state && doc) state = { ...(state as ResearchState), documentId: doc.ref.documentId };
-    const content: ContentPart[] = [...parts(), ...writer.parts.filter((p) => p.type === "document")];
-    const answer = directAnswer(report);
-    if (answer) content.push({ type: "text", text: `${answer}\n\n*The full report${stopReason === "end" ? "" : " (unfinished)"} is in the canvas: “${heading}”.*` });
-    total.durationMs = Math.round(performance.now() - started);
-    if (firstTextAt !== undefined) total.ttftMs = Math.round(firstTextAt - started);
-    if (error) emit({ type: "done", stopReason, error });
-    const finished = store.finishNode(nodeId, { content, usage: total.outputTokens ? total : undefined, stopReason: paused ? "end" : stopReason, error });
-    this.save({ nodeId, status: paused || state?.status !== "done" || state.limited ? "paused" : "finished" });
-    conversation = store.getConversation(conversation.id) ?? conversation;
-    emit({ type: "final", node: finished, conversation });
+  }
+
+  /** Close the report document (with its sources), point the chat to it, and finish the answer. */
+  async finish(): Promise<void> {
+    const { d, nodeId } = this.r;
+    if (this.docOpen) {
+      const rest = this.tags.end();
+      this.report += rest;
+      if (rest) await this.writer.feed(rest);
+      if (this.stopReason === "end") await this.writer.feed(sourcesSection(this.found));
+      await this.writer.feed("\n</document>");
+    }
+    await this.writer.finish();
+    const doc = this.writer.parts.find((p): p is Extract<ContentPart, { type: "document" }> => p.type === "document");
+    if (this.state && doc) this.state = { ...this.state, documentId: doc.ref.documentId };
+    const content: ContentPart[] = [...this.parts(), ...this.writer.parts.filter((p) => p.type === "document")];
+    const answer = directAnswer(this.report);
+    if (answer) content.push({ type: "text", text: `${answer}\n\n*The full report${this.stopReason === "end" ? "" : " (unfinished)"} is in the canvas: “${this.heading}”.*` });
+    this.total.durationMs = Math.round(performance.now() - this.started);
+    if (this.firstTextAt !== undefined) this.total.ttftMs = Math.round(this.firstTextAt - this.started);
+    if (this.error) this.emit({ type: "done", stopReason: this.stopReason, error: this.error });
+    const finished = d.store.finishNode(nodeId, { content, usage: this.total.outputTokens ? this.total : undefined, stopReason: this.paused ? "end" : this.stopReason, error: this.error });
+    this.r.jobs.saveRow({ nodeId, status: this.paused || this.state?.status !== "done" || this.state.limited ? "paused" : "finished" });
+    const conversation = d.store.getConversation(this.r.conversation.id) ?? this.r.conversation;
+    this.emit({ type: "final", node: finished, conversation });
     broadcast({ type: "research_changed", conversationId: conversation.id, nodeId });
   }
 }
