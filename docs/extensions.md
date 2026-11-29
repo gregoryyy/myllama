@@ -81,6 +81,7 @@ objects.
 | `chats` | the store methods extensions may use: conversations, nodes, usage, stars, annotations |
 | `db` | the database, for the extension's own tables |
 | `projects`, `documents`, `documentChanged()` | projects; canvas documents |
+| `uploads.add()` | keep a file the extension made (a sound, M25); a tool returns it in `files` and the answer shows it |
 | `worker` | the Python worker: `addExtras()`, `addRuntime()` (packages for `uv run --with` and environment variables), status, voices, speech |
 | `models` | resolve a model reference, its billing, its options |
 | `search.web()` | the web search set up in Settings → Search |
@@ -155,7 +156,7 @@ parts only** for now.
 | `research` | deep research | background jobs (`provide("research")`) | the Research switch, the run's card, Stop |
 | `notebook` | Python notebooks in the canvas (M19) | outputs per version (its own table), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view; cells run with Pyodide in a sandboxed iframe |
 | `stars` | starred answers | routes | the star button, the Starred page |
-| `voice` | dictation, read aloud, Talk | whisper.cpp and Kokoro services | dictation, Talk, Settings → Voice |
+| `voice` | dictation, read aloud, Talk, speech as a file (M25) | whisper.cpp and Kokoro services, the `text_to_speech` tool | dictation, Talk, Settings → Voice |
 
 **Optional, at your own risk** (`extensions/optional/`, M35, v0.6.1 and after):
 

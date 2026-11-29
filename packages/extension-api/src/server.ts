@@ -2,7 +2,7 @@
 // `defineExtension({...})`; the backend gives it an ExtensionContext: narrow views of what the server
 // shares, never the server's own objects. Its routes are mounted at /api/ext/<id>.
 import type { DatabaseSync } from "node:sqlite";
-import type { ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, ModelInfo, Provider, ServerChatEvent, WebSource } from "@myllama/core";
+import type { AttachmentRef, ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, ModelInfo, Provider, ServerChatEvent, WebSource } from "@myllama/core";
 import type { Documents } from "@myllama/documents/documents";
 import type { ServerEvent } from "@myllama/kernel/events";
 import type { HookMap, HookName } from "@myllama/kernel/hooks";
@@ -104,6 +104,8 @@ export interface ExtensionContext {
   db: DatabaseSync;
   projects: { exists(id: string): boolean };
   documents: Documents;
+  /** store a file the extension made (speech…), to show in an answer or attach (M25) */
+  uploads: { add(name: string, data: Uint8Array, mime?: string): AttachmentRef };
   /** a canvas document changed: other windows and its project file follow */
   documentChanged(id: string, versionId: string, content: string): void;
   worker: WorkerAccess;

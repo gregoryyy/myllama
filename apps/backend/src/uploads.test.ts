@@ -47,6 +47,16 @@ describe("Uploads", () => {
     const pptx = up.add("deck.pptx", new Uint8Array([80, 75, 3, 4]));
     expect((await up.ready(pptx.sha))?.error).toMatch(/extraction worker/);
   });
+
+  it("keeps sound files as they are, without extracting text (M25)", () => {
+    const up = setup();
+    const wav = up.add("speech-hello.wav", new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0]), "audio/wav");
+    expect(wav).toMatchObject({ kind: "audio", status: "ready", mime: "audio/wav" });
+    expect(up.text(wav.sha)).toBeNull();
+    expect(up.ref(wav.sha, "speech-hello.wav")).toMatchObject({ kind: "audio", name: "speech-hello.wav" });
+    // an audio type with an unknown extension stays a document
+    expect(up.add("x.bin", new Uint8Array([1]), "audio/x-thing").kind).toBe("document");
+  });
 });
 
 describe("userMessage", () => {
@@ -68,6 +78,8 @@ describe("userMessage", () => {
     const blind = userMessage("Look", [{ sha: "i", name: "p.png", mime: "image/png", size: 4, kind: "image" }], { files, vision: false }).message;
     expect(blind.images).toBeUndefined();
     expect(blind.content).toContain("can't see images");
+    const heard = userMessage("Transcribe?", [{ sha: "w", name: "talk.wav", mime: "audio/wav", size: 4, kind: "audio" }], { files }).message;
+    expect(heard.content).toContain("[Audio file attached: talk.wav (the model can't listen to it)]");
   });
 
   it("cuts long documents at a page boundary with a note", () => {

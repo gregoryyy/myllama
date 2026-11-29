@@ -392,6 +392,20 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
           {call.result}
         </pre>
       )}
+      {call.files?.map((f) => <ToolFile key={f.sha} file={f} />)}
+    </div>
+  );
+}
+
+/** A file a tool made (M25): a sound plays here; anything else is a download. */
+function ToolFile({ file }: { file: NonNullable<ToolCallRecord["files"]>[number] }) {
+  const src = `/api/uploads/${file.sha}/raw`;
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      {file.kind === "audio" && <audio controls preload="metadata" src={src} className="h-9 max-w-full" aria-label={file.name} />}
+      <a href={src} download={file.name} className="text-xs text-neutral-500 underline hover:text-neutral-800 dark:hover:text-neutral-200">
+        {file.name}
+      </a>
     </div>
   );
 }

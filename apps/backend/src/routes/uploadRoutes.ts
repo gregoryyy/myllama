@@ -45,9 +45,11 @@ export function mountUploadRoutes(app: Hono, uploads: Uploads, worker: Worker): 
     const info = SHA.test(sha) ? uploads.get(sha) : undefined;
     if (!info) return c.json({ error: "not found" }, 404);
     const safeName = info.name.replace(/["\\\r\n]/g, "_");
+    // images and sound files show inline (a sound made by a tool plays in the answer, M25)
+    const inline = info.kind === "image" || info.kind === "audio";
     return c.body(readFileSync(uploads.blobPath(sha, info.name)), 200, {
-      "content-type": info.kind === "image" ? info.mime : "application/octet-stream",
-      "content-disposition": `${info.kind === "image" ? "inline" : "attachment"}; filename="${safeName}"`,
+      "content-type": inline ? info.mime : "application/octet-stream",
+      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${safeName}"`,
       "cache-control": "private, max-age=31536000, immutable",
       "x-content-type-options": "nosniff",
     });

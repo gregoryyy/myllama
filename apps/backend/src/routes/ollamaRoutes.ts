@@ -5,6 +5,7 @@ import { z } from "zod";
 import { broadcast } from "@myllama/kernel/events";
 import { OllamaAdmin } from "../ollamaAdmin.ts";
 import type { Providers } from "../providers.ts";
+import { hfRepo } from "../huggingface.ts";
 
 const NAME = z.string().min(1).max(200).regex(/^[\w.\-/:]+$/, "model names use letters, digits, . - _ / :");
 
@@ -43,6 +44,8 @@ export function mountOllamaRoutes(app: Hono, providers: Providers): void {
   app.get("/api/ollama/ps", run((c) => admin(c).running()));
   app.get("/api/ollama/show", run(async (c) => admin(c).show(NAME.parse(c.req.query("name")))));
   app.get("/api/ollama/pulls", run(async (c) => admin(c).pulls()));
+  // a Hugging Face repository's GGUF quantizations (M25), to pull as hf.co/<repo>:<quant>
+  app.get("/api/ollama/hf", run(async (c) => hfRepo(c.req.query("repo") ?? "")));
   app.post("/api/ollama/pull", run(async (c) => admin(c).pull((await body(c, z.object({ name: NAME }))).name)));
   app.delete("/api/ollama/pulls/:id", run(async (c) => ({ ok: admin(c).cancel(c.req.param("id")!) })));
   app.delete("/api/ollama/models/:name{.+}", run(async (c) => admin(c).remove(NAME.parse(decodeURIComponent(c.req.param("name")!)))));

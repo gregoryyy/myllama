@@ -95,8 +95,9 @@ live.
 
 The model picker groups models by provider, shows what each can do (images, tools, thinking, context
 size) and greys out providers that aren't available, with the reason ("no API key", "not logged
-in"). Local models are managed in **Settings → Local models**: see what's loaded, pull new models,
-load or unload them, and make variants (for example with a larger context).
+in"). Local models are managed in **Settings → Local models**: see what's loaded, pull new models
+(also GGUF models from Hugging Face: paste the repository, pick a size), load or unload them, and
+make variants (for example with a larger context).
 
 ![The model picker open over a chat, listing local Ollama models with their size, context and capability icons, and unavailable providers at the bottom with the reason](images/model-picker.png)
 
@@ -215,6 +216,10 @@ links are skipped. Unless you choose a voice, myllama picks one on your computer
 answer's language, so a German answer is read in German. With **Kokoro** set up (see below), the
 automatic choice uses its neural voices for the languages Kokoro speaks (English, French, Spanish,
 Italian, Portuguese, Japanese, Chinese, Hindi) and a system voice for the rest.
+
+**Speech as a file:** with Kokoro set up, ask for a recording ("Make an audio file of someone saying,
+in French: …") and the model makes a WAV on your computer. It plays in the answer; the file name
+under the player downloads it.
 
 **Talk (conversation mode):** the button next to the microphone starts a spoken conversation, hands-free.
 A green bar above the composer says what is happening. Speak, then pause: myllama hears where you

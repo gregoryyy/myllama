@@ -52,3 +52,16 @@ export interface OllamaPullJob {
   finishedAt?: string;
   error?: string;
 }
+
+/** A Hugging Face repository's GGUF files, for pulling through Ollama (`hf.co/<repo>:<quant>`, M25). */
+export interface HfGgufRepo {
+  /** "user/repo" */
+  repo: string;
+  url: string;
+  /** one per quantization; a model split into several files counts once, with their total size */
+  quants: Array<{ tag: string; size: number; files: number; pull: string }>;
+  /** the vision projector Ollama pulls along with the model (multimodal models), if the repo has one */
+  projector: { file: string; size: number } | null;
+  /** "manual" or "auto" when you have to accept the repo's terms on Hugging Face first */
+  gated: false | string;
+}

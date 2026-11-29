@@ -34,7 +34,7 @@ The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SD
 
 ## What it does
 
-**Status: milestones M1–M14, M18, M19 (v1), M20–M24, M34 and M35 in [ROAD.md](docs/ROAD.md) are built; M15–M17, the rest of M19 and M25–M33 are planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M14, M18, M19 (v1), M20–M25 (M25 without images), M34 and M35 in [ROAD.md](docs/ROAD.md) are built; M15–M17, the rest of M19, M26–M33 and M36 are planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -660,6 +660,9 @@ text file in it is read where it is, nothing is copied, using the same extractio
   unload. **Unload** frees the memory right away.
 - **Pull** a model by name (`qwen3:8b`, as on ollama.com/library) with a progress bar. Downloads run
   on the server and keep going if you leave the page. Pulling an installed model updates it.
+- **From Hugging Face:** paste a repository with GGUF files (`ggml-org/gemma-3-4b-it-GGUF`, or its
+  address) to see its quantizations with their sizes and whether it can see images, and pull one
+  (`hf.co/<repo>:<quant>`; Ollama brings the vision projector along).
 - **Installed:** size, parameters and quantization, capabilities. Each model has these actions:
   - **Load:** loads it into memory now, so the first answer starts faster.
   - **Duplicate** and **Rename:** both share the downloaded weights, so they take almost no extra space.
@@ -842,17 +845,18 @@ on the next reload. Turning one on that didn't start with myllama needs a restar
 
 ## Roadmap
 
-Built: M1–M14, M18, M19 (v1), M20–M24, M34 and M35. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases,
+Built: M1–M14, M18, M19 (v1), M20–M25 (without images), M34 and M35. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases,
 each milestone released as its own version:
 
 1. **v0.6:** the extensions (M34), the subscription providers as extensions (M35), clarifying
-   questions for deep research (M14) and a notebook canvas (M19, v1), all built; GGUF models from
-   Hugging Face with image and audio generation (M25), an OpenAI-compatible endpoint (M26).
+   questions for deep research (M14), a notebook canvas (M19, v1) and GGUF models from Hugging Face
+   with speech as audio files (M25), all built; an OpenAI-compatible endpoint (M26).
 2. **v0.7, research and knowledge:** entities and relations with a graph view (M15), ontologies and
    Obsidian (M16), a research workspace of questions (M17), and a due-diligence template for a deal
    room as their test case (M27).
 3. **v0.8:** privacy coverage for images, addresses and agent reads (M30), retrieval quality (M31),
-   MCP and skills complete (M32), everyday polish (M33).
+   MCP and skills complete (M32), everyday polish (M33), and image generation (M36) once Ollama
+   serves image models.
 4. **v0.9:** a security review (M28) and a check against the live provider APIs (M29).
 
 ## Known limits
@@ -871,7 +875,10 @@ each milestone released as its own version:
 - Editor: AI commands on a selection (⌘K), pasting images, and the YAML mode for config files are
   not built yet (the config files keep their plain text editor in Settings → Files).
 - Files: long attachments are cut and read by page through `read_attachment`; they aren't indexed
-  like library files. Audio files can't be attached (dictation transcribes the microphone only).
+  like library files. Sound files can be attached but models can't listen to them (dictation
+  transcribes the microphone only).
+- Images: generating and editing images isn't built (ROAD.md M36): the Ollama here refuses image
+  models over its API. Text-to-audio makes speech only (Kokoro), no sounds or music.
 - Voice: conversation mode was tested with recorded speech, not a live microphone and speakers in one
   room; with speakers, speak up or use headphones. Kokoro has no German or Dutch voices.
 - Skills: per-project switches aren't built (a switch applies everywhere), skill scripts never run,
