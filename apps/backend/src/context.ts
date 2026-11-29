@@ -22,17 +22,17 @@ import {
 } from "@myllama/core";
 import type { AppConfig } from "./config.ts";
 import type { Store } from "@myllama/store/db";
-import { CANVAS_INSTRUCTIONS } from "./docstream.ts";
-import type { Documents } from "./documents.ts";
+import { CANVAS_INSTRUCTIONS } from "@myllama/documents/docstream";
+import type { Documents } from "@myllama/documents/documents";
 import type { ProjectDocs } from "./projectDocs.ts";
-import { costOf } from "./pricing.ts";
+import { costOf } from "@myllama/stats/pricing";
 import type { Skills } from "./skills.ts";
 import type { ContextContribution, ContextScope } from "@myllama/kernel/hooks";
 import { keptBlock } from "./compaction.ts";
 import { handlesBlock, HYBRID_INLINE } from "@myllama/tools/retrieval";
 import { DEFAULT_RETRIEVAL_BUDGET } from "./projects.ts";
 import type { NameMap, PrivacyConv } from "@myllama/privacy/pseudonyms";
-import type { Stats } from "./stats.ts";
+import type { Stats } from "@myllama/stats/stats";
 import type { Projects } from "./projects.ts";
 import type { Providers } from "./providers.ts";
 

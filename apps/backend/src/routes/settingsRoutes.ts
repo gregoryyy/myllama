@@ -1,14 +1,14 @@
 // Settings, secrets and live-update routes (DESIGN.md §8, §9).
-import { broadcast, subscribe, type ServerEvent } from "./events.ts";
+import { broadcast, subscribe, type ServerEvent } from "../events.ts";
 import type { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ConfigFileName, ProviderSettingsView, SettingsView } from "@myllama/core";
-import { FILE_NAMES, HOME, type Settings } from "./config.ts";
-import type { Providers } from "./providers.ts";
+import { FILE_NAMES, HOME, type Settings } from "../config.ts";
+import type { Providers } from "../providers.ts";
 import { webSearch } from "@myllama/search";
-import { searchSettings, searchView } from "./search.ts";
-import { SECRET_NAME, type Secrets } from "./secrets.ts";
+import { searchSettings, searchView } from "../search.ts";
+import { SECRET_NAME, type Secrets } from "../secrets.ts";
 
 const KEYED_TYPES = new Set(["anthropic", "openai", "mistral"]);
 const KEYCHAIN_REF = /^\$\{keychain:([a-z0-9][a-z0-9_-]*)\}$/;

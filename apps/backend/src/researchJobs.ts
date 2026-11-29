@@ -6,12 +6,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clampEffort } from "@myllama/core";
 import type { ChatMessage, ContentPart, Conversation, Effort, ModelInfo, Provider, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
-import { CanvasWriter } from "./canvasWriter.ts";
+import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import type { Store } from "@myllama/store/db";
-import type { Documents } from "./documents.ts";
+import type { Documents } from "@myllama/documents/documents";
 import { broadcast } from "./events.ts";
 import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "@myllama/privacy/pseudonyms";
-import { usageEvent } from "./usage.ts";
+import { usageEvent } from "@myllama/stats/usage";
 import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps, type ResearchOut } from "@myllama/research/research";
 
 export interface JobModel {

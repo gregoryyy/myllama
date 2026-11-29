@@ -2,11 +2,11 @@
 import { webSearch } from "@myllama/search";
 import { resolveModel } from "../chat/index.ts";
 import { DATA_DIR } from "../config.ts";
-import { documentChanged } from "../documentRoutes.ts";
+import { documentChanged } from "../routes/documentRoutes.ts";
 import type { Feature } from "../kernel/feature.ts";
 import { fetchPageText } from "@myllama/research/pages";
 import { ResearchJobs } from "../researchJobs.ts";
-import { mountResearchRoutes } from "../researchRoutes.ts";
+import { mountResearchRoutes } from "../routes/researchRoutes.ts";
 import { searchSettings } from "../search.ts";
 
 export const researchFeature: Feature = {

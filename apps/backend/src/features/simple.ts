@@ -1,17 +1,17 @@
 // Features that only add endpoints (and a service or two): settings and files, projects, the canvas,
 // stats, uploads, stars, search across chats, voice, Ollama management, agents.
-import { mountAgentRoutes } from "../agentRoutes.ts";
-import { mountDocumentRoutes } from "../documentRoutes.ts";
+import { mountAgentRoutes } from "../routes/agentRoutes.ts";
+import { mountDocumentRoutes } from "../routes/documentRoutes.ts";
 import { mountFileRoutes, watchHome } from "../files.ts";
 import type { Feature } from "../kernel/feature.ts";
 import type { Service } from "@myllama/kernel/services";
-import { mountOllamaRoutes } from "../ollamaRoutes.ts";
-import { mountProjectRoutes } from "../projectRoutes.ts";
+import { mountOllamaRoutes } from "../routes/ollamaRoutes.ts";
+import { mountProjectRoutes } from "../routes/projectRoutes.ts";
 import type { Providers } from "../providers.ts";
-import { mountSettingsRoutes } from "../settingsRoutes.ts";
-import { mountStarRoutes } from "../starRoutes.ts";
-import { mountStatsRoutes } from "../statsRoutes.ts";
-import { mountUploadRoutes } from "../uploadRoutes.ts";
+import { mountSettingsRoutes } from "../routes/settingsRoutes.ts";
+import { mountStarRoutes } from "../routes/starRoutes.ts";
+import { mountStatsRoutes } from "../routes/statsRoutes.ts";
+import { mountUploadRoutes } from "../routes/uploadRoutes.ts";
 import { KOKORO_DIR, kokoroFiles, mountVoiceRoutes, Voice, type Speaker } from "../voice.ts";
 import { inside, runShell, walk, workspaceTools } from "@myllama/agents/workspace";
 import { readFileSync, realpathSync } from "node:fs";

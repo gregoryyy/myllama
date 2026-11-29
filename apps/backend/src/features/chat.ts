@@ -4,8 +4,8 @@
 import type { AppInfo, ConversationDetail } from "@myllama/core";
 import { handleApproval, handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend, handleSteer } from "../chat/index.ts";
 import type { ChatCtx } from "../chat/models.ts";
-import { handleCheckCitations } from "../citationRoutes.ts";
-import { handleCompact, handleContext } from "../compactRoutes.ts";
+import { handleCheckCitations } from "../routes/citationRoutes.ts";
+import { handleCompact, handleContext } from "../routes/compactRoutes.ts";
 import { HOME, readGlobalAgentsMd } from "../config.ts";
 import { ContextService } from "../context.ts";
 import type { Feature, Kernel } from "../kernel/feature.ts";

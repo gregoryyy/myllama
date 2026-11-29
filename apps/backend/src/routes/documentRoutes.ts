@@ -8,10 +8,10 @@ import { marked } from "marked";
 import { z } from "zod";
 import { activePath, DOC_TYPES, type CanvasDocument, type DocType } from "@myllama/core";
 import type { Store } from "@myllama/store/db";
-import { DocumentConflict, type Documents } from "./documents.ts";
-import { broadcast } from "./events.ts";
-import type { ProjectDocs } from "./projectDocs.ts";
-import { ProjectError, slugify, type Projects } from "./projects.ts";
+import { DocumentConflict, type Documents } from "@myllama/documents/documents";
+import { broadcast } from "../events.ts";
+import type { ProjectDocs } from "../projectDocs.ts";
+import { ProjectError, slugify, type Projects } from "../projects.ts";
 
 interface Deps {
   store: Store;

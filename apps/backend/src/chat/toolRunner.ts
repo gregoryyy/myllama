@@ -2,7 +2,7 @@
 // pseudonymization, its row in the answer), and the rows and approvals of an agent's own tools.
 import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatEvent, ToolCall, ToolCallRecord, ToolDef, WebSource } from "@myllama/core";
 import { webSearch } from "@myllama/search";
-import type { CanvasWriter } from "../canvasWriter.ts";
+import type { CanvasWriter } from "@myllama/documents/canvasWriter";
 import { fetchPageText } from "@myllama/research/pages";
 import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
 import { builtIns, findTool, requestApproval } from "@myllama/tools/tools";

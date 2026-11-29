@@ -2,7 +2,7 @@
 import { estimateTokens } from "@myllama/core";
 import type { Feature } from "../kernel/feature.ts";
 import { hitLabel, hitSource, Library } from "../library.ts";
-import { mountLibraryRoutes } from "../libraryRoutes.ts";
+import { mountLibraryRoutes } from "../routes/libraryRoutes.ts";
 import { join } from "node:path";
 import { DATA_DIR } from "../config.ts";
 

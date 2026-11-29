@@ -6,8 +6,8 @@
 //   GET  /api/worker             extraction worker status
 import { readFileSync } from "node:fs";
 import type { Hono } from "hono";
-import type { Uploads } from "./uploads.ts";
-import type { Worker } from "./worker.ts";
+import type { Uploads } from "../uploads.ts";
+import type { Worker } from "../worker.ts";
 
 const SHA = /^[a-f0-9]{64}$/;
 

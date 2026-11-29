@@ -6,7 +6,7 @@ import type { Workflows } from "@myllama/agents/workflows";
 import type { SearchSettings } from "@myllama/search";
 import type { ContextService } from "../context.ts";
 import type { Store } from "@myllama/store/db";
-import type { Documents } from "../documents.ts";
+import type { Documents } from "@myllama/documents/documents";
 import type { Library } from "../library.ts";
 import type { Mcp } from "../mcp.ts";
 import type { ProjectDocs } from "../projectDocs.ts";

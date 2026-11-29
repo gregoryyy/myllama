@@ -6,7 +6,7 @@
 //   POST   /api/apis/:name/reload        load the spec again
 //   DELETE /api/apis/:name
 import { z } from "zod";
-import { Apis } from "../apis.ts";
+import { Apis } from "@myllama/agents/apis";
 import { HttpError, parse, withErrors } from "../chat/http.ts";
 import { broadcast } from "../events.ts";
 import type { Feature } from "../kernel/feature.ts";

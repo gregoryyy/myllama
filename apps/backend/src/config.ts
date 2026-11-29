@@ -13,6 +13,7 @@ import { z } from "zod";
 import { EFFORTS, type ConfigFileName, type Effort, type SettingsOp } from "@myllama/core";
 
 import { DATA_DIR, HOME } from "@myllama/common/paths";
+import type { Budget } from "@myllama/stats/stats";
 
 export { DATA_DIR, HOME };
 
@@ -261,12 +262,7 @@ export interface ProviderConfig {
   options: Record<string, unknown>;
 }
 
-export interface Budget {
-  scope: "total" | "provider" | "project";
-  id?: string;
-  period: "day" | "month";
-  limitUsd: number;
-}
+export type { Budget };
 
 export interface CompactionConfig {
   auto: boolean;

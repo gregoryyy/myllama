@@ -2,9 +2,9 @@
 // Ollama-type provider (default: the built-in "ollama").
 import type { Context, Hono } from "hono";
 import { z } from "zod";
-import { broadcast } from "./events.ts";
-import { OllamaAdmin } from "./ollamaAdmin.ts";
-import type { Providers } from "./providers.ts";
+import { broadcast } from "../events.ts";
+import { OllamaAdmin } from "../ollamaAdmin.ts";
+import type { Providers } from "../providers.ts";
 
 const NAME = z.string().min(1).max(200).regex(/^[\w.\-/:]+$/, "model names use letters, digits, . - _ / :");
 

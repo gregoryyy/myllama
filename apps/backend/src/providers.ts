@@ -4,7 +4,7 @@
 import type { ModelInfo, Provider, ProviderStatus } from "@myllama/core";
 import { join } from "node:path";
 import { AnthropicProvider, ClaudeCodeProvider, CodexProvider, MistralProvider, OllamaProvider, OpenAIProvider, VibeProvider } from "@myllama/providers";
-import { builtInPricing, type Pricing } from "./pricing.ts";
+import { builtInPricing, type Pricing } from "@myllama/stats/pricing";
 import { HOME, type AppConfig, type ModelOverride, type ProviderConfig } from "./config.ts";
 import type { Secrets } from "./secrets.ts";
 

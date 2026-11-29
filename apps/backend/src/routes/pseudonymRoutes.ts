@@ -4,10 +4,10 @@
 import type { Hono } from "hono";
 import { activePath, nodeText, parseModelRef, type ChatEvent, type MaskPatterns, type ModelInfo, type NameDetectionStatus, type PseudonymKind, type PseudonymSuggestion } from "@myllama/core";
 import type { Store } from "@myllama/store/db";
-import type { Providers } from "./providers.ts";
+import type { Providers } from "../providers.ts";
 import { findNamesPrompt, parseFoundNames } from "@myllama/privacy/nameFinder";
 import { parseNameList, type Pseudonyms } from "@myllama/privacy/pseudonyms";
-import type { Uploads } from "./uploads.ts";
+import type { Uploads } from "../uploads.ts";
 
 const KINDS: PseudonymKind[] = ["person", "org", "place", "other"];
 const CHUNK = 8000;

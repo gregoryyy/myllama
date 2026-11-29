@@ -5,7 +5,7 @@ import { broadcast } from "../events.ts";
 import type { Feature } from "../kernel/feature.ts";
 import { DbRegistry } from "@myllama/privacy/masking";
 import { DbFoundStore, modelDetector, NameFinder, pickDetectionModel, workerDetector, type Detector } from "@myllama/privacy/nameFinder";
-import { mountPseudonymRoutes } from "../pseudonymRoutes.ts";
+import { mountPseudonymRoutes } from "../routes/pseudonymRoutes.ts";
 import { privacyParts, Pseudonyms } from "@myllama/privacy/pseudonyms";
 
 export function privacyFeature(): Feature {

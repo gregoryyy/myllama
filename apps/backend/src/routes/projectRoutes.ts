@@ -3,8 +3,8 @@ import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { EFFORTS } from "@myllama/core";
 import type { Store } from "@myllama/store/db";
-import { broadcast } from "./events.ts";
-import { ProjectError, type Projects } from "./projects.ts";
+import { broadcast } from "../events.ts";
+import { ProjectError, type Projects } from "../projects.ts";
 
 const Create = z.object({ name: z.string().min(1).max(120), description: z.string().max(2000).optional() });
 const Patch = z.object({

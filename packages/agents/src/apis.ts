@@ -15,7 +15,7 @@ import { isAbsolute, join } from "node:path";
 import type { ApiInfo, ToolDef, ToolPolicy } from "@myllama/core";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { DATA_DIR, HOME } from "./config.ts";
+import { DATA_DIR, HOME } from "@myllama/common/paths";
 import type { BuiltIn } from "@myllama/tools/tools";
 import { editYaml as editYamlFile, readYaml, watchFile } from "@myllama/common/yamlFile";
 import type { Document } from "yaml";

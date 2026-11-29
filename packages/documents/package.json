@@ -1,0 +1,20 @@
+{
+  "name": "@myllama/documents",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Canvas documents: versions tied to the chat tree, and the <document>/<edit> stream parser and writer.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/store": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

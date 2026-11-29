@@ -2,9 +2,9 @@
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { activePath, type StatsFilter } from "@myllama/core";
-import type { Settings } from "./config.ts";
+import type { Settings } from "../config.ts";
 import type { Store } from "@myllama/store/db";
-import { type Stats, toCsv } from "./stats.ts";
+import { type Stats, toCsv } from "@myllama/stats/stats";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 

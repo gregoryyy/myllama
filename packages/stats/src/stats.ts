@@ -9,7 +9,6 @@ import type {
   StatsTotals,
   UsageEvent,
 } from "@myllama/core";
-import type { Budget } from "./config.ts";
 
 type Row = Record<string, unknown>;
 
@@ -88,6 +87,14 @@ const CONTEXT_BUCKETS: Array<[string, number]> = [
   ["8k–32k", 32_000],
   ["32k+", Infinity],
 ];
+
+/** A spending limit (config.yaml budgets): all API spending, one provider or one project, per day or month. */
+export interface Budget {
+  scope: "total" | "provider" | "project";
+  id?: string;
+  period: "day" | "month";
+  limitUsd: number;
+}
 
 export class Stats {
   constructor(private readonly db: DatabaseSync) {}

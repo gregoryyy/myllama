@@ -1,7 +1,7 @@
 // MCP servers API (Settings → MCP, the composer's Tools menu).
 import type { Hono } from "hono";
 import type { McpStatus, ToolPolicy } from "@myllama/core";
-import { parseDesktopConfig, type Mcp } from "./mcp.ts";
+import { parseDesktopConfig, type Mcp } from "../mcp.ts";
 
 export function mountMcpRoutes(app: Hono, deps: { mcp: Mcp; policies: () => Record<string, ToolPolicy> }) {
   const { mcp } = deps;

@@ -35,6 +35,9 @@ importers:
       '@myllama/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@myllama/documents':
+        specifier: workspace:*
+        version: link:../../packages/documents
       '@myllama/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -53,6 +56,9 @@ importers:
       '@myllama/search':
         specifier: workspace:*
         version: link:../../packages/search
+      '@myllama/stats':
+        specifier: workspace:*
+        version: link:../../packages/stats
       '@myllama/store':
         specifier: workspace:*
         version: link:../../packages/store
@@ -164,6 +170,19 @@ importers:
         version: 26.6.11
 
   packages/core:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
+  packages/documents:
+    dependencies:
+      '@myllama/core':
+        specifier: workspace:*
+        version: link:../core
+      '@myllama/store':
+        specifier: workspace:*
+        version: link:../store
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
@@ -346,6 +365,19 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/stats:
+    dependencies:
+      '@myllama/core':
+        specifier: workspace:*
+        version: link:../core
+      '@myllama/store':
+        specifier: workspace:*
+        version: link:../store
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
 
   packages/store:
     dependencies:

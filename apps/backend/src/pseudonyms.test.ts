@@ -111,7 +111,7 @@ describe("pseudonymized model calls", () => {
   });
 
   it("reads names a model found, keeping only usable entries", async () => {
-    const { parseFoundNames } = await import("../../../apps/backend/src/pseudonymRoutes.ts");
+    const { parseFoundNames } = await import("./routes/pseudonymRoutes.ts");
     expect(
       parseFoundNames('Here:\n```json\n{"names":[{"name":"Anna  Schmidt","kind":"person","aliases":["Anna","Anna  Schmidt"]},{"name":"Acme","kind":"organization"},{"name":"x"}]}\n```'),
     ).toEqual([

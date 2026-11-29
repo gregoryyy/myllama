@@ -4,7 +4,7 @@ import type { Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { ServerChatEvent } from "@myllama/core";
 import type { Store } from "@myllama/store/db";
-import type { ResearchJobs } from "./researchJobs.ts";
+import type { ResearchJobs } from "../researchJobs.ts";
 
 export function mountResearchRoutes(app: Hono, deps: { jobs: ResearchJobs; store: Store }) {
   const { jobs, store } = deps;

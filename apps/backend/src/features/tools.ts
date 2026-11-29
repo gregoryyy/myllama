@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { broadcast } from "../events.ts";
 import type { Feature } from "../kernel/feature.ts";
 import { Mcp } from "../mcp.ts";
-import { mountMcpRoutes } from "../mcpRoutes.ts";
+import { mountMcpRoutes } from "../routes/mcpRoutes.ts";
 import { PROJECTS_DIR } from "../projects.ts";
-import { mountSkillRoutes } from "../skillRoutes.ts";
+import { mountSkillRoutes } from "../routes/skillRoutes.ts";
 import { Skills } from "../skills.ts";
 
 export const skillsFeature: Feature = {

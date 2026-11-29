@@ -5,9 +5,9 @@ import { citationBasis, citedClaims, clampEffort, nodeText, parseModelRef, type 
 import { checkCitationClaims } from "@myllama/research/citationCheck";
 import type { Store } from "@myllama/store/db";
 import { fetchPageText } from "@myllama/research/pages";
-import type { Providers } from "./providers.ts";
+import type { Providers } from "../providers.ts";
 import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
-import { usageEvent } from "./usage.ts";
+import { usageEvent } from "@myllama/stats/usage";
 import type { Conversation } from "@myllama/core";
 
 const Body = z.object({ conversationId: z.string(), modelRef: z.string().min(3).optional() });

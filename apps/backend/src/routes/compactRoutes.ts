@@ -4,14 +4,14 @@
 import type { Context } from "hono";
 import { z } from "zod";
 import { activePath, clampEffort, parseModelRef, type Conversation, type MessageNode } from "@myllama/core";
-import { compactionStats, keptFrom, summarize } from "./compaction.ts";
-import { compactablePrefix, compactionInfo, summaryFor, summaryText, type ContextService } from "./context.ts";
-import type { Projects } from "./projects.ts";
+import { compactionStats, keptFrom, summarize } from "../compaction.ts";
+import { compactablePrefix, compactionInfo, summaryFor, summaryText, type ContextService } from "../context.ts";
+import type { Projects } from "../projects.ts";
 import type { Store } from "@myllama/store/db";
-import type { Providers } from "./providers.ts";
-import type { Uploads } from "./uploads.ts";
+import type { Providers } from "../providers.ts";
+import type { Uploads } from "../uploads.ts";
 import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
-import { usageEvent } from "./usage.ts";
+import { usageEvent } from "@myllama/stats/usage";
 import type { HookBus } from "@myllama/kernel/hooks";
 
 interface Ctx {

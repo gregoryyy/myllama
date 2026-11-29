@@ -10,7 +10,7 @@ import { cleanTags } from "../features/notes.ts";
 import type { Context } from "hono";
 import { z } from "zod";
 import { EFFORTS, NATIVE_SEARCH_LABEL, type ChatMessage, type ContentPart, type Conversation, type Effort, type MessageNode, type WebSearchMode } from "@myllama/core";
-import { agentFolder } from "../agentRoutes.ts";
+import { agentFolder } from "../routes/agentRoutes.ts";
 import { assembleContext, modelSwitchNote } from "../context.ts";
 import { answerApproval } from "@myllama/tools/tools";
 import { HttpError, liveConversation, parse, visibleNode, withErrors } from "./http.ts";
