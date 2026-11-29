@@ -217,6 +217,8 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 
 ## Process
 
+The process these answers belong to is described in [SDLC.md](SDLC.md).
+
 ### G24 Version numbers
 - **Question:** How are versions numbered?
 - **Status:** answered (2026-11-29)
@@ -228,7 +230,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 - **Question:** Upper or lower case for documents?
 - **Status:** answered (2026-11-29)
 - **Answer:** documents with a fixed role are lower case (`user-guide.md`, `code-metrics.md`);
-  documents that keep changing during development are upper case (`IDEA.md`, `ARCH.md`, `DESIGN.md`, `ROAD.md`, `RELEASE.md`,
+  documents that keep changing during development are upper case (`IDEA.md`, `SDLC.md`, `ARCH.md`, `DESIGN.md`, `ROAD.md`, `RELEASE.md`,
   `GAPS.md`), as is `README.md`.
 
 ### G26 Task runner: pnpm scripts or just

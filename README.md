@@ -3,7 +3,7 @@
 A local chat app for Ollama, your Claude, Codex and Mistral subscriptions (through Claude Code, the
 Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-compatible servers. Everything runs on this machine; state lives in
 `~/.myllama/`. The [User Guide](docs/user-guide.md) describes what it does and how it works;
-The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [ARCH.md](docs/ARCH.md) (how it's built),
+The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SDLC.md) (how it's developed), [ARCH.md](docs/ARCH.md) (how it's built),
 [DESIGN.md](docs/DESIGN.md) (how each capability works), [ROAD.md](docs/ROAD.md) (milestones and plans),
 [GAPS.md](docs/GAPS.md) (design questions), [RELEASE.md](docs/RELEASE.md) (release notes) and
 [code-metrics.md](docs/code-metrics.md).

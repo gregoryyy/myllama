@@ -27,7 +27,7 @@ than automatic and hidden:
 - **Settings are files.** Everything editable in the app is also a plain file, and the two stay in
   sync.
 
-The [user guide](user-guide.md) describes the app for its users; [DESIGN.md](DESIGN.md) describes how
+How the process runs day to day is in [SDLC.md](SDLC.md). The [user guide](user-guide.md) describes the app for its users; [DESIGN.md](DESIGN.md) describes how
 it is built.
 
 ## The process: building software with a minimum of human input
