@@ -28,16 +28,22 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
    subscription) and the browser; features without UI tests are checked by hand there.
 5. **Document,** in the same change: the user guide (with screenshots where the UI changed), the
    README, DESIGN.md or ARCH.md, and GAPS.md for any decision taken.
-6. **Commit and push** to main, with a message that says what changed and why.
-7. **Release** when a milestone or a coherent step is done (below).
+6. **Commit and push**: a new feature on its own branch and a pull request into main, which is merged
+   when it passes its checks; small fixes and documents straight to main. Messages say what changed
+   and why.
+7. **Release** when a milestone or a coherent step is done (below), from main after the merge.
 8. **Report.** What changed, what was verified, what wasn't, and what is left. Findings from testing
    (bugs, wrong assumptions) are fixed in the same cycle and named in the report.
 
 ## Branches and parallel work
 
-- **One straight line of commits on main.** There are no pull requests; each change lands on main
-  when it passes its checks. This is the main contrast with the structured approach, where pull
-  requests carried each increment and up to ten features were built in parallel (IDEA.md, goal 2).
+- **Pull requests for new features** (since v0.6.3, 2026-11-29, when the repository became public).
+  A feature is built on its own branch (`m19-notebook`), in its own worktree when another session
+  works on main, and reaches main through a pull request that says what it adds, what it leaves out
+  and how it was tested; its release follows the merge. Fixes, documents and process changes still go
+  straight to main. Before that, from M1 to M14 and M34–M35, there were no pull requests and every
+  change landed on main directly, the main contrast with the structured approach, where pull requests
+  carried each increment and up to ten features were built in parallel (IDEA.md, goal 2).
 - **A worktree branch when another session works on main.** Long or wide changes (the hotspot
   refactor, the package restructure) ran in their own git worktree, rebased onto main when the other
   session's work landed, and merged by fast-forward only.
@@ -54,6 +60,7 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
 - **Release notes first, then the tag.** Each version's entry in [RELEASE.md](RELEASE.md) has what's
   new, deviations from the plan, insights from the cycle, and a **Timestamp** with the day of
   development. `just release X.Y.Z "message"` tags only when main is clean, pushed and has the entry.
+  A feature's entry is written on its branch, so it reaches main with the merge.
 - `just versions` lists the tags.
 
 ## Documents

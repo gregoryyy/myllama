@@ -11,6 +11,37 @@ their own changes.
 
 ---
 
+## v0.6.3 — Python notebooks in the canvas (M19, v1); publishing prep
+
+**Timestamp** 20261129 17:05 on Day 3
+
+**New**
+- Notebooks (M19, v1): a canvas document type, Markdown whose ```python fences are cells, which
+  models write and edit like any document. The canvas runs the cells (▶, **Run all**, **Restart**)
+  with Pyodide 314.0.8 from cdn.jsdelivr.net, in a Web Worker inside an iframe sandboxed without
+  same-origin that can reach only the CDN; the chat's attached files are at `/data/<name>`. Printed
+  output, the last value (DataFrames as tables), matplotlib charts and errors are kept per version.
+  Built as an extension (`extensions/notebook`); the core gained the `notebook` type, the
+  `documentViews` slot and `canvasTypes` on the `context` hook.
+- `docs/extensions.md` describes the extension mechanism and the extensions available.
+- Publishing prep: `THIRD-PARTY-NOTICES.md`, the Library screenshot without a personal path, test PDFs
+  built without PyMuPDF; a PDF cached from another PDF engine is extracted again on Rebuild index.
+- New features now reach main through pull requests (SDLC.md); this is the first, gregoryyy/myllama#1.
+
+**Deviations from the plan**
+- Only the chat's attachments are handed in; library files and allowed URLs, and the model seeing the
+  outputs, come later.
+
+**Insights**
+- A notebook as Markdown with fenced cells, not a JSON format, kept everything else working: the
+  canvas's edit tags, diffs, versions, export and the context models see. The outputs live beside the
+  versions instead of in the text.
+- The sandbox is an iframe without same-origin plus a CSP that allows only the CDN: a cell couldn't
+  reach myllama's API, the server's port or another site, and the data it gets is what the app posts.
+- A local model wrote a working notebook, then a bug of its own, then tried to call a tool named
+  `edit` instead of writing the edit tag; the notebook made the bug visible right away, and version 1
+  still shows it.
+
 ## v0.6.2 — Clarifying questions for deep research (M14); Apache-2.0; pdfplumber
 
 **Timestamp** 20261129 16:12 on Day 3
