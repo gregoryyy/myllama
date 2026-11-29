@@ -7,6 +7,8 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 
 ## Goals
 
+[docs/IDEA.md](docs/IDEA.md) explains the idea behind myllama and these goals.
+
 1. **General goal:** find the most reliable way to build software that needs a minimum of human
    input for a maximum of control.
 2. **Kicking the tires of Claude Code's unofficial "2.0" approach:** judge the quality of vibe coding
