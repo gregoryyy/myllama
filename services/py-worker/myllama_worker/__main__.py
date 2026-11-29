@@ -1,4 +1,5 @@
-"""HTTP service over a Unix socket: GET /health, POST /extract {path}, POST /ner {text, labels}.
+"""HTTP service over a Unix socket: GET /health, POST /extract {path}, POST /ner {text, labels},
+GET /voices and POST /speak {text, voice, speed} (Kokoro).
 
 Started and stopped by the myllama server (uv run python -m myllama_worker --socket PATH).
 Files are read from paths under the myllama data folder; nothing is fetched from the network.
@@ -15,6 +16,7 @@ from pydantic import BaseModel
 
 from . import extract as ex
 from . import ner
+from . import tts
 
 app = FastAPI(title="myllama-worker")
 # extraction is CPU-bound and libraries aren't all thread-safe: one at a time
@@ -25,6 +27,12 @@ class ExtractBody(BaseModel):
     path: str
 
 
+class SpeakBody(BaseModel):
+    text: str
+    voice: str = "af_heart"
+    speed: float = 1.0
+
+
 class NerBody(BaseModel):
     text: str
     labels: list[str] = ["person", "organization"]
@@ -33,7 +41,7 @@ class NerBody(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "pid": os.getpid(), **ex.capabilities(), "ner": ner.available()}
+    return {"ok": True, "pid": os.getpid(), **ex.capabilities(), "ner": ner.available(), "tts": tts.available()}
 
 
 @app.post("/extract")
@@ -52,6 +60,26 @@ async def find_names(body: NerBody) -> dict:
     async with _lock:
         try:
             return {"entities": await asyncio.to_thread(ner.find, body.text, body.labels, body.threshold)}
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=500, detail=f"{type(err).__name__}: {err}") from err
+
+
+# speech has its own lock: a sentence shouldn't wait for a long extraction
+_speak_lock = asyncio.Lock()
+
+
+@app.get("/voices")
+async def list_voices() -> dict:
+    return {"voices": await asyncio.to_thread(tts.voices)}
+
+
+@app.post("/speak")
+async def speak(body: SpeakBody) -> dict:
+    async with _speak_lock:
+        try:
+            return await asyncio.to_thread(tts.speak, body.text, body.voice, body.speed)
         except ValueError as err:
             raise HTTPException(status_code=400, detail=str(err)) from err
         except Exception as err:

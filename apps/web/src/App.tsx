@@ -2,6 +2,7 @@ import type { Conversation, OllamaPullJob } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "./api.ts";
+import { setKokoroVoices } from "./speech.ts";
 import { emitServerEvent, type ServerEvent } from "./events.ts";
 import { ChatView } from "./components/ChatView.tsx";
 import { ProjectPage } from "./components/ProjectPage.tsx";
@@ -103,6 +104,9 @@ export function App() {
 
   const info = useQuery({ queryKey: ["info"], queryFn: api.info, refetchInterval: 30_000 });
   const models = useQuery({ queryKey: ["models"], queryFn: () => api.models(), refetchInterval: 60_000 });
+  // Kokoro's voices, for reading aloud (M24); the worker may still be starting, so look again later
+  const voice = useQuery({ queryKey: ["voice"], queryFn: api.voice, staleTime: 60_000, refetchInterval: (q) => (q.state.data?.speech?.kokoro.problem?.includes("starting") ? 10_000 : false) });
+  useEffect(() => setKokoroVoices(voice.data?.speech?.kokoro.voices ?? []), [voice.data]);
   const chatModelCount = (models.data ?? []).filter((m) => m.capabilities.chat).length;
 
   const providers = info.data?.providers ?? [];

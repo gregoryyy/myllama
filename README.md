@@ -3,7 +3,31 @@
 A local chat app for Ollama, your Claude, Codex and Mistral subscriptions (through Claude Code, the
 Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-compatible servers. Everything runs on this machine; state lives in
 `~/.myllama/`. The [User Guide](docs/USER_GUIDE.md) describes what it does and how it works;
-[DESIGN.md](docs/DESIGN.md) has the full design.
+[DESIGN.md](docs/DESIGN.md) has the full design, and [RELEASE.md](docs/RELEASE.md) the release notes.
+
+## Goals
+
+1. **General goal:** find the most reliable way to build software that needs a minimum of human
+   input for a maximum of control.
+2. **Kicking the tires of Claude Code's unofficial "2.0" approach:** judge the quality of vibe coding
+   now that the capabilities of model and harness seem to have improved a lot.
+3. **Comparison with my earlier approach** in VS Code: Claude and Codex with adversarial review by a
+   co-agent, and a structured set of files: ROAD, GAPS and TODO, plus DONE and ASSR. They track
+   requirements, milestone goals with their assumptions and questions, and a detailed log of
+   implementation notes, deviations and insights the agent can learn from.
+   - The VS Code approach delivers product increments as pull requests, with sometimes up to 10
+     features developed in parallel. The current vibe-coding approach works in one straight line of
+     commits.
+   - That setup lets me pin context to individual tasks, but the overall context still bleeds into
+     the task at hand.
+   - It is an evolutionary step towards an OrgFab-like steering structure. It leaves out the logic
+     constraints, assuming that steering LLM tasks through context is reliable when the context is
+     small enough and sharply defined.
+4. **Input to OrgFab Gist and Gate,** which distill an AI-generated codebase and validate it against
+   a representation of its requirements and constraints, or against its formal variant, the OrgFab
+   digital twin.
+
+## What it does
 
 **Status: milestones M1–M13, M18 and M20–M22 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
 What it does:
@@ -24,8 +48,9 @@ What it does:
   with the real values.
 - **Memory** across chats, **search** across chats, **starred** answers, **highlights and notes** with tags, **side-by-side** model
   comparison, and **queue or steer** messages while an answer runs.
-- **Voice**: dictate messages (transcribed on this computer with whisper.cpp) and have answers read
-  aloud.
+- **Voice**: dictate messages (transcribed on this computer with whisper.cpp), have answers read
+  aloud (system voices or Kokoro's neural voices, both local), or **talk** hands-free: speak, pause,
+  hear the answer while it's written, and talk over it to steer it.
 - **Agent mode**: Claude, Codex or Mistral Vibe works in a folder you pick, with edits and commands shown (and, for
   Claude, approved) in the answer.
 - **Local models**: pull, inspect and manage Ollama models. **Stats**: tokens, cost, speed and
@@ -474,7 +499,21 @@ written.
 - **Read aloud:** the speaker under an answer reads it with a voice from the browser (on macOS the
   system voices, which run locally). Code, tables, links and citation markers are left out. The
   automatic voice speaks the answer's language (English, German, French, Spanish, Italian, Dutch,
-  Portuguese) and skips macOS's novelty voices; online voices are only used when you pick one.
+  Portuguese) and skips macOS's novelty voices; online voices are only used when you pick one. With
+  Kokoro set up, the automatic voice uses its neural voices where it speaks the language.
+- **Talk** (next to the microphone): a spoken conversation, hands-free. Speech detection in the
+  browser hears when you pause; the recording (WAV) is transcribed with whisper.cpp and sent; the
+  answer is read aloud a sentence at a time while it's written, then it listens again. Talking over
+  an answer that's still being written steers it (reading waits until the model takes it, then goes
+  on from there); over one that's only being read, it stops reading and sends what you said. "Stop"
+  stops the reading; Escape or End finishes. Spoken turns tell the model it's heard (plain
+  sentences, no canvas, short unless asked). With speakers, it needs you louder than its own reading
+  and ignores transcripts that match what it just read; headphones work best.
+- **Kokoro** (54 neural voices, local): put kokoro-v1.0.onnx and voices-v1.0.bin (from the
+  kokoro-onnx releases, about 340 MB) in `~/.cache/kokoro` (or `$MYLLAMA_KOKORO_DIR`); the Python
+  worker then starts with its `tts` extra and serves `POST /api/voice/speak`.
+- **Silero VAD:** with `ggml-silero-*.bin` next to the Whisper model, whisper-cli runs with `--vad` and
+  skips silence and noise.
 
 Settings → Voice shows whether dictation is ready and with which model, sets the spoken language
 (`voice.language`, default `auto`) and the model (`voice.model`, default: the largest `ggml-*.bin` in
@@ -768,9 +807,10 @@ Planned in [DESIGN.md §10.1–10.3](docs/DESIGN.md), in this order:
 5. ~~**Agents (M22)**~~: built. Agent mode for any tool-calling model, a workspace pane, sub-agents,
    workflows, goals and guardrails.
 
-~~Annotations and tags (M23)~~ are built: highlights with notes, chat tags and colours, the Notes page.
+~~Annotations and tags (M23)~~ and ~~conversation mode (M24)~~ are built: highlights with notes, chat
+tags and colours, the Notes page; hands-free talking with Kokoro voices.
 
-Anywhere in between: hands-free voice conversation (M24), GGUF models
+Anywhere in between: GGUF models
 from Hugging Face, image and audio generation (M25), an OpenAI-compatible endpoint (M26) and a
 notebook canvas (M19).
 
@@ -791,8 +831,8 @@ notebook canvas (M19).
   not built yet (the config files keep their plain text editor in Settings → Files).
 - Files: long attachments are cut and read by page through `read_attachment`; they aren't indexed
   like library files. Audio files can't be attached (dictation transcribes the microphone only).
-- Voice: no hands-free conversation mode yet (you click to dictate and to read aloud), answers aren't
-  read while they stream, and only the browser's voices read aloud.
+- Voice: conversation mode was tested with recorded speech, not a live microphone and speakers in one
+  room; with speakers, speak up or use headphones. Kokoro has no German or Dutch voices.
 - Skills: per-project switches aren't built (a switch applies everywhere), skill scripts never run,
   and `@skill` in the composer isn't built (use `/skill name`).
 - MCP: tools only. MCP resources, prompts, sampling and OAuth sign-in aren't built (HTTP servers that

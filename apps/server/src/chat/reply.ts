@@ -67,7 +67,15 @@ export interface ReplyArgs {
   emitUser: boolean;
   tools?: string[];
   library?: boolean;
+  /** conversation mode: the answer is read aloud as it's written (M24) */
+  spoken?: boolean;
 }
+
+/** What a model is told when you talk with it (M24). */
+export const SPOKEN_NOTE =
+  "# Conversation mode\n\nThe user is talking with you by voice and hears your answers read aloud while you write them. " +
+  "Answer in plain spoken sentences, without tables, code blocks, headings or lists of links, and put the answer first. " +
+  "Keep answers short unless the user asks for more (a story or an explanation they ask for can be as long as it needs).";
 
 /** Create an assistant node under `userNode`, make it the active leaf, and stream the reply into it. */
 export function streamReply(c: Context, ctx: ChatCtx, args: ReplyArgs): Response {
@@ -130,7 +138,9 @@ class ReplyTurn {
     this.conversation = store.updateConversation(args.conversation.id, { activeLeafId: this.assistantNode.id })!;
     this.path = activePath(store.visibleNodes(this.conversation), userNode.id);
     this.skillsByTool = context.skillsByTool(rm.ref, rm.model.capabilities.tools);
-    const prompts = context.promptParts(this.conversation, null, rm.ref, { skillsByTool: this.skillsByTool });
+    const parts = context.promptParts(this.conversation, null, rm.ref, { skillsByTool: this.skillsByTool });
+    // conversation mode: the answer is heard, so it stays in the chat (no canvas) and reads well aloud (M24)
+    const prompts = this.args.spoken ? { ...parts, canvas: null, spoken: SPOKEN_NOTE } : parts;
     const turnDocs = context.turnDocs(this.conversation, this.path, nodeText(userNode));
     this.contextArgs = { prompts, path: this.path, modelRef: rm.ref, turnDocs };
     // `/skill name …`: the skill goes in front of the message (context.ts); count the use once

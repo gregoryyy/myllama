@@ -53,6 +53,8 @@ interface Props {
   queued?: ReactNode;
   /** the Compare control (other models answering side by side) */
   compare?: ReactNode;
+  /** conversation mode's Talk button (M24) */
+  talk?: ReactNode;
 }
 
 /** `/wo…`, `/workflow na…` at the start: the part of a workflow name typed so far */
@@ -293,6 +295,7 @@ export function Composer(p: Props) {
           <div className="ml-auto flex items-center gap-1">
             {p.meter}
             <DictateButton onText={addDictated} onError={setDictateError} />
+            {p.talk}
             {typingWhileBusy && p.onSteer && (
               <button
                 type="button"

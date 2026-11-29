@@ -57,6 +57,7 @@ export const IconTerminal = (p: P) => <Icon {...p}><path d="M4 5h16v14H4zM8 10l2
 export const IconShield = (p: P) => <Icon {...p}><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></Icon>;
 export const IconHighlighter = (p: P) => <Icon {...p}><path d="M15 4l5 5-9 9H6v-5zM4 20h7" /></Icon>;
 export const IconNote = (p: P) => <Icon {...p}><path d="M5 4h14v10l-6 6H5z" /><path d="M13 20v-6h6M8.5 8.5h7M8.5 12h4" /></Icon>;
+export const IconTalk = (p: P) => <Icon {...p}><path d="M4 12a8 8 0 1 1 3.2 6.4L4 20l1-3.4A7.9 7.9 0 0 1 4 12z" /><path d="M9 10v4M12 8.5v7M15 10v4" /></Icon>;
 export const IconTag = (p: P) => <Icon {...p}><path d="M3 12V4h8l9 9-8 8z" /><circle cx="7.5" cy="8" r="1.3" /></Icon>;
 export const IconStar = (p: P) => <Icon {...p}><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></Icon>;
 export const IconAlert = (p: P) => <Icon {...p}><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></Icon>;

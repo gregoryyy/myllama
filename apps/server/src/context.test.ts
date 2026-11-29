@@ -52,6 +52,16 @@ describe("assembleContext", () => {
     expect(a.segments.map((s) => s.kind)).toEqual(["summary", "history"]);
   });
 
+  it("tells the model it's heard in conversation mode, in the system prompt (M24)", async () => {
+    const { SPOKEN_NOTE } = await import("./chat/reply.ts");
+    const path = chain(2, "ollama:m");
+    const a = assembleContext({ prompts: { global: "Be kind.", project: null, chatSystem: null, spoken: SPOKEN_NOTE }, path, summary: null, modelRef: "ollama:m" });
+    expect(a.messages[0]!.role).toBe("system");
+    expect(a.messages[0]!.content).toMatch(/^Be kind\.\n\n# Conversation mode\n\nThe user is talking with you by voice/);
+    // the conversation itself is unchanged
+    expect(a.messages.slice(1).map((m) => m.content)).toEqual(["question 1", "answer 1", "question 2", "answer 2"]);
+  });
+
   it("adds the model-switch note only for the verbatim history", () => {
     const path = chain(2, "ollama:other");
     const a = assembleContext({ prompts: { global: null, project: null, chatSystem: null }, path, summary: null, modelRef: "ollama:m" });

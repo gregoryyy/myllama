@@ -44,6 +44,8 @@ export interface PromptParts {
   projectDocs?: Array<{ file: string; title: string; text: string }>;
   /** canvas instructions (DESIGN.md §7.2), when models may write documents */
   canvas?: string | null;
+  /** conversation mode: the answer is read aloud (M24) */
+  spoken?: string | null;
   /** the skills index (DESIGN.md §6.4) */
   skills?: string | null;
   /** what the user asked to be remembered (DESIGN.md §6.7) */
@@ -289,6 +291,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
   if (a.prompts.memory) add("memory", "Memory", a.prompts.memory.text, a.prompts.memory.items);
   if (a.prompts.handles) add("handles", "Documents to read from", a.prompts.handles.text, a.prompts.handles.items);
   if (a.prompts.chatSystem?.trim()) add("chat_system", "Chat system prompt", a.prompts.chatSystem.trim());
+  if (a.prompts.spoken) add("note", "Conversation mode", a.prompts.spoken);
 
   const cut = a.summary ? a.path.findIndex((n) => n.id === a.summary!.parentId) : -1;
   const history = cut >= 0 ? a.path.slice(cut + 1) : a.path;

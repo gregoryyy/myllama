@@ -42,6 +42,8 @@ import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx
 import { IconBranch, IconLayers } from "./icons.tsx";
 import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
 import { stopSpeaking } from "../speech.ts";
+import { useConversation } from "../hooks/useConversation.ts";
+import { TalkBar, TalkButton } from "./TalkMode.tsx";
 import { FoundNamesNotice } from "./FoundNames.tsx";
 import { WorkspacePane } from "./WorkspacePane.tsx";
 
@@ -114,8 +116,13 @@ export function ChatView({
   const [systemOpen, setSystemOpen] = useState(false);
   // the workspace pane beside an agent chat (M22)
   const [workspaceShown, setWorkspaceShown] = useState(false);
-  // reading aloud stops when you leave the chat
-  useEffect(() => () => stopSpeaking(), [conversationId]);
+  // reading aloud stops when you leave the chat (not when a new chat gets its id)
+  const spokenIn = useRef(conversationId);
+  useEffect(() => {
+    if (spokenIn.current !== null && spokenIn.current !== conversationId) stopSpeaking();
+    spokenIn.current = conversationId;
+  }, [conversationId]);
+  useEffect(() => () => stopSpeaking(), []);
 
   // ----- context meter (DESIGN.md §6.2)
   const [meterDraft, setMeterDraft] = useState(draft);
@@ -217,7 +224,7 @@ export function ChatView({
     return true;
   };
 
-  const send = (override?: string) => {
+  const send = (override?: string, opts: { spoken?: boolean } = {}) => {
     const text = override ?? draft;
     const attachments = override === undefined ? files.ready : [];
     if ((!text.trim() && !attachments.length) || !modelRef) return;
@@ -243,6 +250,7 @@ export function ChatView({
           ...tc.researchFor(modelRef),
           ...(attachments.length ? { attachments } : {}),
           tools: tc.toolsFor(modelRef),
+          ...(opts.spoken ? { spoken: true } : {}),
           ...(conversationId
             ? {}
             : {
@@ -263,6 +271,11 @@ export function ChatView({
   const cmp = useCompare();
   const mq = useMessageQueue({ conversationId, busy: busy || cmp.busy, liveNodeId: liveHere?.nodeId ?? null, lastOutcome, send: (t) => send(t), setActionError });
   steeredRef.current = mq.delivered;
+  // conversation mode (M24): spoken turns in, answers read aloud while they're written
+  const talk = useConversation({ conversationId, live: liveHere, busy, send: (t) => send(t, { spoken: true }), steer: (t) => void mq.steer(t), answerText: (id) => {
+    const n = nodes?.find((x) => x.id === id);
+    return n ? nodeText(n) : null;
+  } });
 
   // ----- side-by-side comparison: the composer's model answers, the others answer the same message
   const compareReason = tc.researchOn ? "Deep research answers with one model; turn Research off to compare." : agent ? "Agent mode works with one model; turn it off to compare." : null;
@@ -475,7 +488,10 @@ export function ChatView({
   );
 
   const composer = (
+    <>
+    <TalkBar state={talk.state} heard={talk.heard} level={talk.level} error={talk.error} onEnd={talk.end} />
     <Composer
+      talk={<TalkButton on={talk.on} onStart={() => void talk.start()} onEnd={talk.end} />}
       value={draft}
       onChange={setDraft}
       onSend={() => send()}
@@ -589,6 +605,7 @@ export function ChatView({
         ) : null
       }
     />
+    </>
   );
 
   const header = (

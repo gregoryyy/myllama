@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { cleanTranscript, findBinary, findModel, Voice } from "./voice.ts";
+import { cleanTranscript, findBinary, findModel, findVadModel, Voice } from "./voice.ts";
 
 describe("voice", () => {
   it("picks the largest whisper.cpp model and skips VAD models", () => {
@@ -14,6 +14,13 @@ describe("voice", () => {
     expect(findModel([a, join(a, "missing")])).toBe(join(a, "ggml-base.bin"));
     expect(findModel([a, b])).toBe(join(b, "ggml-small.en-q5_1.bin"));
     expect(findModel([join(a, "missing")])).toBeNull();
+  });
+
+  it("finds the newest Silero VAD model", () => {
+    const a = mkdtempSync(join(tmpdir(), "myllama-voice-v-"));
+    expect(findVadModel([a])).toBeNull();
+    for (const f of ["ggml-base.bin", "ggml-silero-v5.1.2.bin", "ggml-silero-v5.10.0.bin"]) writeFileSync(join(a, f), "");
+    expect(findVadModel([a, join(a, "missing")])).toBe(join(a, "ggml-silero-v5.10.0.bin"));
   });
 
   it("removes whisper's markers for silence and noise", () => {
@@ -41,5 +48,9 @@ describe("voice", () => {
     const t = await v.transcribe(new Uint8Array(readFileSync(aiff)), "aiff");
     expect(t.text.toLowerCase()).toContain("paris");
     expect(t.model).toMatch(/^ggml-/);
+    // a WAV recording (what conversation mode sends) works too
+    const wav = join(dir, "hello.wav");
+    execFileSync(findBinary("ffmpeg")!, ["-loglevel", "error", "-i", aiff, wav]);
+    expect((await v.transcribe(new Uint8Array(readFileSync(wav)), "wav")).text.toLowerCase()).toContain("paris");
   });
 });

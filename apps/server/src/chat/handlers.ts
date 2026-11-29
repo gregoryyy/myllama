@@ -46,6 +46,8 @@ const SendBody = z.object({
   agent: AgentField,
   pseudonymize: z.boolean().nullable().optional(),
   mask: z.boolean().nullable().optional(),
+  // said in conversation mode: the answer will be heard, not read (M24)
+  spoken: z.boolean().optional(),
 });
 const EditBody = z.object({ ...ReplyOptions, conversationId: z.string(), text: z.string().min(1).max(1_000_000), modelRef: z.string().min(3), attachments: AttachmentsField });
 const RetryBody = z.object({ ...ReplyOptions, conversationId: z.string(), modelRef: z.string().min(3).optional() });
@@ -123,6 +125,7 @@ async function userTurn(
     emitUser: true,
     tools: args.tools,
     library: chatLibrary(ctx, conversation, args.library),
+    spoken: args.spoken,
   });
 }
 

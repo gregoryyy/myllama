@@ -151,6 +151,20 @@ export class Worker {
     return this.ready && !!this.status.capabilities?.ner;
   }
 
+  /** Kokoro is loaded in the worker (voices) */
+  get tts(): boolean {
+    return this.ready && !!this.status.capabilities?.tts;
+  }
+
+  voices(): Promise<{ voices: Array<{ id: string; lang: string; gender: "female" | "male" }> }> {
+    return socketRequest(this.socket, "GET", "/voices", undefined, 60_000);
+  }
+
+  /** A sentence or two as WAV (base64), made by Kokoro. */
+  speak(text: string, voice: string, speed: number): Promise<{ wav: string; seconds: number }> {
+    return socketRequest(this.socket, "POST", "/speak", { text, voice, speed }, 60_000);
+  }
+
   /** Names in a text (GLiNER). */
   findNames(text: string, labels: string[], threshold: number): Promise<{ entities: Array<{ text: string; label: string; score: number }> }> {
     return socketRequest(this.socket, "POST", "/ner", { text, labels, threshold }, 5 * 60_000);

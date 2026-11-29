@@ -520,7 +520,21 @@ export interface VoiceStatus {
     language: string;
     /** why dictation can't run, and how to fix it */
     problem: string | null;
+    /** the Silero VAD model whisper uses to skip silence and noise (file name), if there is one (M24) */
+    vad?: string | null;
   };
+  /** neural voices on this computer (M24) */
+  speech?: {
+    kokoro: { available: boolean; detail: string | null; problem: string | null; voices: KokoroVoice[] };
+  };
+}
+
+export interface KokoroVoice {
+  /** e.g. af_heart: the first letter is the language, the second f/m */
+  id: string;
+  /** en-us, en-gb, es, fr-fr, hi, it, ja, pt-br, cmn */
+  lang: string;
+  gender: "female" | "male";
 }
 
 /** POST /api/voice/transcribe */
@@ -679,6 +693,8 @@ export interface SendMessageBody {
   pseudonymize?: boolean | null;
   /** masking for a new conversation (null: the project's default) */
   mask?: boolean | null;
+  /** said in conversation mode: the answer is read aloud as it's written (M24) */
+  spoken?: boolean;
 }
 
 /** Events on the SSE stream of POST /api/messages */
@@ -1280,7 +1296,7 @@ export interface UploadInfo {
 export interface WorkerStatus {
   state: "off" | "starting" | "ready" | "unavailable";
   detail?: string;
-  capabilities?: { pdf?: string; office?: string; ocr?: string | null; extensions?: string[]; ner?: string | null };
+  capabilities?: { pdf?: string; office?: string; ocr?: string | null; extensions?: string[]; ner?: string | null; tts?: string | null };
 }
 
 // ---------- tools (DESIGN.md §5.5) ----------

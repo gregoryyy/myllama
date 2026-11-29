@@ -12,7 +12,7 @@ import { mountSettingsRoutes } from "../settingsRoutes.ts";
 import { mountStarRoutes } from "../starRoutes.ts";
 import { mountStatsRoutes } from "../statsRoutes.ts";
 import { mountUploadRoutes } from "../uploadRoutes.ts";
-import { mountVoiceRoutes, Voice } from "../voice.ts";
+import { KOKORO_DIR, kokoroFiles, mountVoiceRoutes, Voice, type Speaker } from "../voice.ts";
 import { inside, runShell, walk, workspaceTools } from "../workspace.ts";
 import { readFileSync, realpathSync } from "node:fs";
 import { checkCall } from "../guardrails.ts";
@@ -62,8 +62,8 @@ export const uploadsFeature: Feature = {
         const caps = st.capabilities;
         return {
           state: st.state,
-          detail: st.detail ?? (st.state === "ready" ? `Extraction${caps?.ocr ? ", OCR" : ""}${caps?.ner ? `, ${caps.ner}` : ""}` : undefined),
-          capabilities: caps ? [caps.pdf && "pdf", caps.office && "office", caps.ocr && "ocr", caps.ner && "ner"].filter((x): x is string => !!x) : undefined,
+          detail: st.detail ?? (st.state === "ready" ? `Extraction${caps?.ocr ? ", OCR" : ""}${caps?.ner ? `, ${caps.ner}` : ""}${caps?.tts ? `, ${caps.tts}` : ""}` : undefined),
+          capabilities: caps ? [caps.pdf && "pdf", caps.office && "office", caps.ocr && "ocr", caps.ner && "ner", caps.tts && "tts"].filter((x): x is string => !!x) : undefined,
         };
       },
       restart: () => k.worker.restart(),
@@ -96,7 +96,24 @@ export function voiceFeature(): Feature {
     title: "Voice",
     optional: true,
     init: (k) => {
-      voice = new Voice(() => k.settings.config.voice);
+      // Kokoro runs in the Python worker once its model files are there (M24)
+      k.worker.addExtras(() => (kokoroFiles() ? ["tts"] : []));
+      const speaker: Speaker = {
+        problem: () =>
+          !kokoroFiles()
+            ? `Kokoro's model files aren't in ${KOKORO_DIR} (kokoro-v1.0.onnx and voices-v1.0.bin from the kokoro-onnx releases).`
+            : k.worker.status.state === "starting"
+              ? "The Python worker is starting (the first start installs Kokoro)."
+              : !k.worker.ready
+                ? `The Python worker isn't running${k.worker.status.detail ? `: ${k.worker.status.detail}` : ""}.`
+                : !k.worker.tts
+                  ? "The Python worker runs without Kokoro: restart it (Settings → Services)."
+                  : null,
+        detail: () => k.worker.status.capabilities?.tts ?? null,
+        voices: async () => (await k.worker.voices()).voices,
+        speak: async (text, v, speed) => new Uint8Array(Buffer.from((await k.worker.speak(text, v, speed)).wav, "base64")),
+      };
+      voice = new Voice(() => k.settings.config.voice, undefined, speaker);
     },
     services: () => [
       {
@@ -105,7 +122,16 @@ export function voiceFeature(): Feature {
         kind: "command",
         status: () => {
           const d = voice.status().dictation;
-          return { state: d.available ? "ready" : "unavailable", detail: d.available ? `${d.model}, language ${d.language}` : (d.problem ?? undefined) };
+          return { state: d.available ? "ready" : "unavailable", detail: d.available ? `${d.model}, language ${d.language}${d.vad ? `, ${d.vad}` : ""}` : (d.problem ?? undefined) };
+        },
+      },
+      {
+        id: "kokoro",
+        title: "Kokoro (voices)",
+        kind: "command",
+        status: () => {
+          const p = voice.speaker?.problem() ?? null;
+          return { state: p ? "unavailable" : "ready", detail: p ?? voice.speaker?.detail() ?? undefined };
         },
       },
     ],

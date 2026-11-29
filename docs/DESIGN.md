@@ -9,7 +9,8 @@ Status: implemented, revised 2026-11-29. All milestones (M1–M12, §10) are bui
 changes listed after M12 (§10), such as per-chat library, answer details and starred answers.
 Built since: M13 (name detection for masking), M18 (rules and API tools), M20 (the modular core,
 §10.2), M21 (the context engine), M22 (agents: workspace, sub-agents, workflows, goals,
-guardrails) and M23 (highlights, notes and tags). Planned: M14–M17, M19 (§10.1) and M24–M27 (§10.3). The sections describe the design; *As built* notes record where the implementation chose differently or
+guardrails), M23 (highlights, notes and tags) and M24 (conversation mode). Planned: M14–M17, M19
+(§10.1) and M25–M27 (§10.3). The sections describe the design; *As built* notes record where the implementation chose differently or
 went further. For users: the [User Guide](USER_GUIDE.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
 
@@ -156,6 +157,7 @@ nothing outside it needed them.
 | Agents (M22) | `workspace.ts` (workspace tools), `guardrails.ts` (folder, commands, hosts, budget, `/goal`), `workflows.ts` + `ReplyTurn.runWorkflow`, `chat/subchat.ts` (`delegate_each`) |
 | Context (M21) | `retrieval.ts` (handles, outline, read tools), `scratch.ts` (per-chat store), `chat/subchat.ts` (delegate), `compaction.ts` (`keptFrom`, `keptBlock`) |
 | Rules and APIs (M18) | `rules.ts` (rule files, matching, commands) + `features/rules.ts` (the hooks), `apis.ts` (OpenAPI → tools) + `features/apis.ts` |
+| Voice (§4.7, M24) | `voice.ts` (whisper.cpp with Silero VAD, Kokoro status and `POST /api/voice/speak`), worker `tts.py` (Kokoro); web: `listen.ts` (speech detection, WAV), `speech.ts` (the sentence reader, system voices and Kokoro, echo check), `hooks/useConversation.ts`, `TalkMode.tsx` |
 | Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `rules.ts`, `apis.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents), `notes.ts` (highlights, notes, tags, Markdown export; M23) |
 
 `index.ts` builds the kernel (settings, store, providers, projects, documents, stats, the worker,
@@ -536,8 +538,10 @@ language's home region, then Premium/Enhanced voices, and never macOS's novelty 
 voice and the speed are kept per browser (Settings → Voice); online voices (Chrome's "Google …")
 are listed apart and only used when picked, since they send the text out.
 
-*Not built:* a hands-free voice mode (speech detection, reading while streaming, talking over the
-answer as steering), neural local voices such as Kokoro, and cloud speech APIs.
+*Conversation mode (M24).* See M24's *As built* note (§10.3): speech detection in the browser,
+answers read a sentence at a time while they stream (system voices or Kokoro in the Python worker),
+talking over an answer steers it. Silero VAD in whisper-cli skips silence. *Not built:* cloud speech
+APIs.
 
 ## 5. Additional functionality
 
@@ -1252,7 +1256,7 @@ search              GET /chats/search?q=    (chats whose messages, title, highli
 annotations         GET /annotations?conversationId=&tag= · POST · PATCH/DELETE :id · GET /tags   (M23)
 export              GET /conversations/:id/export (Markdown with highlights) · GET /notes/export?tag=   (M23)
 memory              GET /memory?projectId= · POST /memory {text, projectId?}
-voice               GET /voice · POST /voice/transcribe (multipart audio → {text, model, ms})
+voice               GET /voice (dictation, Silero VAD, Kokoro and its voices) · POST /voice/transcribe (multipart audio → {text, model, ms}) · POST /voice/speak {text, voice, speed} → audio/wav (M24)
 rules               GET /rules   (the rules, problems in the files, recent firings)
 apis                GET /apis · POST /apis · PUT /apis/:name/operations · PUT /apis/:name/enabled · POST /apis/:name/reload · DELETE /apis/:name
 services            GET /services · POST /services/:id/restart   (local services, M20)
@@ -1509,7 +1513,7 @@ anywhere.
 | M21 ✓ | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, §6 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
 | M22 ✓ | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
 | M23 ✓ | Annotations and marks: highlights and notes on messages, tags and colours on chats | §4.4 (stars), §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
-| M24 | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | §4.7, §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
+| M24 ✓ | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | §4.7, §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
 | M25 | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, §3.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
 | M26 | An OpenAI-compatible endpoint for other apps | §3, §6 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
 | M27 | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
@@ -1660,6 +1664,33 @@ Voice step 2 and 3 of §4.7: speech detection (Silero VAD in the worker or the b
 you stop; answers read sentence by sentence while they stream; speaking while it answers steers or
 queues (as ⌘↵ and Enter do); a clear listening / thinking / speaking state. Better local voices
 (Kokoro in the worker) as a choice next to the system voices.
+
+*As built (2026-11-29).* **Listening** (`listen.ts`): the microphone (echo cancellation, noise
+suppression on) feeds an AudioWorklet; `SpeechDetector` compares each 21 ms frame's loudness with a
+noise floor it keeps learning (a steady noise with no pause for 30 s becomes the floor). A turn
+starts with 90 ms of sound within 135 ms, ends after 900 ms of quiet, and is dropped under 350 ms; it
+is sent as 16 kHz WAV with 600 ms from before the start. Silero runs in whisper-cli (`--vad`, when a
+`ggml-silero-*.bin` is next to the Whisper model) rather than in the browser, so no model is
+downloaded into the page. **Reading** (`speech.ts`): a `Reader` takes the answer as it grows, splits
+`speakable()` text into sentences (a full stop ends one only before a space), and reads all but the
+last until the answer is final; it picks the voice once from the first 80 characters. Kokoro
+(`kokoro-onnx` in the worker's `tts` extra, model files in `~/.cache/kokoro`) makes each sentence as
+WAV while the one before plays (about 6× real time here); it is used for the automatic voice where it
+speaks the language. **The loop** (`useConversation`): listening → hearing → transcribing →
+thinking → speaking → listening. Turns go out with `spoken: true`, which drops the canvas
+instructions and adds a *Conversation mode* section to the system prompt (plain spoken sentences,
+answer first, short unless asked); as a separate message after the question it made models answer
+the note instead. While an answer is read, detection is stricter: it learns the speaker's level in
+the first 600 ms and then needs 8 dB more, 240 ms of sound within 360 ms (speech dips between
+syllables), and a transcript mostly made of words just read counts as echo. Talking over a running
+answer steers it (`POST /nodes/:id/steer`); reading holds until the answer's steering mark appears,
+then goes on from there, so the rest of the old answer isn't read. Over an answer that is only being
+read, it stops and sends. "Stop" stops reading. A short answer can arrive whole as it finishes, so
+the end of an answer is read from the saved node. **Verified** on the test instance with recorded
+speech (macOS `say`) fed in as the microphone: five turns with Sonnet 5.5 and no keyboard. A spoken
+"Make the keeper a cat instead." steered the story mid-answer, the next answer knew the keeper was
+a grey tomcat, and all 21 sentences were read with Kokoro. Not verified: a live microphone with
+speakers in the room (echo).
 
 #### M25 More multimodal
 

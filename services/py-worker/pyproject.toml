@@ -15,6 +15,8 @@ dependencies = [
 ocr = ["ocrmac>=1.0; sys_platform == 'darwin'"]
 # name detection for masking (GLiNER; the model, ~1 GB, downloads on first use)
 ner = ["gliner>=0.2.13"]
+# neural voices for reading answers aloud (Kokoro; the model files are ~350 MB, see tts.py)
+tts = ["kokoro-onnx>=0.4"]
 
 [tool.uv]
 package = false

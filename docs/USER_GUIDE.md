@@ -212,7 +212,31 @@ whisper.cpp and never leaves it.
 
 **Read aloud:** the speaker under an answer reads it out; click it again to stop. Code, tables and
 links are skipped. Unless you choose a voice, myllama picks one on your computer that speaks the
-answer's language, so a German answer is read in German.
+answer's language, so a German answer is read in German. With **Kokoro** set up (see below), the
+automatic choice uses its neural voices for the languages Kokoro speaks (English, French, Spanish,
+Italian, Portuguese, Japanese, Chinese, Hindi) and a system voice for the rest.
+
+**Talk (conversation mode):** the button next to the microphone starts a spoken conversation, hands-free.
+A green bar above the composer says what is happening. Speak, then pause: myllama hears where you
+stop, transcribes what you said on your computer and sends it. The answer is read aloud while it is
+being written, a sentence at a time, and then it listens again.
+
+- **Talk over an answer** that is still being written to steer it, as ⌘↵ does with typed text. The
+  reading pauses until the model takes in what you said, then goes on from there. Talking over an
+  answer that is only being read stops the reading and sends what you said.
+- **"Stop"** on its own stops the reading.
+- **Escape** or **End** finishes the conversation.
+
+The model is told that it's a spoken conversation. It answers in the chat in plain sentences, with no
+canvas documents or tables, and keeps it short unless you ask for more. Everything stays on your
+computer except the message itself, which goes to the model you picked, as with typing.
+
+![A chat in conversation mode: a story about a lighthouse keeper, a "You added: Make the keeper a cat instead." note where the spoken interruption steered it, the story going on with a grey tomcat, and the green Listening bar above the composer](images/talk.png)
+
+*Talking over the story steered it: "Make the keeper a cat instead."*
+
+Headphones work best. With speakers, the microphone also hears the answer being read. myllama then
+needs you to be louder than the speaker, and it ignores what it hears of its own reading.
 
 **Settings → Voice** shows whether dictation is ready, sets the language you speak (detecting it works
 for a sentence or more; for a few words, set it) and which Whisper model to use, and picks the voice
@@ -220,6 +244,13 @@ and speed for reading aloud. Bigger Whisper models make fewer mistakes: the smal
 "Leon" for "Lyon", small or large-v3-turbo won't. Voices marked online send the text they read to
 their service; the automatic choice never uses them. On a Mac, better voices (Premium, Enhanced) can
 be added in System Settings → Accessibility → Spoken Content.
+
+**Kokoro** is a set of 54 neural voices that run on your computer, made by myllama's Python worker.
+It needs two model files, kokoro-v1.0.onnx (about 310 MB) and voices-v1.0.bin (about 27 MB), from the
+kokoro-onnx releases on GitHub, in `~/.cache/kokoro`. With them there, the worker installs Kokoro the
+next time it starts, and Settings → Voice lists its voices. A Silero VAD model (ggml-silero-v5.1.2.bin,
+about 1 MB) next to the Whisper model lets whisper skip silence and noise, so a short spoken turn
+doesn't come back as an invented "Thank you."
 
 ![Settings → Voice: dictation ready with ggml-base.bin, the spoken language set to Detect it, the Whisper model found automatically, and Read aloud with the voice set to Automatic and speed 1.0×](images/settings-voice.png)
 
@@ -734,8 +765,9 @@ the browser.
   them, or put them in the library).
 - Masking catches listed names (with a genitive s) and the names detection finds, which can miss
   some; it doesn't catch street addresses or birth dates.
-- Voice is click to talk and click to listen: there's no hands-free conversation mode yet, and answers
-  are read once they're finished.
+- Conversation mode was tested with recorded speech, not yet with a live microphone and speakers in
+  the same room. Telling you from the speaker relies on loudness and on what was just read; with
+  speakers, speak up, or use headphones. Kokoro doesn't speak German or Dutch (a system voice does).
 - Chat titles are the first line of the first message.
 
 The README's *Known limits* has the complete list.
@@ -747,8 +779,8 @@ hold for every message and tool call; a context that pulls documents in when a s
 instead of loading them all, and shows what it pulled; a knowledge graph of the people, companies and
 terms in your files; a research workspace of questions you and the model work through, with project
 templates such as due diligence on a deal room; agents with a file tree, a terminal, sub-agents and
-fixed workflows; hands-free voice conversation; image and audio generation; and an endpoint that lets
-other apps use myllama's models.
+fixed workflows; image and audio generation; and an endpoint that lets other apps use myllama's
+models.
 
 ---
 

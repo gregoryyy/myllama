@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chunks, guessLanguage, speakable } from "./speech.ts";
+import { chunks, guessLanguage, isEcho, noteSaid, sentences, speakable } from "./speech.ts";
 
 describe("read aloud", () => {
   it("leaves out code, tables, links and markers, and pauses after headings and items", () => {
@@ -41,5 +41,20 @@ describe("read aloud", () => {
     expect(guessLanguage("The weather in Paris is sunny and warm for the whole week.")).toBe("en");
     expect(guessLanguage("Das Wetter in Paris ist die ganze Woche sonnig und nicht zu warm.")).toBe("de");
     expect(guessLanguage("ok")).toBeNull();
+  });
+
+  it("splits into sentences, keeping numbers and abbreviations whole", () => {
+    expect(sentences("It costs 3.5 euros. Really? Yes!\n\nNew paragraph")).toEqual(["It costs 3.5 euros.", "Really?", "Yes!", "New paragraph"]);
+    // while streaming, the sentences already written don't change as more arrives
+    const a = sentences("The first one is done. The second is still");
+    const b = sentences("The first one is done. The second is still being written. A third.");
+    expect(a[0]).toBe(b[0]);
+    expect(sentences(`${"word, ".repeat(60)}end.`, 100).every((x) => x.length <= 110)).toBe(true);
+  });
+
+  it("recognises the speaker heard by the microphone", () => {
+    noteSaid("The Gulbenkian museum has a superb collection of Islamic art.");
+    expect(isEcho("the gulbenkian museum has a superb collection")).toBe(true);
+    expect(isEcho("What about the tile museum instead?")).toBe(false);
   });
 });
