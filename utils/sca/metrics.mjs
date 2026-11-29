@@ -159,9 +159,31 @@ function packages(fileStats, functions, imports, exported) {
     pk.get(to).usedBy.add(p);
   }
   // File-level imports inside a package and to other packages (cohesion and coupling)
-  for (const p of pk.values()) (p.internal = 0), (p.external = 0);
-  for (const [from, tos] of graph(fileStats.map((f) => f.file), imports))
-    for (const to of tos) pk.get(packageOf(from))[packageOf(to) === packageOf(from) ? "internal" : "external"]++;
+  for (const p of pk.values()) (p.internal = 0), (p.external = 0), (p.entries = new Set()), (p.importers = new Set());
+  const fileEdges = graph(fileStats.map((f) => f.file), imports);
+  for (const [from, tos] of fileEdges)
+    for (const to of tos) {
+      const inside = packageOf(to) === packageOf(from);
+      pk.get(packageOf(from))[inside ? "internal" : "external"]++;
+      if (!inside) pk.get(packageOf(to)).entries.add(to), pk.get(packageOf(to)).importers.add(from);
+    }
+  // Parts: groups of a package's files connected by imports among themselves. One part is a module;
+  // several are a bundle of unrelated files that happen to share a folder.
+  const parts = new Map();
+  for (const p of pk.keys()) {
+    const files = fileStats.map((f) => f.file).filter((f) => packageOf(f) === p);
+    const root = new Map(files.map((f) => [f, f]));
+    const find = (f) => (root.get(f) === f ? f : find(root.get(f)));
+    for (const f of files) for (const to of fileEdges.get(f) ?? []) if (root.has(to)) root.set(find(f), find(to));
+    parts.set(p, new Set(files.map(find)).size);
+  }
+  // Layer: 0 for a package that uses no other, else 1 + the highest layer it uses. With no cycles every
+  // import between packages points to a lower layer, so the layering holds by construction.
+  const layer = new Map();
+  const layerOf = (p) => {
+    if (!layer.has(p)) layer.set(p, Math.max(-1, ...[...pk.get(p).uses].map(layerOf)) + 1);
+    return layer.get(p);
+  };
   return [...pk.values()].map((p) => {
     const ce = p.uses.size;
     const ca = p.usedBy.size;
@@ -183,6 +205,10 @@ function packages(fileStats, functions, imports, exported) {
       external: p.external,
       internalRatio: p.internal + p.external ? Math.round((p.internal / (p.internal + p.external)) * 100) / 100 : 1,
       cohesion: Math.round(((p.internal + 1) / p.files) * 100) / 100,
+      parts: parts.get(p.name),
+      layer: layerOf(p.name),
+      entries: p.entries.size,
+      importers: p.importers.size,
       uses: [...p.uses].sort(),
     };
   });
@@ -332,9 +358,9 @@ export function report(m) {
   out.push("", `PROPAGATION COST: ${(pr.cost * 100).toFixed(1)}% (a file depends on ${pr.meanReachLines} lines on average, directly or indirectly)`);
   out.push(`  widest: ${pr.top.map((t) => `${short(t.file)} ${t.lines}`).join(" · ")}`);
   out.push("", `MODULARITY: Q ${m.modularity.q}, ${Math.round(m.modularity.internalShare * 100)}% of imports stay inside their package`);
-  out.push("", "PACKAGES (files, lines, mean/max complexity, Ce uses, Ca used by, I instability, A abstractness, D distance, in/out imports, internal ratio, cohesion H)");
+  out.push("", "PACKAGES (files, lines, mean/max complexity, Ce uses, Ca used by, I instability, A abstractness, D distance, in/out imports, internal ratio, cohesion H, layer L, parts P, entry files E / files importing it)");
   for (const p of [...m.packages].sort((a, b) => b.lines - a.lines))
-    out.push(`  ${p.name.padEnd(20)} ${String(p.files).padStart(4)} ${String(p.lines).padStart(6)}  cx ${p.meanComplexity.toFixed(2).padStart(5)}/${String(p.maxComplexity).padStart(2)}  Ce ${p.ce} Ca ${String(p.ca).padStart(2)}  I ${p.instability.toFixed(2)} A ${p.abstractness.toFixed(2)} D ${p.distance.toFixed(2)}  ${String(p.internal).padStart(3)}/${String(p.external).padEnd(3)} ${p.internalRatio.toFixed(2)} H ${p.cohesion.toFixed(2)}`);
+    out.push(`  ${p.name.padEnd(20)} ${String(p.files).padStart(4)} ${String(p.lines).padStart(6)}  cx ${p.meanComplexity.toFixed(2).padStart(5)}/${String(p.maxComplexity).padStart(2)}  Ce ${p.ce} Ca ${String(p.ca).padStart(2)}  I ${p.instability.toFixed(2)} A ${p.abstractness.toFixed(2)} D ${p.distance.toFixed(2)}  ${String(p.internal).padStart(3)}/${String(p.external).padEnd(3)} ${p.internalRatio.toFixed(2)} H ${p.cohesion.toFixed(2)}  L ${p.layer} P ${p.parts} E ${p.entries}/${p.importers}`);
   out.push("", `IMPORT CYCLES: ${m.cycles.length}`);
   for (const c of m.cycles) out.push(`  ${c.map(short).join(" ↔ ")}`);
   return out.join("\n");

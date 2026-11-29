@@ -24,7 +24,10 @@ other tests and keeps the limits below.
 | **D** (distance from the main sequence) | \|A + I − 1\|: 0 is the ideal balance (stable packages abstract, unstable ones concrete). Near 1 with I ≈ 0 is the "zone of pain": concrete and depended on. |
 | **Internal ratio** | A package's file-level imports that stay inside it / all its file-level imports. 1.0: it only uses itself; below 0.5 it uses other packages more than itself. Unlike Ce it counts imports, not packages. |
 | **Cohesion H** | Martin's relational cohesion: (internal imports + 1) / files. 1.5–4 is usual for a module whose files work together; below 1 its files barely use each other. |
-| **Modularity Q** | Newman's modularity of the whole split: the share of imports inside packages minus what a random split of the same sizes would give. Above about 0.3 the split follows real structure. `modularity()` takes any grouping, so a proposed regrouping can be measured before code moves. |
+| **Modularity Q** | Newman's modularity of the whole split: the share of imports inside packages minus what a random split of the same sizes would give. Above about 0.3 the split follows real structure. It suits clusters that keep to themselves, not layers: a library imported by many files counts against it. `modularity()` takes any grouping. |
+| **Layer L** | 0 for a package that uses no other, else one more than the highest layer it uses. Without cycles every import between packages points down a layer. |
+| **Parts P** | Groups of a package's files connected by imports among themselves. 1 is a module; more is a bundle of files that share a folder but not code. A barrel `index.ts` that re-exports everything joins its files into one part. |
+| **Entry files E / importers** | How many of a package's files are imported from outside it, and by how many files. A package used through few entry files has a narrow surface, however many files use it. |
 
 Ce, Ca, I, A, D and H are Robert C. Martin's package metrics; here they treat `apps/backend` and `apps/frontend` as packages too.
 
@@ -84,39 +87,40 @@ The intermediate state **v0.5.0** measured: 13 packages, 0 cycles, backend 43 to
 
 ## Cohesion of the packages
 
-The restructure made the package split **less** modular by the numbers: Q fell from 0.44 to 0.37, and
-on the server side half the imports now cross a package line (49% stay inside, against 81%). Some of
-that is automatic, since cutting one package into eleven turns its internal imports into imports
-between packages, but Q corrects for chance and still falls. The new boundaries cut through parts of
-the server that use each other a lot.
+**Q is the wrong objective for this codebase.** By the numbers the restructure made the split less
+modular: Q fell from 0.44 to 0.37, and on the server side 49% of imports stay inside their package,
+against 81%. But almost every import that now crosses a package line goes from the backend down to a
+library: `kernel` is used by 21 backend files, `store` by 18, `stats` and `privacy` by 15. That is
+what a layered design is for, and Q counts it as a weakness. Scoring eight regroupings confirmed it:
+merging the small packages into each other moves Q by at most +0.015 (0.371 → 0.386), because their
+imports come from the backend, not from each other. Only putting the code back into the backend raises
+Q (0.46), and that undoes the split.
 
-The code itself didn't get worse: measured with v0.4.4's boundaries (the server packages counted as
-part of the server again), v0.5.1 has 81% of imports inside and Q 0.46, slightly better than v0.4.4.
-Only the boundaries changed.
+For layers the useful questions are different: does every import point down (layers), is each package
+one thing (parts), and how wide is its surface (entry files).
 
-| Package (v0.5.1) | Imports inside / to others | Internal ratio | Cohesion H |
-|---|---|---|---|
-| core | 20 / 0 | 1.00 | 1.50 |
-| search, common | 3 / 0, 1 / 0 | 1.00 | 1.33, 0.33 |
-| markdown | 13 / 1 | 0.93 | 1.56 |
-| apps/frontend | 297 / 75 | 0.80 | 3.51 |
-| providers | 24 / 8 | 0.75 | 1.92 |
-| editor | 4 / 2 | 0.67 | 1.00 |
-| tools | 2 / 2 | 0.50 | 1.00 |
-| apps/backend | 163 / 184 | 0.47 | 2.98 |
-| documents, store, privacy, retrieval | 2–4 / 3–13 | 0.24–0.40 | 1.00 |
-| agents, kernel, research, stats | 0 / 3–12 | 0.00 | 0.20–0.33 |
+| Package (v0.5.1) | Layer | Parts | Entry files / importers | Verdict |
+|---|---|---|---|---|
+| core | 0 | 1 | 1 / 141 | the base, used through one entry |
+| common | 0 | 5 | 6 / 13 | a bundle of helpers by design; keep it small |
+| search | 0 | 1 | 1 / 6 | a module |
+| providers, store, privacy, tools | 1 | 1 | 1–3 / 1–21 | modules with narrow surfaces |
+| markdown | 1 | 2 | 1 / 9 | a module (`env.d.ts`, a type declaration, counts as a part) |
+| research, stats | 1 | 3 | 3 / 7–11 | bundles: their files don't use each other |
+| editor, documents, kernel | 2 | 1–3 | 1–3 / 3–21 | `kernel` is three parts (events, hooks, services) |
+| agents | 2 | **5** | **5 / 10** | five unrelated files; each one used from outside |
+| retrieval | 3 | 2 | 4 / 10 | two parts: the library (with chunking, uploads, the worker) and `scratch.ts` |
+| apps/backend, apps/frontend | 4, 3 | 1 | — | the apps |
 
-- **The frontend, `providers`, `markdown` and the leaf libraries** are well bounded.
-- **`apps/backend`** at 0.47 is expected: wiring the packages together is its job.
-- **`agents`, `kernel`, `research` and `stats`** have no imports between their own files, only to
-  other packages. `agents` is the clearest case: five files that don't use each other and twelve
-  imports out. Small packages with one main file and a types file can't score high on file-level
-  imports, so part of this is the measure's resolution; counting symbols would be fairer.
+- **Layering holds**: no import points up or sideways, since there are no cycles. The test keeps it so.
+- **Surfaces are narrow** for the packages used most (`core` 1 entry, `store` 1, `tools` 3).
+- **The real finding is bundles.** `agents` (guardrails, rules, workflows, workspace, APIs) has five
+  parts, all used from outside: it groups five features by theme, not one module. `research`, `stats`
+  and `kernel` have three parts each. A bundle isn't wrong, but it isn't a module either: each part
+  could change on its own.
 
-What the split does give is acyclic dependencies the tests enforce, smaller folders and a 15% lower
-propagation cost. What it doesn't give yet is cohesion: several small packages are slices cut out by
-file rather than modules with an inside.
+The internal ratio and H stay in the report, but they say little about a 3-file package; parts says
+it directly.
 
 ## Packages at v0.4.4
 
@@ -192,9 +196,9 @@ rendering rather than logic.
 
 ## Where to improve next
 
-1. **Regroup the packages with no inside** (`agents`, `kernel`, `research`, `stats`): merge each into
-   the package that uses it most, or group by what imports what, and accept a grouping only if
-   `modularity()` scores it above the current 0.37.
+1. **Decide on the bundles** (`agents` 5 parts, `research`, `stats`, `kernel` 3 each): keep them as
+   themed bundles, or move each part to the feature that uses it. Regrouping packages for Q is not
+   worth it (+0.015 at best).
 2. **Split the tool contract from the built-in tools** (`tools`, D 0.48), so packages depend on types.
 3. **The remaining hotspots at 40–49**, starting with `runToolCall` (deepest nesting) and
    `assembleContext`, then the large components (`DocPane`, `App`, `ChatView`).
