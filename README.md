@@ -71,32 +71,32 @@ What it does:
 
 ## Run
 
+Commands come as a [justfile](justfile) ([just](https://just.systems), `brew install just`); `just`
+lists them. Each Node task is also a pnpm script, so `pnpm install`, `pnpm dev`, `pnpm test` work too.
+
 ```bash
-pnpm install
-pnpm dev        # server on 127.0.0.1:7331, UI on http://127.0.0.1:5173
+just install    # pnpm install
+just dev        # server on 127.0.0.1:7331, UI on http://127.0.0.1:5173 (data in ~/.myllama)
 ```
 
 or build once and serve everything from the server:
 
 ```bash
-pnpm start      # http://127.0.0.1:7331
+just start      # http://127.0.0.1:7331
 ```
 
-Other commands: `pnpm test` (unit tests), `pnpm typecheck`, `pnpm metrics` (code metrics,
-[docs/code-metrics.md](docs/code-metrics.md)).
-
-The `justfile` ([just](https://just.systems), `brew install just`) adds the tasks around the code;
-`just` lists them:
-
-- `just check`: type check and tests (including the code-metrics limits), before a commit.
-- `just instance test 30`: a separate myllama with its own data folder (`.instances/test`) and ports
-  (server 7361, UI 5203), so testing never touches `~/.myllama`. `just instance-reset test` clears it.
-- `just worker ner tts`: install the Python worker with GLiNER and Kokoro (`just worker` for OCR only).
-- `just searxng-up` / `just searxng-down`: local web search in Docker.
-- `just pdfs docs`: a PDF next to each Markdown document (`docs/user-guide.md.pdf`…), with pandoc and
-  headless Chrome; `just pdf FILE` for one, `just clean` to remove them. Needs `brew install pandoc`.
-- `just release 0.4.6 "M25: images"`: tag main and push the tag, after checking that main is clean,
-  pushed, and has a `## v0.4.6` entry in [docs/RELEASE.md](docs/RELEASE.md); `just versions` lists the tags.
+| Command | What it does |
+|---|---|
+| `just check` | type check and tests, including the code-metrics limits; run it before a commit |
+| `just test [FILES]` | the tests, or only some, e.g. `just test apps/backend/src/voice.test.ts` |
+| `just typecheck` | type check every package |
+| `just metrics` | complexity, sizes, package dependencies and import cycles ([docs/code-metrics.md](docs/code-metrics.md)) |
+| `just instance test 30` | a separate myllama with its own data folder (`.instances/test`) and ports (server 7361, UI 5203), so testing never touches `~/.myllama`; `just instance-reset test` clears it |
+| `just worker [EXTRAS]` | install the Python worker: `just worker` for OCR, `just worker ocr ner tts` adds GLiNER and Kokoro |
+| `just searxng-up` / `just searxng-down` | local web search in Docker (http://127.0.0.1:8888) |
+| `just pdfs [PATHS]` | a PDF next to each Markdown document (`docs/user-guide.md.pdf`…), with pandoc and headless Chrome; `just pdf FILE` for one, `just clean` removes them (needs `brew install pandoc`) |
+| `just versions` | the version tags with their messages |
+| `just release X.Y.Z "message"` | tag main as vX.Y.Z and push the tag, after checking that main is clean, pushed and has a `## vX.Y.Z` entry in [docs/RELEASE.md](docs/RELEASE.md) |
 
 ## Data and config
 
