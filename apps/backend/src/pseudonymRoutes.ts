@@ -3,7 +3,7 @@
 // goes to a non-local model: that is what it is being protected from.
 import type { Hono } from "hono";
 import { activePath, nodeText, parseModelRef, type ChatEvent, type MaskPatterns, type ModelInfo, type NameDetectionStatus, type PseudonymKind, type PseudonymSuggestion } from "@myllama/core";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import type { Providers } from "./providers.ts";
 import { findNamesPrompt, parseFoundNames } from "@myllama/privacy/nameFinder";
 import { parseNameList, type Pseudonyms } from "@myllama/privacy/pseudonyms";

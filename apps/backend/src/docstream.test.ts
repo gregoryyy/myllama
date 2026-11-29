@@ -73,7 +73,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CanvasWriter } from "./canvasWriter.ts";
-import { Store } from "./db.ts";
+import { Store } from "@myllama/store/db";
 import { Documents } from "./documents.ts";
 
 describe("CanvasWriter", () => {

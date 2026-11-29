@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { clampEffort } from "@myllama/core";
 import type { ChatMessage, ContentPart, Conversation, Effort, ModelInfo, Provider, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
 import { CanvasWriter } from "./canvasWriter.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import type { Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
 import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "@myllama/privacy/pseudonyms";

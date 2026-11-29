@@ -5,7 +5,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { nodeText, type StarredAnswer } from "@myllama/core";
 import { parse, withErrors, HttpError } from "./chat/http.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import { plainText } from "@myllama/common/plainText";
 
 export { plainText };

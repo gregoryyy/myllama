@@ -3,7 +3,7 @@
 // list_documents, outline and read_section, and save_note / search_scratch add to and search them.
 import { estimateTokens } from "@myllama/core";
 import type { DatabaseSync } from "node:sqlite";
-import { ftsQuery } from "./db.ts";
+import { ftsQuery } from "@myllama/store/db";
 import type { DocRef } from "@myllama/tools/retrieval";
 import type { BuiltIn } from "@myllama/tools/tools";
 import { pageExcerpt } from "@myllama/tools/pageExcerpt";

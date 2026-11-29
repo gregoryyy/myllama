@@ -12,7 +12,7 @@ import type { Context, Hono } from "hono";
 import { z } from "zod";
 import type { RawFile } from "@myllama/core";
 import { HOME } from "./config.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import { broadcast } from "./events.ts";
 import { writeAtomic } from "./projects.ts";
 

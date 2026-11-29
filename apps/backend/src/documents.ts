@@ -2,7 +2,7 @@
 // (model or user) and the chat node it belongs to, so the canvas follows the conversation tree.
 import type { DatabaseSync } from "node:sqlite";
 import { DOC_TYPES, type CanvasDocument, type DocType, type DocumentVersionMeta, type DocumentView } from "@myllama/core";
-import { newId, now } from "./db.ts";
+import { newId, now } from "@myllama/store/db";
 
 type Row = Record<string, unknown>;
 

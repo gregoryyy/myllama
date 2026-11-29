@@ -9,7 +9,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { libraryUrl, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type WebSource } from "@myllama/core";
 import { chunkMarkdown } from "./chunk.ts";
 import type { AppConfig } from "./config.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import { broadcast } from "./events.ts";
 import type { Providers } from "./providers.ts";
 import { canExtract, extractPath } from "./uploads.ts";

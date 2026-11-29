@@ -7,7 +7,7 @@ import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
 import { HttpError } from "./chat/http.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 
 /** A working folder for agent mode: an existing folder, by absolute path (~ allowed), not / or your home itself. */
 export function agentFolder(path: string): string {

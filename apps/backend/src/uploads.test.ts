@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { userMessage } from "./context.ts";
-import { Store } from "./db.ts";
+import { Store } from "@myllama/store/db";
 import { Uploads } from "./uploads.ts";
 import type { Worker } from "./worker.ts";
 

@@ -41,6 +41,9 @@ importers:
       '@myllama/search':
         specifier: workspace:*
         version: link:../../packages/search
+      '@myllama/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       '@myllama/tools':
         specifier: workspace:*
         version: link:../../packages/tools
@@ -258,6 +261,22 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/store:
+    dependencies:
+      '@myllama/common':
+        specifier: workspace:*
+        version: link:../common
+      '@myllama/core':
+        specifier: workspace:*
+        version: link:../core
+      sqlite-vec:
+        specifier: ^0.1.9
+        version: 0.1.9
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
 
   packages/tools:
     dependencies:

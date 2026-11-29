@@ -125,7 +125,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ModelInfo, Provider } from "@myllama/core";
 import { ContextService, heuristicTotal } from "./context.ts";
-import { Store } from "./db.ts";
+import { Store } from "@myllama/store/db";
 
 describe("token calibration", () => {
   const model: ModelInfo = {

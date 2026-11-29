@@ -7,7 +7,7 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { DATA_DIR, FILE_NAMES, HOME, Settings, ensureDataDir } from "./config.ts";
-import { Store } from "./db.ts";
+import { Store } from "@myllama/store/db";
 import { Documents } from "./documents.ts";
 import { allFeatures } from "./features/index.ts";
 import { loadFeatures, type Kernel } from "./kernel/feature.ts";

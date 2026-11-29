@@ -5,7 +5,7 @@ import type { Scratch } from "../scratch.ts";
 import type { Workflows } from "../workflows.ts";
 import type { SearchSettings } from "@myllama/search";
 import type { ContextService } from "../context.ts";
-import type { Store } from "../db.ts";
+import type { Store } from "@myllama/store/db";
 import type { Documents } from "../documents.ts";
 import type { Library } from "../library.ts";
 import type { Mcp } from "../mcp.ts";

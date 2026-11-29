@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import type { Hono } from "hono";
 import type { SkillDetail, SkillInfo } from "@myllama/core";
 import { HOME } from "./config.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import { PROJECTS_DIR, writeAtomic } from "./projects.ts";
 import type { Skills } from "./skills.ts";
 

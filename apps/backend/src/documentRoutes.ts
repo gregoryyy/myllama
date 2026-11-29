@@ -7,7 +7,7 @@ import type { Context, Hono } from "hono";
 import { marked } from "marked";
 import { z } from "zod";
 import { activePath, DOC_TYPES, type CanvasDocument, type DocType } from "@myllama/core";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import { DocumentConflict, type Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
 import type { ProjectDocs } from "./projectDocs.ts";

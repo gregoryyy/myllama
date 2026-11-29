@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import type { z } from "zod";
 import type { Conversation, MessageNode } from "@myllama/core";
-import type { Store } from "../db.ts";
+import type { Store } from "@myllama/store/db";
 
 export class HttpError extends Error {
   constructor(

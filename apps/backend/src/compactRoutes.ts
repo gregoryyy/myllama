@@ -7,7 +7,7 @@ import { activePath, clampEffort, parseModelRef, type Conversation, type Message
 import { compactionStats, keptFrom, summarize } from "./compaction.ts";
 import { compactablePrefix, compactionInfo, summaryFor, summaryText, type ContextService } from "./context.ts";
 import type { Projects } from "./projects.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import type { Providers } from "./providers.ts";
 import type { Uploads } from "./uploads.ts";
 import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";

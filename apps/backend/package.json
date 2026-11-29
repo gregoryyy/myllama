@@ -19,6 +19,7 @@
     "@myllama/privacy": "workspace:*",
     "@myllama/providers": "workspace:*",
     "@myllama/search": "workspace:*",
+    "@myllama/store": "workspace:*",
     "@myllama/tools": "workspace:*",
     "@napi-rs/keyring": "^2.1.2",
     "hono": "^4.13.22",

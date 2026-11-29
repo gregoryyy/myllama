@@ -1,0 +1,21 @@
+{
+  "name": "@myllama/store",
+  "version": "0.0.0",
+  "private": true,
+  "description": "myllama's SQLite database: chats and their message trees, documents, usage, the library index, research jobs, search and migrations.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/common": "workspace:*",
+    "@myllama/core": "workspace:*",
+    "sqlite-vec": "^0.1.9"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

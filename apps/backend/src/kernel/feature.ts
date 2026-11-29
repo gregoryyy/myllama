@@ -5,7 +5,7 @@ import type { FeatureInfo } from "@myllama/core";
 import type { Hono } from "hono";
 import type { Settings } from "../config.ts";
 import type { ContextService } from "../context.ts";
-import type { Store } from "../db.ts";
+import type { Store } from "@myllama/store/db";
 import type { Documents } from "../documents.ts";
 import type { Library } from "../library.ts";
 import type { Mcp } from "../mcp.ts";

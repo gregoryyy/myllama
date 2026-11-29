@@ -3,7 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { agentFolder } from "./agentRoutes.ts";
-import { Store } from "./db.ts";
+import { Store } from "@myllama/store/db";
 
 describe("agent mode", () => {
   it("accepts existing folders only, not / or the home folder itself", () => {

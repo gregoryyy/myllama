@@ -2,7 +2,7 @@
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { EFFORTS } from "@myllama/core";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import { broadcast } from "./events.ts";
 import { ProjectError, type Projects } from "./projects.ts";
 

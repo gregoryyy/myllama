@@ -21,7 +21,7 @@ import {
   type TokenMethod,
 } from "@myllama/core";
 import type { AppConfig } from "./config.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "@myllama/store/db";
 import { CANVAS_INSTRUCTIONS } from "./docstream.ts";
 import type { Documents } from "./documents.ts";
 import type { ProjectDocs } from "./projectDocs.ts";

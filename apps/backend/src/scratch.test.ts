@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Store } from "./db.ts";
+import { Store } from "@myllama/store/db";
 import { docSource } from "@myllama/tools/retrieval";
 import { pageExcerpt, Scratch, scratchTools } from "./scratch.ts";
 

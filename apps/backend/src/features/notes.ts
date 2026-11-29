@@ -10,7 +10,7 @@
 import { activePath, CHAT_COLORS, nodeText, type Annotation, type Conversation } from "@myllama/core";
 import { z } from "zod";
 import { HttpError, parse, withErrors } from "../chat/http.ts";
-import type { Store } from "../db.ts";
+import type { Store } from "@myllama/store/db";
 import { broadcast } from "../events.ts";
 import type { Feature } from "../kernel/feature.ts";
 

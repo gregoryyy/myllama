@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
 import { plainText } from "@myllama/common/plainText";
 import { CHAT_COLORS, type AgentSettings, type Annotation, type ChatColor, type ChatSearchResult, type ContentPart, type Conversation, type MessageNode, type UsageEvent } from "@myllama/core";
-import { DATA_DIR } from "./config.ts";
+import { DATA_DIR } from "@myllama/common/paths";
 
 /** A message's text for the search index (its text parts), selected as (text, node_id, conversation_id). */
 const NODE_TEXT_SELECT = `SELECT t, id, conversation_id FROM (SELECT n.id, n.conversation_id, n.role,

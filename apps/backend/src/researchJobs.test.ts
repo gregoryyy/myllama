@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ChatEvent, ChatRequest, ContentPart, ModelInfo, Provider, ResearchState, ServerChatEvent } from "@myllama/core";
 import { nodeText } from "@myllama/core";
-import { Store } from "./db.ts";
+import { Store } from "@myllama/store/db";
 import { Documents } from "./documents.ts";
 import { DEFAULT_BUDGET } from "./research.ts";
 import { directAnswer, reportTitle, ResearchJobs, TagFilter, type JobInput, type JobModel } from "./researchJobs.ts";
