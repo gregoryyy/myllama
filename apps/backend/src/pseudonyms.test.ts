@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { NameMap, parseNameList, privacyParts, Pseudonyms } from "./pseudonyms.ts";
+import { NameMap, parseNameList, privacyParts, Pseudonyms } from "@myllama/privacy/pseudonyms";
 
 const map = new NameMap([
   { name: "Anna Schmidt", aliases: ["Anna", "Frau Schmidt"], kind: "person", placeholder: "PERSON_1" },
@@ -83,7 +83,7 @@ describe("Pseudonyms file", () => {
 
 describe("pseudonymized model calls", () => {
   it("sends placeholders and streams the answer back with the names", async () => {
-    const { pseudonymizedChat, stripPlaceholders } = await import("./pseudonyms.ts");
+    const { pseudonymizedChat, stripPlaceholders } = await import("@myllama/privacy/pseudonyms");
     const seen: string[] = [];
     const chat = pseudonymizedChat(async function* (req) {
       seen.push(...req.messages.map((m) => m.content));
@@ -111,7 +111,7 @@ describe("pseudonymized model calls", () => {
   });
 
   it("reads names a model found, keeping only usable entries", async () => {
-    const { parseFoundNames } = await import("./pseudonymRoutes.ts");
+    const { parseFoundNames } = await import("../../../apps/backend/src/pseudonymRoutes.ts");
     expect(
       parseFoundNames('Here:\n```json\n{"names":[{"name":"Anna  Schmidt","kind":"person","aliases":["Anna","Anna  Schmidt"]},{"name":"Acme","kind":"organization"},{"name":"x"}]}\n```'),
     ).toEqual([

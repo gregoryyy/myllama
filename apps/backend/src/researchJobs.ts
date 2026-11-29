@@ -10,7 +10,7 @@ import { CanvasWriter } from "./canvasWriter.ts";
 import type { Store } from "./db.ts";
 import type { Documents } from "./documents.ts";
 import { broadcast } from "./events.ts";
-import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "./pseudonyms.ts";
+import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "./usage.ts";
 import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps, type ResearchOut } from "./research.ts";
 

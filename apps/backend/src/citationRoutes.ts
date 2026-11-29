@@ -6,7 +6,7 @@ import { checkCitationClaims } from "./citationCheck.ts";
 import type { Store } from "./db.ts";
 import { fetchPageText } from "./pages.ts";
 import type { Providers } from "./providers.ts";
-import { privacyChat, type NameMap } from "./pseudonyms.ts";
+import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "./usage.ts";
 import type { Conversation } from "@myllama/core";
 

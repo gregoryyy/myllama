@@ -3,7 +3,7 @@
 import type { ContentPart, ServerChatEvent, WebSource } from "@myllama/core";
 import { webSearch, type SearchSettings } from "@myllama/search";
 import { hitSource, libraryBlock, type Library } from "../library.ts";
-import { stripPlaceholders, type NameMap } from "../pseudonyms.ts";
+import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
 import { queryFrom, sourcesBlock } from "../search.ts";
 
 export type SourcesPart = Extract<ContentPart, { type: "sources" }>;

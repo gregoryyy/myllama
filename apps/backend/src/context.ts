@@ -31,7 +31,7 @@ import type { ContextContribution, ContextScope } from "./kernel/hooks.ts";
 import { keptBlock } from "./compaction.ts";
 import { handlesBlock, HYBRID_INLINE } from "@myllama/tools/retrieval";
 import { DEFAULT_RETRIEVAL_BUDGET } from "./projects.ts";
-import type { NameMap, PrivacyConv } from "./pseudonyms.ts";
+import type { NameMap, PrivacyConv } from "@myllama/privacy/pseudonyms";
 import type { Stats } from "./stats.ts";
 import type { Projects } from "./projects.ts";
 import type { Providers } from "./providers.ts";

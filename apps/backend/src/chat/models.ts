@@ -12,7 +12,7 @@ import type { Mcp } from "../mcp.ts";
 import type { ProjectDocs } from "../projectDocs.ts";
 import type { Projects } from "../projects.ts";
 import type { Providers } from "../providers.ts";
-import type { NameMap } from "../pseudonyms.ts";
+import type { NameMap } from "@myllama/privacy/pseudonyms";
 import type { ResearchBudget } from "../research.ts";
 import type { ResearchJobs } from "../researchJobs.ts";
 import type { Skills } from "../skills.ts";

@@ -20,7 +20,7 @@ import { calibrationKey, type previousSample } from "../context.ts";
 import { documentChanged } from "../documentRoutes.ts";
 import { goalNote, overBudget, parseGoal } from "../guardrails.ts";
 import { costOf } from "../pricing.ts";
-import { pseudonymizedChat, type NameMap } from "../pseudonyms.ts";
+import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { RETRIEVAL_TOOLS, type RetrievalScope } from "@myllama/tools/retrieval";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent, type UsageBase } from "../usage.ts";

@@ -16,6 +16,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@myllama/common": "workspace:*",
     "@myllama/core": "workspace:*",
+    "@myllama/privacy": "workspace:*",
     "@myllama/providers": "workspace:*",
     "@myllama/search": "workspace:*",
     "@myllama/tools": "workspace:*",

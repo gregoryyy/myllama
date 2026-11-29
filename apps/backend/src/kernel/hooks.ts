@@ -4,7 +4,7 @@
 // order features registered them.
 import type { ChatMessage, Conversation, RuleFiring, ToolCall, ToolDef } from "@myllama/core";
 import type { BuiltIn } from "@myllama/tools/tools";
-import type { NameMap, PrivacyConv, PrivacyParts } from "../pseudonyms.ts";
+import type { NameMap, PrivacyConv, PrivacyParts } from "@myllama/privacy/pseudonyms";
 
 export interface ContextScope {
   projectId: string | null;

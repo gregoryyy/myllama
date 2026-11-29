@@ -4,7 +4,7 @@
 import type { FSWatcher } from "node:fs";
 import { join } from "node:path";
 import type { ChatEvent, ChatMessage, ChatRequest, FoundName, MaskPatterns, PseudonymEntry, PseudonymKind } from "@myllama/core";
-import { HOME } from "./config.ts";
+import { HOME } from "@myllama/common/paths";
 import { compileRules, customPrefix, DEFAULT_PATTERNS, maskPatterns, MemoryRegistry, type Rule, type ValueRegistry } from "./masking.ts";
 import { MemoryFoundStore, type Detected, type FoundStore, type NameFinder } from "./nameFinder.ts";
 import { editYaml, readYaml, watchFile } from "@myllama/common/yamlFile";

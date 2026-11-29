@@ -39,7 +39,7 @@ import {
   type AssembleArgs,
 } from "../context.ts";
 import { documentChanged } from "../documentRoutes.ts";
-import { pseudonymizedChat, type NameMap } from "../pseudonyms.ts";
+import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { activeSearchProvider } from "../search.ts";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent } from "../usage.ts";

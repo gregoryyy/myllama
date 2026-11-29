@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Store } from "./db.ts";
-import { compileRules, DbRegistry, DEFAULT_PATTERNS, luhn, maskPatterns, MemoryRegistry, validIban } from "./masking.ts";
-import { NameMap } from "./pseudonyms.ts";
+import { compileRules, DbRegistry, DEFAULT_PATTERNS, luhn, maskPatterns, MemoryRegistry, validIban } from "@myllama/privacy/masking";
+import { NameMap } from "@myllama/privacy/pseudonyms";
 
 const mask = (text: string, p = DEFAULT_PATTERNS) => maskPatterns(text, compileRules(p), new MemoryRegistry());
 

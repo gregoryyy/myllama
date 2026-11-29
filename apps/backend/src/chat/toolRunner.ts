@@ -4,7 +4,7 @@ import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatE
 import { webSearch } from "@myllama/search";
 import type { CanvasWriter } from "../canvasWriter.ts";
 import { fetchPageText } from "../pages.ts";
-import { stripPlaceholders, type NameMap } from "../pseudonyms.ts";
+import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
 import { builtIns, findTool, requestApproval } from "@myllama/tools/tools";
 import { checkCall } from "../guardrails.ts";
 import type { RetrievalScope } from "@myllama/tools/retrieval";

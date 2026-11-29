@@ -10,7 +10,7 @@ import { HOME, readGlobalAgentsMd } from "../config.ts";
 import { ContextService } from "../context.ts";
 import type { Feature, Kernel } from "../kernel/feature.ts";
 import { promptVars, renderVars, stripComments } from "../projects.ts";
-import type { PrivacyConv } from "../pseudonyms.ts";
+import type { PrivacyConv } from "@myllama/privacy/pseudonyms";
 import { researchBudgetFrom } from "../research.ts";
 import { activeSearchProvider, searchSettings } from "../search.ts";
 import { toolInfos } from "@myllama/tools/tools";
