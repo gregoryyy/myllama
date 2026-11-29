@@ -907,3 +907,10 @@ Built: M1–M13, M18, M20–M24 and M34 (non-core features as extension packages
   the context; it doesn't preview a different tokenizer.
 - Inline `$…$` math is on; amounts like "$5 per month" are recognised as prices, but unusual
   formats can still be read as math.
+
+## License
+
+Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). The subscription provider extensions in
+`extensions/subscriptions/` are Apache-2.0 too, but they drive the providers' own agents under those
+providers' terms, at your own risk. The optional Python worker uses PyMuPDF (AGPL-3.0) until it is
+replaced. `just licenses` lists the dependencies' licenses.

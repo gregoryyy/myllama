@@ -1,6 +1,7 @@
 {
   "name": "@myllama/ext-memory",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Facts kept in memory.md and a project's memory.md, added to chats; the remember tool and Settings \u2192 Memory.",
   "type": "module",

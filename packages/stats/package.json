@@ -1,6 +1,7 @@
 {
   "name": "@myllama/stats",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Usage and cost: usage events per model call, prices and costs, statistics and budgets.",
   "type": "module",

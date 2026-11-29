@@ -1,6 +1,7 @@
 {
   "name": "@myllama/extension-api",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "What an extension may use (M34): its manifest, the server context (hooks, tools, services, routes, settings, storage, events) and the places in the UI it can add to. Extensions import this, never the apps.",
   "type": "module",

@@ -1,6 +1,7 @@
 {
   "name": "@myllama/kernel",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "The extension points every feature plugs into: the hook bus (before send, around tool calls, after answers, before compaction) and supervised local services.",
   "type": "module",

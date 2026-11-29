@@ -1,6 +1,7 @@
 {
   "name": "@myllama/research",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Deep research: planning sub-questions, searching and reading pages, writing a cited report, and checking citations against their sources.",
   "type": "module",

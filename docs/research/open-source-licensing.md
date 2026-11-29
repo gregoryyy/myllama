@@ -60,9 +60,9 @@ own key and is bound by the provider's terms, as in Jan, Open WebUI, LibreChat a
 
 ## Requirements before publishing
 
-1. A `LICENSE` file (MIT or Apache-2.0) and the license field in every `package.json` and in
-   `pyproject.toml`. Apache-2.0 adds an explicit patent grant and needs a `NOTICE` file only if one
-   is kept.
+1. ~~A `LICENSE` file and the license fields~~: done. **Apache-2.0** was chosen (2026-11-29) for its
+   patent grant, its contribution terms and its trademark clause; `LICENSE`, `NOTICE`, and
+   `"license": "Apache-2.0"` in every `package.json` and in the worker's `pyproject.toml`.
 2. PyMuPDF replaced, or the worker published separately under AGPL.
 3. ~~The subscription providers decided~~: done in M35. They are extensions in
    `extensions/subscriptions/`, off until the user adds them, with the provider's terms shown and

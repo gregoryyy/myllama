@@ -1,6 +1,7 @@
 {
   "name": "@myllama/privacy",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Masking for online models: names from a list or found on this machine, identifiers by pattern, stable placeholders and restoring answers.",
   "type": "module",

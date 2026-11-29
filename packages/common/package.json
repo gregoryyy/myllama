@@ -1,6 +1,7 @@
 {
   "name": "@myllama/common",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Small server-side helpers shared by the backend packages: paths, YAML files, atomic writes, JSON in model replies, glob matching, plain text.",
   "type": "module",
@@ -10,7 +11,9 @@
   "scripts": {
     "typecheck": "tsc -p ."
   },
-  "dependencies": {"yaml": "^2.9.1"},
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
   "devDependencies": {
     "@types/node": "^26.6.11"
   }

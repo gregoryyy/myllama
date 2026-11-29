@@ -1,6 +1,7 @@
 {
   "name": "@myllama/ext-apis",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "OpenAPI specs in apis.yaml become tools the model can call (Settings \u2192 APIs).",
   "type": "module",

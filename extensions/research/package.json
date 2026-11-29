@@ -1,6 +1,7 @@
 {
   "name": "@myllama/ext-research",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Background research jobs that plan, search, read and write a cited report into the canvas.",
   "type": "module",

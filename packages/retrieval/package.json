@@ -1,6 +1,7 @@
 {
   "name": "@myllama/retrieval",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Retrieval support: chunking documents by page and heading for the library index, and the per-chat scratch store of fetched pages and notes.",
   "type": "module",

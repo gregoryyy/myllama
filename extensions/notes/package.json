@@ -1,6 +1,7 @@
 {
   "name": "@myllama/ext-notes",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Highlights with notes and tags on answers, tags and colours on chats, the Notes page and Markdown export.",
   "type": "module",

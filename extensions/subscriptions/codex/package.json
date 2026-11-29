@@ -1,6 +1,7 @@
 {
   "name": "@myllama/ext-codex",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "OpenAI's Codex through your own Codex CLI login, on your ChatGPT plan.",
   "type": "module",

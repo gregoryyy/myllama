@@ -1,6 +1,7 @@
 {
   "name": "@myllama/ext-vibe",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Mistral through your own Vibe login, on your Le Chat plan.",
   "type": "module",

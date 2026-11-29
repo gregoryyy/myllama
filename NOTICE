@@ -1,0 +1,12 @@
+myllama
+Copyright 2026 Gregor Heinrich
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The subscription provider extensions in extensions/subscriptions/ use the providers' own
+agents and SDKs, which have their own terms; they are added by the user at their own risk
+(extensions/subscriptions/README.md).
+
+The optional Python worker (services/py-worker) depends on PyMuPDF, which is licensed under the
+AGPL-3.0. myllama's own source in that folder is Apache-2.0; anyone distributing the worker together
+with PyMuPDF must follow PyMuPDF's license. Replacing it is planned (docs/research/pdf-extraction.md).

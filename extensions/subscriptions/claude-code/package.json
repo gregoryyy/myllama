@@ -1,6 +1,7 @@
 {
   "name": "@myllama/ext-claude-code",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Claude through your own Claude Code login, on your Claude plan.",
   "type": "module",
