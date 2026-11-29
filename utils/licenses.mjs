@@ -40,7 +40,7 @@ if (process.argv.includes("--notice")) {
   console.log("# Third-party notices\n\nnpm packages installed with myllama, with the license each declares.\n");
   console.log("| Package | Version | License |\n|---|---|---|");
   for (const p of core) console.log(`| ${p.name} | ${p.version} | ${p.license} |`);
-  console.log("\nOnly with the subscription extensions (`extensions/subscriptions/`, added by the user at their own risk):\n");
+  console.log("\nOnly with the subscription extensions (`extensions/optional/`, added by the user at their own risk):\n");
   console.log("| Package | Version | License |\n|---|---|---|");
   for (const p of ext) console.log(`| ${p.name} | ${p.version} | ${p.license} |`);
 } else {

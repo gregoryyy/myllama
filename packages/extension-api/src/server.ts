@@ -2,7 +2,7 @@
 // `defineExtension({...})`; the backend gives it an ExtensionContext: narrow views of what the server
 // shares, never the server's own objects. Its routes are mounted at /api/ext/<id>.
 import type { DatabaseSync } from "node:sqlite";
-import type { ChatMessage, Conversation, Effort, ModelInfo, Provider, ServerChatEvent, WebSource } from "@myllama/core";
+import type { ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, ModelInfo, Provider, ServerChatEvent, WebSource } from "@myllama/core";
 import type { Documents } from "@myllama/documents/documents";
 import type { ServerEvent } from "@myllama/kernel/events";
 import type { HookMap, HookName } from "@myllama/kernel/hooks";
@@ -74,7 +74,7 @@ export type ChatStore = Pick<
 >;
 
 /** The Python worker, for extensions that run models in it. */
-export type WorkerAccess = Pick<Worker, "addExtras" | "status" | "ready" | "tts" | "voices" | "speak">;
+export type WorkerAccess = Pick<Worker, "addExtras" | "addRuntime" | "status" | "ready" | "tts" | "voices" | "speak">;
 
 /** A chat model, resolved from its reference ("anthropic:claude-sonnet-5-5"). */
 export interface ResolvedModel {
@@ -140,6 +140,11 @@ export interface ResearchJobInput {
   effort?: Effort;
   budget: ResearchBudget;
   reviewPlan: boolean;
+  /** ask clarifying questions before planning when the question is vague (M14; config.yaml `research.clarify`) */
+  clarify?: boolean;
+  /** the questions it asked and what the user answered ([] when skipped) */
+  questions?: Clarification[];
+  answers?: ClarifyAnswer[];
   sourcesLabel: string;
   /** what the chat hides from this (non-local) model */
   privacy?: PrivacyParts;

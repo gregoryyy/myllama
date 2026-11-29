@@ -63,9 +63,10 @@ own key and is bound by the provider's terms, as in Jan, Open WebUI, LibreChat a
 1. ~~A `LICENSE` file and the license fields~~: done. **Apache-2.0** was chosen (2026-11-29) for its
    patent grant, its contribution terms and its trademark clause; `LICENSE`, `NOTICE`, and
    `"license": "Apache-2.0"` in every `package.json` and in the worker's `pyproject.toml`.
-2. PyMuPDF replaced, or the worker published separately under AGPL.
+2. ~~PyMuPDF replaced~~: done. pdfplumber is the worker's engine; PyMuPDF is an optional extension
+   (`extensions/optional/pymupdf`) the user adds at their own choice.
 3. ~~The subscription providers decided~~: done in M35. They are extensions in
-   `extensions/subscriptions/`, off until the user adds them, with the provider's terms shown and
+   `extensions/optional/`, off until the user adds them, with the provider's terms shown and
    accepted at the user's own risk; the core no longer depends on either SDK.
 4. The remaining screenshots and the two worker test PDFs checked for content the owner may not
    publish.

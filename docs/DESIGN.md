@@ -167,7 +167,7 @@ Official `@mistralai/mistralai` SDK, Chat Completions, streaming (`mistral.ts`; 
 ### 3.5 Claude Code, Codex and Mistral Vibe subscriptions
 
 These reuse the user's own logged-in CLI, so usage counts against their subscription instead of
-API billing. Since M35 they are provider extensions in `extensions/subscriptions/`, added by the user
+API billing. Since M35 they are provider extensions in `extensions/optional/`, added by the user
 at their own risk and run only after the user accepts the provider's terms (ARCH.md §2.1). They are **agents**, not plain completion endpoints, which changes a few things.
 
 | | Claude Code | Codex |
@@ -444,10 +444,12 @@ flowchart LR
 
 - Content-addressed storage (sha256), so the same file is extracted once. Uploads are keyed by
   sha256 in an `uploads` table; extraction runs in the background and the send waits for it.
-- The worker is FastAPI over a Unix socket (`services/py-worker`, `uv run`), with pymupdf4llm (PDF
-  text + tables, page markers), markitdown (Office/HTML) and ocrmac (Apple Vision) for pages without a
-  text layer; rows are grouped by position so tables stay readable. docling is not used (heavy;
-  pymupdf4llm handled the table tests). The fallback is pdfjs-dist / mammoth / HTML-to-text.
+- The worker is FastAPI over a Unix socket (`services/py-worker`, `uv run`), with pdfplumber (PDF
+  text, tables and headings by type size, page markers; pypdfium2 renders scanned pages), markitdown (Office/HTML) and ocrmac (Apple Vision) for pages without a
+  text layer; rows are grouped by position so tables stay readable. docling is not used (heavy).
+  PyMuPDF (pymupdf4llm, AGPL-3.0) is an optional extension (`extensions/optional/pymupdf`): it has the
+  worker install it with `uv run --with` and load its module (`MYLLAMA_PDF_MODULE`) instead of
+  pdfplumber; faster on large files and better at headings (docs/research/pdf-extraction.md). The fallback is pdfjs-dist / mammoth / HTML-to-text.
 - Extraction output: markdown with page markers, extracted tables, metadata (title, pages, author),
   and an extraction-quality flag (text layer vs OCR).
 - Images are scaled down with macOS `sips` above 4.5 MB. Native PDF input to providers isn't used:

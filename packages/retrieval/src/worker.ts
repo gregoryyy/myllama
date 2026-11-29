@@ -41,6 +41,13 @@ export function socketRequest<T>(socketPath: string, method: string, path: strin
   });
 }
 
+/** What an extension adds to the worker's environment (Worker.addRuntime). */
+export interface WorkerRuntime {
+  /** packages for `uv run --with`, e.g. "pymupdf4llm>=0.0.17" */
+  with?: string[];
+  env?: Record<string, string>;
+}
+
 export class Worker {
   private child: ChildProcess | null = null;
   private restarts = 0;
@@ -48,6 +55,7 @@ export class Worker {
   status: WorkerStatus = { state: "off" };
   /** optional parts features need besides OCR (ner: GLiNER for name detection) */
   private extraSources: Array<() => string[]> = [];
+  private runtimeSources: Array<() => WorkerRuntime> = [];
   readonly socket: string;
 
   constructor(
@@ -82,10 +90,14 @@ export class Worker {
       /* stale socket */
     }
     const extras = ["ocr", ...this.extras()].flatMap((x) => ["--extra", x]);
-    const child = spawn("uv", ["run", "--project", WORKER_DIR, ...extras, "--quiet", "python", "-m", "myllama_worker", "--socket", this.socket], {
+    // packages and settings an extension adds (M35: an optional PDF engine)
+    const rt = this.runtimeSources.map((f) => f());
+    const withs = rt.flatMap((r) => r.with ?? []).flatMap((p) => ["--with", p]);
+    const env = Object.assign({}, ...rt.map((r) => r.env ?? {})) as Record<string, string>;
+    const child = spawn("uv", ["run", "--project", WORKER_DIR, ...extras, ...withs, "--quiet", "python", "-m", "myllama_worker", "--socket", this.socket], {
       cwd: WORKER_DIR,
       stdio: ["ignore", "ignore", "pipe"],
-      env: { ...process.env, PYTHONUNBUFFERED: "1" },
+      env: { ...process.env, ...env, PYTHONUNBUFFERED: "1" },
     });
     this.child = child;
     let stderr = "";
@@ -132,6 +144,14 @@ export class Worker {
   /** A feature needs optional parts installed and loaded (read at each start). */
   addExtras(fn: () => string[]): void {
     this.extraSources.push(fn);
+  }
+
+  /**
+   * Python packages (`uv run --with`) and environment variables an extension adds to the worker,
+   * read at each start. Used by extensions that plug a module into the worker (the PyMuPDF engine).
+   */
+  addRuntime(fn: () => WorkerRuntime): void {
+    this.runtimeSources.push(fn);
   }
 
   /** the optional parts to start with now */

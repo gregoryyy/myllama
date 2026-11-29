@@ -56,4 +56,22 @@ Both are permissive. Decide on a measurement, not on the published benchmarks:
 3. Accept the replacement if retrieval quality is not worse; slower indexing is acceptable, since it
    runs in the background.
 
-*Not done yet:* the measurement and the replacement.
+## As built (2026-11-29)
+
+pdfplumber is the worker's PDF engine; pypdfium2 renders scanned pages for OCR. Headings come from type
+size (1.5× the page's median: `#`, 1.2×: `##`); a "table" of one column or one row is treated as ruled
+lines around text, not a table. PyMuPDF is an optional extension (`extensions/optional/pymupdf`,
+`just extension add pymupdf`): the worker installs pymupdf4llm with `uv run --with` and loads the
+extension's module instead.
+
+Measured on the worker's fixtures and the README as a 20-page PDF:
+
+| File | pdfplumber | PyMuPDF |
+|---|---|---|
+| report.pdf (2 pages, 2 tables) | 2 tables, 4 headings, 92 ms | 2 tables, 4 headings, 381 ms |
+| scanned.pdf (1 page, OCR) | same text, 336 ms | same text, 466 ms |
+| README.md.pdf (20 pages) | 4 tables, 25 headings, 1.34 s | 5 tables, 35 headings, 1.47 s |
+
+pdfplumber was faster on all three; PyMuPDF found more headings and one more table. Before the
+one-column filter, pdfplumber took a page's ruled frame for a table that held the whole page (21
+"tables" in the README). *Not measured yet:* retrieval quality on a real library.

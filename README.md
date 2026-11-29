@@ -72,7 +72,8 @@ What it does:
 - Optional: whisper.cpp and ffmpeg for dictation (`brew install whisper-cpp ffmpeg`, plus a
   `ggml-*.bin` model in `~/.myllama/models` or `~/.cache/whisper`)
 - Optional: [uv](https://docs.astral.sh/uv/) for the Python extraction service (better PDF tables,
-  Office files, OCR); without it a built-in fallback reads PDFs and Word files.
+  Office files, OCR); without it a built-in fallback reads PDFs and Word files. It reads PDFs with
+  pdfplumber; `just extension add pymupdf` switches it to PyMuPDF (faster, AGPL-3.0, your choice).
 
 ## Run
 
@@ -177,7 +178,7 @@ Claude Code, Codex and Mistral Vibe let myllama use a plan you already pay for, 
 provider's agent on this machine. **They are extensions, not part of the core, and are off until you
 add them.** Each provider's terms decide whether using a plan this way is allowed; Anthropic's restrict
 using Claude plan credentials in other products. Using one is between you and that provider
-(`extensions/subscriptions/README.md`).
+(`extensions/optional/README.md`).
 
 ```bash
 just extension add claude-code    # or codex, vibe; then restart myllama
@@ -910,7 +911,7 @@ Built: M1–M13, M18, M20–M24 and M34 (non-core features as extension packages
 
 ## License
 
-Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). The subscription provider extensions in
-`extensions/subscriptions/` are Apache-2.0 too, but they drive the providers' own agents under those
-providers' terms, at your own risk. The optional Python worker uses PyMuPDF (AGPL-3.0) until it is
-replaced. `just licenses` lists the dependencies' licenses.
+Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). The optional extensions in `extensions/optional/` are
+Apache-2.0 too, but the subscription providers drive the providers' own agents under those providers'
+terms, and `pymupdf` installs PyMuPDF (AGPL-3.0) into the worker; both at your own risk. The Python
+worker's own PDF engine is pdfplumber (MIT). `just licenses` lists the dependencies' licenses.

@@ -2,6 +2,6 @@ packages:
   - apps/*
   - packages/*
   - extensions/*
-  - extensions/subscriptions/*
+  - extensions/optional/*
 allowBuilds:
   esbuild: true

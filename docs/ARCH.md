@@ -66,7 +66,7 @@ flowchart LR
 | Server | Node 24+ + Hono, run with `tsx`; zod for all I/O | small, typed, SSE-friendly |
 | DB | SQLite via Node's built-in `node:sqlite` (no native build), plain SQL with `PRAGMA user_version` migrations; FTS5 for keyword search; `sqlite-vec` (loaded as an extension) for vectors | one file, no daemon, hybrid search in one query |
 | Python worker | FastAPI on a Unix socket, managed by the server; `uv` for env | best document extraction libs are Python |
-| Extraction libs | `pymupdf4llm` (PDF text and tables), `markitdown` (Office), `ocrmac` (Apple Vision OCR for scans); web pages are read by the server's own HTML-to-text | quality first, fast fallback second |
+| Extraction libs | `pdfplumber` and `pypdfium2` (PDF text, tables, page images; PyMuPDF as an optional extension), `markitdown` (Office), `ocrmac` (Apple Vision OCR for scans); web pages are read by the server's own HTML-to-text | quality first, fast fallback second |
 | Embeddings | Ollama `/api/embed` (e.g. `qwen3-embedding:0.6b`; the first installed embedding model by default) | offline by default |
 | Provider SDKs | `@anthropic-ai/sdk`, `openai`, `@mistralai/mistralai` (APIs); `@anthropic-ai/claude-agent-sdk` (Claude subscription), `@openai/codex-sdk` (Codex); the `vibe` CLI run headless (Mistral subscription) | DESIGN.md §3 |
 | MCP | `@modelcontextprotocol/sdk` (MCP client and the host-tool servers) | DESIGN.md §5.5 |
@@ -225,8 +225,10 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | stars | starring answers | the star button, the Starred page |
 | voice | whisper.cpp, Kokoro (services) | dictation, Talk, read aloud, Settings → Voice |
 
-**Provider extensions (M35).** `extensions/subscriptions/` holds `claude-code`, `codex` and `vibe`. Their
-server part returns `providers: () => [{ type, create(entry) }]`; the registry
+**Optional extensions (M35).** `extensions/optional/` holds the extensions used at the user's own risk:
+the providers `claude-code`, `codex` and `vibe`, and `pymupdf`, which plugs PyMuPDF into the worker as
+its PDF engine (`ctx.worker.addRuntime()`: packages for `uv run --with` and environment variables). The
+providers' server part returns `providers: () => [{ type, create(entry) }]`; the registry
 (`apps/backend/src/providers.ts`) builds an entry of that type from the factory, and lists a
 subscription type with no extension as "not added". They are **not loaded from the repository**: the
 loader reads `extensions/` and `~/.myllama/extensions/`, and `just extension add <name>` links one into

@@ -1,7 +1,7 @@
 # myllama: tasks around the code. Node tasks stay pnpm scripts (pnpm dev, test, typecheck, metrics);
 # recipes here call them, and add what pnpm doesn't cover: instances, services, documents, releases.
 #   just setup           a fresh clone: check tools, install, list optional tools
-#   just extension add NAME   a subscription provider at your own risk (claude-code, codex, vibe)
+#   just extension add NAME   an optional extension at your own risk (claude-code, codex, vibe, pymupdf)
 #   just check           typecheck + tests + code metrics (before a commit)
 #   just instance NAME   a separate myllama with its own data folder and ports (test, demo, …)
 #   just worker [EXTRA]  install the Python worker's packages (ner: GLiNER, tts: Kokoro)
@@ -40,19 +40,19 @@ setup:
     echo
     echo "Next: just check, then just dev (http://127.0.0.1:5173)."
 
-# Add or remove an extension used at your own risk (extensions/subscriptions): claude-code, codex, vibe
+# Add or remove an optional extension, at your own risk (extensions/optional): claude-code, codex, vibe, pymupdf
 extension action name:
     #!/usr/bin/env bash
     set -euo pipefail
-    src="{{justfile_directory()}}/extensions/subscriptions/{{name}}"
+    src="{{justfile_directory()}}/extensions/optional/{{name}}"
     dir="${MYLLAMA_HOME:-$HOME/.myllama}/extensions"
-    [ -d "$src" ] || { echo "no extension '{{name}}' (have: $(ls {{justfile_directory()}}/extensions/subscriptions | grep -v README | tr '\n' ' '))" >&2; exit 1; }
+    [ -d "$src" ] || { echo "no extension '{{name}}' (have: $(ls {{justfile_directory()}}/extensions/optional | grep -v README | tr '\n' ' '))" >&2; exit 1; }
     case "{{action}}" in
       add)
         mkdir -p "$dir"
         ln -sfn "$src" "$dir/{{name}}"
         node -e 'const r=require(process.argv[1]).myllama.risk; if(r){console.log("\nAt your own risk: "+r.note); console.log("Terms: "+r.terms); r.needs.forEach(n=>console.log("  - "+n))}' "$src/package.json"
-        echo; echo "Added {{name}}. Restart myllama, then accept the terms in Settings → Providers." ;;
+        echo; echo "Added {{name}}. Restart myllama (providers: then accept their terms in Settings → Providers)." ;;
       remove)
         rm -f "$dir/{{name}}"; echo "Removed {{name}}. Restart myllama." ;;
       *) echo "use: just extension add|remove NAME" >&2; exit 1 ;;
