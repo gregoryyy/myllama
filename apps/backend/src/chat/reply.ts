@@ -139,7 +139,7 @@ class ReplyTurn {
     this.conversation = store.updateConversation(args.conversation.id, { activeLeafId: this.assistantNode.id })!;
     this.path = activePath(store.visibleNodes(this.conversation), userNode.id);
     this.skillsByTool = context.skillsByTool(rm.ref, rm.model.capabilities.tools);
-    const parts = context.promptParts(this.conversation, null, rm.ref, { skillsByTool: this.skillsByTool });
+    const parts = context.promptParts(this.conversation, null, rm.ref, { skillsByTool: this.skillsByTool, query: nodeText(userNode) });
     // conversation mode: the answer is heard, so it stays in the chat (no canvas) and reads well aloud (M24)
     const prompts = this.args.spoken ? { ...parts, canvas: null, spoken: SPOKEN_NOTE } : parts;
     const turnDocs = context.turnDocs(this.conversation, this.path, nodeText(userNode));

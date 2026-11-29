@@ -1,0 +1,205 @@
+# Advanced context management: the `agent-memory` extension (plan, rev. 2)
+
+Sources:
+- **P1:** Du, *Memory for Autonomous LLM Agents: Mechanisms, Evaluation, and Emerging Frontiers*,
+  arXiv:2603.07670, §3 "A Unified Taxonomy of Agent Memory".
+- **P2:** Alake et al., *Oracle Agent Memory as an Enterprise Memory Substrate for Long-Horizon AI
+  Agents*, arXiv:2607.13157.
+
+The approach has three layers:
+1. P1 §3's taxonomy is the backbone, because it names the axes the design has to cover.
+2. P2's substrate (scoped records, raw evidence, a context card) supplies the record and API model.
+3. A **memory graph** adds what neither paper builds: concepts and their connections, and structured
+   data that can be queried.
+
+## 1. P1 §3: three axes, and what myllama covers on each
+
+P1 §3 describes memory along three independent dimensions. Each one becomes a column in the
+extension's data model or a part of its code.
+
+| Axis (P1 §3) | Value | In myllama today | In `agent-memory` |
+|---|---|---|---|
+| **3.1 Temporal scope** | working | the context window, compaction (§6.5), kept rules (M21) | the memory card is the managed part of working memory |
+| | episodic | chat nodes, scratch (v22), searchable only inside a chat | `episode` records: chat summaries and turns, timestamped, linked to their nodes |
+| | semantic | memory.md lines | `fact`, `preference` and `profile` items, plus the graph |
+| | procedural | skills (§6.4) | `lesson` and `procedure` items that point to skills (later) |
+| **3.2 Substrate** | context text | everything goes into the context | core memory.md, and the card |
+| | vector | none (M21 gap) | `amem_vec`, optional (milestone E) |
+| | structured (SQL, key-value, KG) | none | **the memory graph: entities, relations, attributes** |
+| | executable | skills | skills stay where they are; this extension only links to them |
+| | hybrid | none | FTS, graph walk and vectors, fused |
+| **3.3 Control policy** | heuristic | auto-compact at 80% | budgeted card, decay sweep, TTL on probation |
+| | prompted | `remember` | `memorize`, `recall`, `relate`, `query_memory`, `forget` |
+| | learned | none | out of scope; the operation log keeps the data that learning would need |
+
+P1 §3.1 says the hard part is the **transition policy** between types, and that consolidation is
+"rarely automatic". In this design, an episode becomes facts through extraction, facts become
+lessons through reflection, and each step leaves a provenance link (§3).
+
+## 2. P2: the record model and how it is used
+
+From P2, the extension takes:
+- **Scope as first-class columns:** `user`, `agent`, `project` and `chat`, on every record. A
+  query can ask for an exact scope or widen to the scopes above it.
+- **Raw messages as evidence:** chat nodes are never rewritten. Every derived record links back to
+  node IDs, so it can be checked, re-extracted or dropped together with its chat.
+- **An active core and a passive store:** the store is plain SQL that works without an LLM
+  (explicit writes and FTS recall). LLM work (extraction, summarizing, linking) is a separate layer
+  that can be turned on or off.
+- **A context card each turn:** a short summary, the profile, the top recalled items and the
+  graph neighbourhood, under a token budget. P2 reports about 10× fewer tokens than flat history.
+- **Actor profiles:** the user (and later agents) as an entity in the graph, with attributes.
+  Today the user is the unstructured "About the user" block.
+- **Deleting a chat** removes chat-scoped records. User-scoped and project-scoped records survive
+  unless their only evidence is gone (milestone D).
+
+P2 leaves dedup, revision, staleness and forgetting as future work. P1 §7 and the plan's milestones
+B and D cover them.
+
+## 3. Structured representation: the memory graph
+
+Text items alone can't answer "what's connected to X", "what did we decide about the Berlin
+office, and why", or "which suppliers have a contract ending this year". Three sources point the same way:
+- P1 §3.2 lists knowledge graphs and SQL as structured substrates.
+- P1 §4.2 cites RET-LLM, which writes triplets at write time.
+- P1 §9.2 proposes "causal parent" links walked at retrieval.
+
+### Data model (own tables via `ctx.db`, prefix `amem_`)
+
+```
+amem_entity(id, scope, project_id, conversation_id, type, name, canonical, summary,
+            created_at, updated_at, status)              -- person, org, project, place, doc, concept, task…
+amem_alias(entity_id, alias)                             -- "Gregor", "the user", "G." → one entity
+amem_item(id, scope, project_id, conversation_id,
+          kind: fact|preference|profile|episode|lesson|procedure|decision,
+          text, status: probation|active|superseded|archived,
+          confidence, importance, last_access, uses, created_at, valid_from, valid_to,
+          superseded_by, source: user_said|model_inferred|reflection|imported)
+amem_edge(id, src, rel, dst, scope, confidence, valid_from, valid_to, source, created_at)
+          -- src/dst are entity or item ids ("e:…", "i:…"): Gregor —works_on→ myllama,
+          -- decision —because→ fact, item —about→ entity, episode —caused→ decision (P1 §9.2)
+amem_attr(entity_id, key, value, type: text|number|date|money|ref, valid_from, valid_to, source)
+          -- structured data: contract.end_date = 2026-12-31, budget = 2000 EUR
+amem_evidence(record_id, conversation_id, node_id, quote)    -- provenance for every record
+amem_fts (FTS5 over item text, entity names and aliases)
+amem_vec (record_id, model, vector)                          -- milestone E
+amem_log (at, op, record_id, conversation_id, detail)        -- every read, write and change
+```
+
+Design rules:
+- **Edges and attributes are time-versioned** (`valid_from` and `valid_to`). A change supersedes
+  the old edge or attribute instead of overwriting it, so "where did they work in 2025" can still be
+  answered. This covers the conflict handling that P1 §7.3 describes and P2 lacks.
+- **Relation names are free text, normalized** (lower snake_case), with a small seed vocabulary:
+  `is_a`, `part_of`, `works_on`, `owns`, `prefers`, `decided`, `because`, `about`, `depends_on`,
+  `contradicts`, `same_as`. Projects can add their own. If a project defines an OWL or SKOS schema,
+  it could map to these later.
+- **Items stay the unit of meaning, and entities are the index.** Every fact is a sentence a model
+  can read, linked `about` the entities it mentions. Retrieval can go text-first or graph-first and
+  still return readable text.
+- **Rendering for the context:** the card shows a compact outline, not raw triplets. For example:
+  `myllama (project) — owner: the user; depends_on: Ollama; decided 2026-11: extensions as packages
+  (because: core stays small)`. A small model can read this, and it costs far fewer tokens than
+  JSON-LD.
+
+### Reading the graph
+
+- **Seed and expand:** match entities named in the user message (by alias or FTS), then walk 1–2
+  hops (P1 §9.2 traversal). Rank by `relevance × recency × importance × edge confidence` and cut to
+  the budget.
+- **`query_memory`:** a constrained structured query, not free SQL. Example:
+  `{entity?, type?, rel?, attr?, op?, value?, as_of?}`, as in "entities of type contract with
+  end_date < 2027-01-01". This covers the ChatDB case (P1 §3.4) without giving the model the
+  database.
+- **`recall`:** text search over items, with filters for scope, kind and time.
+
+## 4. Milestones (revised)
+
+**A. Store, graph and prompted control** (~1.5 weeks)
+
+*As built (2026-11-29, branch feat/agent-memory).*
+- **Where it lives:** `extensions/agent-memory`.
+- **Backend seam:** `server/backend.ts` defines `MemoryBackend`.
+  - Required: `memorize`, `recall`, `card` and `forget`.
+  - Optional (graph): `relate`, `setAttr` and `query`.
+  - Optional (page): `overview` and `evidenceOf`.
+  - The tools, the card and the routes use only this interface. A library (Mem0, Graphiti/Zep,
+    Oracle, FalkorDB) plugs in through `createBackend`, and graph tools are offered only when its
+    backend has them.
+- **The SQLite backend** (`server/store.ts`):
+  - Tables: `amem_entity`, `amem_alias`, `amem_item`, `amem_edge`, `amem_attr`, `amem_evidence`,
+    `amem_log` and `amem_fts`.
+  - Scopes are user, project and chat. A write that asks for a scope the chat doesn't have lands in
+    the user scope.
+  - Relations (with `single`) and attributes are versioned. `as_of` works for `query_memory` and for
+    `recall`; superseded items stay searchable for `as_of`.
+  - Attribute values are typed (date, money, number, text) and compared by number.
+  - The card ranks by bm25 relevance × recency (30-day half-life) × importance. Entities named in the
+    message (alias match) come first, then entities found by search, then loose facts.
+- **Core changes:**
+  - `ContextScope.query` and `.preview`: the meter's preview counts no reads.
+  - `ContextContribution.recalled`, placed after the sources block, so the stable prefix still caches.
+  - `promptParts(…, {query, preview})` in `chat/reply.ts` and `context.view`.
+- **Not yet:**
+  - A `memory` contract via `ctx.provide`, for research and sub-chats.
+  - A settings switch for the card budget (fixed at 1,500 tokens).
+  - Evidence node ids: tool calls don't know their node.
+- Tables above (without vectors). Explicit writes through tools:
+  - `memorize {text, kind, about[], scope, importance}`
+  - `relate {src, rel, dst, valid_from?}`
+  - `set_attr {entity, key, value}`
+  - `forget {id}`
+- Reads through tools: `recall` and `query_memory`.
+- An entity resolver that matches aliases case-insensitively and creates an entity on first mention.
+- The memory card in the context, budgeted (default 1.5k tokens), placed **after** the stable
+  prefix so prompt caching survives. memory.md stays core, sent whole.
+- Every operation goes to `amem_log`. A read-only page lists entities, items and edges with their
+  evidence.
+- Core changes:
+  - `ContextScope` gets `query` (this turn's user text).
+  - `ContextContribution` gets a `recalled` part, placed after the sources block.
+  - Both `promptParts` callers (`chat/reply.ts`, `context.view`) pass the query.
+- Acceptance:
+  - With 500 items and 200 entities, the card stays under budget.
+  - The context meter shows what was recalled.
+  - "When does the Acme contract end?" is answered from `query_memory`.
+  - A fact that changes keeps its history.
+
+**B. Write path: extraction and consolidation** (~1.5 weeks)
+- An extractor runs in the background after each answer (`after_answer`), using a local model by
+  default. From the turn it proposes items, entities, edges and attributes, each with an evidence
+  quote.
+- Candidates are canonicalized and resolved against existing entities.
+- What the model inferred goes to probation. What the user stated becomes active.
+- Contradictions are flagged with `contradicts` edges and sent to an inbox.
+- Gate: the turn shows "3 suggested memories". By default nothing becomes active without approval,
+  until extraction proves reliable.
+
+**C. Episodes, context card and reflection** (~1 week)
+- `before_compact` and a finished chat each produce an episode: a P2 thread summary linked to its
+  nodes and its entities.
+- The card gains a "last time in this project" line.
+- Reflection turns episodes into lessons and decisions, each with `because` edges and cited episodes.
+
+**D. Forgetting and governance** (~4 days)
+- Use reinforces items and time decays them. A sweep archives what has gone stale.
+- `forget` and deleting a chat cascade along evidence.
+- Export the store, and the graph as JSON-LD or Turtle.
+
+**E. Vectors and hybrid retrieval** (~4 days, optional)
+- Embeddings via the py-worker.
+- Results from FTS, graph expansion and vector search are fused with reciprocal rank fusion.
+
+**F. Observability and evaluation** (alongside every milestone)
+- A memory trace next to M21's retrieval trace.
+- `agent-memory.test.ts` regressions.
+- A LongMemEval-style set with graph questions (multi-hop, "as of", attribute filters). P2 is
+  weakest on multi-session reasoning and event ordering, so those categories get extra cases.
+
+## 5. Open decisions
+
+1. Should the graph live in SQLite tables (proposed: simple, local, transactional), or in a graph
+   database? FalkorDB is in ../FalkorDB.
+2. Should the relation vocabulary be free with a small seed list (proposed), or a fixed schema per
+   project?
+3. Should extraction (B) start in suggest-only mode (proposed)?

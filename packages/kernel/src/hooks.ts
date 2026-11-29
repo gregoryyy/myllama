@@ -9,11 +9,17 @@ import type { NameMap, PrivacyConv, PrivacyParts } from "@myllama/privacy/pseudo
 export interface ContextScope {
   projectId: string | null;
   conversationId: string | null;
+  /** this turn's user text (the draft in the meter), for features that pick what to add by it */
+  query?: string | null;
+  /** the meter's preview of the next send, not a send: nothing should count as read */
+  preview?: boolean;
 }
 
 /** What a feature adds to the prompt (the context service places each part where it belongs). */
 export interface ContextContribution {
   memory?: { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null;
+  /** chosen for this turn (agent memory): placed after the stable prefix, so prompt caching survives */
+  recalled?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
   /** document types a feature adds to the canvas, described for the model (appended to the canvas instructions) */
   canvasTypes?: string | null;
 }

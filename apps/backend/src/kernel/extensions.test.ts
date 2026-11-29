@@ -127,7 +127,7 @@ describe("extensions", () => {
     expect(bad).toEqual([]);
   });
 
-  it("are the six features M34 moved out and the notebook (M19)", () => {
-    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["apis", "memory", "notebook", "notes", "openai", "research", "stars", "voice"]);
+  it("are the six features M34 moved out, the notebook (M19), the OpenAI endpoint (M26) and agent memory", () => {
+    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["agent-memory", "apis", "memory", "notebook", "notes", "openai", "research", "stars", "voice"]);
   });
 });
