@@ -109,6 +109,7 @@ export function analyze(root = ROOT) {
     files: fileStats,
     cycles: cycles(names, imports),
     fan: fan(names, imports),
+    propagation: propagation(fileStats, imports),
     packages: packages(fileStats, functions, imports, exported),
   };
 }
@@ -229,6 +230,30 @@ function cycles(files, imports) {
   return out.sort((a, b) => a[0].localeCompare(b[0]));
 }
 
+/**
+ * Propagation cost: for each file, the share of the code's lines it depends on directly or through
+ * other files, averaged over all files. Weighted by lines so that splitting a file doesn't count the
+ * same code twice. `reach` is each file's dependency closure in lines.
+ */
+function propagation(fileStats, imports) {
+  const lines = new Map(fileStats.map((f) => [f.file, f.lines]));
+  const total = fileStats.reduce((n, f) => n + f.lines, 0);
+  const edges = graph([...lines.keys()], imports);
+  const reach = new Map();
+  for (const f of lines.keys()) {
+    const seen = new Set();
+    const stack = [f];
+    while (stack.length) for (const t of edges.get(stack.pop()) ?? []) if (!seen.has(t)) (seen.add(t), stack.push(t));
+    reach.set(f, [...seen].reduce((n, t) => n + lines.get(t), 0));
+  }
+  const values = [...reach.values()];
+  return {
+    cost: values.reduce((n, v) => n + v / total, 0) / values.length,
+    meanReachLines: Math.round(values.reduce((n, v) => n + v, 0) / values.length),
+    top: [...reach].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([file, r]) => ({ file, lines: r })),
+  };
+}
+
 /** How many files import each file (fan-in) and how many each imports (fan-out). */
 function fan(files, imports) {
   const edges = graph(files, imports);
@@ -266,6 +291,9 @@ export function report(m) {
   out.push("", "MOST IMPORTED (fan-in) / IMPORTING MOST (fan-out)");
   out.push(`  in:  ${[...m.fan].sort((a, b) => b.in - a.in).slice(0, 10).map((f) => `${short(f.file)} ${f.in}`).join(" · ")}`);
   out.push(`  out: ${[...m.fan].sort((a, b) => b.out - a.out).slice(0, 10).map((f) => `${short(f.file)} ${f.out}`).join(" · ")}`);
+  const pr = m.propagation;
+  out.push("", `PROPAGATION COST: ${(pr.cost * 100).toFixed(1)}% (a file depends on ${pr.meanReachLines} lines on average, directly or indirectly)`);
+  out.push(`  widest: ${pr.top.map((t) => `${short(t.file)} ${t.lines}`).join(" · ")}`);
   out.push("", "PACKAGES (files, lines, mean/max complexity, Ce uses, Ca used by, I instability, A abstractness, D distance)");
   for (const p of [...m.packages].sort((a, b) => b.lines - a.lines))
     out.push(`  ${p.name.padEnd(20)} ${String(p.files).padStart(4)} ${String(p.lines).padStart(6)}  cx ${p.meanComplexity.toFixed(2).padStart(5)}/${String(p.maxComplexity).padStart(2)}  Ce ${p.ce} Ca ${String(p.ca).padStart(2)}  I ${p.instability.toFixed(2)} A ${p.abstractness.toFixed(2)} D ${p.distance.toFixed(2)}`);

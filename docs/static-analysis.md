@@ -15,6 +15,7 @@ other tests and keeps the limits below.
 | Complexity | McCabe's cyclomatic complexity per function: 1, plus one for each `if`, ternary, loop, `catch`, `case` and `&&` / `\|\|` / `??`. Nested functions count on their own. Above about 20 a function gets hard to test; above 50 it's hard to change safely. |
 | Lines, nesting | Lines per function and file; the deepest nesting of `if`, loops, `switch` and `try` in a function. |
 | Fan-in / fan-out | How many files import a file, and how many it imports (relative and `@myllama/…` imports). |
+| **Propagation cost** | For each file, the share of all lines it depends on, directly or through other files, averaged over all files. Weighted by lines, so splitting a file doesn't count its code twice. Lower means a change reaches less code. |
 | Import cycles | Groups of files that import each other, directly or through others, across packages too. |
 | **Ce** (efferent coupling) | How many workspace packages a package uses. |
 | **Ca** (afferent coupling) | How many workspace packages use it. |
@@ -42,6 +43,8 @@ Package metrics are Robert C. Martin's; here they treat `apps/backend` and `apps
 | Functions nested 6 deep or more | 14 | 8 | 8 |
 | Functions over 200 lines | 9 | 7 | 7 |
 | **Import cycles** | **4** | 4 | **0** |
+| **Propagation cost** | 12.0% | 11.9% | **10.1%** |
+| Lines a file depends on, mean / widest | 4,527 / 21,360 | 4,528 / 21,725 | 3,854 / 21,822 |
 | Largest folder | `apps/server/src`, 61 files | the same | `apps/frontend/src/components/chat`, 26 files |
 | Files over 500 lines | 14 | 15 | 14 |
 | Largest file | `core/src/index.ts`, 1,496 lines | the same | `backend/src/context.ts`, 784 lines |
@@ -61,6 +64,18 @@ The two steps did different things:
   declared, acyclic dependencies; the frontend got feature folders; the largest files were split
   (`core/src/index.ts` 1,496 lines by domain, `db.ts` 1,007 → 644, `Settings.tsx` 982 → 102). The
   server app lost 45% of its lines to packages.
+
+**Why so much stays the same.** Matching functions by name, complexity and length, v0.4.4 → v0.4.5
+rewrote 31 functions and split off 117 new ones; v0.4.5 → v0.5.1 left all 4,579 unchanged while only
+32 of 197 files kept their path. Moving code can't change function metrics, so the complexity rows
+are flat for v0.5.x by construction. The measure of a restructure is coupling: propagation cost fell
+from 12.0% to 10.1%, and the average file depends on 15% fewer lines. Counted in files instead of
+lines it would rise (8.7% → 10.8%), because a split file is reached as several files; that is why
+the measure is weighted by lines.
+
+What the restructure didn't do is decouple much. The backend still depends on every server package,
+and the entry points (`backend/src/index.ts`, `features/index.ts`) reach about 21,800 lines, the same
+as before. Most of the gain is that dependencies are declared, acyclic and checked, not fewer.
 
 The intermediate state **v0.5.0** measured: 13 packages, 0 cycles, backend 43 top-level files /
 11,833 lines, 34 dependency edges, mean D 0.34.
