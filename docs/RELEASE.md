@@ -3,11 +3,84 @@
 One entry per tagged version, newest first. Each lists what's new, where the build departed from the
 plan in [ROAD.md](ROAD.md) and [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
 v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M24, v0.5.x =
-the package structure.
+the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5.
 
 Releases ending in `.0` start a line of work and carry a longer overview of it: what the line is
 for, how it was built, where it departed from the plan and what it taught. Patch releases list
 their own changes.
+
+---
+
+## v0.6.0 — Features as extension packages (M34)
+
+**Timestamp** 20261129 15:30 on Day 3
+
+### The v0.6 line
+
+v0.6 makes myllama extensible from inside: features become packages written against a versioned
+extension API, and the milestones of phase 1 (ROAD.md §5) are built on it. v0.6.0 moves six existing
+features out; M35 (the subscription providers as extensions), M14, M19, M25 and M26 follow as
+v0.6.1–v0.6.5.
+
+**Why now.** After v0.5 the code had packages but every feature was still wired into the app by hand:
+a list of features in the backend, and its tabs, buttons, pages and cards written into Settings, the
+composer, the chat and the sidebar. The next milestones each add a feature with UI (a notebook canvas,
+image generation, an endpoint for other apps), so they need a place to plug in, and the core needs a
+boundary it can keep stable.
+
+**The decisions** (GAPS.md G17, ARCH.md §2.1): first-party extensions as packages in `extensions/`,
+loaded at startup; a narrow context instead of the kernel's objects; routes under `/api/ext/<id>`;
+UI slots chosen from what the six features needed, not from a guess at what others might; extensions
+a user installs while myllama runs wait for the security review (M28), since code in the server runs
+with the user's rights.
+
+### v0.6.0 itself
+
+**New**
+- Voice, highlights and notes, memory, deep research, API tools and starred answers are packages in
+  `extensions/<name>`, each with a manifest, a server part, a browser part and its tests. They use
+  `@myllama/extension-api` and `@myllama/ui`, never the apps; a test checks.
+- `@myllama/extension-api` (API version 1): the manifest; the server context (`config`, `broadcast`,
+  `secrets`, `chats`, `db`, `projects`, `documents`, `worker`, `models`, `search`, `budgets`,
+  `privacy`, `provide`); the browser slots (Settings tabs, pages with a sidebar link, an app component,
+  a chat badge, a project section, and `useChat`, which adds composer items, a bar above the composer,
+  header actions, an overlay, buttons and a block per message, slash commands, request fields and its
+  own Stop).
+- `@myllama/ui`: icons, the settings kit, requests, live events, navigation and the app's file editor
+  (through `host`), shared by the app and the extensions.
+- The six features' endpoints moved under `/api/ext/<id>` (`/api/voice` → `/api/ext/voice`,
+  `/api/starred` → `/api/ext/stars`, `/api/annotations` → `/api/ext/notes/annotations`, …).
+- Turning a feature off (Settings → Services or `features.disabled`) works at once: its hooks, tools
+  and extension endpoints stop; its part of the page goes on the next reload. Turning one on that
+  didn't start needs a restart, and Services says so. Stars and deep research can now be turned off.
+- Services lists extensions with their description, and a broken one with its error; myllama starts
+  without it.
+
+**Deviations from the plan**
+- The tool contract stayed in `tools`; the API re-exports its types.
+- Extensions get the database but no migrations of their own yet. The tables the six used
+  (annotations, stars, research jobs) stay in the core's migrations, since existing databases have them.
+- The composer's Tools menu still lists API operations itself, asking the apis extension only while it
+  is on.
+
+**Insights**
+- Deep research was the most tangled: the chat knew about it in five places (two stream kinds, Stop,
+  the composer switch, the compare check, the card). Each became something generic (`follow(url)`, an
+  extension's own Stop, request fields, `provide("research")`), and none of them is research-specific
+  now.
+- Turning off while running cost two filters, because M20 already recorded which feature registered
+  each hook; tools got the same record.
+- Slots as a React hook (`useChat`) work because the list of extensions is fixed for the page's life:
+  each runs its hooks in the same order every render. Changing that list needs a reload.
+- Each extension's browser part is its own chunk in the build, loaded only when it's on.
+- Two sessions shared one checkout: a plain `git commit` in the other session took this milestone's
+  staged files into its own commit (`3bb8819`, "Docs: research notes on PDF extraction…"). Nothing was
+  lost, but the history carries M34 under that message; sessions in one checkout commit by path.
+- Verified on the test instance: all six load and run; starring and the Starred page, a highlight
+  painted after its live event, the Notes page and both exports, `/remember`, the Memory, Voice and
+  APIs tabs, a project's memory, and a research run started and stopped from the composer. Stars off:
+  its endpoint answered 404 at once, its button and page were gone after a reload, and it came back
+  without a restart. 311 tests pass.
 
 ---
 
