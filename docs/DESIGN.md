@@ -9,10 +9,10 @@ A local, single-user chat app that keeps the clean feel of the Ollama chat windo
 multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG) and explicit
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
-Status: implemented, revised 2026-11-29. Built: M1–M14, M18, M20–M24, M34 and M35 (ROAD.md §1), plus privacy
+Status: implemented, revised 2026-11-29. Built: M1–M14, M18, M19 (v1), M20–M24, M34 and M35 (ROAD.md §1), plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 later changes listed in ROAD.md §1, such as per-chat library, answer details and starred answers.
-Planned: M15–M17, M19 (ROAD.md §2), M25–M27 (ROAD.md §3) and M28–M33 (ROAD.md §4),
+Planned: M15–M17, M19 later steps (ROAD.md §2), M25–M27 (ROAD.md §3) and M28–M33 (ROAD.md §4),
 in the order of ROAD.md §5. For users: the
 [User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
@@ -930,7 +930,20 @@ and every change is a version.
 
 **Types:** markdown, code (any language, Shiki-highlighted), mermaid, HTML (previewed in a sandboxed
 iframe: `sandbox="allow-scripts"` without same-origin, strict CSP, no network by default), CSV
-(grid view), SVG.
+(grid view), SVG, and notebook (the notebook extension, M19).
+
+**Notebooks** (M19). A notebook is Markdown whose ```python fences are code cells, so models write
+and edit it like any document; the extension adds its description to the canvas instructions (the
+`context` hook's `canvasTypes`). The canvas shows it with a Run button per cell, **Run all** (in
+order, stopping at the first error) and **Restart**. Cells run with Pyodide (pinned version, loaded
+from cdn.jsdelivr.net at first use and cached by the browser) in a Web Worker inside a hidden iframe
+sandboxed without same-origin; its CSP allows the CDN and nothing else, so a cell can't reach
+myllama's API, other sites or the computer's files. The chat's attached files are read by the app
+and handed in at `/data/<name>`. Variables carry over between cells while the page is open. A cell
+shows its printed output, the value of its last expression (a DataFrame as a table of up to 200
+rows), its matplotlib figures (PNG) and errors with the cell's own lines. Outputs are saved per
+version (`notebook_outputs`, the extension's own table); a cell whose code is unchanged from another
+version shows that run, marked, until it runs again. Export gives the Markdown (`.md`).
 
 **Layout:**
 
@@ -988,7 +1001,9 @@ Versions link to chat nodes, so the canvas follows the conversation tree: when y
 branch, it shows the version that belongs to that branch (with a note if a newer version exists on
 another branch).
 
-*Not built:* `create_document` / `update_document` as tools (with a `baseVersion` check that returns
+*Not built:* the model seeing a notebook's outputs, library files or allowed URLs handed in to a
+notebook, a local copy of Pyodide (offline), the `run_python` tool and background scripts (ROAD.md
+M19, later); `create_document` / `update_document` as tools (with a `baseVersion` check that returns
 the current text), an "ask" value for `canvas.auto`.
 
 ### 7.3 Project documents

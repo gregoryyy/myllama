@@ -207,7 +207,8 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
   extensions that run when the page loads (`apps/frontend/src/extensions.ts`), before it renders, so the
   slots don't change while it runs. The slots: Settings tabs (placed after a named tab), pages with a
   sidebar link, a component mounted once for the app (live events), a badge next to a chat in the
-  sidebar, a section in a project's settings, and `useChat`, a hook called in every chat that returns
+  sidebar, a section in a project's settings, a view for a document type in the canvas
+  (`documentViews`, M19), and `useChat`, a hook called in every chat that returns
   what it adds there: composer items, something above the composer, header actions, an overlay over the
   messages, buttons and a block per message, slash commands, fields for the message being sent and its
   own Stop. Pieces of the app an extension uses but that stay in the app (the file editor) are provided
@@ -224,6 +225,7 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | memory | `context` and `offer_tools` hooks, `remember` tool | Settings → Memory, a project's memory, `/remember` |
 | notes | highlights, tags, Markdown export | highlighting in answers, the tags menu, the colour dot, the Notes page |
 | research | background jobs (`provide("research")`) | the Research switch, the run's card, following a run, Stop |
+| notebook | outputs per version (`notebook_outputs`), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view: cells run with Pyodide in a sandboxed iframe |
 | stars | starring answers | the star button, the Starred page |
 | voice | whisper.cpp, Kokoro (services) | dictation, Talk, read aloud, Settings → Voice |
 

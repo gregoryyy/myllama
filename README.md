@@ -34,7 +34,7 @@ The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SD
 
 ## What it does
 
-**Status: milestones M1–M14, M18, M20–M24, M34 and M35 in [ROAD.md](docs/ROAD.md) are built; M15–M17, M19 and M25–M33 are planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M14, M18, M19 (v1), M20–M24, M34 and M35 in [ROAD.md](docs/ROAD.md) are built; M15–M17, the rest of M19 and M25–M33 are planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -842,12 +842,12 @@ on the next reload. Turning one on that didn't start with myllama needs a restar
 
 ## Roadmap
 
-Built: M1–M14, M18, M20–M24, M34 and M35. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases,
+Built: M1–M14, M18, M19 (v1), M20–M24, M34 and M35. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases,
 each milestone released as its own version:
 
-1. **v0.6:** the extensions (M34), the subscription providers as extensions (M35) and clarifying
-   questions for deep research (M14), all built; a notebook canvas (M19), GGUF models from Hugging
-   Face with image and audio generation (M25), an OpenAI-compatible endpoint (M26).
+1. **v0.6:** the extensions (M34), the subscription providers as extensions (M35), clarifying
+   questions for deep research (M14) and a notebook canvas (M19, v1), all built; GGUF models from
+   Hugging Face with image and audio generation (M25), an OpenAI-compatible endpoint (M26).
 2. **v0.7, research and knowledge:** entities and relations with a graph view (M15), ontologies and
    Obsidian (M16), a research workspace of questions (M17), and a due-diligence template for a deal
    room as their test case (M27).
@@ -901,6 +901,10 @@ each milestone released as its own version:
   Anthropic and OpenAI dashboards yet, since no API key was used while building M6. Claude Code
   usage limits aren't shown (the SDK doesn't report them). Answers from before M6 have no context
   composition, so their growth chart shows a single "history" area.
+- Notebooks: Python runs in the browser with Pyodide, which is loaded from cdn.jsdelivr.net the first
+  time (no offline copy yet). The model doesn't see the outputs of the cells, and only the chat's
+  attached files are handed in (no library files or URLs). Python on this computer (`run_python`) and
+  background scripts aren't built.
 - Canvas: the model can't yet ask before creating a document (`canvas.auto` is `auto` or `off`), and
   an edit it can't apply is reported in the chat rather than retried automatically. The pop-out window shows new versions as they are saved,
   not the live stream.

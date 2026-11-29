@@ -106,6 +106,7 @@ export default defineWebExtension({
   App: undefined,        // mounted once for the app (live events)
   chatBadge: undefined,  // next to a chat's title in the sidebar
   projectSection: undefined,
+  documentViews: {},     // { [docType]: Component }: how the canvas shows a type it adds (M19)
   useChat: (p) => ({}),  // a hook called in every chat
 });
 ```
@@ -152,6 +153,7 @@ parts only** for now.
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks | Settings → Memory, a project's memory, `/remember` |
 | `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |
 | `research` | deep research | background jobs (`provide("research")`) | the Research switch, the run's card, Stop |
+| `notebook` | Python notebooks in the canvas (M19) | outputs per version (its own table), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view; cells run with Pyodide in a sandboxed iframe |
 | `stars` | starred answers | routes | the star button, the Starred page |
 | `voice` | dictation, read aloud, Talk | whisper.cpp and Kokoro services | dictation, Talk, Settings → Voice |
 

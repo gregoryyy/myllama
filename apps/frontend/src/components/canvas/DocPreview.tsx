@@ -53,6 +53,8 @@ export function DocPreview({ type, language, content, streaming }: { type: DocTy
   if (!content.trim()) return <div className="p-6 text-sm text-neutral-500">{streaming ? "Writing…" : "Empty document"}</div>;
   switch (type) {
     case "markdown":
+    // a notebook without its extension: its Markdown, with the cells as code blocks
+    case "notebook":
       return <Markdown text={content} streaming={streaming} className="answer" />;
     case "mermaid":
       return <Markdown text={`\`\`\`mermaid\n${content}\n\`\`\``} streaming={streaming} className="answer" />;

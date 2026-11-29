@@ -95,6 +95,18 @@ export interface ChatContribution {
   stop?: () => boolean;
 }
 
+/** What the canvas gives an extension's view of a document type (the notebook, M19). */
+export interface DocumentViewProps {
+  documentId: string;
+  /** the version shown (the current one, or one picked in the canvas) */
+  versionId: string | null;
+  content: string;
+  /** the model is writing it right now */
+  streaming: boolean;
+  /** the chat the document belongs to (its attachments), if any */
+  conversationId: string | null;
+}
+
 export interface WebExtension {
   /** tabs in Settings, placed after the tab with id `after` (else at the end) */
   settingsTabs?: Array<{ id: string; label: string; after?: string; wide?: boolean; Component: ComponentType }>;
@@ -109,6 +121,8 @@ export interface WebExtension {
   App?: ComponentType;
   /** next to a chat's title in the sidebar */
   chatBadge?: ComponentType<{ conversation: Conversation }>;
+  /** how the canvas shows a document type it adds ("notebook"), in place of the plain preview */
+  documentViews?: Record<string, ComponentType<DocumentViewProps>>;
   /** a section in a project's settings */
   projectSection?: ComponentType<{ projectId: string; path: string }>;
   /** what it adds to a chat (a React hook: it may use state and effects) */

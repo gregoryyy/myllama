@@ -1,7 +1,7 @@
 // The canvas (DESIGN.md §7.2): documents open next to the chat, as tabs. Preview · Edit · Split · Diff,
 // version history that follows the conversation's branch, save to project, export, selection actions.
 // Your edits autosave as versions (one per editing session); the model's edits arrive as new versions.
-import { estimateTokens, formatTokens, type DocumentVersionMeta, type DocumentView, type ProjectSummary } from "@myllama/core";
+import { estimateTokens, formatTokens, type CanvasDocument, type DocumentVersionMeta, type DocumentView, type ProjectSummary } from "@myllama/core";
 import { lineDiff, MarkdownEditor } from "@myllama/editor";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -9,6 +9,7 @@ import { api, ApiError } from "../../api.ts";
 import { modelLabel } from "../../util.ts";
 import { DocPreview } from "./DocPreview.tsx";
 import { IconChevronLeft, IconChevronRight, IconCopy, IconFolder } from "../ui/icons.tsx";
+import { documentView } from "../../extensions.ts";
 
 export type CanvasLayout = "side" | "overlay" | "window";
 type Mode = "preview" | "edit" | "split" | "diff";
@@ -212,7 +213,7 @@ function DocPane({
       <DiffView before={parentId ? (parentContent.data?.content ?? null) : ""} after={content} />
     ) : mode === "preview" || !editable ? (
       <div className="h-full overflow-auto p-5">
-        <DocPreview type={doc.type} language={doc.language} content={content} streaming={streamingHere} />
+        <Preview doc={doc} versionId={versionId} content={content} streaming={!!streamingHere} />
       </div>
     ) : doc.type === "markdown" ? (
       <MarkdownEditor className="h-full rounded-none border-0" value={content} onChange={edit} mode={mode === "split" ? "split" : "source"} outline={false} />
@@ -221,7 +222,7 @@ function DocPane({
         <MarkdownEditor className={`h-full rounded-none border-0 ${mode === "split" ? "w-1/2" : "w-full"}`} value={content} onChange={edit} outline={false} />
         {mode === "split" && (
           <div className="h-full w-1/2 overflow-auto border-l border-neutral-200 p-4 dark:border-neutral-800">
-            <DocPreview type={doc.type} language={doc.language} content={content} />
+            <Preview doc={doc} versionId={versionId} content={content} streaming={false} />
           </div>
         )}
       </div>
@@ -326,6 +327,16 @@ function DocPane({
         {body}
       </SelectionArea>
     </div>
+  );
+}
+
+/** A document shown by type: an extension's view for its type (a notebook, M19), else the plain preview. */
+function Preview({ doc, versionId, content, streaming }: { doc: CanvasDocument; versionId: string | null; content: string; streaming: boolean }) {
+  const View = documentView(doc.type);
+  return View ? (
+    <View documentId={doc.id} versionId={versionId} content={content} streaming={streaming} conversationId={doc.conversationId ?? null} />
+  ) : (
+    <DocPreview type={doc.type} language={doc.language} content={content} streaming={streaming} />
   );
 }
 
