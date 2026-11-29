@@ -12,7 +12,7 @@ import type { Providers } from "./providers.ts";
 import type { Uploads } from "./uploads.ts";
 import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "./usage.ts";
-import type { HookBus } from "./kernel/hooks.ts";
+import type { HookBus } from "@myllama/kernel/hooks";
 
 interface Ctx {
   store: Store;

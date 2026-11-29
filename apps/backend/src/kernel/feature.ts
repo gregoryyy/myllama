@@ -21,8 +21,8 @@ import type { Uploads } from "../uploads.ts";
 import type { Worker } from "../worker.ts";
 import type { Scratch } from "@myllama/retrieval/scratch";
 import type { Workflows } from "@myllama/agents/workflows";
-import type { HookBus, HookMap, HookName } from "./hooks.ts";
-import type { Service, ServiceRegistry } from "./services.ts";
+import type { HookBus, HookMap, HookName } from "@myllama/kernel/hooks";
+import type { Service, ServiceRegistry } from "@myllama/kernel/services";
 
 /** What the server shares with every feature. */
 export interface Kernel {

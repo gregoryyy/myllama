@@ -17,6 +17,7 @@
     "@myllama/agents": "workspace:*",
     "@myllama/common": "workspace:*",
     "@myllama/core": "workspace:*",
+    "@myllama/kernel": "workspace:*",
     "@myllama/privacy": "workspace:*",
     "@myllama/providers": "workspace:*",
     "@myllama/research": "workspace:*",

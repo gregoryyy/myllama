@@ -27,7 +27,7 @@ import type { Documents } from "./documents.ts";
 import type { ProjectDocs } from "./projectDocs.ts";
 import { costOf } from "./pricing.ts";
 import type { Skills } from "./skills.ts";
-import type { ContextContribution, ContextScope } from "./kernel/hooks.ts";
+import type { ContextContribution, ContextScope } from "@myllama/kernel/hooks";
 import { keptBlock } from "./compaction.ts";
 import { handlesBlock, HYBRID_INLINE } from "@myllama/tools/retrieval";
 import { DEFAULT_RETRIEVAL_BUDGET } from "./projects.ts";

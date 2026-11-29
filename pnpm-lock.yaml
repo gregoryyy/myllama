@@ -35,6 +35,9 @@ importers:
       '@myllama/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@myllama/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@myllama/privacy':
         specifier: workspace:*
         version: link:../../packages/privacy
@@ -205,6 +208,25 @@ importers:
       react:
         specifier: ^19.3.1
         version: 19.3.1
+
+  packages/kernel:
+    dependencies:
+      '@myllama/core':
+        specifier: workspace:*
+        version: link:../core
+      '@myllama/privacy':
+        specifier: workspace:*
+        version: link:../privacy
+      '@myllama/tools':
+        specifier: workspace:*
+        version: link:../tools
+      hono:
+        specifier: ^4.13.22
+        version: 4.13.22
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
 
   packages/markdown:
     dependencies:

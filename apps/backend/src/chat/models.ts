@@ -1,6 +1,6 @@
 // What a chat turn works with: the services it needs (ChatCtx) and the model it runs on.
 import { clampEffort, parseModelRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
-import type { HookBus } from "../kernel/hooks.ts";
+import type { HookBus } from "@myllama/kernel/hooks";
 import type { Scratch } from "@myllama/retrieval/scratch";
 import type { Workflows } from "@myllama/agents/workflows";
 import type { SearchSettings } from "@myllama/search";

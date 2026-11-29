@@ -4,7 +4,7 @@ import { mountAgentRoutes } from "../agentRoutes.ts";
 import { mountDocumentRoutes } from "../documentRoutes.ts";
 import { mountFileRoutes, watchHome } from "../files.ts";
 import type { Feature } from "../kernel/feature.ts";
-import type { Service } from "../kernel/services.ts";
+import type { Service } from "@myllama/kernel/services";
 import { mountOllamaRoutes } from "../ollamaRoutes.ts";
 import { mountProjectRoutes } from "../projectRoutes.ts";
 import type { Providers } from "../providers.ts";
