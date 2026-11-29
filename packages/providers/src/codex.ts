@@ -11,6 +11,7 @@
 // still the thread's latest turn; otherwise (retry, edit, branch, another model) the history goes as a
 // transcript into a new thread.
 import { execFile } from "node:child_process";
+import { StreamClock } from "./timing.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -190,8 +191,6 @@ export class CodexProvider implements Provider {
   }
 
   async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-    const started = performance.now();
-    let firstTokenAt: number | undefined;
     const agent = req.agent;
     const sameFolder = (req.resume?.cwd ?? null) === (agent?.cwd ?? null);
     const resumeId = typeof req.resume?.threadId === "string" && req.resume.model === req.model && sameFolder ? req.resume.threadId : undefined;
@@ -244,72 +243,28 @@ export class CodexProvider implements Provider {
       return { type: "local_image" as const, path };
     });
 
-    let threadId: string | undefined = resumeId;
-    let error: string | undefined;
-    let usage: { input: number; cached: number; output: number; reasoning: number } | undefined;
-    const emitted = new Map<string, number>();
-    /** Codex ran commands, tools or searches: several model calls, so usage is a sum */
-    let multi = false;
+    const turn = new CodexTurn(new StreamClock());
     const turnsBefore = typeof req.resume?.turns === "number" && resumeId ? req.resume.turns : 0;
 
-    const attempt = async function* (this: CodexProvider, resume: string | undefined): AsyncGenerator<ChatEvent, boolean> {
+    /** One try on a thread (resumed or new); false when a resumed thread failed before any output. */
+    const attempt = async function* (resume: string | undefined): AsyncGenerator<ChatEvent, boolean> {
       const text = resume ? (lastUser?.content ?? "") : transcriptPrompt(req.messages);
       const thread = resume ? codex.resumeThread(resume, threadOpts) : codex.startThread(threadOpts);
       const input = imageInputs.length ? [{ type: "text" as const, text }, ...imageInputs] : text;
-      let produced = false;
+      turn.begin(resume);
       try {
         const { events } = await thread.runStreamed(input, { signal });
-        for await (const ev of events as AsyncIterable<ThreadEvent>) {
-          if (ev.type === "thread.started") threadId = ev.thread_id;
-          else if (ev.type === "turn.completed")
-            usage = { input: ev.usage.input_tokens, cached: ev.usage.cached_input_tokens, output: ev.usage.output_tokens, reasoning: ev.usage.reasoning_output_tokens };
-          else if (ev.type === "turn.failed") error = ev.error.message;
-          else if (ev.type === "error") error = ev.message;
-          else if (ev.type === "item.started" || ev.type === "item.updated" || ev.type === "item.completed") {
-            const item = ev.item;
-            const done = ev.type === "item.completed";
-            if (item.type === "agent_message" || item.type === "reasoning") {
-              const seen = emitted.get(item.id) ?? 0;
-              const add = item.text.slice(seen);
-              if (add) {
-                // separate consecutive messages
-                const sep = item.type === "agent_message" && seen === 0 && [...emitted.keys()].some((k) => k !== item.id && k.startsWith("msg:")) ? "\n\n" : "";
-                emitted.set(item.id, item.text.length);
-                if (item.type === "agent_message") emitted.set(`msg:${item.id}`, 1);
-                firstTokenAt ??= performance.now();
-                produced = true;
-                yield item.type === "agent_message" ? { type: "text_delta", text: sep + add } : { type: "thinking_delta", text: add };
-              }
-            } else if (item.type === "web_search") {
-              multi = true;
-              if (ev.type === "item.started") yield { type: "search", status: "searching", query: item.query };
-            } else if (item.type === "error") {
-              /* non-fatal notices */
-            } else if (item.type === "mcp_tool_call" && item.server === HOST_SERVER) {
-              // myllama's own tool: the host shows and records the call
-              multi = true;
-            } else {
-              const rec = itemRecord(item, done);
-              if (rec) {
-                produced = true;
-                multi = true;
-                yield { type: "agent_tool", call: rec };
-              }
-            }
-          }
-        }
+        for await (const ev of events as AsyncIterable<ThreadEvent>) yield* turn.handle(ev);
       } catch (err) {
         if (signal.aborted) return true;
-        error = (err as Error).message;
+        turn.error = (err as Error).message;
       }
       // a thread that can't be resumed fails before any output: retry with the transcript
-      return !(resume && error && !produced);
-    }.bind(this);
+      return !(resume && turn.error && !turn.produced);
+    };
 
     let ok = false;
     for (const resume of resumeId ? [resumeId, undefined] : [undefined]) {
-      error = undefined;
-      threadId = resume;
       const gen = attempt(resume);
       let r = await gen.next();
       while (!r.done) {
@@ -322,28 +277,105 @@ export class CodexProvider implements Provider {
     if (imageDir) rmSync(imageDir, { recursive: true, force: true });
     await host?.close();
     if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
+    yield* turn.finish(req, ok && turn.threadId === resumeId ? turnsBefore : 0);
+  }
+}
 
-    const ended = performance.now();
-    if (usage) {
-      const genSec = firstTokenAt !== undefined ? (ended - firstTokenAt) / 1000 : 0;
+/**
+ * A Codex answer's thread events: messages and reasoning (sent as they grow), web searches, the agent's
+ * own commands and edits as rows, the thread id, errors and usage.
+ */
+class CodexTurn {
+  threadId: string | undefined;
+  error: string | undefined;
+  produced = false;
+  private usage: { input: number; cached: number; output: number; reasoning: number } | undefined;
+  /** item id → characters already sent; "msg:<id>" marks agent messages seen */
+  private readonly emitted = new Map<string, number>();
+  /** Codex ran commands, tools or searches: several model calls, so usage is a sum */
+  private multi = false;
+
+  constructor(private readonly clock: StreamClock) {}
+
+  begin(resume: string | undefined): void {
+    this.error = undefined;
+    this.threadId = resume;
+    this.produced = false;
+  }
+
+  *handle(ev: ThreadEvent): Generator<ChatEvent> {
+    switch (ev.type) {
+      case "thread.started":
+        this.threadId = ev.thread_id;
+        return;
+      case "turn.completed":
+        this.usage = { input: ev.usage.input_tokens, cached: ev.usage.cached_input_tokens, output: ev.usage.output_tokens, reasoning: ev.usage.reasoning_output_tokens };
+        return;
+      case "turn.failed":
+        this.error = ev.error.message;
+        return;
+      case "error":
+        this.error = ev.message;
+        return;
+      case "item.started":
+      case "item.updated":
+      case "item.completed":
+        return yield* this.item(ev.item, ev.type);
+      default:
+        return;
+    }
+  }
+
+  private *item(item: Extract<ThreadEvent, { type: "item.started" }>["item"], phase: "item.started" | "item.updated" | "item.completed"): Generator<ChatEvent> {
+    if (item.type === "agent_message" || item.type === "reasoning") return yield* this.text(item.id, item.type, item.text);
+    if (item.type === "error") return; // non-fatal notices
+    if (item.type === "web_search") {
+      this.multi = true;
+      if (phase === "item.started") yield { type: "search", status: "searching", query: item.query };
+      return;
+    }
+    // myllama's own tool: the host shows and records the call
+    if (item.type === "mcp_tool_call" && item.server === HOST_SERVER) {
+      this.multi = true;
+      return;
+    }
+    const rec = itemRecord(item, phase === "item.completed");
+    if (!rec) return;
+    this.multi = true;
+    this.produced = true;
+    yield { type: "agent_tool", call: rec };
+  }
+
+  /** The part of a message or reasoning item not sent yet; consecutive messages are separated. */
+  private *text(id: string, kind: "agent_message" | "reasoning", full: string): Generator<ChatEvent> {
+    const seen = this.emitted.get(id) ?? 0;
+    const add = full.slice(seen);
+    if (!add) return;
+    const sep = kind === "agent_message" && seen === 0 && [...this.emitted.keys()].some((k) => k !== id && k.startsWith("msg:")) ? "\n\n" : "";
+    this.emitted.set(id, full.length);
+    if (kind === "agent_message") this.emitted.set(`msg:${id}`, 1);
+    this.clock.mark();
+    this.produced = true;
+    yield kind === "agent_message" ? { type: "text_delta", text: sep + add } : { type: "thinking_delta", text: add };
+  }
+
+  *finish(req: ChatRequest, turnsBefore: number): Generator<ChatEvent> {
+    const u = this.usage;
+    if (u)
       yield {
         type: "usage",
         usage: {
-          inputTokens: usage.input,
-          outputTokens: usage.output,
-          reasoningTokens: usage.reasoning || undefined,
-          cacheReadTokens: usage.cached || undefined,
-          contextTokens: multi ? null : usage.input,
-          ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
-          durationMs: Math.round(ended - started),
-          outputTokensPerSec: genSec > 0.05 ? Math.round((usage.output / genSec) * 10) / 10 : undefined,
+          inputTokens: u.input,
+          outputTokens: u.output,
+          reasoningTokens: u.reasoning || undefined,
+          cacheReadTokens: u.cached || undefined,
+          contextTokens: this.multi ? null : u.input,
+          ...this.clock.stats(u.output),
         },
       };
-    }
-    const resumed = ok && threadId === resumeId;
-    if (threadId && !error)
-      yield { type: "provider_state", state: { threadId, model: req.model, turns: (resumed ? turnsBefore : 0) + 1, ...(agent ? { cwd: agent.cwd } : {}) } };
-    yield { type: "done", stopReason: error ? "error" : "end", ...(error ? { error: friendly(error) } : {}) };
+    if (this.threadId && !this.error)
+      yield { type: "provider_state", state: { threadId: this.threadId, model: req.model, turns: turnsBefore + 1, ...(req.agent ? { cwd: req.agent.cwd } : {}) } };
+    yield { type: "done", stopReason: this.error ? "error" : "end", ...(this.error ? { error: friendly(this.error) } : {}) };
   }
 }
 
