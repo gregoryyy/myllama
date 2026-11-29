@@ -11,7 +11,9 @@ their own changes.
 
 ---
 
-## Unreleased — myllama signs the browser in by itself
+## v0.6.6 — myllama signs the browser in by itself
+
+**Timestamp** 20261130 00:02 on Day 4
 
 **New**
 - **Starting myllama opens it in your default browser, already signed in** (`just dev`, `just start`).
@@ -21,6 +23,9 @@ their own changes.
 - **A browser that isn't signed in shows a Sign in button** instead of instructions: the server opens
   the sign-in link in the default browser, and the page follows once that signed it in. `just open`
   remains for a browser that isn't the default one.
+- **Also in this version: agent memory (M37), not released yet.** It was merged before this change,
+  so its extension (`extensions/agent-memory`, on by default) and the research notes in
+  `docs/research/` ship here already. Its own release notes come with a later version.
 
 **Deviations from the plan**
 - M26 asked people to open the link the server printed, or run `just open`. That was protection people
