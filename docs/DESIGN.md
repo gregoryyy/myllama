@@ -270,7 +270,9 @@ The composer shows one effort control; each adapter maps it.
 | Max | `"high"` / `true` | `xhigh` or `max` | `high` / `xhigh` if supported | `high` | highest supported | `max` |
 
 Levels the selected model does not support are greyed out (from `capabilities.effortLevels`).
-Ollama models that report `thinking` but not levels get a simple on/off switch.
+Ollama models that report `thinking` get a simple on/off switch, except gpt-oss (family `gptoss`, or
+`gpt-oss` in the name): Ollama takes `"low"`, `"medium"` or `"high"` for it and ignores `false`, so it
+offers Low, Medium and High, and Off or Max are sent as the nearest of those.
 
 ---
 

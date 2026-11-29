@@ -11,6 +11,24 @@ their own changes.
 
 ---
 
+## Unreleased — Effort levels for gpt-oss
+
+**New**
+- gpt-oss models in Ollama get the effort menu with Low, Medium and High instead of the Think switch,
+  and myllama sends Ollama the level (`think: "medium"`). A copy under another name keeps them (Ollama
+  reports the family), and so does a gpt-oss GGUF from Hugging Face. Other Ollama models keep the
+  switch.
+
+**Deviations from the plan**
+- None: DESIGN.md §3.6 already mapped the levels to Ollama's strings; only the provider still sent
+  `true` or `false` to every model.
+
+**Insights**
+- The provider has to recognize gpt-oss by name when a chat is sent and by family when models are
+  listed: a renamed copy only reveals its family in the model list.
+
+---
+
 ## v0.6.6 — myllama signs the browser in by itself
 
 **Timestamp** 20261130 00:02 on Day 4

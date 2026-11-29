@@ -52,12 +52,22 @@ export interface OllamaOptions {
 /** Ollama capability strings that mean the model can chat. */
 const CHAT_CAPS = new Set(["completion"]);
 
+/** Models whose `think` takes a level ("low" | "medium" | "high") instead of true/false: gpt-oss. */
+export function takesThinkLevels(name: string, family?: string): boolean {
+  return family === "gptoss" || /gpt-oss/i.test(name);
+}
+
+/** The level gpt-oss gets: it can't stop thinking, and High is its most. */
+const thinkLevel = (e: Effort): "low" | "medium" | "high" => (e === "off" || e === "low" ? "low" : e === "medium" ? "medium" : "high");
+
 export class OllamaProvider implements Provider {
   readonly id = "ollama";
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   /** context_length per model digest-less name; /api/show is slow-ish, so cache it */
   private readonly showCache = new Map<string, { modifiedAt: string; contextWindow?: number }>();
+  /** models found to take think levels (also by family, so a renamed copy of gpt-oss keeps them) */
+  private readonly levelled = new Set<string>();
 
   constructor(opts: OllamaOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
@@ -107,8 +117,11 @@ export class OllamaProvider implements Provider {
         const caps = new Set(m.capabilities ?? []);
         const contextWindow = await this.contextWindow(m.name, m.modified_at);
         const thinking = caps.has("thinking");
-        // Ollama's think flag is on/off for most models: a toggle, not levels (DESIGN.md §3.6)
-        const effortLevels: Effort[] = thinking ? ["off", "high"] : [];
+        // Ollama's think flag is on/off for most models: a toggle, not levels; gpt-oss takes a level
+        // and can't turn thinking off (DESIGN.md §3.6)
+        const levels = takesThinkLevels(m.name, m.details?.family);
+        if (levels) this.levelled.add(m.name);
+        const effortLevels: Effort[] = levels ? ["low", "medium", "high"] : thinking ? ["off", "high"] : [];
         return {
           ref: `ollama:${m.name}`,
           provider: this.id,
@@ -119,7 +132,7 @@ export class OllamaProvider implements Provider {
             chat: [...caps].some((c) => CHAT_CAPS.has(c)),
             vision: caps.has("vision"),
             tools: caps.has("tools"),
-            thinking,
+            thinking: thinking || levels,
             embedding: caps.has("embedding"),
             effortLevels,
           },
@@ -166,7 +179,7 @@ export class OllamaProvider implements Provider {
       res = await this.fetchImpl(`${this.baseUrl}/api/chat`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(chatBody(req)),
+        body: JSON.stringify(chatBody(req, this.levelled.has(req.model) || takesThinkLevels(req.model))),
         signal,
       });
     } catch (err) {
@@ -202,7 +215,7 @@ export class OllamaProvider implements Provider {
 }
 
 /** The /api/chat body: messages (tool calls, images, thinking), think, tools, keep-alive and options. */
-function chatBody(req: ChatRequest): Record<string, unknown> {
+function chatBody(req: ChatRequest, levels: boolean): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model: req.model,
     stream: true,
@@ -215,7 +228,7 @@ function chatBody(req: ChatRequest): Record<string, unknown> {
       ...(m.thinking ? { thinking: m.thinking } : {}),
     })),
   };
-  if (req.effort !== undefined) body.think = req.effort !== "off";
+  if (req.effort !== undefined) body.think = levels ? thinkLevel(req.effort) : req.effort !== "off";
   if (req.tools?.length && req.toolChoice !== "none") body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
   if (req.keepAlive) body.keep_alive = req.keepAlive;
   const options: Record<string, unknown> = {};

@@ -129,8 +129,9 @@ models always works.
 ### Thinking effort
 
 Models that think show a **Think** switch (on/off models such as most local ones) or an **effort**
-menu from Low to Max (Claude, OpenAI and Mistral reasoning models, Codex, Vibe). Levels a model
-doesn't support are greyed out. Thinking streams into a collapsible "Thoughts" block above the
+menu from Low to Max (Claude, OpenAI and Mistral reasoning models, Codex, Vibe, and gpt-oss in
+Ollama, which offers Low, Medium and High and can't stop thinking). Levels a model doesn't support
+are greyed out. Thinking streams into a collapsible "Thoughts" block above the
 answer.
 
 ---
