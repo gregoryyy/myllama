@@ -52,6 +52,8 @@ export interface PromptParts {
   memory?: { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null;
   /** documents to read by handle instead of whole (retrieval lazy or hybrid, M21) */
   handles?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
+  /** memory recalled for this turn (the `context` hook's `recalled`), after the stable prefix */
+  recalled?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
 }
 
 /** A document sent with this turn: open in the canvas, or @-mentioned from the project. */
@@ -252,6 +254,12 @@ export function summaryFor(path: MessageNode[], summaries: MessageNode[]): { sum
   return best;
 }
 
+/** The text of the last user message on a path (what the next turn is about, for the meter). */
+function lastUserText(path: MessageNode[]): string | null {
+  for (let i = path.length - 1; i >= 0; i--) if (path[i]!.role === "user") return nodeText(path[i]!) || null;
+  return null;
+}
+
 function preview(text: string, max = 60): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
@@ -310,6 +318,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
     );
   }
   if (a.sourcesBlock) add("sources", "Web sources", a.sourcesBlock);
+  if (a.prompts.recalled) add("memory", "Recalled memory", a.prompts.recalled.text, a.prompts.recalled.items);
 
   const messages: ChatMessage[] = [];
   // one system message: some local chat templates handle only a single leading system turn
@@ -586,7 +595,7 @@ export class ContextService {
     conv: (Pick<Conversation, "projectId" | "systemPrompt"> & { retrieval?: RetrievalMode | null }) | null,
     projectId: string | null | undefined,
     modelRef: string,
-    opts: { skillsByTool?: boolean } = {},
+    opts: { skillsByTool?: boolean; query?: string | null; preview?: boolean } = {},
   ): PromptParts {
     const cfg = this.deps.config();
     const pid = conv?.projectId ?? projectId ?? null;
@@ -610,7 +619,7 @@ export class ContextService {
       const block = handlesBlock(byHandle.map((d) => ({ id: `doc:${d.name}`, title: d.title, where: "project documents", tokens: estimateTokens(d.text) })));
       if (block) handles = { text: block, items: byHandle.map((d) => ({ label: d.title, tokens: estimateTokens(d.text), file: d.file })) };
     }
-    const contributed = this.deps.contribute?.({ projectId: pid, conversationId: (conv as { id?: string } | null)?.id ?? null });
+    const contributed = this.deps.contribute?.({ projectId: pid, conversationId: (conv as { id?: string } | null)?.id ?? null, query: opts.query ?? null, preview: opts.preview }) ?? {};
     return {
       global: this.deps.globalPrompt(),
       project,
@@ -620,6 +629,7 @@ export class ContextService {
       skills: this.deps.skills?.indexBlock(opts.skillsByTool ?? true, conv?.projectId ?? projectId) ?? null,
       handles,
       memory: contributed?.memory ?? null,
+      recalled: contributed?.recalled ?? null,
       chatSystem: conv?.systemPrompt ?? null,
     };
   }
@@ -728,6 +738,8 @@ export class ContextService {
       draftAttachments: args.draftAttachments,
       prompts: this.promptParts(conv ?? { projectId: args.projectId ?? null, systemPrompt: args.systemPrompt ?? null }, args.projectId, model.ref, {
         skillsByTool: this.skillsByTool(model.ref, model.capabilities.tools),
+        query: args.draft?.trim() || lastUserText(path),
+        preview: true,
       }),
       path,
       summary,

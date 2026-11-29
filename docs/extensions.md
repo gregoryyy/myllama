@@ -154,6 +154,7 @@ parts only** for now.
 | Extension | What it adds | Server | Browser |
 |---|---|---|---|
 | `apis` | OpenAPI tools (M18) | `extra_tools`, `tool_impl` hooks | Settings → APIs |
+| `agent-memory` | long-term memory as a graph (things, relations, typed values, facts, with history and sources), a budgeted "Recalled memory" card per turn; a `MemoryBackend` interface for other stores (docs/research/agent-memory.md) | its own tables, `context` hook (`recalled`), tools `memorize`, `recall`, `relate`, `set_attr`, `query_memory`, `forget` | the Memory graph page |
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks | Settings → Memory, a project's memory, `/remember` |
 | `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |
 | `research` | deep research | background jobs (`provide("research")`) | the Research switch, the run's card, Stop |

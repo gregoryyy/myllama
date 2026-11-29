@@ -1,10 +1,10 @@
 # Idea and purpose of myllama
 
-myllama has two ideas behind it: a product idea (the app itself) and a process idea (how it was built,
-and what that is meant to show). The [README](../README.md) states the goals in short; this page
+myllama has three ideas behind it: a product idea (the app itself), a research idea (what the app is
+used to find out) and a process idea (how it was built, and what that is meant to show). The [README](../README.md) states the goals in short; this page
 explains them.
 
-## The product
+## 1. The product
 
 myllama is a local chat app. It puts every model one person uses in one window: local models through
 Ollama, the Claude, ChatGPT/Codex and Mistral plans they already pay for (through Claude Code, the
@@ -30,7 +30,36 @@ than automatic and hidden:
 How the process runs day to day is in [SDLC.md](SDLC.md). The [user guide](user-guide.md) describes the app for its users; [DESIGN.md](DESIGN.md) describes how
 it is built.
 
-## The process
+## 2. The research
+
+myllama is also a research instrument for **small language models (SLMs)** run locally through
+Ollama. Experiments run through its API (the OpenAI-compatible endpoint and `/api`). Every request
+records its context, sources, cost and answer, which are the measurements an experiment needs. The
+aim is to close the gap between small and large models on factual questions by organizing what the
+small ones are given.
+
+### Q1. How reliable and predictable can SLMs be made?
+
+Measure how far memory organization reduces hallucination on factual queries, and estimate a
+confidence for each answer. Methods act at two points:
+- **A priori:** build the right memory context and expand it with retrieval.
+- **A posteriori:** check the answer against ground truth or primary sources.
+
+### Q2. Which memory and context structures give SLMs focused, precise instructions?
+
+Find the structures that keep a small model on task. This leads to methods that manage memory, and
+to retrieval that avoids the common flaws of plain RAG.
+
+### Q3. How can relation structures be built from the documents in scope?
+
+Build entities and relations from every document in scope, not only from memory. They are built ad
+hoc or steered by existing ontologies and knowledge graphs, and extended by annotation. They feed Q2
+as context and Q1 as ground truth.
+
+The roadmap for each question is in [ROAD.md](ROAD.md) §6. The notes and literature are in
+[research/](research/README.md).
+
+## 3. The process
 
 myllama is also an experiment in how software gets built. Its **general goal** is to find the most
 reliable way to build software that needs a minimum of human input for a maximum of control. The
@@ -40,7 +69,7 @@ runs today.
 
 Three goals serve that general goal.
 
-### 1. Kick the tires of vibe coding with Claude Code
+### 3.1 Kick the tires of vibe coding with Claude Code
 
 The first goal is to judge the quality of vibe coding with Claude Code's unofficial "2.0" approach,
 now that the capabilities of both the model and its harness seem to have improved a lot. myllama is
@@ -51,7 +80,7 @@ What is judged: whether the code holds up (tests, live checks, code metrics), wh
 coherent as features accumulate, how much human steering it takes, and where it breaks down. The
 release notes record what each cycle taught; the code metrics record the code's state over time.
 
-### 2. Compare it with the structured approach
+### 3.2 Compare it with the structured approach
 
 The second goal is to compare this with an earlier, more structured approach used in VS Code:
 
@@ -72,7 +101,7 @@ myllama has picked up parts of that structure along the way, where the vibe-codi
 them: [GAPS.md](GAPS.md) for design questions, [RELEASE.md](RELEASE.md) for deviations and insights,
 and [static-analysis.md](static-analysis.md) for the code's measurable state.
 
-### 3. Feed OrgFab Gist and Gate
+### 3.3 Feed OrgFab Gist and Gate
 
 The third goal is to serve as input to **OrgFab Gist and Gate**, which distill an AI-generated codebase
 and validate it against a representation of its requirements and constraints, or against its formal

@@ -73,10 +73,13 @@ ones before it. M13 and M18 are built. One piece runs through them: **finding en
 Today names are masked only when they're listed in `pseudonyms.yaml`; a local model can suggest
 names (`POST /api/pseudonyms/suggest`), but nothing finds them at send time.
 
-- **Detector:** a py-worker endpoint `POST /ner` running a GLiNER multilingual model on the CPU
-  (downloaded once; labels are free text, so person, organization, location and project-defined
-  labels such as "client" or "product" work without training). Without the worker, it falls back to
-  the local model (the existing suggest call), else masking stays list-only and the Mask menu says so.
+- **Detector:**
+  - A py-worker endpoint `POST /ner` running a GLiNER multilingual model on the CPU (downloaded
+    once).
+  - Labels are free text, so person, organization, location and project-defined labels such as
+    "client" or "product" work without training.
+  - Without the worker, it falls back to the local model (the existing suggest call), else masking
+    stays list-only and the Mask menu says so.
 - **When:** for chats with **Names** on and an online model, on new text only: the user message,
   extracted attachment text, tool results and pinned documents. Results are cached by text hash, so a
   long chat isn't scanned again.
@@ -98,23 +101,33 @@ answer, accept the suggestions or skip. The answers go into the plan prompt and 
 so a resumed job keeps them. `research.clarify: auto | off` in config.yaml; `auto` skips the step
 when the question is already specific (the model says so).
 
-*As built (2026-11-29).* In the research engine a new run with `clarify` makes one model call first
-(`clarifyPrompt`): JSON `{"specific": true}`, or 2–4 questions, each with a suggestion written as the
-answer itself ("Europe, 2020 to today"). Questions pause the run in a new status, `awaiting_answers`,
-with `clarify.questions` in its state; an unreadable or failed reply plans without asking. The card
-shows the questions with the suggestions filled in: **Start research** sends what's there (a cleared
-field leaves that question open), **Skip the questions** sends none. `POST /api/ext/research/:id/resume`
-takes `{answers}` or `{skip: true}`; the job stores the questions and answers in its input, so a
-resumed run doesn't ask again, and `answersNote` puts the answered ones into the plan prompt and the
-report prompt. A run that paused for answers still stops for plan review when `reviewPlan` is on.
-Asked only for new runs; the chat composer has no way to answer them (only the card).
-**Verified** on the test instance with a local model (flint:40b, DuckDuckGo): "Research electric
-cars." got four questions (scope, region and time, depth, purpose); with the region changed to
-"Portugal, from 2020 to today", both sub-questions of the plan were about passenger cars in Portugal
-since 2020, and the report said what it found for Portugal and where the sources only had global data.
-"Research heat pumps." skipped went straight to a general plan. The first wording made the model
-write suggestions as "Assume …", so the prompt now asks for the answer itself. 320 tests pass (four
-new for the engine, two for jobs: answered, skipped, with plan review).
+*As built (2026-11-29).*
+
+- **Clarify call:** in the research engine a new run with `clarify` makes one model call first
+  (`clarifyPrompt`).
+  - The reply is JSON `{"specific": true}`, or 2–4 questions, each with a suggestion written as the
+    answer itself ("Europe, 2020 to today").
+  - Questions pause the run in a new status, `awaiting_answers`, with `clarify.questions` in its
+    state.
+  - An unreadable or failed reply plans without asking.
+- **Card:** shows the questions with the suggestions filled in.
+  - **Start research** sends what's there (a cleared field leaves that question open).
+  - **Skip the questions** sends none.
+- **Resume:** `POST /api/ext/research/:id/resume` takes `{answers}` or `{skip: true}`.
+  - The job stores the questions and answers in its input, so a resumed run doesn't ask again.
+  - `answersNote` puts the answered ones into the plan prompt and the report prompt.
+  - A run that paused for answers still stops for plan review when `reviewPlan` is on.
+  - Asked only for new runs; the chat composer has no way to answer them (only the card).
+- **Tested:**
+  - **Verified** on the test instance with a local model (flint:40b, DuckDuckGo): "Research
+    electric cars." got four questions (scope, region and time, depth, purpose).
+  - With the region changed to "Portugal, from 2020 to today", both sub-questions of the plan were
+    about passenger cars in Portugal since 2020, and the report said what it found for Portugal and
+    where the sources only had global data.
+  - "Research heat pumps." skipped went straight to a general plan.
+  - The first wording made the model write suggestions as "Assume …", so the prompt now asks for
+    the answer itself.
+  - 320 tests pass (four new for the engine, two for jobs: answered, skipped, with plan review).
 
 ### M15 Semantic extraction and the knowledge graph
 
@@ -122,10 +135,13 @@ You pick the content (library files or folders, attachments, canvas documents, a
 optionally, reference ontologies or a term list; myllama extracts entities and relations, each tied
 to where it was found.
 
-- **Store** (SQLite, new migration): `kg_entities` (label, type, aliases, description, project),
-  `kg_relations` (source, predicate, target, confidence), `kg_mentions` (entity or relation → a
-  library chunk, upload, message or document version, with the character range), `kg_schemas`
-  (classes and predicates, imported or defined). Every fact keeps its sources, like library citations.
+- **Store** (SQLite, new migration):
+  - `kg_entities` (label, type, aliases, description, project).
+  - `kg_relations` (source, predicate, target, confidence).
+  - `kg_mentions` (entity or relation → a library chunk, upload, message or document version, with
+    the character range).
+  - `kg_schemas` (classes and predicates, imported or defined).
+  - Every fact keeps its sources, like library citations.
 - **Extraction:** M13's detector finds spans; a model pass (local by default, masked when online)
   types them and proposes relations, limited to the schema's classes and predicates when one is
   given. Runs as a background job like library indexing, with progress and a budget.
@@ -163,28 +179,42 @@ into the canvas from the answered tree. Clarifying questions (M14) apply per que
 
 ### M18 Hooks, hard rules and tools from APIs
 
-*As built (2026-11-28).* **Rules** are in `rules.yaml` (not `hooks.yaml`), a project's `rules.yaml`
-and a skill's folder `rules.yaml` (not front matter; read each time, active while the chat's path
-loaded the skill by `/skill` or `load_skill`). `rules.ts` parses and validates them (event × action,
-regexes, rewrite needs match and replace), `features/rules.ts` answers the hooks: `before_send` (in
-the reply's model call, before masking, so rules see real values; each rule shows once per answer;
-a block ends the answer with "Not sent: …"), `before_tool` (block → a denied call marked `blocked`,
-the model told not to retry another way; ask → approval even for `auto` tools, with the rule's
-message; rewrite → arguments), `after_tool` (block withholds, rewrite redacts), `after_answer` (notes,
-added before the answer is saved). Firings are `{type: "rule"}` parts shown as rows; the last 200 are
-in `GET /api/rules`. Commands run with `/bin/sh -c` in `~/.myllama`, the event as JSON on stdin,
-exit 2 = deny, stdout JSON = `{decision, message, arguments, text}`, other failures are reported and
-let the turn go on. The hook bus gained result-returning calls (`beforeSend`, `gate`, `afterTool`,
-`afterAnswer`) and `extra_tools` / `tool_impl` for tools that change while running. **APIs**:
-`apis.ts` reads OpenAPI 3 (JSON or YAML, local `$ref`s), one tool per operation (`api__<api>__<id>`,
-≤64 characters), parameters and JSON body as the tool's schema, auth none | bearer | header | query
-from `${keychain:api-<name>}`; GET/HEAD default to `auto`, others to `ask` (a tool's new
-`defaultPolicy`), config.yaml `tools:` overrides per operation. Specs from URLs are cached in
-`data/apis/`. Selected per chat as `api:<name>` in the Tools menu; agents get them as host tools.
-Tested live: a block rule stopped web_fetch twice when the model retried with another URL; an ask
-rule made the calculator wait for approval; before_send blocked a message with a password and a note
-made the model answer in German; Claude listed and added notes through a local API (adding asked
-first) and was blocked from deleting one by a rule.
+*As built (2026-11-28).*
+
+- **Rules:**
+  - Rules are in `rules.yaml` (not `hooks.yaml`), a project's `rules.yaml` and a skill's folder
+    `rules.yaml` (not front matter; read each time, active while the chat's path loaded the skill by
+    `/skill` or `load_skill`).
+  - `rules.ts` parses and validates them (event × action, regexes, rewrite needs match and replace).
+  - `features/rules.ts` answers the hooks:
+
+    | Hook | Behaviour |
+    |---|---|
+    | `before_send` | In the reply's model call, before masking, so rules see real values; each rule shows once per answer; a block ends the answer with "Not sent: …". |
+    | `before_tool` | Block → a denied call marked `blocked`, the model told not to retry another way; ask → approval even for `auto` tools, with the rule's message; rewrite → arguments. |
+    | `after_tool` | Block withholds, rewrite redacts. |
+    | `after_answer` | Notes, added before the answer is saved. |
+
+  - Firings are `{type: "rule"}` parts shown as rows; the last 200 are in `GET /api/rules`.
+  - Commands run with `/bin/sh -c` in `~/.myllama`, the event as JSON on stdin, exit 2 = deny, stdout
+    JSON = `{decision, message, arguments, text}`, other failures are reported and let the turn go
+    on.
+  - The hook bus gained result-returning calls (`beforeSend`, `gate`, `afterTool`, `afterAnswer`) and
+    `extra_tools` / `tool_impl` for tools that change while running.
+- **APIs:**
+  - `apis.ts` reads OpenAPI 3 (JSON or YAML, local `$ref`s), one tool per operation
+    (`api__<api>__<id>`, ≤64 characters), parameters and JSON body as the tool's schema, auth none |
+    bearer | header | query from `${keychain:api-<name>}`.
+  - GET/HEAD default to `auto`, others to `ask` (a tool's new `defaultPolicy`), config.yaml `tools:`
+    overrides per operation.
+  - Specs from URLs are cached in `data/apis/`.
+  - Selected per chat as `api:<name>` in the Tools menu; agents get them as host tools.
+- **Tested:** live.
+  - A block rule stopped web_fetch twice when the model retried with another URL.
+  - An ask rule made the calculator wait for approval.
+  - before_send blocked a message with a password and a note made the model answer in German.
+  - Claude listed and added notes through a local API (adding asked first) and was blocked from
+    deleting one by a rule.
 
 - **Hooks:** rules in `hooks.yaml` (or a skill's front matter, active while it's loaded, or a
   project's) on `before_send`, `before_tool`, `after_tool` and `after_answer`, matched by tool, skill,
@@ -205,32 +235,45 @@ first) and was blocked from deleting one by a rule.
   unless allowed, writes only to a scratch folder), so models can execute code during an answer; and
   scheduled background scripts, which need a job scheduler (also the base for scheduled automations).
 
-*As built (v1, 2026-11-29).* An extension, `extensions/notebook`, on a branch of its own
-(`m19-notebook`). A notebook is a Markdown document of type `notebook`: its ```python fences are the
-code cells, so models write and edit it with the canvas's `<document>` and `<edit>` tags; the
-extension describes the type through the `context` hook (`canvasTypes`, new), which the canvas
-instructions append. Two other additions to the core: the `notebook` document type, and the
-`documentViews` slot through which an extension shows a document type in the canvas (with Markdown
-as the fallback when the extension is off). **Running:** Pyodide 314.0.8 (Python 3.14) from
-cdn.jsdelivr.net, in a Web Worker in a hidden iframe sandboxed without same-origin; its CSP allows
-only the CDN. The app reads the chat's attached files and posts them in (`/data/<name>`); one kernel
-per notebook while the page is open, variables carried over, **Run all** stops at the first error,
-**Restart** starts afresh. A cell's printed output, its last value (DataFrames as tables, up to 200
-rows), its matplotlib figures as PNG and its errors (with the cell's own lines) are its output.
-**Outputs per version:** the extension's own table `notebook_outputs` (one row per version,
-`GET`/`PUT /api/ext/notebook/outputs/…`); outputs match cells by index and a hash of the code, and a
-cell whose code is unchanged shows another version's run, marked, until it runs again.
-**Deviations:** library files and allowed URLs aren't handed in yet, only the chat's attachments;
-the model doesn't see the outputs. **Verified** on the test instance: with a synthetic `sales.csv`
-attached, a local model (flint:40b) wrote a notebook of four cells reading `/data/sales.csv`. Run
-all loaded Pyodide and pandas (about 8 s) and showed the data and the totals per region as tables;
-the third cell failed with the model's own `KeyError: 'region'`, and Run all stopped there. The model
-then tried to call a tool named `edit` instead of writing the `<edit>` tag, so the fix was made by
-hand in the canvas: version 2 showed the unchanged cells' version-1 results marked, then ran
-completely (a 12-month table and the chart), while version 1 kept its error. A sandbox check
-notebook couldn't reach myllama's API (through the app or the server's port) or another website,
-saw only `sales.csv` in `/data` and no host folders. 14 new tests (cells, outputs, the server routes,
-the canvas instructions).
+*As built (v1, 2026-11-29).*
+
+- **Extension:** `extensions/notebook`, on a branch of its own (`m19-notebook`).
+  - A notebook is a Markdown document of type `notebook`: its ```python fences are the code cells,
+    so models write and edit it with the canvas's `<document>` and `<edit>` tags.
+  - The extension describes the type through the `context` hook (`canvasTypes`, new), which the
+    canvas instructions append.
+- **Core additions:**
+  - The `notebook` document type.
+  - The `documentViews` slot through which an extension shows a document type in the canvas (with
+    Markdown as the fallback when the extension is off).
+- **Running:**
+  - Pyodide 314.0.8 (Python 3.14) from cdn.jsdelivr.net, in a Web Worker in a hidden iframe
+    sandboxed without same-origin; its CSP allows only the CDN.
+  - The app reads the chat's attached files and posts them in (`/data/<name>`).
+  - One kernel per notebook while the page is open, variables carried over, **Run all** stops at the
+    first error, **Restart** starts afresh.
+  - A cell's printed output, its last value (DataFrames as tables, up to 200 rows), its matplotlib
+    figures as PNG and its errors (with the cell's own lines) are its output.
+- **Outputs per version:**
+  - The extension's own table `notebook_outputs` (one row per version,
+    `GET`/`PUT /api/ext/notebook/outputs/…`).
+  - Outputs match cells by index and a hash of the code, and a cell whose code is unchanged shows
+    another version's run, marked, until it runs again.
+- **Deviations:**
+  - Library files and allowed URLs aren't handed in yet, only the chat's attachments.
+  - The model doesn't see the outputs.
+- **Tested:**
+  - **Verified** on the test instance: with a synthetic `sales.csv` attached, a local model
+    (flint:40b) wrote a notebook of four cells reading `/data/sales.csv`.
+  - Run all loaded Pyodide and pandas (about 8 s) and showed the data and the totals per region as
+    tables; the third cell failed with the model's own `KeyError: 'region'`, and Run all stopped
+    there.
+  - The model then tried to call a tool named `edit` instead of writing the `<edit>` tag, so the fix
+    was made by hand in the canvas: version 2 showed the unchanged cells' version-1 results marked,
+    then ran completely (a 12-month table and the chart), while version 1 kept its error.
+  - A sandbox check notebook couldn't reach myllama's API (through the app or the server's port) or
+    another website, saw only `sales.csv` in `/data` and no host folders.
+  - 14 new tests (cells, outputs, the server routes, the canvas instructions).
 
 ---
 
@@ -253,22 +296,34 @@ anywhere. The order since 2026-11-29 is in §5.
 
 ### M20 Modular core
 
-*As built (2026-11-28).* `index.ts` now builds a kernel and loads 17 features from `features/`
-(settings, projects, canvas, stats, uploads, library, skills, mcp, memory, privacy, voice, stars,
-chat-search, ollama, research, agents, chat), each declaring `init`, `hooks`, `tools`, `services` and
-`routes`; optional ones (memory, privacy, voice, stars, chat-search) can be left out with
-`features.disabled`. On the hook bus: masking answers `privacy` / `privacy_parts` (the chat, the
-context view, compaction, citation checks and research get their name map from it); memory adds to
-`context` and `offer_tools` and registers `remember`; the library registers `library_search`.
-Built-in tools can be registered by features (`registerTool`) and say themselves whether they run
-locally (`local`, which replaced the `LOCAL_TOOLS` list) and why they're unavailable. The chat calls
-`before_tool` (a block becomes a denied call the model is told about), `after_tool`, `after_answer`
-and `before_compact`; nothing subscribes to these yet (M18 will). Services: the Python worker and MCP
-(managed, restartable), whisper.cpp (command), Ollama, Claude Code, Codex and Vibe (external), shown
-in Settings → Services with the features list. Found on the way: a restarted worker's old process
-could null the new one when it exited (and leave orphans); fixed. Not done yet, still planned: each
-feature's config.yaml section and migrations living with it (the schema and migrations stay in
-`config.ts` and `db.ts`), the library's search-first step on a hook, and UI slots in the web app.
+*As built (2026-11-28).*
+
+- **Kernel:**
+  - `index.ts` now builds a kernel and loads 17 features from `features/` (settings, projects,
+    canvas, stats, uploads, library, skills, mcp, memory, privacy, voice, stars, chat-search,
+    ollama, research, agents, chat), each declaring `init`, `hooks`, `tools`, `services` and
+    `routes`.
+  - Optional ones (memory, privacy, voice, stars, chat-search) can be left out with
+    `features.disabled`.
+- **Hook bus:**
+  - Masking answers `privacy` / `privacy_parts` (the chat, the context view, compaction, citation
+    checks and research get their name map from it).
+  - Memory adds to `context` and `offer_tools` and registers `remember`.
+  - The library registers `library_search`.
+  - The chat calls `before_tool` (a block becomes a denied call the model is told about),
+    `after_tool`, `after_answer` and `before_compact`; nothing subscribes to these yet (M18 will).
+- **Tools:** built-in tools can be registered by features (`registerTool`) and say themselves
+  whether they run locally (`local`, which replaced the `LOCAL_TOOLS` list) and why they're
+  unavailable.
+- **Services:** the Python worker and MCP (managed, restartable), whisper.cpp (command), Ollama,
+  Claude Code, Codex and Vibe (external), shown in Settings → Services with the features list.
+- **Found on the way:** a restarted worker's old process could null the new one when it exited (and
+  leave orphans); fixed.
+- **Not built:** (not done yet, still planned)
+  - Each feature's config.yaml section and migrations living with it (the schema and migrations stay
+    in `config.ts` and `db.ts`).
+  - The library's search-first step on a hook.
+  - UI slots in the web app.
 
 Moves code without changing behaviour, feature by feature, each step with the full test suite.
 Order: the hook bus and `Feature` contract; then memory, voice, stars and search (small, self-contained);
@@ -281,38 +336,57 @@ UI lives with it.
 
 ### M21 Context engine
 
-*As built (2026-11-28).* **Kept:** `keptFrom()` collects `rule:` lines of user messages (also
-`regel:`, `règle:`, `regla:`) and messages marked Keep (`nodes.kept`, migration v21, `PUT
-/api/nodes/:id/keep`) from the summarized part, after what earlier summaries kept, into
-`CompactionInfo.kept`; the summary segment ends with a "Kept word for word" block. **Summary
-preferences:** `project.yaml summary: {keep, maxWords, model}` go into the summarizer's prompt; the
-model takes precedence over `compaction.model`. **Retrieval:** `conversations.retrieval` (v21), else
-`project.yaml retrieval: {mode, budget}`; eager is the default and changes nothing. In lazy and hybrid
-the pinned project documents not sent whole and big attachments (`handleOver`: 0 or 2,000 tokens)
-become handles, listed in a "Documents you can read from" segment (`handles`) or as attachment stubs.
-`retrieval.ts` has the outline (markdown headings, page ranges from `<!-- page N -->` markers),
-`findSection` (§n = outline position; a bare number or "Section n" = a heading numbered so), and the
-tools `list_documents`, `outline`, `read_section`, `read_pages`; a `DocSource` per turn joins library
-files (`Library.docList()` with token sums; only when the chat uses the library), project documents,
-attachments and the scratch store. Reads and library passages count against the turn's budget
-(`ToolResult.pulled` → `ToolCallRecord.pulled`, `ReplyParams.retrieval`); reads past it are refused
-with a message. **Scratch:** table `scratch` + `scratch_fts` (v22); `web_fetch` keeps pages there in
-lazy/hybrid and returns the first 3,000 characters with a handle; `save_note`, `search_scratch`.
-**Trace:** `RetrievalTrace.tsx`, a vertical graph from the tool rows. **Sub-chats:** `delegate`
-(`chat/subchat.ts`) runs up to six rounds on the same masked model call with the tools whose policy
-is `auto` among the reading and search tools, an empty context, its own budget; only the text comes
-back, its steps in the row's summary; not offered to agent providers. Tested: three compactions kept
-a `rule:` and Claude followed it afterwards; a 504-file library (a generated deal room) answered with
-4 searches (≈19k of a 20k budget) and found all six change-of-control clauses correctly; a local
-model (Qwen 3.8) delegated reading two sections and reported correctly (which showed "section 4"
-meant the heading, now handled). Not built: embeddings for scratch search (keyword only), a
-"Documents" choice for a chat before its first message, the "find the best" idea (GAPS.md).
+*As built (2026-11-28).*
+
+- **Kept:**
+  - `keptFrom()` collects `rule:` lines of user messages (also `regel:`, `règle:`, `regla:`) and
+    messages marked Keep (`nodes.kept`, migration v21, `PUT /api/nodes/:id/keep`) from the
+    summarized part, after what earlier summaries kept, into `CompactionInfo.kept`.
+  - The summary segment ends with a "Kept word for word" block.
+- **Summary preferences:**
+  - `project.yaml summary: {keep, maxWords, model}` go into the summarizer's prompt.
+  - The model takes precedence over `compaction.model`.
+- **Retrieval:**
+  - `conversations.retrieval` (v21), else `project.yaml retrieval: {mode, budget}`; eager is the
+    default and changes nothing.
+  - In lazy and hybrid the pinned project documents not sent whole and big attachments (`handleOver`:
+    0 or 2,000 tokens) become handles, listed in a "Documents you can read from" segment (`handles`)
+    or as attachment stubs.
+  - `retrieval.ts` has the outline (markdown headings, page ranges from `<!-- page N -->` markers),
+    `findSection` (§n = outline position; a bare number or "Section n" = a heading numbered so), and
+    the tools `list_documents`, `outline`, `read_section`, `read_pages`.
+  - A `DocSource` per turn joins library files (`Library.docList()` with token sums; only when the
+    chat uses the library), project documents, attachments and the scratch store.
+  - Reads and library passages count against the turn's budget (`ToolResult.pulled` →
+    `ToolCallRecord.pulled`, `ReplyParams.retrieval`); reads past it are refused with a message.
+- **Scratch:**
+  - Table `scratch` + `scratch_fts` (v22).
+  - `web_fetch` keeps pages there in lazy/hybrid and returns the first 3,000 characters with a
+    handle.
+  - Tools `save_note`, `search_scratch`.
+- **Trace:** `RetrievalTrace.tsx`, a vertical graph from the tool rows.
+- **Sub-chats:** `delegate` (`chat/subchat.ts`).
+  - Runs up to six rounds on the same masked model call with the tools whose policy is `auto` among
+    the reading and search tools, an empty context, its own budget.
+  - Only the text comes back, its steps in the row's summary.
+  - Not offered to agent providers.
+- **Tested:**
+  - Three compactions kept a `rule:` and Claude followed it afterwards.
+  - A 504-file library (a generated deal room) answered with 4 searches (≈19k of a 20k budget) and
+    found all six change-of-control clauses correctly.
+  - A local model (Qwen 3.8) delegated reading two sections and reported correctly (which showed
+    "section 4" meant the heading, now handled).
+- **Not built:**
+  - Embeddings for scratch search (keyword only).
+  - A "Documents" choice for a chat before its first message.
+  - The "find the best" idea (GAPS.md).
 
 The context window becomes a **view** on a larger store, filled by policy instead of all at once.
 
-- **Kept rules.** Lines marked as rules (in AGENTS.md, a project prompt or a chat: `rule:` or a
-  pinned message) are never summarized away: compaction keeps them word for word, whatever their age,
-  overriding the keep-recent rule.
+- **Kept rules.**
+  - Lines marked as rules (in AGENTS.md, a project prompt or a chat: `rule:` or a pinned message)
+    are never summarized away.
+  - Compaction keeps them word for word, whatever their age, overriding the keep-recent rule.
 - **Summary preferences.** Per project: what a summary must keep (decisions, numbers, open
   questions, names), how long it may be, and which model writes it.
 - **On-demand retrieval.** Instead of pinning whole documents, the model gets handles: a file tree,
@@ -330,35 +404,54 @@ The context window becomes a **view** on a larger store, filled by policy instea
 
 ### M22 Agent workspace and orchestration
 
-*As built (2026-11-28).* **Workspace tools** (`workspace.ts`): agent mode for any model that calls
-tools and runs myllama's loop: `list_files`, `read_file`, `search_files` (JS walk, skips .git,
-node_modules…), `write_file`, `edit_file` (unique match, diff in the result) and `run_command` (`sh -c`,
-120 s default, 600 max); writes and commands default to `ask` (`BuiltIn.defaultPolicy`); paths are
-resolved through links and the nearest existing parent and must stay in the folder; 40 rounds
-(`AGENT_MAX_ROUNDS`). **Guardrails** (`guardrails.ts`, config.yaml `guardrails`): `checkCall` for the
-folder (+ `folders`), commands (built-in deny list, `deny`/`allow` globs, absolute paths, `~` and
-`cd ..` outside the folder; programs under /usr, /bin, /opt/homebrew and temp folders are allowed),
-hosts (`web_fetch`, Claude's WebFetch); on the hook bus (`before_tool`) for myllama's tools and
-through `AgentRequest.guard` → Claude Code's PreToolUse hook (deny with a reason) for its own; a
-block is a "Guardrail" rule row. `overBudget` (tokens, minutes, dollars via pricing) ends an answer
-with a last turn to wrap up. Codex and Vibe have no per-call hook. **Sub-agents:** `delegate_each`
-(`chat/subchat.ts`, `pool` of 3) over items, results kept as a scratch item. **Workflows**
-(`workflows.ts`, `ReplyTurn.runWorkflow`): YAML in `workflows/` (a project's first), inputs with
-defaults, steps `tool`+`args` or `prompt` (+`tools`, `model`), `each:` over `{{steps.x.lines}}` or a
-list, templates `{{inputs.x}}`, `{{steps.x.output}}`, `{{item}}`; prompt steps are helpers at
-temperature 0; every step a row, the last output the answer, `ReplyParams.workflow` the trace;
-`/workflow name k=v`, suggested in the composer; `GET /api/workflows`. **Goals:** `/goal [--tokens
-N] [--minutes M] [--usd D] …` adds a note to keep working until done and report "Goal reached." /
-"Goal not reached.", 40 rounds, the goal's budget over the guardrails'; the prefix is stripped from
-what the model reads. **Workspace pane** (`WorkspacePane.tsx`, header **Files**): file tree and
-viewer, the agent's commands (from the chat's rows, after each answer), and your own commands
-(`POST /api/conversations/:id/workspace/run`, non-interactive, 120 s; no PTY, so no interactive
-programs). Tested: a guardrail stopped Claude's `ls ~/Documents` (Claude then said so and ran `ls`
-in the folder); Qwen 3.8 listed 50 files and summarized each through `delegate_each` in 218 s, then
-named the highest fee correctly; a workflow ran the same three steps twice with the same trace and the
-right largest fee; a `/goal` produced a correct, sorted summary file in 53 s. Not built: a real
-terminal (PTY), live updates of the agent's commands in the pane while it streams, guardrails inside
-Codex and Vibe beyond their sandboxes.
+*As built (2026-11-28).*
+
+- **Workspace tools** (`workspace.ts`): agent mode for any model that calls tools and runs
+  myllama's loop.
+  - Tools: `list_files`, `read_file`, `search_files` (JS walk, skips .git, node_modules…),
+    `write_file`, `edit_file` (unique match, diff in the result) and `run_command` (`sh -c`, 120 s
+    default, 600 max).
+  - Writes and commands default to `ask` (`BuiltIn.defaultPolicy`).
+  - Paths are resolved through links and the nearest existing parent and must stay in the folder.
+  - 40 rounds (`AGENT_MAX_ROUNDS`).
+- **Guardrails** (`guardrails.ts`, config.yaml `guardrails`): `checkCall` for:
+  - the folder (+ `folders`);
+  - commands (built-in deny list, `deny`/`allow` globs, absolute paths, `~` and `cd ..` outside the
+    folder; programs under /usr, /bin, /opt/homebrew and temp folders are allowed);
+  - hosts (`web_fetch`, Claude's WebFetch).
+  - It runs on the hook bus (`before_tool`) for myllama's tools and through `AgentRequest.guard` →
+    Claude Code's PreToolUse hook (deny with a reason) for its own.
+  - A block is a "Guardrail" rule row.
+  - `overBudget` (tokens, minutes, dollars via pricing) ends an answer with a last turn to wrap up.
+  - Codex and Vibe have no per-call hook.
+- **Sub-agents:** `delegate_each` (`chat/subchat.ts`, `pool` of 3) over items, results kept as a
+  scratch item.
+- **Workflows** (`workflows.ts`, `ReplyTurn.runWorkflow`):
+  - YAML in `workflows/` (a project's first), inputs with defaults, steps `tool`+`args` or `prompt`
+    (+`tools`, `model`), `each:` over `{{steps.x.lines}}` or a list, templates `{{inputs.x}}`,
+    `{{steps.x.output}}`, `{{item}}`.
+  - Prompt steps are helpers at temperature 0.
+  - Every step a row, the last output the answer, `ReplyParams.workflow` the trace.
+  - `/workflow name k=v`, suggested in the composer; `GET /api/workflows`.
+- **Goals:** `/goal [--tokens N] [--minutes M] [--usd D] …`.
+  - Adds a note to keep working until done and report "Goal reached." / "Goal not reached.", 40
+    rounds, the goal's budget over the guardrails'.
+  - The prefix is stripped from what the model reads.
+- **Workspace pane** (`WorkspacePane.tsx`, header **Files**):
+  - File tree and viewer.
+  - The agent's commands (from the chat's rows, after each answer).
+  - Your own commands (`POST /api/conversations/:id/workspace/run`, non-interactive, 120 s; no PTY,
+    so no interactive programs).
+- **Tested:**
+  - A guardrail stopped Claude's `ls ~/Documents` (Claude then said so and ran `ls` in the folder).
+  - Qwen 3.8 listed 50 files and summarized each through `delegate_each` in 218 s, then named the
+    highest fee correctly.
+  - A workflow ran the same three steps twice with the same trace and the right largest fee.
+  - A `/goal` produced a correct, sorted summary file in 53 s.
+- **Not built:**
+  - A real terminal (PTY).
+  - Live updates of the agent's commands in the pane while it streams.
+  - Guardrails inside Codex and Vibe beyond their sandboxes.
 
 - **Workspace:** a file tree of the agent's folder and a terminal pane beside the chat (the user's
   shell in that folder, and the agent's commands as they run).
@@ -377,19 +470,30 @@ Codex and Vibe beyond their sandboxes.
 Select text in a message to highlight it and add a note; tag chats and give them a colour. Notes and
 tags are searchable (FTS, DESIGN.md §4.5), listed on a Notes page per tag, and exportable with the chat.
 
-*As built (2026-11-29).* A highlight (`annotations`, migration v23) is stored as its **quote and which
-occurrence** of it in the message's text, not as DOM offsets, so it survives re-rendering and a
-different theme; it is painted with the **CSS Custom Highlight API** (`::highlight(ml-green)` …),
-which leaves React's DOM alone, and repainted when the messages change. Selecting text in an answer
-or your own message (snapped to whole words) shows five colours and *Note…*; clicking a highlight
-opens its note, tags and colour, or removes it. Tags are lower case, without `#`, words joined by `-`.
-Notes are indexed in `annotations_fts` (quote, note, tags), and chat search returns them as **Note**
-hits; a chat's own tags are matched too. Chats get tags and a colour in the header (a dot in the
-sidebar, with the note count). The **Notes** page groups highlights by tag (a highlight with two tags
-shows under both), `/notes?tag=x` lists one tag with the chats tagged with it, and both export as
-Markdown. *Export with notes* writes the chat's active path with each message's highlights after it.
-Verified on the test instance: a highlight made by mouse, with a note and tags, was found by search
-("board memo"), listed under #todo, and exported with the chat (`notes.test.ts` covers the same).
+*As built (2026-11-29).*
+
+- **Storage:**
+  - A highlight (`annotations`, migration v23) is stored as its **quote and which occurrence** of it
+    in the message's text, not as DOM offsets, so it survives re-rendering and a different theme.
+  - It is painted with the **CSS Custom Highlight API** (`::highlight(ml-green)` …), which leaves
+    React's DOM alone, and repainted when the messages change.
+- **Making a highlight:**
+  - Selecting text in an answer or your own message (snapped to whole words) shows five colours and
+    *Note…*.
+  - Clicking a highlight opens its note, tags and colour, or removes it.
+  - Tags are lower case, without `#`, words joined by `-`.
+- **Search:**
+  - Notes are indexed in `annotations_fts` (quote, note, tags), and chat search returns them as
+    **Note** hits; a chat's own tags are matched too.
+  - Chats get tags and a colour in the header (a dot in the sidebar, with the note count).
+- **Notes page:**
+  - Groups highlights by tag (a highlight with two tags shows under both).
+  - `/notes?tag=x` lists one tag with the chats tagged with it, and both export as Markdown.
+  - *Export with notes* writes the chat's active path with each message's highlights after it.
+- **Tested:**
+  - Verified on the test instance: a highlight made by mouse, with a note and tags, was found by
+    search ("board memo"), listed under #todo, and exported with the chat (`notes.test.ts` covers
+    the same).
 
 ### M24 Conversation mode
 
@@ -398,32 +502,46 @@ you stop; answers read sentence by sentence while they stream; speaking while it
 queues (as ⌘↵ and Enter do); a clear listening / thinking / speaking state. Better local voices
 (Kokoro in the worker) as a choice next to the system voices.
 
-*As built (2026-11-29).* **Listening** (`listen.ts`): the microphone (echo cancellation, noise
-suppression on) feeds an AudioWorklet; `SpeechDetector` compares each 21 ms frame's loudness with a
-noise floor it keeps learning (a steady noise with no pause for 30 s becomes the floor). A turn
-starts with 90 ms of sound within 135 ms, ends after 900 ms of quiet, and is dropped under 350 ms; it
-is sent as 16 kHz WAV with 600 ms from before the start. Silero runs in whisper-cli (`--vad`, when a
-`ggml-silero-*.bin` is next to the Whisper model) rather than in the browser, so no model is
-downloaded into the page. **Reading** (`speech.ts`): a `Reader` takes the answer as it grows, splits
-`speakable()` text into sentences (a full stop ends one only before a space), and reads all but the
-last until the answer is final; it picks the voice once from the first 80 characters. Kokoro
-(`kokoro-onnx` in the worker's `tts` extra, model files in `~/.cache/kokoro`) makes each sentence as
-WAV while the one before plays (about 6× real time here); it is used for the automatic voice where it
-speaks the language. **The loop** (`useConversation`): listening → hearing → transcribing →
-thinking → speaking → listening. Turns go out with `spoken: true`, which drops the canvas
-instructions and adds a *Conversation mode* section to the system prompt (plain spoken sentences,
-answer first, short unless asked); as a separate message after the question it made models answer
-the note instead. While an answer is read, detection is stricter: it learns the speaker's level in
-the first 600 ms and then needs 8 dB more, 240 ms of sound within 360 ms (speech dips between
-syllables), and a transcript mostly made of words just read counts as echo. Talking over a running
-answer steers it (`POST /nodes/:id/steer`); reading holds until the answer's steering mark appears,
-then goes on from there, so the rest of the old answer isn't read. Over an answer that is only being
-read, it stops and sends. "Stop" stops reading. A short answer can arrive whole as it finishes, so
-the end of an answer is read from the saved node. **Verified** on the test instance with recorded
-speech (macOS `say`) fed in as the microphone: five turns with Sonnet 5.5 and no keyboard. A spoken
-"Make the keeper a cat instead." steered the story mid-answer, the next answer knew the keeper was
-a grey tomcat, and all 21 sentences were read with Kokoro. Not verified: a live microphone with
-speakers in the room (echo).
+*As built (2026-11-29).*
+
+- **Listening** (`listen.ts`):
+  - The microphone (echo cancellation, noise suppression on) feeds an AudioWorklet.
+  - `SpeechDetector` compares each 21 ms frame's loudness with a noise floor it keeps learning (a
+    steady noise with no pause for 30 s becomes the floor).
+  - A turn starts with 90 ms of sound within 135 ms, ends after 900 ms of quiet, and is dropped
+    under 350 ms.
+  - It is sent as 16 kHz WAV with 600 ms from before the start.
+  - Silero runs in whisper-cli (`--vad`, when a `ggml-silero-*.bin` is next to the Whisper model)
+    rather than in the browser, so no model is downloaded into the page.
+- **Reading** (`speech.ts`):
+  - A `Reader` takes the answer as it grows, splits `speakable()` text into sentences (a full stop
+    ends one only before a space), and reads all but the last until the answer is final.
+  - It picks the voice once from the first 80 characters.
+  - Kokoro (`kokoro-onnx` in the worker's `tts` extra, model files in `~/.cache/kokoro`) makes each
+    sentence as WAV while the one before plays (about 6× real time here); it is used for the
+    automatic voice where it speaks the language.
+- **The loop** (`useConversation`): listening → hearing → transcribing → thinking → speaking →
+  listening.
+  - Turns go out with `spoken: true`, which drops the canvas instructions and adds a *Conversation
+    mode* section to the system prompt (plain spoken sentences, answer first, short unless asked);
+    as a separate message after the question it made models answer the note instead.
+- **Talking over an answer:**
+  - While an answer is read, detection is stricter: it learns the speaker's level in the first 600
+    ms and then needs 8 dB more, 240 ms of sound within 360 ms (speech dips between syllables), and
+    a transcript mostly made of words just read counts as echo.
+  - Talking over a running answer steers it (`POST /nodes/:id/steer`); reading holds until the
+    answer's steering mark appears, then goes on from there, so the rest of the old answer isn't
+    read.
+  - Over an answer that is only being read, it stops and sends.
+  - "Stop" stops reading.
+  - A short answer can arrive whole as it finishes, so the end of an answer is read from the saved
+    node.
+- **Tested:**
+  - **Verified** on the test instance with recorded speech (macOS `say`) fed in as the microphone:
+    five turns with Sonnet 5.5 and no keyboard.
+  - A spoken "Make the keeper a cat instead." steered the story mid-answer, the next answer knew the
+    keeper was a grey tomcat, and all 21 sentences were read with Kokoro.
+- **Not built:** not verified: a live microphone with speakers in the room (echo).
 
 ### M25 More multimodal
 
@@ -435,29 +553,41 @@ speakers in the room (echo).
 - **Audio:** text-to-audio (speech through Kokoro; sounds or music where a local model exists),
   played in the answer and saved as an attachment.
 
-*As built (2026-11-29), without images.* **GGUF from Hugging Face:** Settings → Local models →
-From Hugging Face takes a repository (`user/repo`, its huggingface.co address or `hf.co/…`) and lists
-its GGUF quantizations with their sizes, counting a model split into several files once, and whether
-it has a vision projector ("sees images (+593 MB projector)"); **Pull** starts the usual Ollama pull of
-`hf.co/<repo>:<quant>`, which brings the projector along. Only the file list is read from Hugging
-Face (`GET /api/ollama/hf?repo=`, `apps/backend/src/huggingface.ts`); a private, missing or
-safetensors-only repository says so. Installed models already show their capabilities, so a pulled
-vision model shows "vision". **Audio:** a `text_to_speech` tool in the voice extension, offered while
-Kokoro can speak, makes a WAV with Kokoro (the voice from the language asked for, or the one named)
-and keeps it as an upload of the new kind `audio`; tool results can now carry files
-(`ToolResult.files`, `ToolCallRecord.files`, `ctx.uploads.add`), and the answer plays them. Sound
-files a user attaches are kept as audio too, and models are told they can't listen to them.
-**Deviations:** images are deferred to M36: this Mac's Ollama (0.40.17-rc3) answers
-`POST /api/generate` for `x/flux2-klein:9b` with 400 "image generation models are not currently
-supported", and Ollama documents image generation only for its command line (experimental, no
-editing). No sounds or music: there's no local model for them here. The vision GGUF wasn't pulled
-(no download), so "describes an image" is untested; the lookup was tried against Hugging Face's API.
-**Verified** on the test instance: a local model asked for a French sentence as audio called
-`text_to_speech`, which made a 3.5 s WAV with `ff_siwis` that plays in the answer (`audio/wav`,
-inline). The first try failed every time ("Speech isn't available: Kokoro needs the Python
-worker."): the availability check read Kokoro's `null`, which means it can speak, as missing; fixed.
-Looking up `https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF` listed Q4_K_M 1.1 GB, Q8_0
-1.9 GB and F16 3.6 GB with the 593 MB projector. 12 new tests.
+*As built (2026-11-29), without images.*
+
+- **GGUF from Hugging Face:** Settings → Local models → From Hugging Face.
+  - Takes a repository (`user/repo`, its huggingface.co address or `hf.co/…`) and lists its GGUF
+    quantizations with their sizes, counting a model split into several files once, and whether it
+    has a vision projector ("sees images (+593 MB projector)").
+  - **Pull** starts the usual Ollama pull of `hf.co/<repo>:<quant>`, which brings the projector
+    along.
+  - Only the file list is read from Hugging Face (`GET /api/ollama/hf?repo=`,
+    `apps/backend/src/huggingface.ts`); a private, missing or safetensors-only repository says so.
+  - Installed models already show their capabilities, so a pulled vision model shows "vision".
+- **Audio:**
+  - A `text_to_speech` tool in the voice extension, offered while Kokoro can speak, makes a WAV with
+    Kokoro (the voice from the language asked for, or the one named) and keeps it as an upload of
+    the new kind `audio`.
+  - Tool results can now carry files (`ToolResult.files`, `ToolCallRecord.files`,
+    `ctx.uploads.add`), and the answer plays them.
+  - Sound files a user attaches are kept as audio too, and models are told they can't listen to
+    them.
+- **Deviations:**
+  - Images are deferred to M36: this Mac's Ollama (0.40.17-rc3) answers `POST /api/generate` for
+    `x/flux2-klein:9b` with 400 "image generation models are not currently supported", and Ollama
+    documents image generation only for its command line (experimental, no editing).
+  - No sounds or music: there's no local model for them here.
+  - The vision GGUF wasn't pulled (no download), so "describes an image" is untested; the lookup was
+    tried against Hugging Face's API.
+- **Tested:**
+  - **Verified** on the test instance: a local model asked for a French sentence as audio called
+    `text_to_speech`, which made a 3.5 s WAV with `ff_siwis` that plays in the answer (`audio/wav`,
+    inline).
+  - The first try failed every time ("Speech isn't available: Kokoro needs the Python worker."):
+    the availability check read Kokoro's `null`, which means it can speak, as missing; fixed.
+  - Looking up `https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF` listed Q4_K_M 1.1 GB,
+    Q8_0 1.9 GB and F16 3.6 GB with the 593 MB projector.
+  - 12 new tests.
 
 ### M26 OpenAI-compatible endpoint
 
@@ -466,27 +596,38 @@ and optionally a project (`model: "project/<id>/claude-code:sonnet"`), so its pr
 library and masking apply. Usage is recorded under the client's name. Since this opens the API to other apps before
 the review in M28, M26 also brings M28's launch token for myllama's own frontend.
 
-*As built (2026-11-29).* An extension, `openai`, on its own branch: `GET /v1/models` and
-`POST /v1/chat/completions` (OpenAI's format, streamed or not, images as data URLs, the app's own
-tools passed through) at `publicPath: "/v1"`, a new place for endpoints other programs call, outside
-the launch token. Settings → Other apps adds an app with an optional project and shows its key once
-(only a hash is kept). A request gets the project's system prompt (`ctx.prompts.system`), its masking
-for that provider (`ctx.privacy.forRequest`), the budgets and the model's options; usage is recorded
-as kind `api` with the app's name (migration v24, `usage_events.client`) and counted per app.
-**Launch token** (core, `launchToken.ts`): kept until renewed, as you chose; `/api` needs its cookie
-(HttpOnly, SameSite=Strict, named after the server's port, a year), set by opening the link the server
-prints or `just open`; Settings → Services → *Sign other browsers out* renews it.
-**Deviations:** myllama's own tools (skills, the library) aren't offered to these requests: the
-project's prompt, masking and budgets apply, its tools don't. **Verified** on the test instance with
-the official `openai` JavaScript client (7.65) and the Claude Code extension added there (its terms
-accepted for the test, then withdrawn): `/v1/models` listed 44 models; asked to spell "Anna Schmidt"
-backwards in the Travel Planner project with masking on, Claude Haiku answered
-`]-1-_-N-O-S-R-E-P-[`: it saw only the placeholder. Both answers ended with PINEAPPLE, as that
-project's AGENTS.md asks, and a streamed answer came in 6 chunks with its usage. Both requests were
-recorded for the app (kind `api`, the project, subscription billing). Without the link the page asked
-for it; with it the token left the address bar and the cookie stayed out of page scripts; `/api`
-without it and `/v1` without a key answered 401; renewing kept this browser signed in and refused the
-old token. 12 new tests.
+*As built (2026-11-29).*
+
+- **Extension:** `openai`, on its own branch.
+  - `GET /v1/models` and `POST /v1/chat/completions` (OpenAI's format, streamed or not, images as
+    data URLs, the app's own tools passed through) at `publicPath: "/v1"`, a new place for endpoints
+    other programs call, outside the launch token.
+  - Settings → Other apps adds an app with an optional project and shows its key once (only a hash
+    is kept).
+  - A request gets the project's system prompt (`ctx.prompts.system`), its masking for that provider
+    (`ctx.privacy.forRequest`), the budgets and the model's options.
+  - Usage is recorded as kind `api` with the app's name (migration v24, `usage_events.client`) and
+    counted per app.
+- **Launch token** (core, `launchToken.ts`):
+  - Kept until renewed, as you chose.
+  - `/api` needs its cookie (HttpOnly, SameSite=Strict, named after the server's port, a year), set
+    by opening the link the server prints or `just open`.
+  - Settings → Services → *Sign other browsers out* renews it.
+- **Deviations:** myllama's own tools (skills, the library) aren't offered to these requests: the
+  project's prompt, masking and budgets apply, its tools don't.
+- **Tested:**
+  - **Verified** on the test instance with the official `openai` JavaScript client (7.65) and the
+    Claude Code extension added there (its terms accepted for the test, then withdrawn): `/v1/models`
+    listed 44 models.
+  - Asked to spell "Anna Schmidt" backwards in the Travel Planner project with masking on, Claude
+    Haiku answered `]-1-_-N-O-S-R-E-P-[`: it saw only the placeholder.
+  - Both answers ended with PINEAPPLE, as that project's AGENTS.md asks, and a streamed answer came
+    in 6 chunks with its usage.
+  - Both requests were recorded for the app (kind `api`, the project, subscription billing).
+  - Without the link the page asked for it; with it the token left the address bar and the cookie
+    stayed out of page scripts; `/api` without it and `/v1` without a key answered 401; renewing kept
+    this browser signed in and refused the old token.
+  - 12 new tests.
 
 ### M27 Research strategy templates for a deal room
 
@@ -516,6 +657,11 @@ the modular monolith (M20) should load non-core features as packages.
 | M34 ✓ | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
 | M35 ✓ | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
 | M36 | Images: text-to-image and image-to-image with Ollama image models (moved out of M25) | M25, Ollama serving image models over its API | 3–5 days | an image generated and then edited shows in the chat and the canvas, with versions |
+| M37 ✓ | Agent memory, store: a memory graph with sources and history, a recall card per turn, memory tools, a `MemoryBackend` interface | DESIGN.md §6.4a, M21 | ~1.5 weeks | a fact stated in one chat is recalled in another, and a corrected fact keeps its history |
+| M38 | Memory evaluation: a test set run through the API, a long-context control, a confidence estimate per answer | M37, M26 | ~1 week | the set runs unattended and reports accuracy and calibration per answer, with memory on and off |
+| M39 | Memory extraction: facts proposed after each answer, held for confirmation, contradictions to an inbox | M37, M38, M15 | ~1.5 weeks | a fact stated in passing is proposed, confirmed in the inbox and recalled later, and M38 shows no loss |
+| M40 | Episodes and reflection: summaries of compacted and finished chats, lessons drawn from them | M39 | ~1 week | a new chat in a project is told what was decided last time |
+| M41 | Forgetting and export: decay, forgetting that follows sources, export of the store | M39 | ~4 days | deleting a chat removes what only it supported; the store exports as JSON-LD |
 
 ### M28 Security review and hardening
 
@@ -588,36 +734,54 @@ Step 2, extensions installed by the user while myllama runs, waits for M28: code
 server runs with the user's rights, so it needs the manifest's permissions enforced and probably its
 own process. MCP, OpenAPI tools and skills stay the way in for outside code until then.
 
-*As built (2026-11-29).* The six features are packages in `extensions/` (`apis`, `memory`, `notes`,
-`research`, `stars`, `voice`), each with `server/index.ts`, `web/index.tsx`, its tests and a manifest;
-ARCH.md §2.1 describes the API. **Server:** `kernel/extensions.ts` finds them, builds each one's
-`ExtensionContext` (narrow views of the kernel: the store as a `Pick` of the methods extensions use,
-the worker, models, search, budgets, masking, documents) and wraps it as a feature that starts after
-the core ones. Routes moved under `/api/ext/<id>` (`/api/voice` → `/api/ext/voice`, `/api/starred` →
-`/api/ext/stars`, `/api/annotations` → `/api/ext/notes/annotations`…). The chat reaches deep research
-through the `research` contract the extension provides (`ctx.provide`); with it off, a research turn
-says so. **Turning off** (Settings → Services or `features.disabled`) now works while myllama runs:
-the hook bus and the tool registry skip a turned-off feature's hooks and tools, and its extension
-routes answer 404; turning one on that didn't start needs a restart, which Services says.
-**Browser:** `@myllama/ui` holds what the app and extensions share (icons, the settings kit, requests,
-live events, navigation); the app's file editor reaches extensions through `@myllama/ui/host`. The
-app imports the browser parts of the running extensions before it renders (each is its own chunk in
-the build); Settings, the router, the sidebar, project settings, the composer, the chat header and
-messages render the slots. The chat streams that resume or follow a research run became a generic
-`follow(url)`; the research switch, its Stop and following a run after a reload moved into the
-extension. **Deviations:** the tool contract stayed in `tools` (the plan moved it into the API, which
-re-exports its types instead); extensions get the database (`ctx.db`) but no migrations of their own
-yet, and the tables the six used (annotations, stars, research jobs) stay in the core's migrations,
-since existing databases have them; the composer's Tools menu still lists API
-operations, asking the apis extension only while it's on; `stars` and `research` became optional.
-**Verified** on the test instance: all six load and run (tools, hooks, services listed); starring,
-the Starred page, a highlight painted after its live event, the Notes page and both Markdown exports,
-`/remember`, Settings → Memory, Voice and APIs, a project's memory section, and a deep research run
-started from the composer and stopped with Stop (the job stopped on the server). With Stars turned off
-its endpoint answered 404 at once and, after a reload, the star button and the Starred link were gone;
-turned on again, it came back without a restart. The tests moved with their code (imports changed,
-not what they check; the memory test's context part went to `context.test.ts`); 311 pass, including a loader test (manifests,
-a broken package, routes, turning off and on) and a check that no extension imports `apps/`.
+*As built (2026-11-29).*
+
+- **Packages:**
+  - The six features are packages in `extensions/` (`apis`, `memory`, `notes`, `research`, `stars`,
+    `voice`), each with `server/index.ts`, `web/index.tsx`, its tests and a manifest.
+  - ARCH.md §2.1 describes the API.
+- **Server:**
+  - `kernel/extensions.ts` finds them, builds each one's `ExtensionContext` (narrow views of the
+    kernel: the store as a `Pick` of the methods extensions use, the worker, models, search,
+    budgets, masking, documents) and wraps it as a feature that starts after the core ones.
+  - Routes moved under `/api/ext/<id>` (`/api/voice` → `/api/ext/voice`, `/api/starred` →
+    `/api/ext/stars`, `/api/annotations` → `/api/ext/notes/annotations`…).
+  - The chat reaches deep research through the `research` contract the extension provides
+    (`ctx.provide`); with it off, a research turn says so.
+- **Turning off** (Settings → Services or `features.disabled`):
+  - Now works while myllama runs: the hook bus and the tool registry skip a turned-off feature's
+    hooks and tools, and its extension routes answer 404.
+  - Turning one on that didn't start needs a restart, which Services says.
+- **Browser:**
+  - `@myllama/ui` holds what the app and extensions share (icons, the settings kit, requests, live
+    events, navigation); the app's file editor reaches extensions through `@myllama/ui/host`.
+  - The app imports the browser parts of the running extensions before it renders (each is its own
+    chunk in the build).
+  - Settings, the router, the sidebar, project settings, the composer, the chat header and messages
+    render the slots.
+  - The chat streams that resume or follow a research run became a generic `follow(url)`; the
+    research switch, its Stop and following a run after a reload moved into the extension.
+- **Deviations:**
+  - The tool contract stayed in `tools` (the plan moved it into the API, which re-exports its types
+    instead).
+  - Extensions get the database (`ctx.db`) but no migrations of their own yet, and the tables the
+    six used (annotations, stars, research jobs) stay in the core's migrations, since existing
+    databases have them.
+  - The composer's Tools menu still lists API operations, asking the apis extension only while it's
+    on.
+  - `stars` and `research` became optional.
+- **Tested:**
+  - **Verified** on the test instance: all six load and run (tools, hooks, services listed);
+    starring, the Starred page, a highlight painted after its live event, the Notes page and both
+    Markdown exports, `/remember`, Settings → Memory, Voice and APIs, a project's memory section,
+    and a deep research run started from the composer and stopped with Stop (the job stopped on the
+    server).
+  - With Stars turned off its endpoint answered 404 at once and, after a reload, the star button and
+    the Starred link were gone; turned on again, it came back without a restart.
+  - The tests moved with their code (imports changed, not what they check; the memory test's context
+    part went to `context.test.ts`).
+  - 311 pass, including a loader test (manifests, a broken package, routes, turning off and on) and
+    a check that no extension imports `apps/`.
 
 ### M35 Subscription providers as extensions
 
@@ -625,9 +789,10 @@ Prepares myllama for publishing under MIT or Apache-2.0 (docs/research/open-sour
 Using a Claude, ChatGPT or Mistral plan through a local agent is governed by each provider's terms,
 which changed several times in 2026; the core shouldn't carry that decision for its users.
 
-- **Provider slot in the extension API:** an extension can register a `Provider` (the interface in
-  `core`), its settings fields and its model overrides. The registry in `apps/backend/src/providers.ts`
-  stops hard-coding the subscription types.
+- **Provider slot in the extension API:**
+  - An extension can register a `Provider` (the interface in `core`), its settings fields and its
+    model overrides.
+  - The registry in `apps/backend/src/providers.ts` stops hard-coding the subscription types.
 - **Three provider extensions:** `claude-code`, `codex` and `vibe`, with their SDK dependencies in
   their own `package.json`. They are not installed with the core: `just extension add <name>` (or
   copying the package into `~/.myllama/extensions/`) adds one.
@@ -646,20 +811,29 @@ Depends on M34's extension API. User-installed extensions in general wait for M2
 are first-party code the user chooses to add, so they run like the M34 extensions.
 
 
-*As built (2026-11-29).* `extensions/subscriptions/{claude-code,codex,vibe}`, each a package with its
-SDK dependency, a `risk` field in its manifest and a server part that registers a provider type
-(`ProviderType` in `@myllama/extension-api/server`). The loader reads `extensions/` and
-`~/.myllama/extensions/`; `just extension add|remove <name>` links one into the latter and prints its
-terms. The registry builds an added type only after `termsAccepted` is set (Settings → Providers,
-"Accept and use at my own risk", `PUT /api/providers/:id/terms`); without the extension the provider is
-listed as "not added". `@myllama/providers` no longer depends on either SDK; the host-tools MCP server,
-transcripts and timing stay there for the extensions to share. **Deviations:** Claude Code still runs
-through `@anthropic-ai/claude-agent-sdk`, now pointed at the user's installed `claude` when one is on
-the PATH; replacing the SDK with the CLI's own stream protocol needs the host tools over HTTP MCP and
-approvals through `--permission-prompt-tool`, and is left for later. The subscription type names stay
-known to the core (agent mode, billing, labels key on them). **Verified** on a test instance: not added
-→ "not added" with the command; added → the risk box; accepted → connected; a chat with Haiku 5.5
-through Claude Code answered. 314 tests pass, 3 new for the registry.
+*As built (2026-11-29).*
+
+- **Packages:** `extensions/subscriptions/{claude-code,codex,vibe}`.
+  - Each is a package with its SDK dependency, a `risk` field in its manifest and a server part that
+    registers a provider type (`ProviderType` in `@myllama/extension-api/server`).
+  - The loader reads `extensions/` and `~/.myllama/extensions/`; `just extension add|remove <name>`
+    links one into the latter and prints its terms.
+- **Registry:**
+  - The registry builds an added type only after `termsAccepted` is set (Settings → Providers,
+    "Accept and use at my own risk", `PUT /api/providers/:id/terms`).
+  - Without the extension the provider is listed as "not added".
+  - `@myllama/providers` no longer depends on either SDK; the host-tools MCP server, transcripts and
+    timing stay there for the extensions to share.
+- **Deviations:**
+  - Claude Code still runs through `@anthropic-ai/claude-agent-sdk`, now pointed at the user's
+    installed `claude` when one is on the PATH; replacing the SDK with the CLI's own stream protocol
+    needs the host tools over HTTP MCP and approvals through `--permission-prompt-tool`, and is left
+    for later.
+  - The subscription type names stay known to the core (agent mode, billing, labels key on them).
+- **Tested:**
+  - **Verified** on a test instance: not added → "not added" with the command; added → the risk box;
+    accepted → connected; a chat with Haiku 5.5 through Claude Code answered.
+  - 314 tests pass, 3 new for the registry.
 
 ### M36 Images
 
@@ -669,6 +843,12 @@ documents image generation only for its command line. When it serves them (`x/fl
 Ollama supports it, image-to-image; results show in the answer (tool results carry files since M25)
 and open in the canvas as an image document with versions. Another local engine (diffusers in the
 Python worker) stays the fallback if Ollama doesn't.
+
+### M37–M41 Agent memory
+
+An extension, `agent-memory`, on top of memory.md. The plan and its reasons are in
+[research/agent-memory.md](research/agent-memory.md). M37 is built (PR #3). Vectors and hybrid
+recall for memory are part of M31.
 
 ---
 
@@ -683,10 +863,21 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
+| 2 | M37 agent memory ✓, M38 memory evaluation, M15 semantic extraction with M39 memory extraction, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
 M34 comes first so that M19, M25 and M26 are built as extensions. M35 follows it because it is the step that lets the core be published under a permissive license. M16 is in phase 2 because M27
 uses its ontology. M26 opens the API to other apps before the security review in phase 4, so it
-brings its own keys per client and the launch token from M28 with it.
+brings its own keys per client and the launch token from M28 with it. M37 opens phase 2 because its
+store serves M15–M17, and M38 follows at once so the later memory work is measured.
+
+## 6. Research questions and where they are worked on (2026-11-29)
+
+The questions are stated in [IDEA.md](IDEA.md#2-the-research). The milestones that serve each one:
+
+| Question | Milestones |
+|---|---|
+| Q1 reliability and predictability of SLMs | M38, M37, M39–M41, M21, M31 |
+| Q2 memory and context structures | M37, M39–M41, M21 |
+| Q3 relation structures from documents | M15, M16, M23, M27 |

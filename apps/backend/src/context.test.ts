@@ -217,4 +217,16 @@ describe("memory in the context", () => {
     expect(ctx.segments.map((s) => s.kind)).toEqual(["memory"]);
     expect(ctx.messages[0]!.content).toContain("# Memory");
   });
+
+  it("puts memory recalled for the turn after the stable prefix (agent memory)", () => {
+    const recalled = { text: "# Recalled memory\n\nmyllama (project)", items: [{ label: "myllama (project)", tokens: 4 }] };
+    const ctx = assembleContext({
+      prompts: { global: "Be brief.", project: null, chatSystem: "Answer in English.", memory: { text: "# Memory\n- x", items: [] }, recalled },
+      path: [],
+      summary: null,
+      modelRef: "x:y",
+    });
+    expect(ctx.segments.map((s) => s.label)).toEqual(["AGENTS.md", "Memory", "Chat system prompt", "Recalled memory"]);
+    expect(ctx.messages[0]!.content.endsWith("myllama (project)")).toBe(true);
+  });
 });
