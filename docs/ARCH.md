@@ -187,6 +187,8 @@ interface Feature {
 
 ### 2.1 Extensions (M34)
 
+How to write one and which exist: [extensions.md](extensions.md).
+
 An extension is a package in `extensions/<name>` with a `myllama` field in its `package.json`:
 
 ```json

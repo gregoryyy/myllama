@@ -6,7 +6,7 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SDLC.md) (how it's developed), [ARCH.md](docs/ARCH.md) (how it's built),
 [DESIGN.md](docs/DESIGN.md) (how each capability works), [ROAD.md](docs/ROAD.md) (milestones and plans),
 [GAPS.md](docs/GAPS.md) (design questions), [SEC.md](docs/SEC.md) (security), [RELEASE.md](docs/RELEASE.md) (release notes) and
-[static-analysis.md](docs/static-analysis.md).
+[static-analysis.md](docs/static-analysis.md); [extensions.md](docs/extensions.md) describes the extension mechanism and lists the extensions.
 
 ## Goals
 

@@ -1,0 +1,167 @@
+# Extensions
+
+An extension is a package that adds a feature to myllama through a narrow, versioned API instead of
+reaching into the server's internals. Features that aren't part of the core (voice, memory, deep
+research, the subscription providers…) are built this way. This page describes the mechanism, how to
+write an extension and which extensions exist. ARCH.md §2.1 places it in the architecture.
+
+## Kinds of extension
+
+| | Where | Loaded | Turned off |
+|---|---|---|---|
+| **Built-in** | `extensions/<name>/` | always, at startup | Settings → Services, or `features.disabled` in config.yaml |
+| **Optional** | `extensions/optional/<name>/` | only once the user adds it: `just extension add <name>` links it into `~/.myllama/extensions/` | `just extension remove <name>` |
+
+Optional extensions are the ones used at the user's own risk: their manifest has a `risk` field
+naming whose terms or license apply. Provider extensions with a `risk` field run only after the user
+accepts it in Settings → Providers.
+
+## The package
+
+```
+extensions/<name>/
+  package.json        manifest in its "myllama" field, dependencies
+  tsconfig.json
+  server/index.ts     export default defineExtension({...})      (optional)
+  web/index.tsx       export default defineWebExtension({...})   (optional)
+  *.test.ts           tests, run by `just test` with the rest
+```
+
+### The manifest
+
+```json
+"myllama": {
+  "id": "stars",
+  "title": "Starred answers",
+  "description": "A bookmark on an answer, listed on the Starred page.",
+  "api": 1,
+  "order": 50,
+  "optional": true,
+  "server": "./server/index.ts",
+  "web": "./web/index.tsx",
+  "risk": { "provider": "…", "terms": "https://…", "needs": ["…"], "note": "…" }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | lower-case letters, digits and `-`; its routes are mounted at `/api/ext/<id>` |
+| `title`, `description` | shown in Settings → Services |
+| `api` | the extension API version it was written for; a newer one than myllama offers is refused with its reason |
+| `order` | start order among extensions, lower first (default 100) |
+| `optional` | `false` makes it always on (default `true`) |
+| `server`, `web` | its two parts, relative to the package |
+| `risk` | for an extension used at the user's own risk: whose terms apply (`provider`), a link (`terms`), what it uses (`needs`), and a sentence why (`note`) |
+
+## The server part
+
+```ts
+import { defineExtension } from "@myllama/extension-api/server";
+
+export default defineExtension({
+  init(ctx) {},                      // create its objects
+  hooks: (ctx) => ({}),              // hooks on the chat (context, offer_tools, tool_impl…)
+  tools: (ctx) => [],                // built-in tools offered to models
+  services: (ctx) => [],             // services listed (and restartable) in Settings → Services
+  providers: (ctx) => [],            // chat provider types: { type, create(entry) }
+  routes: (app, ctx) => {},          // endpoints, mounted at /api/ext/<id>
+  stop(ctx) {},
+});
+```
+
+Each function gets the same `ExtensionContext`: narrow views of what the server shares, never its own
+objects.
+
+| `ctx.` | What it gives |
+|---|---|
+| `id`, `home`, `dataDir` | the extension's id, `~/.myllama`, the data folder |
+| `config()` | the settings an extension may read (memory on, voice, tool policies) |
+| `broadcast(ev)` | tell the browser something changed (`/api/events`) |
+| `secrets` | resolve a secret reference, store a secret (Keychain) |
+| `chats` | the store methods extensions may use: conversations, nodes, usage, stars, annotations |
+| `db` | the database, for the extension's own tables |
+| `projects`, `documents`, `documentChanged()` | projects; canvas documents |
+| `worker` | the Python worker: `addExtras()`, `addRuntime()` (packages for `uv run --with` and environment variables), status, voices, speech |
+| `models` | resolve a model reference, its billing, its options |
+| `search.web()` | the web search set up in Settings → Search |
+| `budgets.blocked()` | whether a budget stops a request |
+| `privacy.namesFor()` | the name map that masks a chat |
+| `provide(name, impl)` | offer a contract the core uses (today: `research`, the deep research runner) |
+
+Helpers for routes are in `@myllama/extension-api/http`: `parse(c, schema)` reads a JSON body with a
+zod schema, `HttpError` and `withErrors()` turn errors into JSON responses.
+
+**Provider types.** `providers()` returns `{ type, create({ id, options }) }`. A `providers.yaml` entry
+of that `type` is then built by the extension; `options` holds the entry's other fields (`binary`,
+`models`…). The registry lists a known type whose extension isn't added as "not added".
+
+## The browser part
+
+```tsx
+import { defineWebExtension } from "@myllama/extension-api/web";
+
+export default defineWebExtension({
+  settingsTabs: [],      // { id, label, after?, Component }
+  pages: [],             // { path, title, Component, nav?: { label, icon } }
+  App: undefined,        // mounted once for the app (live events)
+  chatBadge: undefined,  // next to a chat's title in the sidebar
+  projectSection: undefined,
+  useChat: (p) => ({}),  // a hook called in every chat
+});
+```
+
+`useChat` gets the chat (`ChatSlotProps`: its messages, the answer being written, `send`, `steer`,
+`follow`, `notify`…) and returns what the extension adds to it: composer items, something above the
+composer, header actions, an overlay, actions and a block per message, slash commands, fields for the
+message being sent, and its own Stop.
+
+Shared UI (icons, the settings kit, requests, live events, navigation) comes from `@myllama/ui`; parts
+of the app an extension uses but that stay in the app (the file editor) from `@myllama/ui/host`.
+
+The app imports the browser parts of the extensions that are on when the page loads, before it
+renders, so the slots don't change while it runs; turning one on or off takes effect after a reload.
+Browser parts are built into the app from `extensions/*/web/`, so **optional extensions have server
+parts only** for now.
+
+## Rules
+
+- Import `@myllama/extension-api`, `@myllama/ui`, `@myllama/core` and library packages, never `apps/`
+  (`kernel/extensions.test.ts` checks).
+- A broken extension is listed in Settings → Services with its error and doesn't stop myllama.
+- Turned off, its hooks and tools are skipped and its routes answer 404 at once; turning on one that
+  didn't start needs a restart.
+- Tables used before M34 (annotations, stars, research jobs) stay in the core's migrations; a new
+  extension creates its own through `ctx.db`.
+
+## Writing one
+
+1. Copy a small extension (`extensions/stars`: a route and a message action) to `extensions/<name>`
+   and change the manifest.
+2. Put the server logic in `server/`, the UI in `web/`, using only `ctx` and the slots.
+3. `pnpm install` (a new workspace package), then `just check`.
+4. For an optional extension, put it in `extensions/optional/<name>`, add a `risk` field, and add it
+   to your installation with `just extension add <name>`.
+
+## Available extensions
+
+**Built in** (moved out of the core in M34, v0.6.0):
+
+| Extension | What it adds | Server | Browser |
+|---|---|---|---|
+| `apis` | OpenAPI tools (M18) | `extra_tools`, `tool_impl` hooks | Settings → APIs |
+| `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks | Settings → Memory, a project's memory, `/remember` |
+| `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |
+| `research` | deep research | background jobs (`provide("research")`) | the Research switch, the run's card, Stop |
+| `stars` | starred answers | routes | the star button, the Starred page |
+| `voice` | dictation, read aloud, Talk | whisper.cpp and Kokoro services | dictation, Talk, Settings → Voice |
+
+**Optional, at your own risk** (`extensions/optional/`, M35, v0.6.1 and after):
+
+| Extension | What it adds | Whose terms apply |
+|---|---|---|
+| `claude-code` | Claude through your Claude Code login (Claude plan) | Anthropic |
+| `codex` | Codex through your Codex CLI login (ChatGPT plan) | OpenAI |
+| `vibe` | Mistral through your Vibe login (Le Chat plan) | Mistral |
+| `pymupdf` | PyMuPDF as the worker's PDF engine instead of pdfplumber | AGPL-3.0 (PyMuPDF) |
+
+`extensions/optional/README.md` has the links to each provider's terms.
