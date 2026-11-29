@@ -71,7 +71,7 @@ own key and is bound by the provider's terms, as in Jan, Open WebUI, LibreChat a
 4. The remaining screenshots and the two worker test PDFs checked for content the owner may not
    publish.
 5. The OrgFab references in README, IDEA.md and SDLC.md kept or removed, as the owner decides.
-6. A third-party notice listing the dependencies' licenses: `just licenses --notice > THIRD-PARTY-NOTICES.md`
+6. ~~A third-party notice~~: done, THIRD-PARTY-NOTICES.md. A notice listing the dependencies' licenses: `just licenses --notice > THIRD-PARTY-NOTICES.md`
    (`just licenses` lists the ones to check; the subscription extensions' packages are listed apart).
 7. The primary policy text of Anthropic, OpenAI and Mistral read before publishing; the reports
    above changed several times in 2026.
