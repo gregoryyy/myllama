@@ -12,7 +12,7 @@ their own changes.
 
 ## v0.4.5 — Codebase: complexity hotspots split up
 
-Timestamp 20261129 13:12
+**Timestamp** 20261129 13:12 on Day 3
 
 **New**
 - No change in behaviour. The ten most complex functions are split into small steps, so they're easier
@@ -45,7 +45,7 @@ Timestamp 20261129 13:12
 
 ## v0.4.4 — Conversation mode (M24)
 
-Timestamp 20261129 13:05
+**Timestamp** 20261129 13:05 on Day 3
 
 **New**
 - **Talk**, next to the microphone: a hands-free spoken conversation. Speech detection in the browser
@@ -67,7 +67,7 @@ Timestamp 20261129 13:05
 
 ## v0.4.3 — Highlights, notes and tags (M23)
 
-Timestamp 20261129 11:45
+**Timestamp** 20261129 11:45 on Day 3
 
 **New**
 - Select text in any message to highlight it in one of five colours, with a note and tags; click a
@@ -89,7 +89,7 @@ Timestamp 20261129 11:45
 
 ## v0.4.2 — Agent workspace and orchestration (M22)
 
-Timestamp 20261128 23:35
+**Timestamp** 20261128 23:35 on Day 2
 
 **New**
 - Agent mode for any model that calls tools, not only Claude Code, Codex and Vibe: list, read and
@@ -120,7 +120,7 @@ Timestamp 20261128 23:35
 
 ## v0.4.1 — Context engine (M21), with rules and API tools (M18)
 
-Timestamp 20261128 19:01
+**Timestamp** 20261128 19:01 on Day 2
 
 **New**
 - **Rules** (M18) in `rules.yaml` (global, per project, per skill) fire before a send, around every
@@ -153,7 +153,7 @@ Timestamp 20261128 19:01
 
 ## v0.4.0 — Modular core (M20)
 
-Timestamp 20261128 18:27
+**Timestamp** 20261128 18:27 on Day 2
 
 ### The v0.4 line: from features to a platform
 
@@ -222,7 +222,7 @@ open interfaces: MCP, OpenAPI tools (M18) and skills.
 
 ## v0.3.1 — Name detection with GLiNER
 
-Timestamp 20261128 17:39
+**Timestamp** 20261128 17:39 on Day 2
 
 **New**
 - GLiNER installed and tested live as the name-detection engine: about 50 ms per message.
@@ -243,7 +243,7 @@ Timestamp 20261128 17:39
 
 ## v0.3.0 — Name detection (M13), memory, search, compare, voice
 
-Timestamp 20261128 17:32
+**Timestamp** 20261128 17:32 on Day 2
 
 ### The v0.3 line: privacy that doesn't depend on a list, and everyday features
 
@@ -315,7 +315,7 @@ the full list with a switch for each.
 
 ## v0.2.6 — After M12: privacy, Mistral, refactor, guide
 
-Timestamp 20261128 10:10
+**Timestamp** 20261128 10:10 on Day 2
 
 **New**
 - **Privacy masking:** names from a list and identifiers found by pattern (emails, phone numbers,
@@ -350,7 +350,7 @@ Timestamp 20261128 10:10
 
 ## v0.2.5 — Deep research as background jobs (M12)
 
-Timestamp 20261128 04:27
+**Timestamp** 20261128 04:27 on Day 2
 
 **New**
 - Research runs as a job keyed by its answer: closing the tab doesn't stop it; Stop and Resume work;
@@ -369,7 +369,7 @@ Timestamp 20261128 04:27
 
 ## v0.2.4 — Claude Code and Codex, with agent mode (M11)
 
-Timestamp 20261128 04:14
+**Timestamp** 20261128 04:14 on Day 2
 
 **New**
 - Claude Code (subscription) gets myllama's tools as an in-process MCP server, with the same approval
@@ -389,7 +389,7 @@ Timestamp 20261128 04:14
 
 ## v0.2.3 — Skills and MCP (M10)
 
-Timestamp 20261128 03:47
+**Timestamp** 20261128 03:47 on Day 2
 
 **New**
 - Skills in the Claude Code format: only a one-line index in the context; `load_skill` and
@@ -407,7 +407,7 @@ Timestamp 20261128 03:47
 
 ## v0.2.2 — Library search with page citations (M9)
 
-Timestamp 20261128 03:19
+**Timestamp** 20261128 03:19 on Day 2
 
 **New**
 - Folders read in place and watched; chunks by page and heading; FTS5 plus sqlite-vec with a local
@@ -425,7 +425,7 @@ Timestamp 20261128 03:19
 
 ## v0.2.1 — Files, extraction and tools (M8)
 
-Timestamp 20261128 01:41
+**Timestamp** 20261128 01:41 on Day 2
 
 **New**
 - Attachments (stored once by content), an optional Python worker for PDF tables, Office files and
@@ -443,7 +443,7 @@ Timestamp 20261128 01:41
 
 ## v0.2.0 — Ollama model management (M7)
 
-Timestamp 20261128 01:08
+**Timestamp** 20261128 01:08 on Day 2
 
 ### The v0.2 line: tools, knowledge and agents
 
@@ -497,7 +497,7 @@ Guide.
 
 ## v0.1.2 — Token statistics, cost and budgets (M6)
 
-Timestamp 20261128 01:01
+**Timestamp** 20261128 01:01 on Day 2
 
 **New**
 - Costs per call at Claude API list prices or your own; a Stats page and a per-chat Stats tab; daily
@@ -510,7 +510,7 @@ Timestamp 20261128 01:01
 
 ## v0.1.1 — Canvas and project documents (M5)
 
-Timestamp 20261128 00:29
+**Timestamp** 20261128 00:29 on Day 2
 
 **New**
 - Documents next to the chat with versions tied to the chat's branches, diff, restore, selection
@@ -526,7 +526,7 @@ Timestamp 20261128 00:29
 
 ## v0.1.0 — Editor, projects, context meter, compaction (M4)
 
-Timestamp 20261127 23:48
+**Timestamp** 20261127 23:48 on Day 1
 
 ### The v0.1 line: structure for real work
 
@@ -569,7 +569,7 @@ account of tokens and cost with budgets (M6).
 
 ## v0.0.3 — Anthropic, OpenAI, Claude subscription, web search, research, citations (M3)
 
-Timestamp 20261127 23:18
+**Timestamp** 20261127 23:18 on Day 1
 
 **New**
 - Anthropic and OpenAI providers with effort control; settings and secrets.
@@ -588,7 +588,7 @@ Timestamp 20261127 23:18
 
 ## v0.0.2 — Message tree (M2)
 
-Timestamp 20261127 20:34
+**Timestamp** 20261127 20:34 on Day 1
 
 **New**
 - Edit, retry (also with another model), branch, and ‹ n/m › versions.
@@ -600,7 +600,7 @@ Timestamp 20261127 20:34
 
 ## v0.0.1 — Local chat (M1)
 
-Timestamp 20261127 20:34
+**Timestamp** 20261127 20:34 on Day 1
 
 **New**
 - Streaming chat with Ollama, thinking, a model picker (⌘K) and saved history.
