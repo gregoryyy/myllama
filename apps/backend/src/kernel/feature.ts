@@ -12,11 +12,12 @@ import type { Mcp } from "../mcp.ts";
 import type { ProjectDocs } from "../projectDocs.ts";
 import type { Projects } from "../projects.ts";
 import type { Providers } from "../providers.ts";
-import type { ResearchJobs } from "../researchJobs.ts";
 import type { Secrets } from "../secrets.ts";
 import type { Skills } from "../skills.ts";
 import type { Stats } from "@myllama/stats/stats";
-import { registerTool, type BuiltIn } from "@myllama/tools/tools";
+import { registerTool, setToolsOff, type BuiltIn } from "@myllama/tools/tools";
+import type { Provided } from "@myllama/extension-api/server";
+import { Hono as HonoApp } from "hono";
 import type { Uploads } from "@myllama/retrieval/uploads";
 import type { Worker } from "@myllama/retrieval/worker";
 import type { Scratch } from "@myllama/retrieval/scratch";
@@ -47,8 +48,9 @@ export interface Kernel {
   library: Library;
   skills: Skills;
   mcp: Mcp;
-  research: ResearchJobs;
   context: ContextService;
+  /** contracts extensions offer the core (M34): deep research */
+  provided: Partial<Provided>;
 }
 
 /** Hooks a feature registers (its id is recorded with each). */
@@ -57,8 +59,12 @@ export type FeatureHooks = { [K in HookName]?: HookMap[K] | { fn: HookMap[K]; pr
 export interface Feature {
   id: string;
   title: string;
-  /** can be turned off with config.yaml `features.disabled` (takes effect after a restart) */
+  /** can be turned off with config.yaml `features.disabled` (off at once; on again after a restart if it didn't start) */
   optional?: boolean;
+  /** an extension package (M34): its routes are mounted at /api/ext/<id> */
+  extension?: { dir: string; api: number; web: boolean; description?: string };
+  /** it couldn't be loaded (an extension whose package is broken) */
+  error?: string;
   /** create its objects; may set its service on the kernel */
   init?(k: Kernel): void | Promise<void>;
   hooks?(k: Kernel): FeatureHooks;
@@ -69,26 +75,40 @@ export interface Feature {
   stop?(k: Kernel): void | Promise<void>;
 }
 
-/** Start the features in order, then mount their routes. Returns what each added (for GET /api/features). */
-export async function loadFeatures(
-  k: Kernel,
-  app: Hono,
-  features: Feature[],
-  disabled: string[],
-): Promise<{ infos: FeatureInfo[]; stop: () => Promise<void> }> {
+export interface LoadedFeatures {
+  /** what each added, and whether it runs now (for GET /api/features) */
+  infos(): FeatureInfo[];
+  /** config.yaml `features.disabled` changed: features turned off stop answering hooks, tools and routes at once */
+  setDisabled(disabled: string[]): void;
+  stop(): Promise<void>;
+}
+
+/** Start the features in order, then mount their routes. */
+export async function loadFeatures(k: Kernel, app: Hono, features: Feature[], disabled: string[]): Promise<LoadedFeatures> {
   const ids = new Set<string>();
   for (const f of features) {
     if (ids.has(f.id)) throw new Error(`feature ${f.id} is listed twice`);
     ids.add(f.id);
   }
   const on: Feature[] = [];
+  const started = new Set<string>();
   const infos: FeatureInfo[] = [];
+  let off = new Set<string>();
+  const isOff = (f: Feature) => !!f.optional && disabled.includes(f.id);
   for (const f of features) {
-    const enabled = !(f.optional && disabled.includes(f.id));
-    const info: FeatureInfo = { id: f.id, title: f.title, optional: !!f.optional, enabled, hooks: [], tools: [], services: [] };
+    const enabled = !isOff(f);
+    const info: FeatureInfo = { id: f.id, title: f.title, optional: !!f.optional, enabled, active: false, hooks: [], tools: [], services: [], extension: f.extension, error: f.error };
     infos.push(info);
-    if (!enabled) continue;
-    await f.init?.(k);
+    if (!enabled || f.error) continue;
+    try {
+      await f.init?.(k);
+    } catch (err) {
+      // a broken extension doesn't stop myllama; a core feature does
+      if (!f.extension) throw err;
+      info.error = `couldn't start: ${(err as Error).message}`;
+      console.warn(`[extensions] ${f.id}: ${info.error}`);
+      continue;
+    }
     for (const [name, h] of Object.entries(f.hooks?.(k) ?? {}) as Array<[HookName, HookMap[HookName] | { fn: HookMap[HookName]; priority: number }]>) {
       const fn = typeof h === "function" ? h : h.fn;
       const priority = typeof h === "function" ? undefined : h.priority;
@@ -96,7 +116,7 @@ export async function loadFeatures(
       info.hooks.push(name);
     }
     for (const t of f.tools?.(k) ?? []) {
-      registerTool(t);
+      registerTool(t, f.id);
       info.tools.push(t.def.name);
     }
     for (const s of f.services?.(k) ?? []) {
@@ -104,10 +124,32 @@ export async function loadFeatures(
       info.services.push(s.id);
     }
     on.push(f);
+    started.add(f.id);
   }
-  for (const f of on) f.routes?.(app, k);
+  for (const f of on) {
+    if (!f.extension) {
+      f.routes?.(app, k);
+      continue;
+    }
+    // an extension's routes live under /api/ext/<id>, and answer 404 once it's turned off
+    const sub = new HonoApp();
+    sub.use("*", async (c, next) => (off.has(f.id) ? c.json({ error: `${f.title} is turned off (Settings → Services)` }, 404) : next()));
+    try {
+      f.routes?.(sub, k);
+    } catch (err) {
+      console.warn(`[extensions] ${f.id}: routes: ${(err as Error).message}`);
+    }
+    app.route(`/api/ext/${f.id}`, sub);
+  }
+  const setDisabled = (next: string[]) => {
+    disabled = next;
+    off = new Set(features.filter((f) => isOff(f)).map((f) => f.id));
+    k.hooks.setOff(off);
+    setToolsOff(off);
+  };
   return {
-    infos,
+    infos: () => infos.map((i) => ({ ...i, enabled: !(i.optional && disabled.includes(i.id)), active: started.has(i.id) && !off.has(i.id) })),
+    setDisabled,
     stop: async () => {
       for (const f of [...on].reverse()) {
         try {

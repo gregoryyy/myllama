@@ -62,15 +62,18 @@ const kernel = {
   services: new ServiceRegistry(),
   scratch: new Scratch(store.db),
   workflows: new Workflows(),
+  provided: {},
 } as Kernel;
 
 const app = new Hono();
 app.use("*", loopbackOnly);
-const features = await loadFeatures(kernel, app, allFeatures(), settings.config.disabledFeatures);
+const features = await loadFeatures(kernel, app, await allFeatures(), settings.config.disabledFeatures);
+// turning a feature off in config.yaml takes effect at once (turning one on that didn't start needs a restart)
+settings.on("change", () => features.setDisabled(settings.config.disabledFeatures));
 // started after the features said which optional parts they need (GLiNER…)
 worker.start();
 mountServiceRoutes(app, kernel.services);
-app.get("/api/features", (c) => c.json(features.infos.map((f) => ({ ...f, hooks: kernel.hooks.describe().filter((h) => h.features.includes(f.id)).map((h) => h.hook) }))));
+app.get("/api/features", (c) => c.json(features.infos().map((f) => ({ ...f, hooks: kernel.hooks.describe().filter((h) => h.features.includes(f.id)).map((h) => h.hook) }))));
 app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
 let stopping = false;

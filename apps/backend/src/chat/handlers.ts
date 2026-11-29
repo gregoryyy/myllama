@@ -6,10 +6,9 @@
 //   PATCH /api/conversations/:id  title, active leaf, project, prompt, documents, agent, privacy (names, masking), library
 //   POST /api/tool-approvals/:id  your answer to an "ask" tool call
 //   POST /api/nodes/:id/steer     a message for an answer that is still being written (steering.ts)
-import { cleanTags } from "../features/notes.ts";
 import type { Context } from "hono";
 import { z } from "zod";
-import { EFFORTS, NATIVE_SEARCH_LABEL, type ChatMessage, type ContentPart, type Conversation, type Effort, type MessageNode, type WebSearchMode } from "@myllama/core";
+import { cleanTags, EFFORTS, NATIVE_SEARCH_LABEL, type ChatMessage, type ContentPart, type Conversation, type Effort, type MessageNode, type WebSearchMode } from "@myllama/core";
 import { agentFolder } from "../routes/agentRoutes.ts";
 import { assembleContext, modelSwitchNote } from "../context.ts";
 import { answerApproval } from "@myllama/tools/tools";
@@ -208,6 +207,6 @@ export const handleSteer = withErrors<ChatCtx>(async (c, ctx) => {
   const { text } = await parse(c, SteerBody);
   const id = c.req.param("id")!;
   if (steerAnswer(id, text)) return c.json({ ok: true, to: "answer" });
-  if (ctx.research.steer(id, text)) return c.json({ ok: true, to: "research" });
+  if (ctx.research()?.steer(id, text)) return c.json({ ok: true, to: "research" });
   return c.json({ error: "that answer isn't running any more" }, 409);
 });

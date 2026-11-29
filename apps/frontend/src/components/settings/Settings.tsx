@@ -6,11 +6,8 @@ import { api } from "../../api.ts";
 import { navigate } from "../../router.ts";
 import { IconKey } from "../ui/icons.tsx";
 import { PromptTab } from "./PromptTab.tsx";
-import { MemoryTab } from "./MemoryTab.tsx";
-import { VoiceTab } from "./VoiceTab.tsx";
 import { ServicesTab } from "./ServicesTab.tsx";
 import { RulesTab } from "./RulesTab.tsx";
-import { ApisTab } from "./ApisTab.tsx";
 import { OllamaTab } from "./OllamaTab.tsx";
 import { McpTab } from "./McpTab.tsx";
 import { PrivacyTab } from "./Privacy.tsx";
@@ -20,33 +17,47 @@ import { ProvidersTab } from "./ProvidersTab.tsx";
 import { ModelsTab } from "./ModelsTab.tsx";
 import { SearchTab } from "./SearchTab.tsx";
 import { FilesTab } from "./FilesTab.tsx";
+import { extensions } from "../../extensions.ts";
+import type { ComponentType } from "react";
 
-const TABS = [
+const CORE_TABS = [
   { id: "general", label: "General" },
   { id: "prompt", label: "Prompt" },
-  { id: "memory", label: "Memory" },
-  { id: "voice", label: "Voice" },
   { id: "providers", label: "Providers" },
   { id: "models", label: "Models" },
   { id: "ollama", label: "Local models" },
   { id: "search", label: "Search" },
   { id: "mcp", label: "MCP" },
-  { id: "apis", label: "APIs" },
   { id: "privacy", label: "Privacy" },
   { id: "rules", label: "Rules" },
   { id: "services", label: "Services" },
   { id: "files", label: "Files" },
-] as const;
-type TabId = (typeof TABS)[number]["id"];
+];
+
+type Tab = { id: string; label: string; wide?: boolean; Component?: ComponentType };
+
+/** The core tabs with the extensions' tabs placed after the one each names (M34). */
+function allTabs(): Tab[] {
+  const tabs: Tab[] = [...CORE_TABS];
+  for (const x of extensions())
+    for (const t of x.web.settingsTabs ?? []) {
+      const at = t.after ? tabs.findIndex((c) => c.id === t.after) : -1;
+      tabs.splice(at < 0 ? tabs.length : at + 1, 0, t);
+    }
+  return tabs;
+}
 
 export function SettingsPage({ tab, models }: { tab: string | null; models: ModelInfo[] }) {
-  const active: TabId = (TABS.find((t) => t.id === tab)?.id ?? "general") as TabId;
+  const TABS = allTabs();
+  const current = TABS.find((t) => t.id === tab) ?? TABS[0]!;
+  const active = current.id;
+  const Ext = current.Component;
   const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const fileErrors = settings.data?.files.filter((f) => f.error) ?? [];
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className={`mx-auto px-4 pb-16 pt-2 ${active === "prompt" || active === "ollama" ? "max-w-5xl" : "max-w-3xl"}`}>
+      <div className={`mx-auto px-4 pb-16 pt-2 ${active === "prompt" || active === "ollama" || current.wide ? "max-w-5xl" : "max-w-3xl"}`}>
         <h1 className="mb-4 text-2xl font-semibold tracking-tight">Settings</h1>
         <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-800" aria-label="Settings sections">
           {TABS.map((t) => (
@@ -78,11 +89,8 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
           <>
             {active === "general" && <GeneralTab view={settings.data} models={models} />}
             {active === "prompt" && <PromptTab />}
-            {active === "memory" && <MemoryTab />}
-            {active === "voice" && <VoiceTab />}
             {active === "services" && <ServicesTab />}
             {active === "rules" && <RulesTab />}
-            {active === "apis" && <ApisTab />}
             {active === "ollama" && <OllamaTab />}
             {active === "providers" && <ProvidersTab view={settings.data} />}
             {active === "models" && <ModelsTab view={settings.data} models={models} />}
@@ -90,6 +98,7 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
             {active === "mcp" && <McpTab />}
             {active === "privacy" && <PrivacyTab />}
             {active === "files" && <FilesTab view={settings.data} />}
+            {Ext && <Ext />}
           </>
         )}
         <p className="mt-10 text-xs text-neutral-500">

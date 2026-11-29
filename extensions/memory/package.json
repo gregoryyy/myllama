@@ -1,0 +1,32 @@
+{
+  "name": "@myllama/ext-memory",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Facts kept in memory.md and a project's memory.md, added to chats; the remember tool and Settings \u2192 Memory.",
+  "type": "module",
+  "myllama": {
+    "id": "memory",
+    "title": "Memory",
+    "description": "Facts kept in memory.md and a project's memory.md, added to chats; the remember tool and Settings \u2192 Memory.",
+    "api": 1,
+    "order": 20,
+    "server": "./server/index.ts",
+    "web": "./web/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
+    "@myllama/ui": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "hono": "^4.13.22",
+    "react": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3"
+  }
+}

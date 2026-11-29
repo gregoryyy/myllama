@@ -1,7 +1,7 @@
-import { activePath, nodeSources, siblingsOf, nodeText, type DocumentRef, type DocumentView, type Effort, type MessageNode, type ModelInfo, type ProviderStatus } from "@myllama/core";
+import { activePath, nodeSources, siblingsOf, nodeText, type DocumentRef, type DocumentView, type Effort, type MessageNode, type ModelInfo, type ProviderStatus, type SendMessageBody } from "@myllama/core";
 import { CodeActionsContext } from "@myllama/markdown";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api.ts";
 import { useCanvas } from "../../hooks/useCanvas.ts";
 import { useChatCache } from "../../hooks/useChatCache.ts";
@@ -20,7 +20,6 @@ import { navigate } from "../../router.ts";
 import { SystemPromptDialog } from "./ChatSettings.tsx";
 import { folderName } from "./AgentMode.tsx";
 import { ChatHeaderActions } from "./ChatHeaderActions.tsx";
-import { HighlightLayer } from "./annotations.tsx";
 import { CompactionDivider } from "./CompactionDivider.tsx";
 import { ChatNotice } from "./ChatNotice.tsx";
 import { Composer } from "./Composer.tsx";
@@ -34,9 +33,7 @@ import { BranchDivider } from "./BranchDivider.tsx";
 import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx";
 import { IconLayers } from "../ui/icons.tsx";
 import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
-import { stopSpeaking } from "../../voice/speech.ts";
-import { useConversation } from "../../hooks/useConversation.ts";
-import { TalkBar, TalkButton } from "../voice/TalkMode.tsx";
+import { useExtensionChat } from "../../extensions.ts";
 import { FoundNamesNotice } from "../settings/FoundNames.tsx";
 import { WorkspacePane } from "./WorkspacePane.tsx";
 
@@ -108,13 +105,6 @@ export function ChatView({
   const [systemOpen, setSystemOpen] = useState(false);
   // the workspace pane beside an agent chat (M22)
   const [workspaceShown, setWorkspaceShown] = useState(false);
-  // reading aloud stops when you leave the chat (not when a new chat gets its id)
-  const spokenIn = useRef(conversationId);
-  useEffect(() => {
-    if (spokenIn.current !== null && spokenIn.current !== conversationId) stopSpeaking();
-    spokenIn.current = conversationId;
-  }, [conversationId]);
-  useEffect(() => () => stopSpeaking(), []);
 
   const files = useAttachments();
   const [viewing, setViewing] = useState<{ sha: string; name: string } | null>(null);
@@ -156,15 +146,15 @@ export function ChatView({
   });
   const marks = useNodeMarks({ conversationId, projectId: conversation?.projectId ?? newChatProject ?? null, patchDetail, setActionError });
 
-  /** /compact [focus] and /system [text] run here instead of being sent */
+  /** /compact [focus], /system [text], /canvas and the extensions' commands (/remember) run here instead of being sent */
   const command = (text: string): boolean => {
-    const m = /^\/(compact|system|canvas|remember)(?:\s+([\s\S]*))?$/.exec(text.trim());
+    const m = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
     if (!m) return false;
+    const extCommand = ext.find((e) => e.c.commands?.[m[1]!])?.c.commands?.[m[1]!];
+    if (!extCommand && !["compact", "system", "canvas"].includes(m[1]!)) return false;
     setDraft("");
-    if (m[1] === "remember") {
-      if (!m[2]?.trim()) navigate("/settings/memory");
-      else void marks.remember(m[2].trim());
-    } else if (m[1] === "canvas") void newDocument({ title: m[2]?.trim() || "Untitled", type: "markdown", content: "" });
+    if (extCommand) extCommand(m[2] ?? "");
+    else if (m[1] === "canvas") void newDocument({ title: m[2]?.trim() || "Untitled", type: "markdown", content: "" });
     else if (m[1] === "compact") {
       if (!conversationId) setActionError("Nothing to compact in a new chat.");
       else void meter.compactNow(m[2]);
@@ -173,6 +163,8 @@ export function ChatView({
     return true;
   };
 
+  /** what the extensions add to a message being sent (deep research…) */
+  const extras = () => Object.assign({}, ...ext.map((e) => e.c.sendExtra?.() ?? {})) as Partial<SendMessageBody>;
   const send = (override?: string, opts: { spoken?: boolean } = {}) => {
     const text = override ?? draft;
     const attachments = override === undefined ? files.ready : [];
@@ -196,7 +188,8 @@ export function ChatView({
           modelRef,
           effort: effortFor(modelRef),
           webSearch: tc.webSearchFor(modelRef),
-          ...tc.researchFor(modelRef),
+          ...extras(),
+          ...tc.researchFor(modelRef, !!extras().research),
           ...(attachments.length ? { attachments } : {}),
           tools: tc.toolsFor(modelRef),
           ...(opts.spoken ? { spoken: true } : {}),
@@ -220,14 +213,31 @@ export function ChatView({
   const cmp = useCompare();
   const mq = useMessageQueue({ conversationId, busy: busy || cmp.busy, liveNodeId: liveHere?.nodeId ?? null, lastOutcome, send: (t) => send(t), setActionError });
   steeredRef.current = mq.delivered;
-  // conversation mode (M24): spoken turns in, answers read aloud while they're written
-  const talk = useConversation({ conversationId, live: liveHere, busy, send: (t) => send(t, { spoken: true }), steer: (t) => void mq.steer(t), answerText: (id) => {
-    const n = nodes?.find((x) => x.id === id);
-    return n ? nodeText(n) : null;
-  } });
+
+  const { scrollRef, onScroll, highlightId } = useChatScroll({ conversationId, detail: detail.data, loaded: detail.isSuccess, path, streaming: !!live, patchDetail, setActionError });
+  // what the extensions add to this chat (M34): voice, highlights, stars, research, /remember…
+  const ext = useExtensionChat({
+    conversationId,
+    projectId: conversation?.projectId ?? newChatProject ?? null,
+    conversation: conversation ?? null,
+    path,
+    live: liveHere,
+    busy,
+    send: (t, x) => send(t, x),
+    steer: (t) => void mq.steer(t),
+    answerText: (id) => {
+      const n = nodes?.find((x) => x.id === id);
+      return n ? nodeText(n) : null;
+    },
+    follow: (url, body) => void run({ kind: "follow", url, body }),
+    openDocument: (id) => openDoc(id),
+    patchNode: marks.patchNode,
+    notify: marks.notify,
+    scrollRoot: scrollRef,
+  });
 
   // ----- side-by-side comparison: the composer's model answers, the others answer the same message
-  const compare = useCompareFlow({ cmp, tc, conversationId, nodes, liveHere, modelRef, chatModels, agentOn: !!agent, effortFor: (m) => effortFor(m), patchDetail });
+  const compare = useCompareFlow({ cmp, tc, conversationId, nodes, liveHere, modelRef, chatModels, agentOn: !!agent, researchOn: !!extras().research, effortFor: (m) => effortFor(m), patchDetail });
   const anyBusy = busy || cmp.busy;
 
   const quote = (t: string) => t.split("\n").map((l) => `> ${l}`).join("\n");
@@ -241,7 +251,7 @@ export function ChatView({
     explain: (doc: DocumentView, text: string) => send(`Explain this part of "${doc.document.title}":\n\n${quote(text)}`),
   };
 
-  const { edit, retry, checkingId, checkCitations, branch, siblingNav, resumeResearch, switchTo } = useMessageActions({
+  const { edit, retry, checkingId, checkCitations, branch, siblingNav, switchTo } = useMessageActions({
     conversationId,
     modelRef,
     nodes,
@@ -250,26 +260,25 @@ export function ChatView({
     run,
     effortFor,
     tc,
+    researchOn: () => !!extras().research,
     setActionError,
   });
 
-  const { scrollRef, onScroll, highlightId } = useChatScroll({ conversationId, detail: detail.data, loaded: detail.isSuccess, path, streaming: !!live, patchDetail, setActionError });
 
   const answerView = (n: MessageNode, l: Live | null, inGrid = false) => (
     <AssistantMessage
                 key={n.id}
                 anchorId={`node-${n.id}`}
                 highlight={highlightId === n.id}
-                starred={!!n.starredAt}
-                onStar={conversationId && !l ? () => void marks.toggleStar(n) : undefined}
                 research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
-                researchActions={{
-                  live: !!l,
-                  busy,
-                  onStop: stop,
-                  onResume: (plan) => resumeResearch(n, plan),
-                  onOpenReport: (id) => openDoc(id),
-                }}
+                ext={(() => {
+                  // what extensions add to this answer: buttons (read aloud, star), something above it (research)
+                  const parts = ext.map((e) => ({ id: e.id, s: e.c.message?.({ node: n, live: l, text: l ? l.text : nodeText(n), modelRef: n.modelRef ?? null }) ?? null }));
+                  return {
+                    actions: parts.map((p) => p.s?.actions && <Fragment key={p.id}>{p.s.actions}</Fragment>),
+                    top: parts.map((p) => p.s?.top && <Fragment key={p.id}>{p.s.top}</Fragment>),
+                  };
+                })()}
                 sources={l ? l.sources : nodeSources(n)}
                 searching={l?.searching}
                 text={l ? l.text : nodeText(n)}
@@ -322,14 +331,14 @@ export function ChatView({
 
   const composer = (
     <>
-    <TalkBar state={talk.state} heard={talk.heard} level={talk.level} error={talk.error} onEnd={talk.end} />
+    {ext.map((e) => e.c.aboveComposer && <Fragment key={e.id}>{e.c.aboveComposer}</Fragment>)}
     <Composer
-      talk={<TalkButton on={talk.on} onStart={() => void talk.start()} onEnd={talk.end} />}
+      slots={(p) => ext.map((e) => ({ id: e.id, ...(e.c.composer?.(p) ?? {}) }))}
       value={draft}
       onChange={setDraft}
       onSend={() => send()}
       onStop={() => {
-        stop();
+        if (!ext.some((e) => e.c.stop?.())) stop();
         cmp.stop();
       }}
       onQueue={() => {
@@ -367,8 +376,6 @@ export function ChatView({
       think={think}
       onThinkChange={chooseThink}
       searchProvider={searchProvider}
-      research={tc.researchOn}
-      onResearchChange={tc.chooseResearch}
       compare={<CompareMenu models={chatModels} current={modelRef} value={cmp.models} onChange={cmp.setModels} disabledReason={compare.reason} />}
       unavailable={unavailable}
       autoFocusKey={`${conversationId ?? newChatProject ?? "new"}-${composerFocus}`}
@@ -437,6 +444,7 @@ export function ChatView({
       workspace={{ shown: workspaceShown, onToggle: () => setWorkspaceShown((v) => !v) }}
       systemPrompt={{ value: systemPrompt, onClick: () => setSystemOpen(true) }}
       project={{ id: projectId, onChange: (id) => void cs.moveToProject(id) }}
+      extra={ext.map((e) => e.c.headerActions && <Fragment key={e.id}>{e.c.headerActions}</Fragment>)}
     />
   );
   const systemDialog = (
@@ -515,7 +523,7 @@ export function ChatView({
       {header}
       {systemDialog}
       <div ref={scrollRef} onScroll={onScroll} className="relative flex-1 overflow-y-auto">
-        {conversationId && <HighlightLayer conversationId={conversationId} container={scrollRef} />}
+        {ext.map((e) => e.c.overlay && <Fragment key={e.id}>{e.c.overlay}</Fragment>)}
         <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
           {path.map((n) => {
             const divider = origin && n.id === origin.nodeId ? <BranchDivider key={`${n.id}-divider`} origin={origin} /> : null;

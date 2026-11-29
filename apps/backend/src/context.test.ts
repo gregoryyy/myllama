@@ -209,3 +209,12 @@ describe("provider overhead and agent usage", () => {
     expect(previousSample(a(node({ contextTokens: null })), "m")).toBeNull();
   });
 });
+
+describe("memory in the context", () => {
+  it("places the memory block a feature contributes as its own segment", () => {
+    const block = { text: "# Memory\n\n## About the user\n- Prefers metric units", items: [{ label: "memory.md (1)", tokens: 5, file: "memory.md" }] };
+    const ctx = assembleContext({ prompts: { global: null, project: null, chatSystem: null, memory: block }, path: [], summary: null, modelRef: "x:y" });
+    expect(ctx.segments.map((s) => s.kind)).toEqual(["memory"]);
+    expect(ctx.messages[0]!.content).toContain("# Memory");
+  });
+});

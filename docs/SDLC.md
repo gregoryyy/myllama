@@ -70,6 +70,7 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
 | [GAPS.md](GAPS.md) | design questions with answers, assumptions and comments | a question is raised or decided |
 | [RELEASE.md](RELEASE.md) | each version: what's new, deviations, insights | a version is tagged |
 | [user-guide.md](user-guide.md) | the app for its users, with screenshots | the UI or behaviour changes |
+| [research/](research) | research notes for decisions not yet taken (PDF libraries, open-source licensing) | a question needs outside facts |
 | [static-analysis.md](static-analysis.md) | the code's measured state, compared between versions | the structure changes |
 
 Documents follow the writing rules of the `unslop` skill (`.claude/skills/unslop/SKILL.md`,

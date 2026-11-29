@@ -219,14 +219,8 @@ export function useChatStream(o: {
   };
 
   const liveHere = live && live.conversationId === conversationId ? live : null;
-  const stop = () => {
-    // a research job runs on the server: ask it to stop and let the stream deliver the result
-    if (liveHere?.research && ["planning", "researching", "writing"].includes(liveHere.research.status)) {
-      void api.stopResearch(liveHere.nodeId).catch(() => abortRef.current?.abort());
-      return;
-    }
-    abortRef.current?.abort();
-  };
+  // (a research job runs on the server: its extension stops it, and the stream delivers the result)
+  const stop = () => abortRef.current?.abort();
 
   return { run, stop, live, setLive, liveHere, busy, pendingUser, lastOutcome };
 }

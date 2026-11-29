@@ -9,7 +9,7 @@ A local, single-user chat app that keeps the clean feel of the Ollama chat windo
 multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG) and explicit
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
-Status: implemented, revised 2026-11-29. Built: M1–M13, M18 and M20–M24 (ROAD.md §1), plus privacy
+Status: implemented, revised 2026-11-29. Built: M1–M13, M18, M20–M24 and M34 (ROAD.md §1), plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 later changes listed in ROAD.md §1, such as per-chat library, answer details and starred answers.
 Planned: M14–M17, M19 (ROAD.md §2), M25–M27 (ROAD.md §3) and M28–M34 (ROAD.md §4),
@@ -340,7 +340,7 @@ the answer didn't take go to the front of the queue.
   shown side by side. Off with deep research and agent mode.
 - **Voice** — dictation and read-aloud, see §4.7.
 - **Star** — bookmarks the answer (`nodes.starred_at`, migration v18; `PUT /api/nodes/:id/star`). The
-  sidebar's **Starred** page (`GET /api/starred`) lists starred answers, newest star first, with the
+  sidebar's **Starred** page (`GET /api/ext/stars`) lists starred answers, newest star first, with the
   question and the chat; opening one goes to `/c/:id?node=…`, which switches to the answer's branch,
   scrolls to it and highlights it. An answer whose chat was deleted while a branch still shows it is
   listed with that branch.
@@ -396,12 +396,12 @@ code theme, wrap code by default, render math on/off, render diagrams on/off.
 
 *Dictation.* The composer's microphone (`DictateButton`, `useDictation`) records with
 `MediaRecorder` (WebM/Opus; MP4 in Safari) and shows the time and a level ring; clicking again stops,
-Escape discards. The recording goes to `POST /api/voice/transcribe` (multipart `audio`, 50 MB at
+Escape discards. The recording goes to `POST /api/ext/voice/transcribe` (multipart `audio`, 50 MB at
 most). `voice.ts` writes it to a temporary folder, converts it with ffmpeg to 16 kHz mono WAV and runs
 `whisper-cli -nt -np -sns` with the configured language; markers such as `[BLANK_AUDIO]` are removed.
 Transcriptions run one at a time (whisper uses every core). The model is `voice.model` in config.yaml,
 else the largest `ggml-*.bin` in `~/.myllama/models`, `~/.cache/whisper` or Homebrew's share folder
-(VAD models skipped); `*.en` models force English. `GET /api/voice` says whether dictation can run
+(VAD models skipped); `*.en` models force English. `GET /api/ext/voice` says whether dictation can run
 and, if not, what to install. The transcript is inserted into the composer and never sent by
 itself, so masking, queueing and steering treat it like typed text. Nothing leaves the machine.
 
@@ -482,8 +482,8 @@ A background job, not one long completion.
 3. **Synthesize**: the lead model writes a report with inline citations from the notes, not the raw
    pages.
 
-Jobs: `apps/backend/src/researchJobs.ts` runs each run as a job keyed by its answer node, apart from
-the request that started it. The SSE stream (and `POST /api/research/:id/watch`) only follows it, and
+Jobs: the research extension (`extensions/research/server/researchJobs.ts`) runs each run as a job keyed by its answer node, apart from
+the request that started it. The SSE stream (and `POST /api/ext/research/:id/watch`) only follows it, and
 `/stop` stops it. `research_jobs` (migration v12) stores the input and the runner's last checkpoint
 (plan, per-step notes and sources, time, cost, tokens), written after the plan and every finished
 sub-question. `/resume` continues from it, optionally with an edited plan (unchanged sub-questions keep
@@ -790,7 +790,7 @@ one memory per line, HTML comments ignored. When `memory.enabled` (default on), 
 adds a `memory` segment after the skills index ("# Memory" with "About the user" and "This project"),
 so the meter shows it and prompt caching keeps it in the stable prefix. Models that call tools get a
 local `remember` tool (`{fact, scope: all | project}`, policy `auto`, real values even when masked);
-`/remember text` in the composer and `POST /api/memory` add a line; the editor opens both files
+`/remember text` in the composer and `POST /api/ext/memory` add a line; the editor opens both files
 (Settings → Memory, project settings). Lines are de-duplicated case-insensitively.
 
 *Not built:* memory from past chats without being asked (ChatGPT's "reference chat history"), and a

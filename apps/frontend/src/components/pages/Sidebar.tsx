@@ -3,10 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../../api.ts";
 import { navigate } from "../../router.ts";
-import { colorDot } from "../chat/annotations.tsx";
+import { extensions } from "../../extensions.ts";
 import { TitleInput, useRenameChat } from "../chat/RenameChat.tsx";
 import { dateBucket, storage, type DateBucket } from "../../util.ts";
-import { IconBooks, IconNote, IconSearch, IconStar, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "../ui/icons.tsx";
+import { IconBooks, IconSearch, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "../ui/icons.tsx";
 
 const OPEN_KEY = "myllama.openProjects";
 
@@ -19,8 +19,7 @@ export function Sidebar({
   statsActive,
   libraryActive,
   skillsActive,
-  starredActive,
-  notesActive,
+  activePage,
   onClose,
 }: {
   activeId: string | null;
@@ -30,8 +29,8 @@ export function Sidebar({
   statsActive?: boolean;
   libraryActive?: boolean;
   skillsActive?: boolean;
-  starredActive?: boolean;
-  notesActive?: boolean;
+  /** the extension page that is open */
+  activePage?: string | null;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -111,7 +110,7 @@ export function Sidebar({
       >
         {c.branchedFrom && <IconBranch size={13} className="shrink-0 text-neutral-400" aria-label="branch" />}
         <span className="truncate">{c.title}</span>
-        {c.color && <span className={`ml-auto size-2 shrink-0 rounded-full ${colorDot[c.color]}`} aria-label={`${c.color} label`} />}
+        {extensions().map((x) => x.web.chatBadge && <x.web.chatBadge key={x.id} conversation={c} />)}
       </a>
       <button
         type="button"
@@ -225,32 +224,29 @@ export function Sidebar({
         ))}
       </div>
       <div className="border-t border-neutral-200 p-2 dark:border-neutral-800">
-        <a
-          href="/starred"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("/starred");
-          }}
-          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
-            starredActive ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
-          }`}
-        >
-          <IconStar size={16} />
-          Starred
-        </a>
-        <a
-          href="/notes"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("/notes");
-          }}
-          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
-            notesActive ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
-          }`}
-        >
-          <IconNote size={16} />
-          Notes
-        </a>
+        {/* pages extensions add (Starred, Notes…) */}
+        {extensions().flatMap((x) =>
+          (x.web.pages ?? []).flatMap((pg) =>
+            pg.nav
+              ? [
+                  <a
+                    key={`${x.id}/${pg.path}`}
+                    href={`/${pg.path}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate(`/${pg.path}`);
+                    }}
+                    className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
+                      activePage === pg.path ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
+                    }`}
+                  >
+                    <pg.nav.icon size={16} />
+                    {pg.nav.label}
+                  </a>,
+                ]
+              : [],
+          ),
+        )}
         <a
           href="/library"
           onClick={(e) => {

@@ -55,7 +55,8 @@ export function chatFeature(): Feature {
         workflows: k.workflows,
         privacy,
         context: k.context,
-        research: k.research,
+        // deep research comes from its extension, when that is on (M34)
+        research: () => k.provided.research,
         search: () => searchSettings(settings, secrets),
         researchBudget: () => researchBudgetFrom(settings.data("config") as Record<string, unknown>),
         researchReviewPlan: () => ((settings.data("config") as { research?: { reviewPlan?: unknown } }).research?.reviewPlan ?? false) === true,

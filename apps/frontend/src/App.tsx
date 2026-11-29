@@ -2,7 +2,6 @@ import type { Conversation, OllamaPullJob } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "./api.ts";
-import { setKokoroVoices } from "./voice/speech.ts";
 import { emitServerEvent, type ServerEvent } from "./events.ts";
 import { ChatView } from "./components/chat/ChatView.tsx";
 import { ProjectPage } from "./components/pages/ProjectPage.tsx";
@@ -11,14 +10,13 @@ import { DocumentWindow } from "./components/canvas/DocumentWindow.tsx";
 import { StatsPage } from "./components/pages/StatsPage.tsx";
 import { LibraryPage } from "./components/pages/LibraryPage.tsx";
 import { SkillsPage } from "./components/pages/SkillsPage.tsx";
-import { StarredPage } from "./components/pages/StarredPage.tsx";
-import { NotesPage } from "./components/pages/NotesPage.tsx";
 import { SearchPage } from "./components/pages/SearchPage.tsx";
 import { IconSidebar } from "./components/ui/icons.tsx";
 import { SettingsPage } from "./components/settings/Settings.tsx";
 import { Sidebar } from "./components/pages/Sidebar.tsx";
 import { navigate, useRoute } from "./router.ts";
 import { storage } from "./util.ts";
+import { extensions } from "./extensions.ts";
 
 const SIDEBAR_KEY = "myllama.sidebar";
 
@@ -50,19 +48,6 @@ function useLiveConfig() {
             void qc.invalidateQueries({ queryKey: ["foundNames"] });
           }
           if (ev.type === "rules_changed") void qc.invalidateQueries({ queryKey: ["rules"] });
-          if (ev.type === "apis_changed") {
-            void qc.invalidateQueries({ queryKey: ["apis"] });
-            void qc.invalidateQueries({ queryKey: ["tools"] });
-          }
-          if (ev.type === "memory_changed") {
-            void qc.invalidateQueries({ queryKey: ["memory"] });
-            void qc.invalidateQueries({ queryKey: ["context"] });
-          }
-          if (ev.type === "research_changed") void qc.invalidateQueries({ queryKey: ["conversation", ev.conversationId] });
-          if (ev.type === "annotations_changed") {
-            void qc.invalidateQueries({ queryKey: ["annotations"] });
-            void qc.invalidateQueries({ queryKey: ["tags"] });
-          }
           if (ev.type === "skills_changed") {
             void qc.invalidateQueries({ queryKey: ["skills"] });
             void qc.invalidateQueries({ queryKey: ["context"] });
@@ -104,9 +89,6 @@ export function App() {
 
   const info = useQuery({ queryKey: ["info"], queryFn: api.info, refetchInterval: 30_000 });
   const models = useQuery({ queryKey: ["models"], queryFn: () => api.models(), refetchInterval: 60_000 });
-  // Kokoro's voices, for reading aloud (M24); the worker may still be starting, so look again later
-  const voice = useQuery({ queryKey: ["voice"], queryFn: api.voice, staleTime: 60_000, refetchInterval: (q) => (q.state.data?.speech?.kokoro.problem?.includes("starting") ? 10_000 : false) });
-  useEffect(() => setKokoroVoices(voice.data?.speech?.kokoro.voices ?? []), [voice.data]);
   const chatModelCount = (models.data ?? []).filter((m) => m.capabilities.chat).length;
 
   const providers = info.data?.providers ?? [];
@@ -122,17 +104,16 @@ export function App() {
   const { data: conversations } = useQuery<Conversation[]>({ queryKey: ["conversations"], queryFn: api.conversations });
   const { data: projects } = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const routeProject = route.page === "project" || route.page === "chat" ? route.projectId : undefined;
+  const extPage = route.page === "ext" ? extensions().flatMap((x) => x.web.pages ?? []).find((p) => p.path === route.path) : undefined;
   const title =
     route.page === "settings"
       ? "Settings"
       : route.page === "stats"
         ? "Stats"
-        : route.page === "starred"
-          ? "Starred"
+        : route.page === "ext"
+          ? extPage?.title(route.search)
           : route.page === "search"
             ? "Search"
-          : route.page === "notes"
-            ? route.tag ? `Notes · #${route.tag}` : "Notes"
         : route.page === "library"
           ? "Library"
         : route.page === "skills"
@@ -164,12 +145,14 @@ export function App() {
 
   return (
     <div className="flex h-full">
+      {/* what extensions keep for the whole app (live events, voices…) */}
+      {extensions().map((x) => x.web.App && <x.web.App key={x.id} />)}
       {sidebarOpen && (
         <>
           <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
             <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"}
-              statsActive={route.page === "stats"} starredActive={route.page === "starred"} notesActive={route.page === "notes"}
+              statsActive={route.page === "stats"} activePage={route.page === "ext" ? route.path : null}
               libraryActive={route.page === "library"} skillsActive={route.page === "skills"} onClose={() => toggleSidebar(false)} />
           </div>
         </>
@@ -197,12 +180,10 @@ export function App() {
             <SettingsPage tab={route.tab} models={models.data ?? []} />
           ) : route.page === "stats" ? (
             <StatsPage />
-          ) : route.page === "starred" ? (
-            <StarredPage />
+          ) : route.page === "ext" ? (
+            extPage && <extPage.Component search={route.search} />
           ) : route.page === "search" ? (
             <SearchPage />
-          ) : route.page === "notes" ? (
-            <NotesPage tag={route.tag} />
           ) : route.page === "skills" ? (
             <SkillsPage name={route.name} />
           ) : route.page === "library" ? (

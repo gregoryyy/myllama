@@ -1,0 +1,33 @@
+{
+  "name": "@myllama/ext-notes",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Highlights with notes and tags on answers, tags and colours on chats, the Notes page and Markdown export.",
+  "type": "module",
+  "myllama": {
+    "id": "notes",
+    "title": "Highlights and notes",
+    "description": "Highlights with notes and tags on answers, tags and colours on chats, the Notes page and Markdown export.",
+    "api": 1,
+    "order": 70,
+    "server": "./server/index.ts",
+    "web": "./web/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
+    "@myllama/ui": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "hono": "^4.13.22",
+    "react": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@myllama/store": "workspace:*",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3"
+  }
+}

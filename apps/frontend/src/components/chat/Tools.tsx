@@ -1,7 +1,7 @@
 // Tools (DESIGN.md §4.3, §5.5): one menu in the composer for everything the model can draw on while
 // answering — web search, the library, the calculator — and how each tool call is approved. The
 // tool-call rows shown in an answer live here too.
-import type { McpStatus, RetrievalMode, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
+import type { ApiInfo, McpStatus, RetrievalMode, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 import { api } from "../../api.ts";
@@ -10,6 +10,8 @@ import { useDismiss } from "../../hooks/useDismiss.ts";
 import { storage } from "../../util.ts";
 import { IconChevronRight, IconTool } from "../ui/icons.tsx";
 import { Switch } from "../ui/ui.tsx";
+import { request } from "@myllama/ui/request";
+import { extensionOn } from "../../extensions.ts";
 
 const KEY = "myllama.tools";
 
@@ -99,7 +101,13 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
   const tools = useQuery<ToolInfo[]>({ queryKey: ["tools"], queryFn: api.tools, staleTime: 60_000 });
   const servers = useQuery<McpStatus>({ queryKey: ["mcp"], queryFn: api.mcp, staleTime: 30_000 });
   const mcpServers = (servers.data?.servers ?? []).filter((s) => s.enabled);
-  const apiList = useQuery({ queryKey: ["apis"], queryFn: api.apis, staleTime: 30_000 });
+  // API tools come from their extension (M34): asked only while it's on
+  const apiList = useQuery({
+    queryKey: ["apis"],
+    queryFn: () => request<{ apis: ApiInfo[] }>("/api/ext/apis"),
+    staleTime: 30_000,
+    enabled: extensionOn("apis"),
+  });
   const apisShown = (apiList.data?.apis ?? []).filter((a) => a.enabled);
   const apisActive = apis?.available ? apisShown.filter((a) => a.status === "ready" && apis.on.includes(a.name)).map((a) => a.name) : [];
   const [open, setOpen] = useState(false);

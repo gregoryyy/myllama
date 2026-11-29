@@ -463,6 +463,14 @@ class ReplyTurn {
   private async research(assembled: Assembled): Promise<void> {
     const { ctx, args, conversation } = this;
     const { rm } = args;
+    const runner = ctx.research();
+    if (!runner) {
+      const error = "Deep research is turned off (Settings → Services, Features).";
+      await this.send({ type: "done", stopReason: "error", error });
+      const finished = ctx.store.finishNode(this.assistantNode.id, { content: [], stopReason: "error", error });
+      await this.send({ type: "final", node: finished, conversation: ctx.store.getConversation(conversation.id) ?? conversation });
+      return;
+    }
     const modelNative = !!rm.model.capabilities.nativeWebSearch;
     const ourSearch = activeSearchProvider(ctx.search());
     const mode = args.webSearch === "native" && modelNative ? "native" : ourSearch ? "myllama" : modelNative ? "native" : null;
@@ -479,7 +487,7 @@ class ReplyTurn {
       [prompts.global, prompts.project ? [prompts.project.agents, ...prompts.project.modules.map((m) => m.text)].join("\n\n") : null, prompts.chatSystem]
         .filter((x): x is string => !!x?.trim())
         .join("\n\n") || null;
-    ctx.research.start({
+    runner.start({
       conversation,
       nodeId: this.assistantNode.id,
       model: rm,
@@ -495,7 +503,7 @@ class ReplyTurn {
         privacy: this.pseudo?.parts,
       },
     });
-    const sub = ctx.research.subscribe(this.assistantNode.id, (e) => void this.send(e));
+    const sub = runner.subscribe(this.assistantNode.id, (e) => void this.send(e));
     if (sub) {
       await Promise.race([sub.done, new Promise<void>((r) => this.signal.addEventListener("abort", () => r(), { once: true }))]);
       sub.unsubscribe();

@@ -1,22 +1,9 @@
-// Tiny history-API router: "/" (new chat), "/c/:id" (?node= jumps to an answer), "/starred", "/p/:project" (the project's chats), "/p/:project/settings",
+// Tiny history-API router: "/" (new chat), "/c/:id" (?node= jumps to an answer), "/<page>" an extension adds, "/p/:project" (the project's chats), "/p/:project/settings",
 // "/p/:project/new", "/settings/:tab".
-import { useSyncExternalStore } from "react";
+import { navigate, useLocation } from "@myllama/ui/router";
+import { extensions } from "./extensions.ts";
 
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
-window.addEventListener("popstate", emit);
-
-export function navigate(path: string, opts: { replace?: boolean } = {}): void {
-  if (location.pathname + location.search === path) return;
-  if (opts.replace) history.replaceState(null, "", path);
-  else history.pushState(null, "", path);
-  emit();
-}
-
-function subscribe(l: () => void) {
-  listeners.add(l);
-  return () => listeners.delete(l);
-}
+export { navigate };
 
 export type Route =
   | { page: "chat"; conversationId: string | null; /** new chat in this project */ projectId?: string }
@@ -25,22 +12,22 @@ export type Route =
   /** a canvas document in its own window */
   | { page: "document"; documentId: string }
   | { page: "stats" }
-  | { page: "starred" }
-  | { page: "notes"; tag: string | null }
+  /** a page an extension adds (M34), at /<path> */
+  | { page: "ext"; path: string; search: URLSearchParams }
   | { page: "search" }
   | { page: "skills"; name: string | null }
   | { page: "library"; fileId: number | null; page_: number | null };
 
 export function useRoute(): Route {
   // the query matters too (/library/f/3?page=2)
-  useSyncExternalStore(subscribe, () => location.pathname + location.search);
+  useLocation();
   const path = location.pathname;
   const settings = /^\/settings(?:\/([\w-]+))?/.exec(path);
   if (settings) return { page: "settings", tab: settings[1] ?? null };
   if (/^\/stats\/?$/.test(path)) return { page: "stats" };
-  if (/^\/starred\/?$/.test(path)) return { page: "starred" };
   if (/^\/search\/?$/.test(path)) return { page: "search" };
-  if (/^\/notes\/?$/.test(path)) return { page: "notes", tag: new URLSearchParams(location.search).get("tag") };
+  const ext = /^\/([\w-]+)\/?$/.exec(path)?.[1];
+  if (ext && extensions().some((x) => x.web.pages?.some((p) => p.path === ext))) return { page: "ext", path: ext, search: new URLSearchParams(location.search) };
   const skills = /^\/skills(?:\/([^/]+))?\/?$/.exec(path);
   if (skills) return { page: "skills", name: skills[1] ? decodeURIComponent(skills[1]) : null };
   const lib = /^\/library(?:\/f\/(\d+))?\/?$/.exec(path);

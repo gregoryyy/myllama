@@ -82,9 +82,12 @@ worker at startup and shows its status in Settings.
 myllama/
   apps/
     backend/             # Hono server: features/, routes/, chat/ (the streamed reply, the round loop), context
-                         # assembly, settings, projects, skills, MCP and the wiring (kernel/feature.ts)
-    frontend/            # React UI: components/{chat,canvas,settings,pages,voice,ui}, hooks/ (the chat
-                         # view's state), voice/ (speech), api.ts, router.ts
+                         # assembly, settings, projects, skills, MCP and the wiring (kernel/feature.ts,
+                         # kernel/extensions.ts)
+    frontend/            # React UI: components/{chat,canvas,settings,pages,ui}, hooks/ (the chat view's
+                         # state), extensions.ts (loads the extensions' browser parts), api.ts, router.ts
+  extensions/            # features as packages (M34), each with server/, web/ and its tests:
+    apis/ memory/ notes/ research/ stars/ voice/
   packages/
     core/                # shared types: messages, events, context, settings, usage
     providers/           # adapters: ollama, anthropic, openai, mistral, claude-code, codex, vibe; hostMcp
@@ -101,6 +104,8 @@ myllama/
     privacy/             # masking, name detection, pseudonyms (M13)
     research/            # the research engine, citation checks, page fetching
     agents/              # workspace tools, guardrails, rules, workflows, tools from OpenAPI specs
+    extension-api/       # what an extension may use (M34): manifest, server context, UI slots, HTTP helpers
+    ui/                  # browser pieces the app and extensions share: icons, settings kit, requests, events
   services/
     py-worker/           # FastAPI extraction service (uv project): extraction, OCR, GLiNER, Kokoro
     searxng/             # optional local SearXNG (Docker)
@@ -117,6 +122,8 @@ which needs the app's settings, projects, project documents, skills and provider
 library, uploads and the worker client take their settings and providers through small interfaces
 (`LibraryConfig`, `LibraryProviders`). Route files are in `apps/backend/src/routes/`, the frontend is in
 feature folders, and `core` is split by domain. Packages keep their own unit tests; tests that need backend modules stay in `apps/backend`.
+Extensions (§2.1) import `@myllama/extension-api`, `@myllama/ui` and library packages, never the apps
+(a test checks).
 
 ### 1.3 Code map (backend and its packages)
 
@@ -128,21 +135,22 @@ feature folders, and `core` is split by domain. Packages keep their own unit tes
 | Tools | `@myllama/tools/tools` (built-ins, approvals), `mcp.ts` + `mcpRoutes.ts`, `skills.ts` + `skillRoutes.ts`, `agentRoutes.ts` |
 | Documents | `@myllama/documents` (`documents`, `canvasWriter` + `docstream`: the `<document>`/`<edit>` convention), `routes/documentRoutes.ts`, `projectDocs.ts`, `files.ts` (in-app file editor) |
 | Knowledge | `@myllama/retrieval`: `uploads` + `worker` (extraction), `library` + `chunk` (index, hybrid search), `search.ts` + `@myllama/research/pages` (web), `@myllama/research/citationCheck` |
-| Research | `@myllama/research/research` (the runner), `researchJobs.ts` (background jobs, checkpoints), `researchRoutes.ts` |
+| Research | `@myllama/research/research` (the runner); the research extension: `extensions/research/server/researchJobs.ts` (background jobs, checkpoints), `researchRoutes.ts`, `web/ResearchCard.tsx`; the chat reaches it through the `research` contract |
 | Privacy | `@myllama/privacy`: `pseudonyms` (names, the replace/restore map, the model-call wrapper), `masking` (patterns), `nameFinder` (M13), `pseudonymRoutes.ts` |
 | Data and settings | `@myllama/store/db` (store, migrations), `config.ts` (schema, YAML files), `secrets.ts`, `@myllama/stats` (`stats`, `pricing`, `usage`), `@myllama/kernel/events` (SSE to all windows) |
 | Shared helpers | `@myllama/common`: `jsonReply` (JSON in model replies), `yamlFile` (edit YAML keeping comments, watch a file), `paths`, `atomicWrite`, `glob`, `plainText`; `security.ts` (loopback only) |
-| Kernel (M20) | `kernel/feature.ts` (the `Feature` contract, the `Kernel`, the loader), `@myllama/kernel/hooks` (the hook bus), `@myllama/kernel/services` (local services, `/api/services`) |
+| Kernel (M20) | `kernel/feature.ts` (the `Feature` contract, the `Kernel`, the loader, turning features off while running), `kernel/extensions.ts` (finding extensions, their context, M34), `@myllama/kernel/hooks` (the hook bus), `@myllama/kernel/services` (local services, `/api/services`) |
 | Agents (M22) | `@myllama/agents`: `workspace` (workspace tools), `guardrails` (folder, commands, hosts, budget, `/goal`), `workflows` + `ReplyTurn.runWorkflow`, `chat/subchat.ts` (`delegate_each`) |
 | Context (M21) | `@myllama/tools/retrieval` (handles, outline, read tools), `@myllama/retrieval/scratch` (per-chat store), `chat/subchat.ts` (delegate), `compaction.ts` (`keptFrom`, `keptBlock`) |
-| Rules and APIs (M18) | `@myllama/agents/rules` (rule files, matching, commands) + `features/rules.ts` (the hooks), `@myllama/agents/apis` (OpenAPI → tools) + `features/apis.ts` |
-| Voice (DESIGN.md §4.7, M24) | `voice.ts` (whisper.cpp with Silero VAD, Kokoro status and `POST /api/voice/speak`), worker `tts.py` (Kokoro); web: `listen.ts` (speech detection, WAV), `speech.ts` (the sentence reader, system voices and Kokoro, echo check), `hooks/useConversation.ts`, `TalkMode.tsx` |
-| Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `rules.ts`, `apis.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents), `notes.ts` (highlights, notes, tags, Markdown export; M23) |
+| Rules and APIs (M18) | `@myllama/agents/rules` (rule files, matching, commands) + `features/rules.ts` (the hooks), `@myllama/agents/apis` (OpenAPI → tools) + the apis extension |
+| Voice (DESIGN.md §4.7, M24) | the voice extension: `server/voice.ts` (whisper.cpp with Silero VAD, Kokoro status and `POST /api/ext/voice/speak`), worker `tts.py` (Kokoro); `web/listen.ts` (speech detection, WAV), `web/speech.ts` (the sentence reader, system voices and Kokoro, echo check), `web/useConversation.ts`, `web/TalkMode.tsx` |
+| Features (M20) | `features/index.ts` (the list, in start order: core features, then the extensions), `chat.ts`, `rules.ts`, `library.ts`, `privacy.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, chat search, Ollama, agents) |
+| Extensions (M34) | `extensions/apis`, `memory`, `notes` (highlights, notes, tags, Markdown export; M23), `research`, `stars`, `voice`; each `server/index.ts` + `web/index.tsx` |
 
 `index.ts` builds the kernel (settings, store, providers, projects, documents, stats, the worker,
 uploads, the hook bus, the service registry) and loads the features (§2). The web app mirrors the split: `ChatView.tsx`
 composes hooks (`useChatStream`, `useModelChoice`, `useToolChoices`, `useChatSettings`, `useCanvas`,
-`useMessageActions`), and small shared pieces live in `components/ui.tsx` and `hooks/useDismiss.ts`.
+`useMessageActions`) and gives the extensions their slots; small shared pieces live in `@myllama/ui`.
 
 ---
 
@@ -155,10 +163,11 @@ runs in **supervised local services**, and outside code comes in through **open 
 
 | Layer | What |
 |---|---|
-| Feature modules | A feature declares what it adds: routes, built-in tools, hooks, services. `apps/backend/src/features/<name>.ts` holds a `Feature` object each; `features/index.ts` lists them in start order and `index.ts` loads the list. An optional feature can be turned off with `config.yaml` `features.disabled` (after a restart); `GET /api/features` shows what each added |
+| Feature modules | A feature declares what it adds: routes, built-in tools, hooks, services. The core's are `Feature` objects in `apps/backend/src/features/`; `features/index.ts` lists them in start order, with the extensions (§2.1) after the core ones. An optional feature can be turned off with `config.yaml` `features.disabled` (Settings → Services): its hooks, tools and extension routes stop at once; one that didn't start needs a restart to turn on. `GET /api/features` shows what each added and whether it runs |
+| Extensions (M34) | Features as packages in `extensions/<name>`, written against `@myllama/extension-api` only (§2.1) |
 | Hook bus | `privacy`, `privacy_parts`, `context`, `offer_tools`, `before_send`, `before_tool`, `after_tool`, `after_answer`, `extra_tools`, `tool_impl`, `before_compact` (`@myllama/kernel/hooks`). Hooks run ordered by priority; a hook can change, block or note. Masking, memory, the library, user rules and guardrails use the bus |
 | Local services | Processes myllama starts and watches: health, capabilities, install on demand, restart. One `Service` contract (`@myllama/kernel/services`) and a Services view in Settings; the Python worker is split only when dependencies clash |
-| Outside code | MCP tools, OpenAPI tools, skills. No third-party code inside the server: that needs a stable API and isolation (planned: first-party extensions as packages in M34, user-installed ones after M28; ROAD.md §4) |
+| Outside code | MCP tools, OpenAPI tools, skills. No third-party code inside the server: extensions are first-party; ones a user installs while myllama runs need isolation and wait for the security review (M28, GAPS.md G17) |
 
 The `Feature` contract (`apps/backend/src/kernel/feature.ts`):
 
@@ -175,6 +184,46 @@ interface Feature {
   stop?(k: Kernel): void | Promise<void>;
 }
 ```
+
+### 2.1 Extensions (M34)
+
+An extension is a package in `extensions/<name>` with a `myllama` field in its `package.json`:
+
+```json
+"myllama": { "id": "voice", "title": "Voice", "api": 1, "order": 50, "server": "./server/index.ts", "web": "./web/index.tsx" }
+```
+
+- **Server part** (`export default defineExtension({ init, hooks, tools, services, routes, stop })`): it gets
+  an `ExtensionContext`, narrow views of what the server shares instead of the `Kernel`: `config()`,
+  `broadcast`, `secrets`, `chats` (the store methods extensions may use), `db` (for its own tables),
+  `projects`, `documents`, `worker`, `models`, `search`, `budgets`, `privacy`, and `provide()` for the
+  contracts the core uses (`research`: deep research jobs the chat starts, steers and follows). Its routes
+  are mounted at `/api/ext/<id>` and answer 404 once it's turned off. `kernel/extensions.ts` finds the
+  packages, builds the context and wraps each as a feature; a broken one is listed with its error and
+  doesn't stop myllama.
+- **Browser part** (`export default defineWebExtension({...})`): the app imports the parts of the
+  extensions that run when the page loads (`apps/frontend/src/extensions.ts`), before it renders, so the
+  slots don't change while it runs. The slots: Settings tabs (placed after a named tab), pages with a
+  sidebar link, a component mounted once for the app (live events), a badge next to a chat in the
+  sidebar, a section in a project's settings, and `useChat`, a hook called in every chat that returns
+  what it adds there: composer items, something above the composer, header actions, an overlay over the
+  messages, buttons and a block per message, slash commands, fields for the message being sent and its
+  own Stop. Pieces of the app an extension uses but that stay in the app (the file editor) are provided
+  through `@myllama/ui/host`.
+- **Versions:** the manifest names the API version it was written for (`API_VERSION` in
+  `@myllama/extension-api/manifest`, now 1); a newer one is refused with its reason.
+- **Boundaries:** extensions import `@myllama/extension-api`, `@myllama/ui`, `@myllama/core` and library
+  packages, never `apps/` (`kernel/extensions.test.ts` checks). Tables they used before M34
+  (annotations, stars, research jobs) stay in the core's migrations; new ones would use `ctx.db`.
+
+| Extension | Server | Browser |
+|---|---|---|
+| apis | OpenAPI tools (`extra_tools`, `tool_impl` hooks) | Settings → APIs |
+| memory | `context` and `offer_tools` hooks, `remember` tool | Settings → Memory, a project's memory, `/remember` |
+| notes | highlights, tags, Markdown export | highlighting in answers, the tags menu, the colour dot, the Notes page |
+| research | background jobs (`provide("research")`) | the Research switch, the run's card, following a run, Stop |
+| stars | starring answers | the star button, the Starred page |
+| voice | whisper.cpp, Kokoro (services) | dictation, Talk, read aloud, Settings → Voice |
 
 ---
 
@@ -228,23 +277,25 @@ info, models, events (SSE: config, files, documents, research, MCP, skills, pseu
 
 conversations       GET list · GET/PATCH/DELETE :id · GET :id/documents · GET :id/usage · POST :id/compact
 messages            POST /messages (SSE) · POST /nodes/:id/edit (SSE) · /retry (SSE) · /branch · /check-citations
-starred             PUT /nodes/:id/star · GET /starred
 steer               POST /nodes/:id/steer   (a running answer or research job; 409 when it isn't running)
 search              GET /chats/search?q=    (chats whose messages, title, highlights and notes contain every word; chat tags)
-annotations         GET /annotations?conversationId=&tag= · POST · PATCH/DELETE :id · GET /tags
-export              GET /conversations/:id/export (Markdown with highlights) · GET /notes/export?tag=
-memory              GET /memory?projectId= · POST /memory {text, projectId?}
-voice               GET /voice (dictation, Silero VAD, Kokoro and its voices) · POST /voice/transcribe (multipart audio → {text, model, ms}) · POST /voice/speak {text, voice, speed} → audio/wav
 rules               GET /rules   (the rules, problems in the files, recent firings)
-apis                GET /apis · POST /apis · PUT /apis/:name/operations · PUT /apis/:name/enabled · POST /apis/:name/reload · DELETE /apis/:name
 services            GET /services · POST /services/:id/restart   (local services)
 keep                PUT /nodes/:id/keep {kept}   (kept word for word through compaction)
 workflows           GET /workflows?projectId=
 workspace           GET /conversations/:id/workspace/files · …/file?path= · POST …/run {command}  
-features            GET /features   (each feature: on/off, optional, its hooks, tools and services)
+features            GET /features   (each feature and extension: on/off, running, its hooks, tools and services)
                     POST /tool-approvals/:id · POST /context (meter and "View context")
-research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
 agent               POST /agent/folder · /agent/choose (macOS dialog) · GET /agent/recent
+
+extensions (M34), under /ext/<id>; 404 while the extension is turned off:
+  stars             GET / · PUT /nodes/:id {starred}
+  notes             GET /annotations?conversationId=&tag= · POST · PATCH/DELETE :id · GET /tags
+                    GET /chats/:id/export (Markdown with highlights) · GET /export?tag=
+  memory            GET /?projectId= · POST / {text, projectId?}
+  voice             GET / (dictation, Silero VAD, Kokoro and its voices) · POST /transcribe (multipart audio → {text, model, ms}) · POST /speak {text, voice, speed} → audio/wav
+  apis              GET / · POST / · PUT /:name/operations · PUT /:name/enabled · POST /:name/reload · DELETE /:name
+  research          GET /:nodeId · POST /:nodeId/stop · /:nodeId/resume (SSE) · /:nodeId/watch (SSE)
 
 projects            GET/POST · GET/PATCH/DELETE :id · POST :id/modules · DELETE :id/modules/:file
 project docs        GET/POST /projects/:id/docs · PATCH/DELETE /projects/:id/docs/:file

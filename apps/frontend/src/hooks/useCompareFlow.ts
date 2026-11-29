@@ -17,12 +17,14 @@ export function useCompareFlow(o: {
   modelRef: string | null;
   chatModels: ModelInfo[];
   agentOn: boolean;
+  /** deep research is on for the next message (the research extension) */
+  researchOn: boolean;
   effortFor: (ref: string) => Effort | undefined;
   patchDetail: (id: string, fn: (d: ConversationDetail) => ConversationDetail) => void;
 }) {
   const { cmp, tc, conversationId, nodes, liveHere } = o;
   /** why comparing is off right now (research and agents use one model) */
-  const reason = tc.researchOn ? "Deep research answers with one model; turn Research off to compare." : o.agentOn ? "Agent mode works with one model; turn it off to compare." : null;
+  const reason = o.researchOn ? "Deep research answers with one model; turn Research off to compare." : o.agentOn ? "Agent mode works with one model; turn it off to compare." : null;
   /** the other models the next send is compared with */
   const compareWith = reason ? [] : cmp.models.filter((r) => r !== o.modelRef && o.chatModels.some((m) => m.ref === r));
   /** user messages whose answers show side by side */

@@ -130,7 +130,7 @@ export const ConfigSchema = z.looseObject({
       disabled: z
         .array(z.string())
         .default([])
-        .meta({ title: "Features turned off", description: "Optional features to leave out (memory, privacy, voice, stars, chat-search). Takes effect after a restart." }),
+        .meta({ title: "Features turned off", description: "Optional features and extensions to leave out (memory, voice, stars, notes, research, apis, privacy, chat-search). Off at once; on again after a restart." }),
     })
     .prefault({})
     .meta({ title: "Features" }),

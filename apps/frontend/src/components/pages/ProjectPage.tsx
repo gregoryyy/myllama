@@ -10,6 +10,7 @@ import { FileEditor } from "../canvas/FileEditor.tsx";
 import { IconChevronLeft, IconGear, IconPlus, IconSearch, IconTrash } from "../ui/icons.tsx";
 import { ModelPicker } from "../chat/ModelPicker.tsx";
 import { ProjectDocs } from "./ProjectDocs.tsx";
+import { extensions } from "../../extensions.ts";
 
 const AGENTS = "AGENTS.md";
 
@@ -326,21 +327,8 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
           </div>
         </section>
 
-        <section>
-          <div className="mb-2 flex items-baseline gap-2">
-            <h2 className="text-sm font-semibold">Memory</h2>
-            <span className="text-xs text-neutral-500">
-              sent with this project's chats, after your own memory (Settings → Memory); <code>/remember</code> in a project chat adds here
-            </span>
-          </div>
-          <FileEditor
-            key={`${p.path}/memory.md`}
-            path={`${p.path}/memory.md`}
-            className="h-48"
-            placeholder={"- The client prefers British spelling\n- Budget is €2,000"}
-            onSaved={() => void qc.invalidateQueries({ queryKey: ["memory"] })}
-          />
-        </section>
+        {/* sections extensions add (a project's memory…) */}
+        {extensions().map((x) => x.web.projectSection && <x.web.projectSection key={x.id} projectId={projectId} path={p.path} />)}
 
         <ProjectDocs projectId={projectId} model={models.find((m) => m.ref === (p.defaults.model ?? defaultModel))} />
 

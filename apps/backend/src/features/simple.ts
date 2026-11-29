@@ -1,5 +1,5 @@
 // Features that only add endpoints (and a service or two): settings and files, projects, the canvas,
-// stats, uploads, stars, search across chats, voice, Ollama management, agents.
+// stats, uploads, search across chats, Ollama management, agents.
 import { mountAgentRoutes } from "../routes/agentRoutes.ts";
 import { mountDocumentRoutes } from "../routes/documentRoutes.ts";
 import { mountFileRoutes, watchHome } from "../files.ts";
@@ -9,10 +9,8 @@ import { mountOllamaRoutes } from "../routes/ollamaRoutes.ts";
 import { mountProjectRoutes } from "../routes/projectRoutes.ts";
 import type { Providers } from "../providers.ts";
 import { mountSettingsRoutes } from "../routes/settingsRoutes.ts";
-import { mountStarRoutes } from "../routes/starRoutes.ts";
 import { mountStatsRoutes } from "../routes/statsRoutes.ts";
 import { mountUploadRoutes } from "../routes/uploadRoutes.ts";
-import { KOKORO_DIR, kokoroFiles, mountVoiceRoutes, Voice, type Speaker } from "../voice.ts";
 import { inside, runShell, walk, workspaceTools } from "@myllama/agents/workspace";
 import { readFileSync, realpathSync } from "node:fs";
 import { checkCall } from "@myllama/agents/guardrails";
@@ -73,13 +71,6 @@ export const uploadsFeature: Feature = {
   routes: (app, k) => mountUploadRoutes(app, k.uploads, k.worker),
 };
 
-export const starsFeature: Feature = {
-  id: "stars",
-  title: "Starred answers",
-  optional: true,
-  routes: (app, k) => mountStarRoutes(app, { store: k.store }),
-};
-
 export const chatSearchFeature: Feature = {
   id: "chat-search",
   title: "Search across chats",
@@ -88,56 +79,6 @@ export const chatSearchFeature: Feature = {
     app.get("/api/chats/search", (c) => c.json(k.store.searchChats(c.req.query("q") ?? "")));
   },
 };
-
-export function voiceFeature(): Feature {
-  let voice: Voice;
-  return {
-    id: "voice",
-    title: "Voice",
-    optional: true,
-    init: (k) => {
-      // Kokoro runs in the Python worker once its model files are there (M24)
-      k.worker.addExtras(() => (kokoroFiles() ? ["tts"] : []));
-      const speaker: Speaker = {
-        problem: () =>
-          !kokoroFiles()
-            ? `Kokoro's model files aren't in ${KOKORO_DIR} (kokoro-v1.0.onnx and voices-v1.0.bin from the kokoro-onnx releases).`
-            : k.worker.status.state === "starting"
-              ? "The Python worker is starting (the first start installs Kokoro)."
-              : !k.worker.ready
-                ? `The Python worker isn't running${k.worker.status.detail ? `: ${k.worker.status.detail}` : ""}.`
-                : !k.worker.tts
-                  ? "The Python worker runs without Kokoro: restart it (Settings → Services)."
-                  : null,
-        detail: () => k.worker.status.capabilities?.tts ?? null,
-        voices: async () => (await k.worker.voices()).voices,
-        speak: async (text, v, speed) => new Uint8Array(Buffer.from((await k.worker.speak(text, v, speed)).wav, "base64")),
-      };
-      voice = new Voice(() => k.settings.config.voice, undefined, speaker);
-    },
-    services: () => [
-      {
-        id: "whisper",
-        title: "whisper.cpp (dictation)",
-        kind: "command",
-        status: () => {
-          const d = voice.status().dictation;
-          return { state: d.available ? "ready" : "unavailable", detail: d.available ? `${d.model}, language ${d.language}${d.vad ? `, ${d.vad}` : ""}` : (d.problem ?? undefined) };
-        },
-      },
-      {
-        id: "kokoro",
-        title: "Kokoro (voices)",
-        kind: "command",
-        status: () => {
-          const p = voice.speaker?.problem() ?? null;
-          return { state: p ? "unavailable" : "ready", detail: p ?? voice.speaker?.detail() ?? undefined };
-        },
-      },
-    ],
-    routes: (app) => mountVoiceRoutes(app, voice),
-  };
-}
 
 /** A provider that runs on its own (Ollama, an agent CLI), shown as a service. */
 function providerService(providers: Providers, id: string, title: string): Service {

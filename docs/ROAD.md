@@ -422,7 +422,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M31 | Retrieval quality: a reranker, folder scopes, indexed project documents, long attachments indexed, audio attachments transcribed, a retrieval eval | M9, M21, DESIGN.md §5.4 | ~1 week | on a 30-question eval over the library the reranker puts more right sections in the top five; a chat scoped to one folder cites only that folder; an attached audio file is transcribed |
 | M32 | MCP and skills complete: MCP resources, prompts, sampling and OAuth sign-in; skill switches per project, `@skill`, skill scripts | M10, GAPS.md G13 | ~1 week | an MCP server signed in with OAuth offers its resources and prompts in the composer; a skill turned off in one project stays on in another; `@skill` loads a skill |
 | M33 | Everyday polish: titles written by the model, two answers streaming at once, ⌘K in the editor, pasted images, a YAML mode for config files, the canvas asking before it creates a document | DESIGN.md §4, §7 | 3–5 days | a new chat gets a written title; two chats stream at the same time; ⌘K rewrites a selection; a pasted image becomes an attachment |
-| M34 | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
+| M34 ✓ | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
 
 ### M28 Security review and hardening
 
@@ -495,6 +495,37 @@ Step 2, extensions installed by the user while myllama runs, waits for M28: code
 server runs with the user's rights, so it needs the manifest's permissions enforced and probably its
 own process. MCP, OpenAPI tools and skills stay the way in for outside code until then.
 
+*As built (2026-11-29).* The six features are packages in `extensions/` (`apis`, `memory`, `notes`,
+`research`, `stars`, `voice`), each with `server/index.ts`, `web/index.tsx`, its tests and a manifest;
+ARCH.md §2.1 describes the API. **Server:** `kernel/extensions.ts` finds them, builds each one's
+`ExtensionContext` (narrow views of the kernel: the store as a `Pick` of the methods extensions use,
+the worker, models, search, budgets, masking, documents) and wraps it as a feature that starts after
+the core ones. Routes moved under `/api/ext/<id>` (`/api/voice` → `/api/ext/voice`, `/api/starred` →
+`/api/ext/stars`, `/api/annotations` → `/api/ext/notes/annotations`…). The chat reaches deep research
+through the `research` contract the extension provides (`ctx.provide`); with it off, a research turn
+says so. **Turning off** (Settings → Services or `features.disabled`) now works while myllama runs:
+the hook bus and the tool registry skip a turned-off feature's hooks and tools, and its extension
+routes answer 404; turning one on that didn't start needs a restart, which Services says.
+**Browser:** `@myllama/ui` holds what the app and extensions share (icons, the settings kit, requests,
+live events, navigation); the app's file editor reaches extensions through `@myllama/ui/host`. The
+app imports the browser parts of the running extensions before it renders (each is its own chunk in
+the build); Settings, the router, the sidebar, project settings, the composer, the chat header and
+messages render the slots. The chat streams that resume or follow a research run became a generic
+`follow(url)`; the research switch, its Stop and following a run after a reload moved into the
+extension. **Deviations:** the tool contract stayed in `tools` (the plan moved it into the API, which
+re-exports its types instead); extensions get the database (`ctx.db`) but no migrations of their own
+yet, and the tables the six used (annotations, stars, research jobs) stay in the core's migrations,
+since existing databases have them; the composer's Tools menu still lists API
+operations, asking the apis extension only while it's on; `stars` and `research` became optional.
+**Verified** on the test instance: all six load and run (tools, hooks, services listed); starring,
+the Starred page, a highlight painted after its live event, the Notes page and both Markdown exports,
+`/remember`, Settings → Memory, Voice and APIs, a project's memory section, and a deep research run
+started from the composer and stopped with Stop (the job stopped on the server). With Stars turned off
+its endpoint answered 404 at once and, after a reload, the star button and the Starred link were gone;
+turned on again, it came back without a restart. The tests moved with their code (imports changed,
+not what they check; the memory test's context part went to `context.test.ts`); 311 pass, including a loader test (manifests,
+a broken package, routes, turning off and on) and a check that no extension imports `apps/`.
+
 ---
 
 ## 5. Order (2026-11-29)
@@ -506,7 +537,7 @@ since v0.5.1).
 
 | Phase | Milestones | Versions |
 |---|---|---|
-| 0 | M34 extensions as packages | v0.5.3 |
+| 0 | M34 extensions as packages ✓ | v0.5.3 |
 | 1 | M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.3 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |

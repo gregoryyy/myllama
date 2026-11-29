@@ -1,0 +1,36 @@
+{
+  "name": "@myllama/ext-research",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Background research jobs that plan, search, read and write a cited report into the canvas.",
+  "type": "module",
+  "myllama": {
+    "id": "research",
+    "title": "Deep research",
+    "description": "Background research jobs that plan, search, read and write a cited report into the canvas.",
+    "api": 1,
+    "order": 30,
+    "server": "./server/index.ts",
+    "web": "./web/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/documents": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
+    "@myllama/privacy": "workspace:*",
+    "@myllama/research": "workspace:*",
+    "@myllama/stats": "workspace:*",
+    "@myllama/ui": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "hono": "^4.13.22",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@myllama/store": "workspace:*",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3"
+  }
+}

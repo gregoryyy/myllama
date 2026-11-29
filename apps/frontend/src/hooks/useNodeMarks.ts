@@ -1,7 +1,6 @@
-// Marking messages in a chat: star an answer, keep a message through compaction, and /remember a line
-// into memory (with a short confirmation). Split out of ChatView.
+// Marking messages in a chat: keep a message through compaction; short notes under the chat (which
+// extensions use too: "Remembered…"). Split out of ChatView.
 import type { ConversationDetail, MessageNode } from "@myllama/core";
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 
@@ -11,7 +10,6 @@ export function useNodeMarks(o: {
   patchDetail: (id: string, fn: (d: ConversationDetail) => ConversationDetail) => void;
   setActionError: (e: string | null) => void;
 }) {
-  const qc = useQueryClient();
   const { conversationId, patchDetail, setActionError } = o;
   const [info, setInfo] = useState<string | null>(null);
   useEffect(() => {
@@ -26,16 +24,7 @@ export function useNodeMarks(o: {
 
   return {
     info,
-    toggleStar: async (n: MessageNode) => {
-      if (!conversationId) return;
-      try {
-        const node = await api.starNode(n.id, !n.starredAt);
-        patchNode(n.id, { starredAt: node.starredAt });
-        void qc.invalidateQueries({ queryKey: ["starred"] });
-      } catch (err) {
-        setActionError(`Couldn't star: ${(err as Error).message}`);
-      }
-    },
+    patchNode,
     toggleKeep: async (n: MessageNode) => {
       if (!conversationId) return;
       try {
@@ -45,17 +34,7 @@ export function useNodeMarks(o: {
         setActionError(`Couldn't keep it: ${(err as Error).message}`);
       }
     },
-    /** /remember: one line into memory (a project chat's goes to the project's memory) */
-    remember: async (text: string) => {
-      const pid = o.projectId;
-      try {
-        const r = await api.remember(text, pid);
-        if (!r.enabled) setActionError("Saved, but memory is turned off (Settings → Memory), so chats don't get it.");
-        else setInfo(r.added ? `Remembered${pid ? " for this project" : ""}: ${text}` : `Already remembered: ${text}`);
-        void qc.invalidateQueries({ queryKey: ["context"] });
-      } catch (err) {
-        setActionError(`Couldn't remember that: ${(err as Error).message}`);
-      }
-    },
+    /** a short note under the chat (extensions use it too) */
+    notify: (message: string, kind: "info" | "error" = "info") => (kind === "error" ? setActionError(message) : setInfo(message)),
   };
 }

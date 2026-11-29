@@ -1,8 +1,8 @@
 import { type Effort, type ModelInfo, type ProviderStatus } from "@myllama/core";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DictateButton } from "../voice/DictateButton.tsx";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { ComposerSlotProps } from "@myllama/extension-api/web";
 import { EffortControl } from "./EffortControl.tsx";
-import { IconFlask, IconPaperclip, IconSend, IconStop } from "../ui/icons.tsx";
+import { IconPaperclip, IconSend, IconStop } from "../ui/icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 
 interface Props {
@@ -23,8 +23,6 @@ interface Props {
   onThinkChange: (v: boolean) => void;
   /** search provider that would be used, or null when none is set up */
   searchProvider: string | null;
-  research: boolean;
-  onResearchChange: (v: boolean) => void;
   /** providers that offer no models right now (no key, unreachable) */
   unavailable?: ProviderStatus[];
   autoFocusKey?: string | null;
@@ -53,8 +51,8 @@ interface Props {
   queued?: ReactNode;
   /** the Compare control (other models answering side by side) */
   compare?: ReactNode;
-  /** conversation mode's Talk button (M24) */
-  talk?: ReactNode;
+  /** what extensions add (M34): next to the tools (deep research), next to the send button (dictation, talk) */
+  slots?: (p: ComposerSlotProps) => Array<{ id: string; tools?: ReactNode; end?: ReactNode }>;
 }
 
 /** `/wo…`, `/workflow na…` at the start: the part of a workflow name typed so far */
@@ -105,6 +103,7 @@ export function Composer(p: Props) {
     p.onChange(v && !/\s$/.test(v) ? `${v} ${text}` : `${v}${text}`);
     ref.current?.focus();
   };
+  const slots = p.slots?.({ insertText: addDictated, setError: setDictateError, model: model ?? null, searchProvider: p.searchProvider }) ?? [];
 
   const sq = p.skills?.length ? skillQuery(p.value) : null;
   const wq = p.workflows?.length ? workflowQuery(p.value) : null;
@@ -263,39 +262,12 @@ export function Composer(p: Props) {
             onThinkChange={p.onThinkChange}
           />
           {p.tools}
-          {(() => {
-            const usable = !!p.searchProvider || !!model?.capabilities.nativeWebSearch;
-            const active = p.research && usable;
-            return (
-              <button
-                type="button"
-                onClick={() => p.onResearchChange(!p.research)}
-                aria-pressed={active}
-                disabled={!usable}
-                title={
-                  usable
-                    ? active
-                      ? "Deep research on: plans sub-questions, searches and reads, then writes a cited report"
-                      : "Deep research: plan, search and read, then write a cited report"
-                    : "Deep research needs web search (Settings → Search)"
-                }
-                className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-sm disabled:opacity-40 ${
-                  active
-                    ? "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"
-                    : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                }`}
-              >
-                <IconFlask size={14} />
-                Research
-              </button>
-            );
-          })()}
+          {slots.map((x) => x.tools && <Fragment key={x.id}>{x.tools}</Fragment>)}
           {p.compare}
           {/* meter, mic, steer/queue and send stay together on the right (they wrap below when the box is narrow) */}
           <div className="ml-auto flex items-center gap-1">
             {p.meter}
-            <DictateButton onText={addDictated} onError={setDictateError} />
-            {p.talk}
+            {slots.map((x) => x.end && <Fragment key={x.id}>{x.end}</Fragment>)}
             {typingWhileBusy && p.onSteer && (
               <button
                 type="button"

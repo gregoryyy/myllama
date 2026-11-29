@@ -348,17 +348,23 @@ export const BUILT_IN: BuiltIn[] = [
 ];
 
 /** Tools features added (library_search, remember…), after the ones defined here. */
-const registered: BuiltIn[] = [];
+const registered: Array<{ tool: BuiltIn; feature: string }> = [];
+/** features turned off while running: their tools aren't offered or run */
+let toolsOff = new Set<string>();
 
 /** Add a feature's tool (ARCH.md §2). A name can only be registered once. */
-export function registerTool(t: BuiltIn): void {
-  if (builtIns().some((x) => x.def.name === t.def.name)) throw new Error(`tool ${t.def.name} is registered twice`);
-  registered.push(t);
+export function registerTool(t: BuiltIn, feature = "core"): void {
+  if ([...BUILT_IN, ...registered.map((r) => r.tool)].some((x) => x.def.name === t.def.name)) throw new Error(`tool ${t.def.name} is registered twice`);
+  registered.push({ tool: t, feature });
 }
 
-/** Every built-in tool: the ones here and the ones features registered. */
+export function setToolsOff(features: Iterable<string>): void {
+  toolsOff = new Set(features);
+}
+
+/** Every built-in tool: the ones here and the ones features registered (and haven't been turned off). */
 export function builtIns(): BuiltIn[] {
-  return [...BUILT_IN, ...registered];
+  return [...BUILT_IN, ...registered.filter((r) => !toolsOff.has(r.feature)).map((r) => r.tool)];
 }
 
 /** The order the Tools menu lists them in; others after. */

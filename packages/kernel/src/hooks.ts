@@ -70,6 +70,12 @@ interface Entry<K extends HookName> {
 
 export class HookBus {
   private hooks: { [K in HookName]?: Array<Entry<K>> } = {};
+  /** features turned off while running: their hooks stay registered but don't run */
+  private off = new Set<string>();
+
+  setOff(features: Iterable<string>): void {
+    this.off = new Set(features);
+  }
 
   on<K extends HookName>(name: K, fn: HookMap[K], opts: { feature?: string; priority?: number } = {}): () => void {
     const list = (this.hooks[name] ??= []) as Array<Entry<K>>;
@@ -85,7 +91,8 @@ export class HookBus {
   }
 
   private list<K extends HookName>(name: K): Array<Entry<K>> {
-    return (this.hooks[name] ?? []) as Array<Entry<K>>;
+    const all = (this.hooks[name] ?? []) as Array<Entry<K>>;
+    return this.off.size ? all.filter((e) => !this.off.has(e.feature)) : all;
   }
 
   /** The first non-null answer (privacy). */

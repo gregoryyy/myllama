@@ -34,7 +34,7 @@ The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SD
 
 ## What it does
 
-**Status: milestones M1–M13, M18 and M20–M24 in [ROAD.md](docs/ROAD.md) are built; M14–M17, M19 and M25–M34 are planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M13, M18, M20–M24 and M34 in [ROAD.md](docs/ROAD.md) are built; M14–M17, M19 and M25–M33 are planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -531,7 +531,7 @@ written.
   and ignores transcripts that match what it just read; headphones work best.
 - **Kokoro** (54 neural voices, local): put kokoro-v1.0.onnx and voices-v1.0.bin (from the
   kokoro-onnx releases, about 340 MB) in `~/.cache/kokoro` (or `$MYLLAMA_KOKORO_DIR`); the Python
-  worker then starts with its `tts` extra and serves `POST /api/voice/speak`.
+  worker then starts with its `tts` extra and serves `POST /api/ext/voice/speak`.
 - **Silero VAD:** with `ggml-silero-*.bin` next to the Whisper model, whisper-cli runs with `--vad` and
   skips silence and noise.
 
@@ -697,9 +697,12 @@ The server listens on `127.0.0.1` only and rejects requests whose `Host` or `Ori
 
 ```
 apps/backend        Hono server: features/, routes/, chat/ (endpoints, the streamed reply, the round loop,
-                    tool runner), context assembly, settings, projects, skills, MCP, the wiring
-apps/frontend       React UI in feature folders: components/chat, canvas, settings, pages, voice, ui;
-                    hooks/ holds the chat view's state, voice/ the speech code
+                    tool runner), context assembly, settings, projects, skills, MCP, the wiring and the
+                    extension loader (kernel/)
+apps/frontend       React UI in feature folders: components/chat, canvas, settings, pages, ui; hooks/
+                    holds the chat view's state; extensions.ts loads the extensions' browser parts
+extensions/         features as packages (server/ and web/ each): apis, memory, notes, research, stars,
+                    voice (ARCH.md §2.1)
 packages/core       shared types by domain (chat and the conversation tree, usage, settings, projects, …)
 packages/providers  provider adapters: Ollama, Claude/Codex/Vibe subscriptions, Anthropic, OpenAI, Mistral
 packages/search     web search providers (SearXNG, Brave, Tavily, DuckDuckGo, Wikipedia)
@@ -715,6 +718,8 @@ packages/retrieval  the library index, uploads and extraction, chunking, the scr
 packages/privacy    masking, name detection, pseudonyms
 packages/research   the research engine, citation checks, page fetching
 packages/agents     workspace tools, guardrails, rules, workflows, tools from OpenAPI specs
+packages/extension-api  what an extension may use: manifest, server context, UI slots
+packages/ui         browser pieces the app and extensions share (icons, settings kit, requests, events)
 services/py-worker  optional Python service (extraction, OCR, GLiNER, Kokoro), started with uv
 config.example      sample ~/.myllama files
 ```
@@ -813,16 +818,17 @@ gets them too, as myllama's tools. Specs from a URL are cached, so the tools kee
 
 Settings → **Services** lists the programs myllama works with: the Python worker and MCP servers
 (started by myllama, with a Restart button), whisper.cpp, Ollama, Claude Code, Codex and Vibe, each
-with its state. Below it, **Features** lists what myllama is made of (chats, library, memory,
-privacy, voice…) with the tools, hooks and services each adds. Optional ones (memory, privacy,
-voice, stars, chat search) can be turned off there or in config.yaml (`features.disabled`); that
-takes effect when myllama starts again.
+with its state. Below it, **Features** lists what myllama is made of (chats, library, privacy…) and
+its extensions (memory, voice, highlights and notes, starred answers, deep research, API tools), with
+the tools, hooks and services each adds. Optional ones can be turned off there or in config.yaml
+(`features.disabled`): their tools, hooks and endpoints stop at once, and their part of the page goes
+on the next reload. Turning one on that didn't start with myllama needs a restart.
 
 ## Roadmap
 
-Built: M1–M13, M18 and M20–M24. Planned in [ROAD.md](docs/ROAD.md) §5: first non-core features
-as extension packages (M34, v0.5.3, which closes the restructuring), then four phases, each
-milestone released as its own version:
+Built: M1–M13, M18, M20–M24 and M34 (non-core features as extension packages, which closes the
+restructuring of v0.5). Planned in [ROAD.md](docs/ROAD.md) §5, in four phases, each milestone
+released as its own version:
 
 1. **v0.6:** clarifying questions for deep research (M14), a notebook canvas (M19), GGUF models from
    Hugging Face with image and audio generation (M25), an OpenAI-compatible endpoint (M26).

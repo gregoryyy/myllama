@@ -367,6 +367,19 @@ export interface CompactionInfo {
 export type ChatColor = "yellow" | "green" | "blue" | "pink" | "purple";
 export const CHAT_COLORS: readonly ChatColor[] = ["yellow", "green", "blue", "pink", "purple"];
 
+/** A tag as stored: lower-case words joined by -, without #. */
+export function cleanTag(t: string): string {
+  return t
+    .trim()
+    .replace(/^#+/, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_-]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+export const cleanTags = (tags: string[]) => [...new Set(tags.map(cleanTag).filter(Boolean))].slice(0, 20);
+
 /** A highlighted passage of a message, with your note and tags (M23). */
 export interface Annotation {
   id: string;
@@ -503,10 +516,16 @@ export interface FeatureInfo {
   title: string;
   /** can be turned off (config.yaml features.disabled) */
   optional: boolean;
+  /** not turned off in config.yaml */
   enabled: boolean;
+  /** running now: started with myllama and not turned off since (turning one on that didn't start needs a restart) */
+  active: boolean;
   hooks: string[];
   tools: string[];
   services: string[];
+  /** an extension package (M34): where it is, whether it has a browser part, why it couldn't load */
+  extension?: { dir: string; api: number; web: boolean; description?: string };
+  error?: string;
 }
 
 /** Voice (GET /api/voice): dictation runs whisper.cpp on this machine. */

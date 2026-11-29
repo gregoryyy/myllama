@@ -1,0 +1,33 @@
+{
+  "name": "@myllama/ext-apis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OpenAPI specs in apis.yaml become tools the model can call (Settings \u2192 APIs).",
+  "type": "module",
+  "myllama": {
+    "id": "apis",
+    "title": "API tools",
+    "description": "OpenAPI specs in apis.yaml become tools the model can call (Settings \u2192 APIs).",
+    "api": 1,
+    "order": 40,
+    "server": "./server/index.ts",
+    "web": "./web/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/agents": "workspace:*",
+    "@myllama/core": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
+    "@myllama/ui": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "hono": "^4.13.22",
+    "react": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3"
+  }
+}

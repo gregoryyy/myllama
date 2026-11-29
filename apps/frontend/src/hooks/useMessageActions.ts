@@ -1,8 +1,7 @@
-// Actions on messages in a chat: edit, retry, citation check, branch, version switching, and
-// resuming or following a research job.
+// Actions on messages in a chat: edit, retry, citation check, branch, version switching.
 import { latestLeaf, siblingsOf, type Effort, type MessageNode } from "@myllama/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { api, type StreamRequest } from "../api.ts";
 import type { SiblingNav } from "../components/chat/Message.tsx";
 import { navigate } from "../router.ts";
@@ -18,6 +17,8 @@ export function useMessageActions(o: {
   run: (req: StreamRequest) => Promise<void>;
   effortFor: (ref: string | null | undefined) => Effort | undefined;
   tc: ReturnType<typeof useToolChoices>;
+  /** deep research is on (the research extension asks for it) */
+  researchOn: () => boolean;
   setActionError: (msg: string | null) => void;
 }) {
   const { conversationId, modelRef, nodes, path, busy, run, effortFor, tc, setActionError } = o;
@@ -38,7 +39,7 @@ export function useMessageActions(o: {
         effort: effortFor(modelRef),
         webSearch: tc.webSearchFor(modelRef),
         tools: tc.toolsFor(modelRef),
-        ...tc.researchFor(modelRef),
+        ...tc.researchFor(modelRef, o.researchOn()),
         ...(attachments.length ? { attachments } : {}),
       },
     });
@@ -104,19 +105,5 @@ export function useMessageActions(o: {
     };
   };
 
-  /** Continue a research job (after a stop, a limit or with an edited plan) in this tab. */
-  const resumeResearch = (n: MessageNode, plan?: Array<{ question: string; query?: string }>) =>
-    void run({ kind: "research-resume", nodeId: n.id, body: plan ? { plan } : {} });
-  // a job still running from before (another tab, a reload): follow it here
-  const watched = useRef(new Set<string>());
-  useEffect(() => {
-    if (busy || !conversationId) return;
-    const last = path.at(-1);
-    const st = last?.role === "assistant" ? last.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state : undefined;
-    if (!last || !st || !["planning", "researching", "writing"].includes(st.status) || watched.current.has(last.id)) return;
-    watched.current.add(last.id);
-    void run({ kind: "research-watch", nodeId: last.id, body: {} });
-  });
-
-  return { edit, retry, checkingId, checkCitations, branch, siblingNav, resumeResearch, switchTo };
+  return { edit, retry, checkingId, checkCitations, branch, siblingNav, switchTo };
 }

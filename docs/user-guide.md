@@ -711,7 +711,9 @@ Everything is in `~/.myllama/`:
 MCP, APIs, Privacy, Rules, Services and Files. **Services** shows the programs myllama works with (the Python
 worker, MCP servers, whisper.cpp, Ollama, the Claude, Codex and Vibe apps) and whether each is
 running, with a Restart button for the ones myllama starts; below them, the features myllama is made
-of, where optional ones (memory, privacy, voice, stars, chat search) can be turned off. Each edits these same files, keeping your comments; you can also edit them by hand and the
+of and its extensions (memory, voice, highlights and notes, starred answers, deep research, API
+tools). An optional one can be turned off there: it stops at once, and its buttons and pages go when
+you reload the page; turning it on again may need a restart of myllama, which the row says. Each edits these same files, keeping your comments; you can also edit them by hand and the
 app picks the change up at once. A file with a mistake isn't applied: the last good version stays in
 use and Settings shows the error.
 

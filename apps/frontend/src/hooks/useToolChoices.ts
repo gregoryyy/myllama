@@ -1,4 +1,4 @@
-// Per-model tool choices in the composer (web search, research, calculator, MCP) with their
+// Per-model tool choices in the composer (web search, calculator, MCP) with their
 // localStorage-backed state, and the request fields derived from them. The library is a chat setting
 // (useChatSettings); this only knows whether anything is indexed.
 import { NATIVE_SEARCH_LABEL, type ModelInfo, type WebSearchMode } from "@myllama/core";
@@ -10,7 +10,6 @@ import { storage } from "../util.ts";
 
 const WEB_KEY = "myllama.web";
 const WEB_NATIVE_KEY = "myllama.webNative";
-const RESEARCH_KEY = "myllama.research";
 const WEB_HOW_KEY = "myllama.webHow";
 
 type ModelRef = string | null | undefined;
@@ -38,7 +37,6 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
   };
   const libraryStatus = useQuery({ queryKey: ["library", "status"], queryFn: api.libraryStatus, staleTime: 30_000 });
   const libraryReady = (libraryStatus.data?.indexed ?? 0) > 0;
-  const [researchOn, chooseResearch] = useStoredFlag(RESEARCH_KEY);
   const [selectedTools, setSelectedTools] = useToolSelection();
 
   /** What a model can do: its own search, calling tools (not on the subscription), myllama's search. */
@@ -60,8 +58,8 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
     const modes = webModesFor(ref);
     return modes.includes(webHow) ? webHow : (modes[0] ?? null);
   };
-  /** Research request fields: research always searches, with the Web control's engine choice. */
-  const researchFor = (ref: ModelRef): { research?: boolean; webSearch?: WebSearchMode } => {
+  /** Research request fields (when the research extension asks for it): research always searches, with the Web control's engine choice. */
+  const researchFor = (ref: ModelRef, researchOn: boolean): { research?: boolean; webSearch?: WebSearchMode } => {
     if (!researchOn) return {};
     const native = !!chatModels.find((m) => m.ref === ref)?.capabilities.nativeWebSearch;
     if (!native && !searchProvider) return {};
@@ -85,8 +83,6 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
     chooseWebSearch,
     chooseWebHow,
     libraryReady,
-    researchOn,
-    chooseResearch,
     selectedTools,
     setSelectedTools,
     abilities,

@@ -1,0 +1,29 @@
+{
+  "name": "@myllama/extension-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "What an extension may use (M34): its manifest, the server context (hooks, tools, services, routes, settings, storage, events) and the places in the UI it can add to. Extensions import this, never the apps.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/documents": "workspace:*",
+    "@myllama/kernel": "workspace:*",
+    "@myllama/privacy": "workspace:*",
+    "@myllama/research": "workspace:*",
+    "@myllama/retrieval": "workspace:*",
+    "@myllama/store": "workspace:*",
+    "@myllama/tools": "workspace:*",
+    "hono": "^4.13.22",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3"
+  }
+}

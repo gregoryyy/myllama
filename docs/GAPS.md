@@ -26,7 +26,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 | G14 | "Find the best" in context management | open |
 | G15 | Workflow format | answered |
 | G16 | The agent's terminal | proposed |
-| G17 | Services, plugins or a modular monolith | proposed |
+| G17 | Services, plugins or a modular monolith | answered |
 | G18 | Folder and package layout | answered |
 | G19 | What stays in the backend | answered |
 | G20 | Dependencies and the lockfile's size | answered |
@@ -151,18 +151,18 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 
 ### G17 Services, plugins or a modular monolith
 - **Question:** Split myllama into services, add a plugin system, or keep one server with modules?
-- **Status:** proposed (2026-11-29, reopened; answered 2026-11-28 for M20)
+- **Status:** answered (2026-11-29, with M34; first answered 2026-11-28 for M20)
 - **Answer:** a modular monolith: one server process; features as modules on one hook bus; heavy or
   non-JavaScript work in supervised local services (Python worker, whisper.cpp, Ollama, agent CLIs).
-  Proposed on 2026-11-29 (M34): non-core features become first-party **extensions as packages**,
-  loaded at startup through a versioned extension API with UI slots and a manifest. Extensions
+  Since M34, non-core features are first-party **extensions as packages** (`extensions/`), loaded at
+  startup through a versioned extension API with UI slots and a manifest (ARCH.md §2.1). Extensions
   installed by the user while myllama runs come only after the security review (M28); until then
   outside code comes in through open interfaces (MCP, OpenAPI tools, skills).
 - **Assumptions:** one user, one machine, one SQLite file; separate services would add network hops
   and split state for nothing. Third-party code inside the server needs a stable API (M34 gives the
   first-party one) and isolation (not before M28).
-- **Comments:** revisit if myllama becomes multi-user or runs on a server. Answered once M34 is
-  built.
+- **Comments:** revisit if myllama becomes multi-user or runs on a server, and when user-installed
+  extensions are wanted (after M28).
 
 ### G18 Folder and package layout
 - **Question:** How are the apps and packages named and split?

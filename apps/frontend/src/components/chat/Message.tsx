@@ -18,8 +18,6 @@ import {
   IconRetry,
   IconPin,
   IconShield,
-  IconSpeaker,
-  IconStar,
   IconColumns,
 } from "../ui/icons.tsx";
 import { AttachmentChip } from "./Attachments.tsx";
@@ -27,12 +25,10 @@ import { ToolCallRow } from "./Tools.tsx";
 import { RetrievalTrace } from "./RetrievalTrace.tsx";
 import { CitationPanel, VerdictBadge, citationSources, worstBySource } from "./Citations.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { ResearchCard, type ResearchActions } from "./ResearchCard.tsx";
 import { useDismiss } from "../../hooks/useDismiss.ts";
-import { canSpeak, useReadAloud } from "../../voice/speech.ts";
+import { messageAction } from "@myllama/ui/ui";
 
-const actionBtn =
-  "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
+const actionBtn = messageAction;
 
 /** A rule that fired (rules.yaml…): which, and what it did. */
 function RuleRow({ firing }: { firing: RuleFiring }) {
@@ -45,23 +41,6 @@ function RuleRow({ firing }: { firing: RuleFiring }) {
         <span className="ml-1 text-xs text-indigo-500/80" title={`from ${firing.source}`}>({firing.source})</span>
       </span>
     </div>
-  );
-}
-
-/** Read the answer aloud with a voice on this computer; pressed again, stop. */
-function ReadAloudButton({ id, text }: { id: string; text: string }) {
-  const r = useReadAloud(id, text);
-  return (
-    <button
-      type="button"
-      title={r.speaking ? "Stop reading" : "Read aloud"}
-      aria-label={r.speaking ? "Stop reading" : "Read aloud"}
-      aria-pressed={r.speaking}
-      onClick={r.toggle}
-      className={r.speaking ? `${actionBtn} !text-teal-600 !opacity-100 dark:!text-teal-400` : actionBtn}
-    >
-      <IconSpeaker size={15} className={r.speaking ? "animate-pulse" : undefined} />
-    </button>
   );
 }
 
@@ -346,8 +325,8 @@ function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; 
 
 interface AssistantProps {
   research?: ResearchState;
-  /** deep research job controls */
-  researchActions?: ResearchActions;
+  /** what extensions add (M34): buttons in the action row, something above the text (deep research) */
+  ext?: { actions?: ReactNode; top?: ReactNode };
   sources?: SourcesPart;
   /** query while a web search is running */
   searching?: string;
@@ -363,9 +342,6 @@ interface AssistantProps {
   params?: ReplyParams;
   /** show this message's versions side by side */
   onCompare?: () => void;
-  /** bookmarked; onStar toggles it */
-  starred?: boolean;
-  onStar?: () => void;
   /** briefly highlighted (opened from the Starred page) */
   highlight?: boolean;
   usage?: Usage;
@@ -617,7 +593,7 @@ export function AssistantMessage(p: AssistantProps) {
   );
   return (
     <div id={p.anchorId} className={`group rounded-xl transition-shadow duration-700 ${p.highlight ? "ring-2 ring-amber-300/70 ring-offset-4 ring-offset-white dark:ring-amber-500/50 dark:ring-offset-neutral-950" : ""}`}>
-      {p.research && <ResearchCard state={p.research} actions={p.researchActions} />}
+      {p.ext?.top}
       <Sources sources={p.sources} searching={p.research ? undefined : p.searching} cited={cited} check={basis.fromAnswer ? undefined : p.citationCheck} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
       {p.toolCalls?.map((c) => (
@@ -680,7 +656,7 @@ export function AssistantMessage(p: AssistantProps) {
         <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
           <Siblings nav={p.siblings} />
           {p.text && <CopyIcon text={p.text} />}
-          {p.text && canSpeak() && <ReadAloudButton id={p.anchorId ?? p.text.slice(0, 80)} text={p.text} />}
+          {p.ext?.actions}
           {p.text && (
             <ActionButton title="Download as Markdown" onClick={() => downloadMarkdown(p.text!)}>
               <IconDownload size={15} />
@@ -723,18 +699,6 @@ export function AssistantMessage(p: AssistantProps) {
             <ActionButton title="Show the versions side by side" onClick={p.onCompare}>
               <IconColumns size={15} />
             </ActionButton>
-          )}
-          {p.onStar && (
-            <button
-              type="button"
-              title={p.starred ? "Unstar" : "Star this answer (sidebar → Starred)"}
-              aria-label={p.starred ? "Unstar" : "Star"}
-              aria-pressed={!!p.starred}
-              onClick={p.onStar}
-              className={p.starred ? `${actionBtn} !text-amber-500 !opacity-100` : actionBtn}
-            >
-              <IconStar size={15} fill={p.starred ? "currentColor" : "none"} />
-            </button>
           )}
           {p.onBranch && (
             <ActionButton title="Branch into a new chat" onClick={p.onBranch} disabled={p.busy}>

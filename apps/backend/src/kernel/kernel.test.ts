@@ -82,9 +82,10 @@ describe("feature loader", () => {
     };
     const b: Feature = { id: "b", title: "B", optional: true, init: () => void k.log.push("init b") };
     const c: Feature = { id: "c", title: "C", init: () => void k.log.push("init c"), routes: () => void k.log.push("routes c") };
-    const { infos, stop } = await loadFeatures(k, app, [a, b, c], ["b"]);
+    const loaded = await loadFeatures(k, app, [a, b, c], ["b"]);
     expect(k.log).toEqual(["init a", "init c", "routes a", "routes c"]);
-    expect(infos.map((i) => [i.id, i.enabled, i.tools, i.services])).toEqual([
+    const { stop } = loaded;
+    expect(loaded.infos().map((i) => [i.id, i.enabled, i.tools, i.services])).toEqual([
       ["a", true, ["kernel_test_tool"], ["svc"]],
       ["b", false, [], []],
       ["c", true, [], []],

@@ -1,13 +1,10 @@
 // The features myllama is made of (ARCH.md §2), in start order: a feature can use what the ones
-// before it set up. Optional ones can be turned off with config.yaml `features.disabled`.
+// before it set up. Optional ones can be turned off with config.yaml `features.disabled` (Settings →
+// Services): at once while running, and they don't start next time.
 import type { Feature } from "../kernel/feature.ts";
-import { apisFeature } from "./apis.ts";
 import { chatFeature } from "./chat.ts";
-import { notesFeature } from "./notes.ts";
 import { libraryFeature } from "./library.ts";
-import { memoryFeature } from "./memory.ts";
 import { privacyFeature } from "./privacy.ts";
-import { researchFeature } from "./research.ts";
 import { rulesFeature } from "./rules.ts";
 import type { Feature as F } from "../kernel/feature.ts";
 import { retrievalTools } from "@myllama/tools/retrieval";
@@ -23,14 +20,14 @@ import {
   ollamaFeature,
   projectsFeature,
   settingsFeature,
-  starsFeature,
   statsFeature,
   uploadsFeature,
-  voiceFeature,
 } from "./simple.ts";
+import { extensionFeatures } from "../kernel/extensions.ts";
 import { mcpFeature, skillsFeature } from "./tools.ts";
 
-export function allFeatures(): Feature[] {
+/** The core features, then the extensions (extensions/<name>, M34), then rules and the chat. */
+export async function allFeatures(): Promise<Feature[]> {
   return [
     settingsFeature,
     projectsFeature,
@@ -41,16 +38,11 @@ export function allFeatures(): Feature[] {
     skillsFeature,
     mcpFeature,
     retrievalFeature,
-    apisFeature(),
-    memoryFeature(),
     privacyFeature(),
-    voiceFeature(),
-    starsFeature,
-    notesFeature,
     chatSearchFeature,
     ollamaFeature,
-    researchFeature,
     agentsFeature,
+    ...(await extensionFeatures()),
     rulesFeature(),
     chatFeature(),
   ];

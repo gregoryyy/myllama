@@ -14,7 +14,7 @@ import type { Projects } from "../projects.ts";
 import type { Providers } from "../providers.ts";
 import type { NameMap } from "@myllama/privacy/pseudonyms";
 import type { ResearchBudget } from "@myllama/research/research";
-import type { ResearchJobs } from "../researchJobs.ts";
+import type { ResearchRunner } from "@myllama/extension-api/server";
 import type { Skills } from "../skills.ts";
 import type { Uploads } from "@myllama/retrieval/uploads";
 import { HttpError } from "./http.ts";
@@ -36,7 +36,8 @@ export interface ChatCtx {
   researchBudget: () => ResearchBudget;
   /** pause research runs after planning for the user to edit the plan (config.yaml `research.reviewPlan`) */
   researchReviewPlan: () => boolean;
-  research: ResearchJobs;
+  /** deep research (the research extension), or undefined when it's off */
+  research: () => ResearchRunner | undefined;
   /** the map for what a chat hides from this provider (names, identifiers; non-local), else null */
   privacy: (conv: Pick<Conversation, "id" | "pseudonymize" | "mask" | "projectId">, providerId: string) => NameMap | null;
   context: ContextService;
@@ -55,13 +56,8 @@ export interface ChatCtx {
   workflows: Workflows;
 }
 
-export interface ResolvedModel {
-  provider: Provider;
-  providerId: string;
-  modelId: string;
-  model: ModelInfo;
-  ref: string;
-}
+export type { ResolvedModel } from "@myllama/extension-api/server";
+import type { ResolvedModel } from "@myllama/extension-api/server";
 
 export async function resolveModel(providers: Providers, ref: string): Promise<ResolvedModel> {
   let providerId: string;

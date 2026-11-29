@@ -1,0 +1,152 @@
+// The server side of an extension (M34, ARCH.md §2). An extension's server part exports
+// `defineExtension({...})`; the backend gives it an ExtensionContext: narrow views of what the server
+// shares, never the server's own objects. Its routes are mounted at /api/ext/<id>.
+import type { DatabaseSync } from "node:sqlite";
+import type { ChatMessage, Conversation, Effort, ModelInfo, Provider, ServerChatEvent, WebSource } from "@myllama/core";
+import type { Documents } from "@myllama/documents/documents";
+import type { ServerEvent } from "@myllama/kernel/events";
+import type { HookMap, HookName } from "@myllama/kernel/hooks";
+import type { Service } from "@myllama/kernel/services";
+import type { NameMap, PrivacyParts } from "@myllama/privacy/pseudonyms";
+import type { ResearchBudget } from "@myllama/research/research";
+import type { Store } from "@myllama/store/db";
+import type { BuiltIn } from "@myllama/tools/tools";
+import type { Worker } from "@myllama/retrieval/worker";
+import type { Hono } from "hono";
+
+export type { BuiltIn, Service, ServerEvent, HookMap, HookName };
+
+/** Hooks an extension registers: a hook, or { fn, priority } (lower runs first). */
+export type ExtensionHooks = { [K in HookName]?: HookMap[K] | { fn: HookMap[K]; priority: number } };
+
+export interface ServerExtension {
+  /** create its objects (the context is the same in every call) */
+  init?(ctx: ExtensionContext): void | Promise<void>;
+  hooks?(ctx: ExtensionContext): ExtensionHooks;
+  tools?(ctx: ExtensionContext): BuiltIn[];
+  services?(ctx: ExtensionContext): Service[];
+  /** its endpoints; `app` is mounted at /api/ext/<id> once every extension started */
+  routes?(app: Hono, ctx: ExtensionContext): void;
+  stop?(ctx: ExtensionContext): void | Promise<void>;
+}
+
+export const defineExtension = (e: ServerExtension): ServerExtension => e;
+
+/** The settings an extension can read (config.yaml, as myllama read it). */
+export interface HostConfig {
+  memoryEnabled: boolean;
+  /** dictation: the whisper.cpp model (null: look for one) and the spoken language */
+  voice: { model: string | null; language: string };
+  /** how each tool runs: on its own, after asking, or never (config.yaml tools:) */
+  toolPolicies: Record<string, "auto" | "ask" | "deny">;
+}
+
+/** Chats, as far as extensions may read and change them. */
+export type ChatStore = Pick<
+  Store,
+  | "getConversation"
+  | "getNode"
+  | "isVisible"
+  | "visibleNodes"
+  | "updateConversation"
+  | "setNodeContent"
+  | "finishNode"
+  | "insertUsage"
+  | "pricer"
+  | "setStarred"
+  | "starredNodes"
+  | "annotations"
+  | "annotation"
+  | "addAnnotation"
+  | "updateAnnotation"
+  | "deleteAnnotation"
+  | "tags"
+>;
+
+/** The Python worker, for extensions that run models in it. */
+export type WorkerAccess = Pick<Worker, "addExtras" | "status" | "ready" | "tts" | "voices" | "speak">;
+
+/** A chat model, resolved from its reference ("anthropic:claude-sonnet-5-5"). */
+export interface ResolvedModel {
+  provider: Provider;
+  providerId: string;
+  modelId: string;
+  model: ModelInfo;
+  ref: string;
+}
+
+export interface ExtensionContext {
+  readonly id: string;
+  /** ~/.myllama (or $MYLLAMA_HOME) */
+  readonly home: string;
+  /** where myllama keeps its data (the database, uploads) */
+  readonly dataDir: string;
+  config(): HostConfig;
+  /** tell the browser something changed (GET /api/events) */
+  broadcast(ev: ServerEvent): void;
+  secrets: {
+    /** the value of a secret reference ("keychain:name", "env:NAME", a literal) */
+    resolve(ref: string | undefined): string | null;
+    set(name: string, value: string): void;
+  };
+  chats: ChatStore;
+  /** the database, for the extension's own tables */
+  db: DatabaseSync;
+  projects: { exists(id: string): boolean };
+  documents: Documents;
+  /** a canvas document changed: other windows and its project file follow */
+  documentChanged(id: string, versionId: string, content: string): void;
+  worker: WorkerAccess;
+  models: {
+    resolve(ref: string): Promise<ResolvedModel>;
+    billing(providerId: string): "local" | "api" | "subscription";
+    /** the model's options from models.yaml, and the provider's output limit */
+    options(ref: string): { keepAlive?: string; numCtx?: number; temperature?: number; maxOutputTokens?: number };
+  };
+  search: {
+    /** the web search set up in Settings → Search */
+    web(query: string, signal: AbortSignal): Promise<{ provider: string; results: WebSource[] }>;
+  };
+  budgets: {
+    /** why a request is blocked (a budget covering this provider or project is used up), or null */
+    blocked(providerId: string, projectId: string | null): string | null;
+  };
+  privacy: {
+    /** the name map that hides what `parts` lists (masking), or null */
+    namesFor(parts: PrivacyParts, conversationId: string | null): NameMap | null;
+  };
+  /** offer one of the contracts the core uses (below) */
+  provide<K extends keyof Provided>(name: K, impl: Provided[K]): void;
+}
+
+// ---------- contracts the core uses when an extension offers them
+
+/** What a deep research job is started with (stored, so it can be resumed). */
+export interface ResearchJobInput {
+  question: string;
+  context: ChatMessage[];
+  system: string | null;
+  mode: "native" | "myllama";
+  effort?: Effort;
+  budget: ResearchBudget;
+  reviewPlan: boolean;
+  sourcesLabel: string;
+  /** what the chat hides from this (non-local) model */
+  privacy?: PrivacyParts;
+  /** jobs saved before masking had its own switch: names and identifiers */
+  pseudonymize?: boolean;
+  /** what the user added while it ran (steering), kept so a resumed run still knows */
+  added?: string[];
+}
+
+/** Deep research (the research extension): the chat starts a job for an answer and shows its progress. */
+export interface ResearchRunner {
+  start(args: { conversation: Conversation; nodeId: string; model: ResolvedModel; input: ResearchJobInput }): void;
+  subscribe(nodeId: string, fn: (e: ServerChatEvent) => void): { unsubscribe: () => void; done: Promise<void> } | null;
+  /** a message for a running job; false when none runs for this answer */
+  steer(nodeId: string, text: string): boolean;
+}
+
+export interface Provided {
+  research: ResearchRunner;
+}

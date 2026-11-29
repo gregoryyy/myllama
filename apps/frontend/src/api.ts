@@ -13,7 +13,6 @@ import type {
   FeatureInfo,
   WorkflowInfo,
   RetrievalMode,
-  ApiInfo,
   RuleInfo,
   ServiceInfo,
   NameDetectionStatus,
@@ -47,13 +46,8 @@ import type {
   FileVersion,
   ProjectDetail,
   ProjectPatch,
-  StarredAnswer,
-  Annotation,
   ChatColor,
   ChatSearchResult,
-  MemoryView,
-  Transcript,
-  VoiceStatus,
   ProjectSummary,
   RawFile,
   ConversationDetail,
@@ -69,31 +63,8 @@ import type {
   SettingsView,
 } from "@myllama/core";
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    /** the error response body (e.g. the current file on a 409 conflict) */
-    readonly body?: unknown,
-  ) {
-    super(message);
-  }
-}
-
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new ApiError(body?.error ?? `HTTP ${res.status}`, res.status, body);
-  }
-  return (res.status === 204 ? undefined : await res.json()) as T;
-}
-
-const json = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
+import { ApiError, json, request } from "@myllama/ui/request";
+export { ApiError, json, request };
 
 function statsQuery(f: StatsFilter): string {
   return new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => typeof e[1] === "string" && !!e[1])).toString();
@@ -120,19 +91,6 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }),
-  starNode: (nodeId: string, starred: boolean) =>
-    request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
-  starred: () => request<StarredAnswer[]>("/api/starred"),
-  // ----- highlights, notes and tags (ROAD.md §3 M23)
-  annotations: (f: { conversationId?: string; tag?: string } = {}) =>
-    request<Annotation[]>(`/api/annotations?${new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1])).toString()}`),
-  addAnnotation: (body: { conversationId: string; nodeId: string; quote: string; occurrence: number; note?: string; color?: ChatColor; tags?: string[] }) =>
-    request<Annotation>("/api/annotations", json("POST", body)),
-  patchAnnotation: (id: string, patch: { note?: string; color?: ChatColor; tags?: string[] }) => request<Annotation>(`/api/annotations/${id}`, json("PATCH", patch)),
-  deleteAnnotation: (id: string) => request<void>(`/api/annotations/${id}`, { method: "DELETE" }),
-  tags: () => request<{ tag: string; highlights: number; chats: number }[]>("/api/tags"),
-  chatExportUrl: (id: string) => `/api/conversations/${id}/export`,
-  notesExportUrl: (tag?: string | null) => `/api/notes/export${tag ? `?tag=${encodeURIComponent(tag)}` : ""}`,
   keepNode: (nodeId: string, kept: boolean) => request<MessageNode>(`/api/nodes/${nodeId}/keep`, json("PUT", { kept })),
   searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
   rules: () => request<RuleInfo>("/api/rules"),
@@ -141,26 +99,9 @@ export const api = {
   workspaceRun: (conversationId: string, command: string) =>
     request<{ command: string; output: string; code: number | null; timedOut: boolean }>(`/api/conversations/${conversationId}/workspace/run`, json("POST", { command })),
   workflows: (projectId?: string | null) => request<WorkflowInfo[]>(`/api/workflows${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
-  apis: () => request<{ file: string; error: string | null; apis: ApiInfo[] }>("/api/apis"),
-  saveApi: (body: { name: string; spec: string; baseUrl?: string | null; auth?: { type: ApiInfo["auth"]; name?: string }; key?: string }) =>
-    request<{ file: string; error: string | null; apis: ApiInfo[] }>("/api/apis", json("POST", body)),
-  chooseApiOperations: (name: string, operations: string[]) =>
-    request<{ file: string; error: string | null; apis: ApiInfo[] }>(`/api/apis/${encodeURIComponent(name)}/operations`, json("PUT", { operations })),
-  setApiEnabled: (name: string, enabled: boolean) => request<{ file: string; error: string | null; apis: ApiInfo[] }>(`/api/apis/${encodeURIComponent(name)}/enabled`, json("PUT", { enabled })),
-  reloadApi: (name: string) => request<{ file: string; error: string | null; apis: ApiInfo[] }>(`/api/apis/${encodeURIComponent(name)}/reload`, { method: "POST" }),
-  deleteApi: (name: string) => request<{ file: string; error: string | null; apis: ApiInfo[] }>(`/api/apis/${encodeURIComponent(name)}`, { method: "DELETE" }),
   services: () => request<ServiceInfo[]>("/api/services"),
   restartService: (id: string) => request<ServiceInfo[]>(`/api/services/${encodeURIComponent(id)}/restart`, { method: "POST" }),
   features: () => request<FeatureInfo[]>("/api/features"),
-  voice: () => request<VoiceStatus>("/api/voice"),
-  transcribe: (audio: Blob, signal?: AbortSignal) => {
-    const form = new FormData();
-    form.append("audio", audio, `recording.${audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm"}`);
-    return request<Transcript>("/api/voice/transcribe", { method: "POST", body: form, signal });
-  },
-  memory: (projectId?: string | null) => request<MemoryView>(`/api/memory${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
-  remember: (text: string, projectId?: string | null) =>
-    request<MemoryView & { added: boolean }>("/api/memory", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, projectId: projectId ?? null }) }),
   /** a message for an answer that is still running (steering) */
   steer: (nodeId: string, text: string) =>
     request<{ ok: true; to: "answer" | "research" }>(`/api/nodes/${nodeId}/steer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }),
@@ -279,8 +220,6 @@ export const api = {
   suggestPseudonyms: (source: { conversationId?: string; sha?: string; text?: string }) =>
     request<{ model: string; suggestions: PseudonymSuggestion[] }>("/api/pseudonyms/suggest", json("POST", source)),
 
-  // ----- deep research jobs (DESIGN.md §5.3)
-  stopResearch: (nodeId: string) => request<{ stopped: boolean }>(`/api/research/${nodeId}/stop`, { method: "POST" }),
 
   // ----- agent mode (DESIGN.md §3.5)
   agentFolder: (path: string) => request<{ cwd: string }>("/api/agent/folder", json("POST", { path })),
@@ -343,14 +282,12 @@ export type StreamRequest =
   | { kind: "send"; body: SendMessageBody }
   | { kind: "edit"; nodeId: string; body: EditBody }
   | { kind: "retry"; nodeId: string; body: RetryBody }
-  /** continue a deep research job (optionally with an edited plan), or follow one that is running */
-  | { kind: "research-resume"; nodeId: string; body: { plan?: Array<{ question: string; query?: string }> } }
-  | { kind: "research-watch"; nodeId: string; body: Record<string, never> };
+  /** a stream an extension starts that writes an answer (deep research resuming or followed) */
+  | { kind: "follow"; url: string; body: object };
 
 function streamUrl(req: StreamRequest): string {
   if (req.kind === "send") return "/api/messages";
-  if (req.kind === "research-resume") return `/api/research/${req.nodeId}/resume`;
-  if (req.kind === "research-watch") return `/api/research/${req.nodeId}/watch`;
+  if (req.kind === "follow") return req.url;
   return `/api/nodes/${req.nodeId}/${req.kind}`;
 }
 

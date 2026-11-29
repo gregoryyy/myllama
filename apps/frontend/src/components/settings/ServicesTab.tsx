@@ -1,11 +1,12 @@
 // Settings → Services (ARCH.md §2): the processes myllama starts, watches or relies on, and the
-// features it's made of. Services myllama starts can be restarted here; optional features can be
-// turned off (config.yaml features.disabled, after a restart of myllama).
+// features and extensions it's made of. Services myllama starts can be restarted here; optional features
+// can be turned off (config.yaml features.disabled): at once, and turned on again after a restart.
 import type { FeatureInfo, ServiceInfo } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api.ts";
 import { btnSm } from "../ui/ui.tsx";
+import { extensionOn } from "../../extensions.ts";
 
 const STATE: Record<ServiceInfo["state"], { label: string; cls: string }> = {
   ready: { label: "Running", cls: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" },
@@ -45,6 +46,7 @@ export function ServicesTab() {
     const next = on ? disabled.filter((x) => x !== f.id) : [...new Set([...disabled, f.id])];
     try {
       qc.setQueryData(["settings"], await api.patchSettings("config", [{ path: ["features", "disabled"], value: next }]));
+      void qc.invalidateQueries({ queryKey: ["features"] });
     } catch (err) {
       setError((err as Error).message);
     }
@@ -95,7 +97,8 @@ export function ServicesTab() {
       <section className="flex flex-col gap-2">
         <h2 className="font-medium">Features</h2>
         <p className="text-sm text-neutral-500">
-          What myllama is made of. Optional features can be turned off; that takes effect when myllama starts again.
+          What myllama is made of: its core and the extensions in <code>extensions/</code>. Turning one off stops its tools, hooks and endpoints at
+          once (its part of the page goes on the next reload); turning one on that didn't start with myllama needs a restart.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -117,15 +120,25 @@ export function ServicesTab() {
                 return (
                   <tr key={f.id} className="border-t border-neutral-100 align-top dark:border-neutral-800">
                     <td className="py-2 pr-3">
-                      <div className="font-medium">{f.title}</div>
+                      <div className="font-medium">
+                        {f.title}
+                        {f.extension && <span className="ml-1.5 rounded bg-neutral-100 px-1 py-0.5 text-[10px] font-normal text-neutral-500 dark:bg-neutral-800">extension</span>}
+                      </div>
                       <div className="font-mono text-xs text-neutral-500">{f.id}</div>
+                      {f.extension?.description && <div className="mt-0.5 max-w-sm text-xs text-neutral-500">{f.extension.description}</div>}
+                      {f.error && <div className="mt-0.5 text-xs text-red-600">{f.error}</div>}
                     </td>
                     <td className="py-2 pr-3 text-xs text-neutral-600 dark:text-neutral-400">{adds.join(" · ") || "endpoints"}</td>
                     <td className="py-2">
                       {f.optional ? (
                         <label className="flex items-center gap-1.5 text-xs">
                           <input type="checkbox" checked={wanted} onChange={(e) => void toggle(f, e.target.checked)} aria-label={`${f.title} on`} />
-                          {wanted !== f.enabled && <span className="text-amber-700 dark:text-amber-400">after a restart</span>}
+                          {wanted && !f.active && !f.error && <span className="text-amber-700 dark:text-amber-400">restart myllama to turn it on</span>}
+                          {f.extension?.web && f.active !== extensionOn(f.id) && (
+                            <button type="button" onClick={() => location.reload()} className="text-amber-700 underline dark:text-amber-400">
+                              reload the page
+                            </button>
+                          )}
                         </label>
                       ) : (
                         <span className="text-xs text-neutral-400">always</span>

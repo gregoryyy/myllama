@@ -18,6 +18,7 @@
     "@myllama/common": "workspace:*",
     "@myllama/core": "workspace:*",
     "@myllama/documents": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
     "@myllama/kernel": "workspace:*",
     "@myllama/privacy": "workspace:*",
     "@myllama/providers": "workspace:*",

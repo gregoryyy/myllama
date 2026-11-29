@@ -1,0 +1,33 @@
+{
+  "name": "@myllama/ext-stars",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Star an answer to find it again on the Starred page.",
+  "type": "module",
+  "myllama": {
+    "id": "stars",
+    "title": "Starred answers",
+    "description": "Star an answer to find it again on the Starred page.",
+    "api": 1,
+    "order": 60,
+    "server": "./server/index.ts",
+    "web": "./web/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/common": "workspace:*",
+    "@myllama/core": "workspace:*",
+    "@myllama/extension-api": "workspace:*",
+    "@myllama/ui": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "hono": "^4.13.22",
+    "react": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3"
+  }
+}
