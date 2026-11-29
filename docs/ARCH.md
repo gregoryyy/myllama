@@ -66,7 +66,7 @@ flowchart LR
 | Markdown rendering | `react-markdown` + remark-gfm + remark-math/rehype-katex + Shiki + Mermaid, `rehype-sanitize` | code, math, tables, diagrams; safe by default (DESIGN.md §4.6) |
 | Markdown editor | CodeMirror 6 (`@codemirror/lang-markdown`, YAML frontmatter, search, optional vim keys) + live preview with the shared renderer | light, fast, plain-text source of truth (DESIGN.md §7.1) |
 | Charts (stats) | hand-written SVG charts with a validated colour palette (no chart library) | token/cost charts (DESIGN.md §6.6) |
-| Document export | Pandoc (if installed) for DOCX/PDF; built-in HTML and Markdown export | DESIGN.md §7.2 |
+| Document export | Pandoc (if installed) for DOCX; PDF by printing the HTML; built-in HTML and Markdown export | DESIGN.md §7.2 |
 | Server | Node 24+ + Hono, run with `tsx`; zod for all I/O | small, typed, SSE-friendly |
 | DB | SQLite via Node's built-in `node:sqlite` (no native build), plain SQL with `PRAGMA user_version` migrations; FTS5 for keyword search; `sqlite-vec` (loaded as an extension) for vectors | one file, no daemon, hybrid search in one query |
 | Python worker | FastAPI on a Unix socket, managed by the server; `uv` for env | best document extraction libs are Python |
@@ -113,15 +113,14 @@ myllama/
   README.md
 ```
 
-*As built (v0.5.0):* the server's modules moved into packages (§2). A package exports its modules
+The server's modules live in packages (§2). A package exports its modules
 by path (`@myllama/privacy/pseudonyms`), depends only on `core`, `common` and packages below it, and
 never on `apps/backend`; there are no import cycles (`pnpm metrics` checks). `kernel/feature.ts`, the
 contract that wires every backend class together, stays in the backend; so does context assembly,
 which needs the app's settings, projects, project documents, skills and providers (GAPS.md G19). The
 library, uploads and the worker client take their settings and providers through small interfaces
-(`LibraryConfig`, `LibraryProviders`). Since v0.5.1: `stats` and `documents` packages, route files in
-`apps/backend/src/routes/`, the frontend in feature folders, and `core` split by domain. Packages keep their own
-unit tests; tests that need backend modules stay in `apps/backend`.
+(`LibraryConfig`, `LibraryProviders`). Route files are in `apps/backend/src/routes/`, the frontend is in
+feature folders, and `core` is split by domain. Packages keep their own unit tests; tests that need backend modules stay in `apps/backend`.
 
 ### 1.3 Code map (backend and its packages)
 
@@ -153,31 +152,31 @@ composes hooks (`useChatStream`, `useModelChoice`, `useToolChoices`, `useChatSet
 
 ## 2. Structure: a modular monolith
 
-Decided 2026-11-28, before the milestones below add many more features. myllama stays **one server
-process** (one user, one machine, one SQLite file: separate services would add network hops and
-split state for nothing), but its features become **modules** that plug in through one contract and
-one set of hooks. Heavy or foreign-language work runs in **supervised local services**, and outside
-code comes in through **open interfaces** only.
+Decided 2026-11-28. myllama is **one server process** (one user, one machine, one SQLite file:
+separate services would add network hops and split state for nothing), but its features are
+**modules** that plug in through one contract and one set of hooks. Heavy or foreign-language work
+runs in **supervised local services**, and outside code comes in through **open interfaces** only.
 
-| Layer | What | Today | After M20 |
-|---|---|---|---|
-| Feature modules | A feature declares what it adds: routes, its config.yaml section (schema), migrations, built-in tools, context parts, events, UI slots | `index.ts` (~360 lines) wires every feature by hand; 80 files in one folder | `apps/backend/src/features/<name>/` with a `Feature` object each; `index.ts` loads the list; a feature can be turned off |
-| Hook bus | `before_send`, `assemble_context`, `before_tool`, `after_tool`, `after_answer`, `before_compact` | Each feature hooks in its own way (masking wraps the provider, memory is a context part, the library is a tool) | Masking, name detection, memory, the library and the context engine use the bus; M18's user rules and M22's guardrails run on it too |
-| Local services | Processes myllama starts and watches: health, capabilities, install on demand, restart | The Python worker (extraction, OCR, GLiNER), whisper.cpp, Ollama, the agent CLIs, MCP servers, each started its own way | One `Service` contract and a Services view in Settings; split the Python worker only when dependencies clash |
-| Outside code | MCP (tools, then resources and prompts), OpenAPI tools (M18), skills | MCP tools, skills | Same, wider. No third-party code inside the server: that needs a stable API and isolation |
+| Layer | What |
+|---|---|
+| Feature modules | A feature declares what it adds: routes, built-in tools, hooks, services. `apps/backend/src/features/<name>.ts` holds a `Feature` object each; `features/index.ts` lists them in start order and `index.ts` loads the list. An optional feature can be turned off with `config.yaml` `features.disabled` (after a restart); `GET /api/features` shows what each added |
+| Hook bus | `privacy`, `privacy_parts`, `context`, `offer_tools`, `before_send`, `before_tool`, `after_tool`, `after_answer`, `extra_tools`, `tool_impl`, `before_compact` (`@myllama/kernel/hooks`). Hooks run ordered by priority; a hook can change, block or note. Masking, memory, the library, user rules and guardrails use the bus |
+| Local services | Processes myllama starts and watches: health, capabilities, install on demand, restart. One `Service` contract (`@myllama/kernel/services`) and a Services view in Settings; the Python worker is split only when dependencies clash |
+| Outside code | MCP tools, OpenAPI tools, skills. No third-party code inside the server: that needs a stable API and isolation |
 
-The `Feature` contract (sketch):
+The `Feature` contract (`apps/backend/src/kernel/feature.ts`):
 
 ```ts
 interface Feature {
   id: string;                                 // "memory", "voice", "names"…
-  config?: ZodObject;                         // its config.yaml section
-  migrations?: string[];                      // its own, numbered within the feature
-  routes?(app: Hono, ctx: Ctx): void;
-  tools?(ctx: Ctx, chat: ChatScope): ToolDef[];
-  context?(ctx: Ctx, chat: ChatScope): ContextPart[];
-  hooks?: Partial<Record<HookName, Hook>>;   // ordered by priority; a hook can change, block or note
-  services?: ServiceSpec[];                   // processes it needs
+  title: string;
+  optional?: boolean;                         // can be turned off in config.yaml `features.disabled`
+  init?(k: Kernel): void | Promise<void>;     // create its objects; may set its service on the kernel
+  hooks?(k: Kernel): FeatureHooks;            // a hook, or { fn, priority }
+  tools?(k: Kernel): BuiltIn[];
+  services?(k: Kernel): Service[];            // processes it needs
+  routes?(app: Hono, k: Kernel): void;        // mounted after every feature started
+  stop?(k: Kernel): void | Promise<void>;
 }
 ```
 
@@ -219,14 +218,14 @@ interface Feature {
   after being saved.
 - **Precedence**: env vars > `~/.myllama/*.yaml` > built-in defaults. A project's `project.yaml`
   overrides defaults for chats in that project.
-- `config.example/` in the repo mirrors the layout with commented defaults. *As built:* every file is
-  optional and created when first edited in the app; there is no `myllama init`.
+- `config.example/` in the repo mirrors the layout with commented defaults. Every file is optional
+  and created when first edited in the app; there is no `myllama init`.
 
 ---
 
 ## 4. Server API
 
-As built (Hono, all under `/api`, JSON unless noted; SSE streams carry `ServerChatEvent`s):
+Hono, all under `/api`, JSON unless noted; SSE streams carry `ServerChatEvent`s.
 
 ```
 info, models, events (SSE: config, files, documents, research, MCP, skills, pseudonyms → all windows)
@@ -236,16 +235,16 @@ messages            POST /messages (SSE) · POST /nodes/:id/edit (SSE) · /retry
 starred             PUT /nodes/:id/star · GET /starred
 steer               POST /nodes/:id/steer   (a running answer or research job; 409 when it isn't running)
 search              GET /chats/search?q=    (chats whose messages, title, highlights and notes contain every word; chat tags)
-annotations         GET /annotations?conversationId=&tag= · POST · PATCH/DELETE :id · GET /tags   (M23)
-export              GET /conversations/:id/export (Markdown with highlights) · GET /notes/export?tag=   (M23)
+annotations         GET /annotations?conversationId=&tag= · POST · PATCH/DELETE :id · GET /tags
+export              GET /conversations/:id/export (Markdown with highlights) · GET /notes/export?tag=
 memory              GET /memory?projectId= · POST /memory {text, projectId?}
-voice               GET /voice (dictation, Silero VAD, Kokoro and its voices) · POST /voice/transcribe (multipart audio → {text, model, ms}) · POST /voice/speak {text, voice, speed} → audio/wav (M24)
+voice               GET /voice (dictation, Silero VAD, Kokoro and its voices) · POST /voice/transcribe (multipart audio → {text, model, ms}) · POST /voice/speak {text, voice, speed} → audio/wav
 rules               GET /rules   (the rules, problems in the files, recent firings)
 apis                GET /apis · POST /apis · PUT /apis/:name/operations · PUT /apis/:name/enabled · POST /apis/:name/reload · DELETE /apis/:name
-services            GET /services · POST /services/:id/restart   (local services, M20)
-keep                PUT /nodes/:id/keep {kept}   (kept word for word through compaction, M21)
+services            GET /services · POST /services/:id/restart   (local services)
+keep                PUT /nodes/:id/keep {kept}   (kept word for word through compaction)
 workflows           GET /workflows?projectId=
-workspace           GET /conversations/:id/workspace/files · …/file?path= · POST …/run {command}   (M22)
+workspace           GET /conversations/:id/workspace/files · …/file?path= · POST …/run {command}  
 features            GET /features   (each feature: on/off, optional, its hooks, tools and services)
                     POST /tool-approvals/:id · POST /context (meter and "View context")
 research            GET :nodeId · POST :nodeId/stop · :nodeId/resume (SSE) · :nodeId/watch (SSE)
@@ -272,5 +271,5 @@ stats               GET overview · conversations/:id · export?format=csv|json 
 ```
 
 Security: the server listens on `127.0.0.1` only and rejects any request whose `Host` or `Origin`
-isn't loopback (DNS rebinding, other sites' pages). *As built:* there is no per-launch token, since
-there is no CLI that opens the browser; keys never reach the browser after being saved.
+isn't loopback (DNS rebinding, other sites' pages). There is no per-launch token, since there is no
+CLI that opens the browser; keys never reach the browser after being saved.

@@ -9,14 +9,11 @@ A local, single-user chat app that keeps the clean feel of the Ollama chat windo
 multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG) and explicit
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
-Status: implemented, revised 2026-11-29. All milestones (M1–M12, ROAD.md §1) are built, plus privacy
+Status: implemented, revised 2026-11-29. Built: M1–M13, M18 and M20–M24 (ROAD.md §1), plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
-changes listed after M12 (ROAD.md §1), such as per-chat library, answer details and starred answers.
-Built since: M13 (name detection for masking), M18 (rules and API tools), M20 (the modular core,
-ARCH.md §2), M21 (the context engine), M22 (agents: workspace, sub-agents, workflows, goals,
-guardrails), M23 (highlights, notes and tags) and M24 (conversation mode). Planned: M14–M17, M19
-(ROAD.md §2) and M25–M27 (ROAD.md §3). The sections describe the design; *As built* notes record where the implementation chose differently or
-went further. For users: the [User Guide](user-guide.md) describes what the app does and how it works; the
+later changes listed in ROAD.md §1, such as per-chat library, answer details and starred answers.
+Planned: M14–M17, M19 (ROAD.md §2) and M25–M27 (ROAD.md §3). For users: the
+[User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
 
 ---
@@ -36,13 +33,16 @@ went further. For users: the [User Guide](user-guide.md) describes what the app 
 - Settings are editable both in the UI and as plain files in `~/.myllama/`, and the two stay in sync.
 - Works fully offline with Ollama (local embeddings, local extraction, optional local search via SearXNG).
 
-**Non-goals (v1)**
+**Non-goals**
 
 - Multi-user / auth / remote hosting. The server binds to `127.0.0.1` only.
-- Mobile UI, voice mode, image generation.
+- Mobile UI.
 - Forking the Ollama Go app. myllama is a standalone TypeScript app that reproduces the Ollama chat
   look (single column, model picker in the composer, minimal chrome) and talks to Ollama over its HTTP API.
   Ollama is MIT-licensed, so borrowing UI ideas or assets later is possible, but we do not depend on its internals.
+
+Voice (dictation, read-aloud, conversation mode) is built, see §4.7. *Not built:* image generation
+(planned, M25, ROAD.md §3).
 
 ---
 
@@ -95,28 +95,26 @@ so thinking, tool calls, `keep_alive` and capabilities are all available.
 | Model details (context length, template, params, license) | `POST /api/show` |
 | Running models, VRAM, expiry | `GET /api/ps` |
 | Pull with progress | `POST /api/pull` (streamed status → progress bar) |
-| Delete / copy / create from Modelfile / push | `DELETE /api/delete`, `POST /api/copy`, `POST /api/create`, `POST /api/push` |
-| Unload a model | `POST /api/chat` with empty messages and `keep_alive: 0` |
+| Delete / copy / create from Modelfile | `DELETE /api/delete`, `POST /api/copy`, `POST /api/create` |
+| Load / unload a model | `POST /api/generate` with no prompt (load); the same with `keep_alive: 0` (unload) |
 | Embeddings | `POST /api/embed` |
 | Version | `GET /api/version` |
 
-**Model management UI** (Settings → Models → Ollama): table of installed models (size, quant,
+**Model management UI** (Settings → Local models): table of installed models (size, quant,
 family, capabilities, last modified), running models with memory and an Unload button, Pull dialog
-with a search box and streamed progress, Delete with confirm, Duplicate/Rename (copy + delete),
-"Create variant" (Modelfile editor that preloads `/api/show` output, for e.g. a larger `num_ctx`
-or a custom system prompt). Per-model defaults (num_ctx, temperature, keep_alive) live in `models.yaml`.
-
-*As built (M7):* the UI is Settings → Local models. Ollama 0.40 accepts only the structured
-`/api/create` body (`from`, `parameters`, `system`, `template`, `messages`), so the variant editor's
-Modelfile text is parsed on the server. Pulls are server-side jobs with progress over the live
-events stream (they survive closing the page and can be cancelled). Load is an empty
-`/api/generate`, Unload the same with `keep_alive: 0`. The pull dialog has no library search
-(no public API); push is not built.
+with streamed progress, Delete with confirm, Duplicate/Rename (copy + delete), "Create variant"
+(Modelfile editor that preloads `/api/show` output, for e.g. a larger `num_ctx` or a custom system
+prompt). Ollama 0.40 accepts only the structured `/api/create` body (`from`, `parameters`, `system`,
+`template`, `messages`), so the editor's Modelfile text is parsed on the server. Pulls are
+server-side jobs with progress over the live events stream; they survive closing the page and can
+be cancelled. Per-model defaults (num_ctx, temperature, keep_alive) live in `models.yaml`.
 
 Context window: Ollama's default `num_ctx` is often smaller than the model's trained maximum. The
 adapter reads the maximum from `/api/show` (`model_info.*.context_length`), sends `options.num_ctx`
 from the model's settings, and the context meter uses the `num_ctx` actually sent — otherwise the
 meter lies and Ollama silently truncates.
+
+*Not built:* library search in the pull dialog (Ollama has no public API for it), push.
 
 ### 3.3 Anthropic API
 
@@ -148,7 +146,7 @@ Official `openai` SDK, Responses API, streaming.
 - Also usable for **any OpenAI-compatible server** (LM Studio, vLLM, OpenRouter, llama.cpp) by
   adding another `openai`-type provider with a different `baseUrl` (Chat Completions mode).
 
-### 3.4a Mistral API (added after M12)
+### 3.4a Mistral API
 
 Official `@mistralai/mistralai` SDK, Chat Completions, streaming (`mistral.ts`; provider type
 `mistral`, key `${keychain:mistral}`, optional `baseUrl` such as `https://api.eu.mistral.ai`).
@@ -172,15 +170,15 @@ API billing. They are **agents**, not plain completion endpoints, which changes 
 
 | | Claude Code | Codex |
 |---|---|---|
-| Integration | `@anthropic-ai/claude-agent-sdk` (`query()`), which drives the local `claude` binary and uses its login | `@openai/codex-sdk` (threads over the local `codex` binary); fallback `codex exec --json` |
+| Integration | `@anthropic-ai/claude-agent-sdk` (`query()`), which drives the local `claude` binary and uses its login | `@openai/codex-sdk` (threads over the installed `codex` binary) |
 | Detection | `claude` on PATH + logged in (`claude` status check) | `codex` on PATH + `codex login status` |
-| Sessions | SDK session id stored on the conversation; resume per turn | Codex thread id stored on the conversation; resume per turn |
-| Branch / retry / edit | fork the SDK session at that point where the SDK supports it; otherwise start a new session seeded with the transcript up to the branch point | new thread seeded with the transcript up to the branch point |
-| Tools | **Chat mode** (default): built-in tools disabled, myllama tools exposed as an in-process MCP server. **Agent mode**: SDK's own tools (Read/Edit/Bash…) allowed, scoped to a chosen working directory, with myllama showing permission prompts | sandbox mode `read-only` in chat mode; `workspace-write` in agent mode |
+| Sessions | SDK session id stored on the conversation; resume per turn, in the same folder only | Codex thread id stored in provider state with a turn count; resume per turn only while no other answer has continued the thread (`threadAdvanced`) |
+| Branch / retry / edit | fork the SDK session at that point where the SDK supports it; otherwise start a new session seeded with the transcript up to the branch point | threads can't fork: a new thread seeded with the transcript up to the branch point |
+| Tools | **Chat mode** (default): built-in tools disabled, myllama tools exposed as an in-process MCP server. **Agent mode**: SDK's own tools (Read/Edit/Bash…) allowed, scoped to a chosen working directory, with myllama showing permission prompts | myllama tools through a host MCP server; sandbox `read-only` in chat mode; `workspace-write` (no network, `approvalPolicy: never`) in agent mode |
 | Context | the agent manages its own window; myllama shows usage from the SDK's reported usage and disables myllama-side compaction (the agent compacts itself) | same |
 | AGENTS.md | passed as system prompt append; in agent mode the CLI also reads `CLAUDE.md` / `AGENTS.md` in the working directory natively | Codex reads `AGENTS.md` natively in the working directory |
 
-*Mistral Vibe (added after M12, `vibe.ts`, provider type `vibe`):* the `vibe` CLI with the Mistral
+**Mistral Vibe** (`vibe.ts`, provider type `vibe`): the `vibe` CLI with the Mistral
 account it is signed in with (Le Chat Pro/Team limits), run headless per answer:
 `vibe --prompt-file … --output text --output-dir … --system-prompt-file …` in `~/.myllama/vibe` (chat)
 or the agent's folder. `MISTRAL_API_KEY` is removed from its environment so it can't bill the API.
@@ -200,30 +198,31 @@ acting as Vibe, not against an installed, signed-in Vibe yet.
 Status on this machine (checked 2026-11-28): `ollama` 0.40.x, `claude` 2.1.x and `codex` 0.172 are
 installed and logged in.
 
-*As built (M11):* Claude Code chat mode offers myllama's tools as an in-process MCP server (`hostMcp.ts`,
-an `McpServer` with raw JSON schemas); the agent's calls come back to `chat/toolRunner.ts`'s `runToolCall`, so policy,
-approval and the answer's tool rows are the same as for other models. Agent mode is a per-conversation
-`agent` column (`{ cwd, approvals }`, migration v11): Claude Code gets the `claude_code` tool preset and
-system prompt (myllama's appended), `settingSources: ["project"]`, `permissionMode` `default` or
-`acceptEdits`, and `canUseTool` asks myllama, which shows the call (diff or command) with Allow / Deny,
-matched to the streamed `tool_use` by `toolUseID`. After M12 the agent's tool set was cut to
-`Read`, `Edit`, `Write`, `Bash`, `Glob`, `Grep` (+ `WebSearch`/`WebFetch` with web search): measured
-on Haiku, the first call's context went from 35.2k (the full `claude_code` preset) to 9.0k, keeping
-Claude Code's own system prompt (a short custom prompt would save another 3k but lose its guidance). Its own tool calls are reported as `agent_tool`
-events (started on `content_block_stop`, finished from the `tool_result`). Sessions carry the folder in
-provider state and resume only in the same folder. Codex gets the same host tools: `codex exec` only
-takes MCP servers by URL, so `serveHostTools` runs the host MCP server over streamable HTTP on
-127.0.0.1 (random port, secret path, stateless) for the answer and passes it as
-`mcp_servers.myllama` with `default_tools_approval_mode = "approve"` (Codex would otherwise ask, and
-with `approvalPolicy: never` refuse); myllama's own policy approves each call. Codex's
-`mcp_tool_call` items for that server aren't shown again. Codex uses `@openai/codex-sdk` with the installed
-binary: models from `codex debug models`, `read-only` sandbox in chat mode, `workspace-write` (no
-network, `approvalPolicy: never`) in agent mode, myllama's system prompt as `developer_instructions`.
-`codex exec` has no approval callback and no token deltas, so Codex rows are reported after the fact
-and messages arrive whole. Codex threads can't fork: provider state counts turns, and a thread is
-resumed only while no other answer has continued it (`threadAdvanced`). Verified live: Claude agent
-mode (read, approved write, declined `rm`, resume after a server restart) and Codex chat, follow-up,
-retry and agent edits.
+**Claude Code.** Chat mode offers myllama's tools as an in-process MCP server (`hostMcp.ts`, an
+`McpServer` with raw JSON schemas); the agent's calls come back to `chat/toolRunner.ts`'s
+`runToolCall`, so policy, approval and the answer's tool rows are the same as for other models.
+Agent mode is a per-conversation `agent` column (`{ cwd, approvals }`, migration v11): Claude Code
+gets the `claude_code` tool preset and system prompt (myllama's appended), `settingSources:
+["project"]`, `permissionMode` `default` or `acceptEdits`, and `canUseTool` asks myllama, which shows
+the call (diff or command) with Allow / Deny, matched to the streamed `tool_use` by `toolUseID`. The
+agent's tool set is cut to `Read`, `Edit`, `Write`, `Bash`, `Glob`, `Grep` (+ `WebSearch`/`WebFetch`
+with web search): measured on Haiku, the first call's context went from 35.2k (the full `claude_code`
+preset) to 9.0k, keeping Claude Code's own system prompt (a short custom prompt would save another
+3k but lose its guidance). Its own tool calls are reported as `agent_tool` events (started on
+`content_block_stop`, finished from the `tool_result`). Sessions carry the folder in provider state
+and resume only in the same folder.
+
+**Codex.** Codex gets the same host tools: `codex exec` only takes MCP servers by URL, so
+`serveHostTools` runs the host MCP server over streamable HTTP on 127.0.0.1 (random port, secret
+path, stateless) for the answer and passes it as `mcp_servers.myllama` with
+`default_tools_approval_mode = "approve"` (Codex would otherwise ask, and with `approvalPolicy:
+never` refuse); myllama's own policy approves each call. Codex's `mcp_tool_call` items for that
+server aren't shown again. Models come from `codex debug models`; myllama's system prompt goes in as
+`developer_instructions`. `codex exec` has no approval callback and no token deltas, so Codex rows
+are reported after the fact and messages arrive whole.
+
+Verified live: Claude agent mode (read, approved write, declined `rm`, resume after a server
+restart) and Codex chat, follow-up, retry and agent edits.
 
 **Terms caveat:** driving your own subscription from a personal local tool is a different case from
 shipping a product that offers others a claude.ai / ChatGPT login. Check the current Anthropic and
@@ -250,7 +249,7 @@ Ollama models that report `thinking` but not levels get a simple on/off switch.
 
 ### 4.1 Layout
 
-Ollama-style single column, plus a collapsible left sidebar and an optional right "context" drawer.
+Ollama-style single column, plus a collapsible left sidebar and a right "context" panel opened from the ring in the composer.
 
 ```
 ┌ sidebar ───────┬──────────────── chat ──────────────────────┬ context drawer ┐
@@ -265,7 +264,7 @@ Ollama-style single column, plus a collapsible left sidebar and an optional righ
 │                ├─────────────────────────────────────────────┤                │
 │                │ 📎 [file chips]                              │                │
 │                │ Ask anything…                                │                │
-│                │ [model ▾] [effort ▾] [tools ▾] [project ▾] ➤ │                │
+│                │ [model ▾] [effort ▾] [tools ▾] [research]◔ ➤ │                │
 └────────────────┴─────────────────────────────────────────────┴────────────────┘
 ```
 
@@ -273,8 +272,8 @@ When a document is open, the **canvas** (§7.2) takes the right-hand side (the c
 column on the left), can be widened to a full-window overlay, or popped out into its own browser
 window. The context drawer then moves to a tab inside the canvas header.
 
-*As built:* the sidebar has New chat, Projects (each opens on its chats, §6.3), chats by date, and at
-the bottom Starred (§4.4), Library, Skills, Stats and Settings. The chat header carries the chat's own
+The sidebar has New chat, Projects (each opens on its chats, §6.3), chats by date, and at the
+bottom Starred (§4.4), Library, Skills, Stats and Settings. The chat header carries the chat's own
 settings: Canvas documents, **Mask** (names / identifiers, §5.5a), **Agent** (folder, §3.5), System
 prompt and Project. The context meter is a ring in the composer that opens the context panel.
 
@@ -291,22 +290,20 @@ prompt and Project. The context meter is a ring in the composer that opens the c
 - **Model selector** — grouped by provider, searchable, shows capability icons (vision, tools,
   thinking, context size) and favorites; unavailable providers greyed with reason. `Cmd+K` opens it.
 - **Effort selector** — see §3.6.
-- **Tools selector** — checkboxes: Web search, Deep research, Library (RAG, with folder scopes),
-  Files, MCP servers (each), Skills. Remembered per project.
-- **Project selector** — which project's prompt modules apply.
+- **Tools** — one menu with switches for Web search (with its "how"), Library (RAG, with folder
+  scopes; the chat's setting with the project's default, §5.4), Calculator and each MCP server, plus
+  each tool's run / ask / off policy. The button shows how many are on. Web search, Calculator and
+  MCP choices are remembered per browser.
+- **Research** — starts deep research (§5).
+- **Context ring** — opens the context panel.
+- **Project and system prompt** — set in the chat header, not the composer.
 - **Attachments** — drag/drop, paste images, file picker (see §5.1).
-- **Slash commands** — `/model`, `/effort`, `/tools`, `/project`, `/skill <name>`, `/compact [instructions]`,
-  `/research <question>`, `/search`, `/lib <query>`, `/system` (edit chat-level system prompt), `/clear`.
-- **@-mentions** — `@file`, `@library/<folder>`, `@skill` to pin specific context to this turn.
+- **Slash commands** — `/skill <name>`, `/compact [focus]`, `/system [text]` (edit the chat-level
+  system prompt), `/canvas [title]`, `/remember <text>` (memory, §6.4a), `/workflow <name> key=value`
+  and `/goal [--tokens N --minutes M --usd D] <goal>` (agents, ROAD.md §3 M22).
+- **@-mentions** — for project documents (§7.3).
 
-*As built:* the composer has the model picker (⌘K), effort, **Tools** (one menu with switches for Web
-search with its "how", Library, Calculator and each MCP server, plus each tool's run / ask / off
-policy; the button keeps its name and shows how many are on), **Research** and the context ring.
-Web search, Calculator and MCP choices are remembered per browser; the Library switch is the chat's
-setting with the project's default (§5.4). Project and system prompt moved to the chat header.
-Slash commands built: `/skill <name>`, `/compact [focus]`, `/system [text]`, `/canvas [title]`.
-
-*Queue and steer (added after M12):* while an answer runs, Enter queues the composer's text and ⌘↵
+*Queue and steer.* While an answer runs, Enter queues the composer's text and ⌘↵
 steers. The queue is per chat in the browser (`useMessageQueue`) and sends the next message when an
 answer ends with `done` (not after a stop or an error). Steering posts to `POST /api/nodes/:id/steer`;
 each running answer has an inbox (`chat/steering.ts`). `ReplyTurn` takes from it between tool rounds
@@ -317,8 +314,9 @@ message becomes a `steer` part in the answer (and a `steered` event), stays in t
 bracketed note, and the note tells the model which documents this answer already wrote so it edits
 them. Research jobs keep steering in `input.added` and use it in later steps and the report. Messages
 the answer didn't take go to the front of the queue.
-@-mentions exist for project documents (§7.3); `/model`, `/tools`, `/search`, `/lib` and the other
-@-mentions are not built.
+
+*Not built:* the slash commands `/model`, `/effort`, `/tools`, `/project`, `/research`, `/search`,
+`/lib` and `/clear`; the `@file`, `@library/<folder>` and `@skill` mentions.
 
 ### 4.4 Assistant message actions
 
@@ -332,14 +330,14 @@ the answer didn't take go to the front of the queue.
 - Stop button while streaming; partial output is kept with `stopReason: aborted`.
 - **Open in canvas** — opens the whole answer (or one code block / section) as a document in the
   canvas (§7.2). **Save to project** — stores it as a project document (§7.3).
-- **Compare** (added after M12) — the composer's Compare menu adds up to two models
+- **Compare** — the composer's Compare menu adds up to two models
   (`useCompare`, remembered per browser). A send then answers with the composer's model as usual;
   once its answer node exists, each other model answers as a retry of it (`POST /nodes/:id/retry`),
   streamed in parallel, so they are siblings in the tree. A message's siblings show in columns
   (`CompareGrid`); **Continue with this** switches the active leaf; when the comparison ends the
   composer model's answer stays active unless another was chosen. Any answer with versions can be
   shown side by side. Off with deep research and agent mode.
-- **Voice** (added after M12) — dictation and read-aloud, see §4.7.
+- **Voice** — dictation and read-aloud, see §4.7.
 - **Star** — bookmarks the answer (`nodes.starred_at`, migration v18; `PUT /api/nodes/:id/star`). The
   sidebar's **Starred** page (`GET /api/starred`) lists starred answers, newest star first, with the
   question and the chat; opening one goes to `/c/:id?node=…`, which switches to the answer's branch,
@@ -393,8 +391,7 @@ code theme, wrap code by default, render math on/off, render diagrams on/off.
 
 ---
 
-
-### 4.7 Voice (added after M12)
+### 4.7 Voice
 
 *Dictation.* The composer's microphone (`DictateButton`, `useDictation`) records with
 `MediaRecorder` (WebM/Opus; MP4 in Safari) and shows the time and a level ring; clicking again stops,
@@ -417,10 +414,13 @@ language's home region, then Premium/Enhanced voices, and never macOS's novelty 
 voice and the speed are kept per browser (Settings → Voice); online voices (Chrome's "Google …")
 are listed apart and only used when picked, since they send the text out.
 
-*Conversation mode (M24).* See M24's *As built* note (ROAD.md §3): speech detection in the browser,
-answers read a sentence at a time while they stream (system voices or Kokoro in the Python worker),
-talking over an answer steers it. Silero VAD in whisper-cli skips silence. *Not built:* cloud speech
-APIs.
+*Conversation mode (M24).* Speech detection runs in the browser; answers are read a sentence at a
+time while they stream (system voices or Kokoro in the Python worker); talking over an answer steers
+it. Silero VAD in whisper-cli skips silence. Details in ROAD.md §3.
+
+*Not built:* cloud speech APIs.
+
+---
 
 ## 5. Additional functionality
 
@@ -433,156 +433,148 @@ flowchart LR
   D -->|image| I[Resize ≤ provider limit] --> V{model has vision?}
   V -->|yes| Native[Send as image part]
   V -->|no| OCR[OCR / caption via local vision model]
-  D -->|pdf| P{provider takes PDFs natively?}
-  P -->|yes, and small| Native
-  P -->|no / large| X[py-worker extract]
-  D -->|docx pptx xlsx html md csv code| X
-  D -->|audio| W[whisper.cpp transcript]
+  D -->|pdf docx pptx xlsx html md csv code| X[py-worker extract]
   X --> T[Markdown + tables + page map]
   T --> Z{fits budget?\n< inline limit}
   Z -->|yes| Inline[Inline into context\nas a file block]
-  Z -->|no| Chunk[Chunk + embed into\nconversation-scoped index]
-  Chunk --> R[Retrieved per turn like RAG]
+  Z -->|no| Cut[Cut at a page boundary;\nread_attachment reads the rest]
 ```
 
-- Content-addressed storage (sha256), so the same file is extracted once.
+- Content-addressed storage (sha256), so the same file is extracted once. Uploads are keyed by
+  sha256 in an `uploads` table; extraction runs in the background and the send waits for it.
+- The worker is FastAPI over a Unix socket (`services/py-worker`, `uv run`), with pymupdf4llm (PDF
+  text + tables, page markers), markitdown (Office/HTML) and ocrmac (Apple Vision) for pages without a
+  text layer; rows are grouped by position so tables stay readable. docling is not used (heavy;
+  pymupdf4llm handled the table tests). The fallback is pdfjs-dist / mammoth / HTML-to-text.
 - Extraction output: markdown with page markers, extracted tables, metadata (title, pages, author),
   and an extraction-quality flag (text layer vs OCR).
-- Inline limit is configurable (default: 25% of the model's context). Above it, the file becomes a
-  conversation-scoped mini-index and the `file_search` tool is enabled automatically.
+- Images are scaled down with macOS `sips` above 4.5 MB. Native PDF input to providers isn't used:
+  every PDF is extracted, so all models get the same text.
+- Inline limit is configurable (default: 25% of the model's context). Above it, a file is cut at a
+  page boundary and the `read_attachment` tool reads the rest.
 - The file chip shows type, pages, tokens and "inline" vs "indexed"; click opens the extracted text.
 
-*As built (M8):* the worker is FastAPI over a Unix socket (`services/py-worker`, `uv run`), with
-pymupdf4llm (PDF text + tables, page markers), markitdown (Office/HTML) and ocrmac (Apple Vision)
-for pages without a text layer, rows grouped by position so tables stay readable. docling is not used
-(heavy; pymupdf4llm handled the table tests). The fallback is pdfjs-dist / mammoth / HTML-to-text.
-Uploads are keyed by sha256 in an `uploads` table; extraction runs in the background and the send
-waits for it. Images are scaled down with macOS `sips` above 4.5 MB. Native PDF input to providers
-isn't used: every PDF is extracted, so all models get the same text. Above the inline limit a file is
-cut at a page boundary and `read_attachment` reads the rest (the index comes with M9). Audio is not
-built.
+*Not built:* audio transcription (whisper.cpp), a conversation-scoped index for large attachments
+(with `file_search`), OCR or captioning of images through a local vision model for models without vision.
 
 ### 5.2 Web search
 
 - Native search when the model has it (Anthropic `web_search_20260209`, OpenAI `web_search`) and the
   user hasn't forced the local backend.
-- Otherwise a myllama `web_search` + `web_fetch` tool pair with pluggable backends:
-  SearXNG (local, default for offline-friendly setups), Brave Search, Tavily, Exa, Ollama web search.
-  `web_fetch` uses `trafilatura` (py-worker) or Readability to return clean markdown.
-- Results are cached (URL → content, 24h) and rendered as numbered citations.
+- Otherwise a myllama `web_search` + `web_fetch` tool pair with pluggable backends: SearXNG (local,
+  default for offline-friendly setups), Brave Search, Tavily, DuckDuckGo and Wikipedia.
+- `web_fetch` is the server's own HTML-to-text (`packages/research/src/pages.ts`), locked down to
+  public http(s) addresses with size, time and redirect limits.
+- Results are rendered as numbered citations.
 
-*As built:* the backends are SearXNG, Brave, Tavily, DuckDuckGo and Wikipedia (no Exa or Ollama search).
-`web_fetch` is the server's own HTML-to-text (`pages.ts`), locked down to public http(s) addresses with
-size, time and redirect limits; there is no result cache.
+*Not built:* Exa and Ollama web search as backends, `trafilatura`/Readability extraction, a result
+cache (URL → content, 24h).
 
 ### 5.3 Deep research
 
 A background job, not one long completion.
 
-1. **Clarify** (optional): the model asks up to 3 scoping questions; skippable.
-2. **Plan**: the lead model writes a research plan (sub-questions, source types). Shown and editable.
-3. **Gather**: for each sub-question, a worker (can be a cheaper or local model) runs a
-   search → fetch → extract-notes loop with a per-worker budget (queries, pages, tokens). Workers
-   run in parallel (configurable concurrency). Library (RAG) can be included as a source.
-4. **Synthesize**: the lead model writes a report with inline citations from the notes, not the raw pages.
-5. **Review** (optional): a pass that checks every claim has a citation and flags gaps.
+1. **Plan**: the lead model writes a research plan (sub-questions, source types). With
+   `research.reviewPlan` the run pauses in `awaiting_plan` so the plan can be edited.
+2. **Gather**: for each sub-question, a worker runs a search → fetch → extract-notes loop with a
+   per-worker budget (queries, pages, tokens). Workers run in parallel (configurable concurrency).
+3. **Synthesize**: the lead model writes a report with inline citations from the notes, not the raw
+   pages.
 
-UI: a research card in the chat with live progress (plan, sub-questions, sources found, tokens/cost
-spent, Stop), and the final report as the assistant message with a sources list. Notes and sources
-are saved under `~/.myllama/data/research/<id>/` so a follow-up turn can cite them without refetching.
-Budgets (max sources, max cost, max minutes) are set per run and default from config.
-
-*As built (M12):* `researchJobs.ts` runs each run as a job keyed by its answer node, apart from the
-request that started it: the SSE stream (and `POST /api/research/:id/watch`) only follow it, and
+Jobs: `apps/backend/src/researchJobs.ts` runs each run as a job keyed by its answer node, apart from
+the request that started it. The SSE stream (and `POST /api/research/:id/watch`) only follows it, and
 `/stop` stops it. `research_jobs` (migration v12) stores the input and the runner's last checkpoint
 (plan, per-step notes and sources, time, cost, tokens), written after the plan and every finished
-sub-question; `/resume` continues from it, optionally with an edited plan (unchanged sub-questions
-keep their notes), and jobs left running are resumed at startup. Plan review is
-`research.reviewPlan` (a run pauses in `awaiting_plan`). The cost budget counts priced API calls
-(`store.pricer`); at a limit the gathering is aborted, the rest is marked skipped and the report is
-still written; a used-up Stats budget (total, this provider or this project) blocks the start and the
-report. The report streams into a canvas document through `CanvasWriter` (a resumed run rewrites the
-same document), with a Sources list appended; the chat text is its first paragraph. Research no
-longer gets the canvas or skills instructions as its system prompt (only AGENTS.md, project and chat
-prompts), and stray `<document>` tags are filtered. Not built: a separate worker model, clarifying
-questions, the automatic review pass.
+sub-question. `/resume` continues from it, optionally with an edited plan (unchanged sub-questions keep
+their notes), and jobs left running are resumed at startup, so a follow-up turn can cite the notes
+without refetching.
+
+Budgets: max sources, max cost and max minutes are set per run and default from config. The cost
+budget counts priced API calls (`store.pricer`); at a limit the gathering is aborted, the rest is
+marked skipped and the report is still written. A used-up Stats budget (total, this provider or this
+project) blocks the start and the report.
+
+Output: the UI shows a research card in the chat with live progress (plan, sub-questions, sources
+found, tokens/cost spent, Stop). The report streams into a canvas document through `CanvasWriter`
+(`packages/documents/src/canvasWriter.ts`; a resumed run rewrites the same document), with a Sources
+list appended; the chat text is its first paragraph. Research gets only AGENTS.md, project and chat
+prompts as its system prompt (no canvas or skills instructions), and stray `<document>` tags are
+filtered.
+
+*Not built:* the library as a research source, clarifying questions, a separate (cheaper or local) worker model, the automatic review
+pass, notes saved as files under `~/.myllama/data/research/<id>/`.
 
 ### 5.4 RAG over a shared library folder
 
 - **Library roots** configured in `config.yaml` (e.g. `~/Library/CloudStorage/…/Library`,
   `~/Documents/papers`). Each root has include/exclude globs.
-- **Indexer** (job queue): file watcher (`chokidar`) → hash check → extract (§5.1) →
-  chunk (heading-aware, ~800 tokens, 15% overlap; tables kept whole) → embed (Ollama embed model) →
-  store in `sqlite-vec` + FTS5 with metadata (path, title, page, heading path, mtime).
-- **Retrieval**: hybrid — BM25 (FTS5) + vector similarity, fused with reciprocal rank fusion,
-  optional reranker (local cross-encoder via py-worker, or a cheap LLM rerank). Top-k with a token budget.
-- **Two modes**: automatic (retrieve on every turn when the Library tool is on, inject as a
-  "Library context" block) or tool-based (`library_search(query, scope?)`, model decides). Tool-based is
-  the default for models with good tool use; automatic for small local models.
-- Citations link to the file and page; clicking opens the extracted text at that chunk or reveals
-  the file in Finder.
+- **Indexer** (job queue): Node's `fs.watch` (recursive) → hash check → extract (§5.1, reusing the
+  upload pipeline; markdown is cached by content hash) → chunk (heading-aware, ~800 tokens, 15%
+  overlap; tables kept whole; chunks never span pages unless a page is nearly empty, so citations name
+  one page) → embed (Ollama embed model) → store with metadata (path, title, page, heading path,
+  mtime). The code is in `packages/retrieval/src/library.ts`.
+- **Index**: it lives in `myllama.db` (`library_files`, `library_chunks`, FTS5 `library_fts`,
+  sqlite-vec `library_vec` created with the model's dimensions; `library_meta` records the model).
+  Changing the embedding model triggers a full reindex.
+- **Retrieval**: hybrid. Queries get the embedding model's instruction prefix (qwen3-embedding, nomic,
+  embeddinggemma, mxbai). BM25 (FTS5) and cosine KNN, 40 hits each, are fused with reciprocal rank
+  fusion (k = 60). Top-k with a token budget.
+- **Two modes**, chosen per model, not by setting: `library_search(query, scope?)` for models that
+  call tools, injected passages (a "Library context" block) for others.
+- Citations link to an in-app viewer (`/library/f/<id>?page=N`) that scrolls to the extracted text at
+  that page; Finder reveal is a button there.
 - Library page in the UI: roots, index status (files, chunks, errors), reindex, test-query box that
   shows retrieved chunks and scores.
-- Changing the embedding model triggers a full reindex (the index records which model built it).
 
-*As built (M9):* the index is in `myllama.db` (`library_files`, `library_chunks`, FTS5
-`library_fts`, sqlite-vec `library_vec` created with the model's dimensions; `library_meta` records
-the model). Node's `fs.watch` (recursive) replaces chokidar. Extraction reuses the upload pipeline
-and caches markdown by content hash. Chunks never span pages (unless a page is nearly empty), so
-citations name one page. Queries get the embedding model's instruction prefix (qwen3-embedding,
-nomic, embeddinggemma, mxbai). Retrieval is BM25 + cosine KNN, 40 each, fused with RRF (k = 60); no
-reranker yet. Mode is chosen per model, not by setting: `library_search` for models that call tools,
-injected passages ("Library context") for others. Library sources link to an in-app viewer
-(`/library/f/<id>?page=N`) that scrolls to the page; Finder reveal is a button there.
-
-*Composer (M9):* the Web, Library and Calculator switches share one Tools menu. Web search has one
+**Composer.** The Web, Library and Calculator switches share one Tools menu. Web search has one
 switch and a "how" choice (provider's own search / model calls web tools / search first), limited to
-what the selected model supports. *Revised:* the Library switch is the chat's setting
-(`conversations.library`, migration v17; NULL takes `project.yaml` `library`, off outside projects),
-decided on the server (`chatLibrary`, never with nothing indexed); the other switches stay per browser.
+what the selected model supports. The Library switch is the chat's setting (`conversations.library`,
+migration v17; NULL takes `project.yaml` `library`, off outside projects), decided on the server
+(`chatLibrary`, never with nothing indexed); the other switches stay per browser.
 
-*Answer details:* each assistant node stores how it was made (`nodes.params`, migration v17,
+**Answer details.** Each assistant node stores how it was made (`nodes.params`, migration v17,
 `ReplyParams`): provider kind, effort, temperature, context window, max output, web search mode,
 library, research, the tools offered, agent folder and approvals, and what was masked. Clicking an
 answer's stats line shows them with its usage.
 
+*Not built:* a reranker (local cross-encoder or LLM rerank), chokidar as the watcher.
+
 ### 5.5 Tool runtime and MCP
 
-- Built-in tools: `web_search`, `web_fetch`, `library_search`, `file_search`, `project_search`,
-  `load_skill`, `read_attachment`, `create_document` / `update_document` / `save_to_project` (§7),
-  `deep_research` (starts a job), `calculator`/`run_python` (sandboxed, off by default).
-- MCP client: stdio and streamable-HTTP servers configured in `mcp.yaml`; their tools appear in the
-  tools selector. Same format as Claude Desktop's `mcpServers` so configs can be copied over.
-- The tool loop runs server-side for Ollama/OpenAI/Anthropic (client tools), with a max-iterations
-  cap and per-tool approval policy: `auto`, `ask` (UI prompt), `deny`.
+- Built-in tools: `web_search`, `web_fetch`, `read_attachment`, `calculator` (a parser, not eval),
+  `library_search`, `load_skill` and `read_skill_file`, plus document tools over library, project and
+  attachments (`list_documents`, `outline`, `read_section`, `read_pages`). The tool code is in
+  `packages/tools/src`. Canvas documents use the tag convention (§7.2), not tools. Project documents
+  are pinned or @-mentioned (§7.3).
+- The tool loop runs server-side (client tools) with a max-iterations cap and a per-tool approval
+  policy: `auto`, `ask` (UI prompt), `deny`; policies live in `config.yaml` `tools:`. After 8 rounds
+  the model gets one more turn with `tool_choice: none` and must answer.
+- Adapters emit `tool_call` events and the provider's raw assistant turn (Anthropic thinking blocks,
+  OpenAI reasoning items with `reasoning.encrypted_content`), which the loop sends back unchanged with
+  the results. Later turns see a one-line note per call, not its result.
+- `web_search` results are numbered into the answer's sources, so citation chips work.
+- MCP client: `apps/backend/src/mcp.ts` uses `@modelcontextprotocol/sdk` (stdio and streamable HTTP).
+  It reads `~/.myllama/mcp.yaml` (Claude Desktop's `mcpServers` shape plus `enabled`, `policy`,
+  `timeout`, so configs can be copied over), starts enabled servers at boot, diffs on every change of
+  the file, and re-lists tools on `tools/list_changed`. Tools are offered as `mcp__<server>__<tool>`
+  (sanitized, at most 64 characters) when the composer selects `mcp:<server>`; their policy defaults
+  to the server's `policy` (`ask`). Results are flattened to text (resources inline, images noted).
+  Settings → MCP adds servers from a pasted Claude Desktop config.
+  `apps/backend/test-fixtures/mcp-test-server.mjs` is a small stdio server used by the tests.
 
-*As built (M8):* built-in tools are `web_search`, `web_fetch`, `read_attachment` and `calculator`
-(a parser, not eval); policies live in `config.yaml` `tools:`. Adapters emit `tool_call` events and
-the provider's raw assistant turn (Anthropic thinking blocks, OpenAI reasoning items with
-`reasoning.encrypted_content`), which the loop sends back unchanged with the results. After 8 rounds
-the model gets one more turn with `tool_choice: none` and must answer. `web_search` results are
-numbered into the answer's sources, so citation chips work. Later turns see a one-line note per
-call, not its result. Canvas documents still use the tag convention (§7.2); MCP, `run_python`,
-`library_search` arrived with M9 and `load_skill` with M10; `project_search` is not built (project
-documents are pinned or @-mentioned instead, §7.3).
+*Not built:* `run_python`, `file_search`, `project_search`, a `deep_research` tool (research starts
+from the composer instead), `create_document` / `update_document` / `save_to_project` as tools.
 
-*As built (M10):* `mcp.ts` uses `@modelcontextprotocol/sdk` (stdio and streamable HTTP). It reads
-`~/.myllama/mcp.yaml` (Claude Desktop's `mcpServers` shape plus `enabled`, `policy`, `timeout`),
-starts enabled servers at boot, diffs on every change of the file, and re-lists tools on
-`tools/list_changed`. Tools are offered as `mcp__<server>__<tool>` (sanitized, at most 64 characters)
-when the composer selects `mcp:<server>`; their policy defaults to the server's `policy` (`ask`).
-Results are flattened to text (resources inline, images noted). Settings → MCP adds servers from a
-pasted Claude Desktop config. `test-fixtures/mcp-test-server.mjs` is a small stdio server used by the
-tests.
-
-### 5.5a Pseudonymization (added after M12)
+### 5.5a Pseudonymization
 
 Names in `~/.myllama/pseudonyms.yaml` (name, aliases, kind, a stable placeholder such as `PERSON_1`)
 are replaced before text goes to a non-local provider, in chats where `pseudonymize` is on
 (`conversations.pseudonymize`, migration v14; NULL takes `project.yaml` `pseudonymize`). Identifiers
 found by pattern have their own switch, `mask` (`conversations.mask`, migration v16, which copied
 `pseudonymize` to keep existing chats as they were; `project.yaml` `mask`); `privacyParts` combines
-the two and `Pseudonyms.nameMap(parts)` builds the map for names, patterns or both.
+the two and `Pseudonyms.nameMap(parts)` builds the map for names, patterns or both. The code is in
+`packages/privacy/src` (`pseudonyms.ts`, `masking.ts`, `nameFinder.ts`).
+
 `pseudonyms.ts` compiles one case-insensitive, whole-word regex (longest form first) and a restorer
 that maps `[PLACEHOLDER]` (brackets optional) back, holding back a streamed tail that may still become
 one. `pseudonymizedChat` wraps a provider: request messages (and tool-call arguments in history)
@@ -593,136 +585,93 @@ the same way. Tool calls arrive with placeholders: local tools (`read_attachment
 `library_search`, `load_skill`, `read_skill_file`) run with the names restored, web and MCP tools with
 the placeholders (web search queries drop them), and results go back pseudonymized while the answer's
 rows show real names. Names are suggested by a local model only (`POST /api/pseudonyms/suggest`, in
-8k-character chunks, JSON reply, kept only when the name occurs in the text). Not covered: images,
-and files an agent (Claude Code, Codex, Vibe) reads itself.
+8k-character chunks, JSON reply, kept only when the name occurs in the text).
 
-*Name detection (M13, as built).* With a `NameFinder` set, a names map can `prepare(messages)`:
-`pseudonymizedChat` awaits it before every call, so the chat loop, deep research, compaction and the
-claim check all get it. The finder cuts each message into ~4k-character pieces, skips pieces it has
-seen (SHA-1, in memory), and runs the engine: GLiNER in the py-worker (`POST /ner`, labels person,
-organization and optionally location, threshold 0.5; the `ner` extra is only installed when
-`privacy.detectNames: worker`, and the worker restarts when that changes) or a local model with the
-suggest prompt, hardened against instructions in the text (the text is framed as data, the reply
-format comes after it). `auto` uses GLiNER when the worker has it, else the smallest local chat model
-of 7–15B parameters (llama3.2:3b took capitalized German nouns for names and was confused by
-instructions in the text; llama3.1:8b got all four test texts right in 0.5–2 s). Results are cleaned
-(real occurrences only, capitalized, no placeholders, no leading lower-case word except particles such
-as "von"); aliases a model returns are dropped, and parts of known names ("Vogt" of "Petra Vogt",
-"Bau" of an ignored "Kesselring Bau") and genitive forms of them are skipped. New names go to
-`found_names` (migration v20: name, kind, placeholder, status `auto | ignored`, the chat, reviewed,
-engine) with the next placeholder free across the list and found names, and the list's own new
-entries skip found placeholders too. Maps include found names with status `auto`; restoring also
-looks placeholders up live, so a map made before a name was found still restores it. A failure
-leaves the request masked by the list only and shows in Settings → Privacy. Events:
-`names_found`. API: `GET /api/pseudonyms/found`, `PATCH` (status), `POST …/found/review`, `POST
-…/found/list` (to the list, same placeholder), `DELETE`, `GET /api/pseudonyms/detection`. UI: a notice
-above the composer for unreviewed names in the chat; a "Names found in chats" table in Settings →
-Privacy with the engine choice and "also places". Listed names also match with a genitive s
-("Annas" → `[PERSON_1]s`; capitalized names of three letters or more). Titles are taken off people
-("Herr Okonkwo" → "Okonkwo", "Dr. Ines Kraft" → "Ines Kraft") and "Firma" off organizations, so the
-title stays readable in front of the placeholder. GLiNER (`urchade/gliner_multi-v2.1`, ~50 ms per text
-on this Mac after a one-time model download) keeps people from 0.3, places from 0.5 and organizations
-from 0.7: "Ada" in a sentence that also gave instructions scored 0.35, "Schule" scored 0.63 as an
-organization, and nothing else on the test texts (German, English, French, with and without names)
-scored below 0.5. On eleven test texts GLiNER and llama3.1:8b found the same names; both missed a
-one-word company ("Ostwerk"); neither flagged anything in texts without names.
+Listed names also match with a genitive s ("Annas" → `[PERSON_1]s`; capitalized names of three letters
+or more). Titles are taken off people ("Herr Okonkwo" → "Okonkwo", "Dr. Ines Kraft" → "Ines Kraft")
+and "Firma" off organizations, so the title stays readable in front of the placeholder.
 
-In the chat header the **Mask** menu holds both switches, **Names** and **Identifiers**, each falling
-back to the project's default (the project's settings page sets `pseudonymize` and `mask` for new chats); the
-button reads Mask, Names masked, IDs masked or Masked, and is highlighted only when an online model
-is chosen and something would be replaced.
-
-Pattern masking (`masking.ts`) runs before names: emails, phone numbers (7–15 digits, not dates, not
-the tail of an account number), IBANs (mod-97), card numbers (Luhn), optionally IPv4, and custom
+**Pattern masking** (`masking.ts`) runs before names: emails, phone numbers (7–15 digits, not dates,
+not the tail of an account number), IBANs (mod-97), card numbers (Luhn), optionally IPv4, and custom
 regexes (`pseudonyms.yaml` `patterns:`). A value's key is normalized (phone digits with +, IBAN without
 spaces, lower-case email) and its placeholder stored in `masked_values` (migration v15), so it stays
 the same across chats; restoring looks any `PREFIX_n` up there. When placeholders were used, a system
 note tells the model to use them as written.
 
+**Name detection.** With a `NameFinder` set, a names map can `prepare(messages)`: `pseudonymizedChat`
+awaits it before every call, so the chat loop, deep research, compaction and the claim check all get
+it. The finder cuts each message into ~4k-character pieces, skips pieces it has seen (SHA-1, in
+memory), and runs the engine: GLiNER in the py-worker (`POST /ner`, labels person, organization and
+optionally location, threshold 0.5; the `ner` extra is only installed when `privacy.detectNames:
+worker`, and the worker restarts when that changes) or a local model with the suggest prompt,
+hardened against instructions in the text (the text is framed as data, the reply format comes after
+it). `auto` uses GLiNER when the worker has it, else the smallest local chat model of 7–15B parameters
+(llama3.2:3b took capitalized German nouns for names and was confused by instructions in the text;
+llama3.1:8b got all four test texts right in 0.5–2 s).
+
+Results are cleaned (real occurrences only, capitalized, no placeholders, no leading lower-case word
+except particles such as "von"); aliases a model returns are dropped, and parts of known names
+("Vogt" of "Petra Vogt", "Bau" of an ignored "Kesselring Bau") and genitive forms of them are skipped.
+New names go to `found_names` (migration v20: name, kind, placeholder, status `auto | ignored`, the
+chat, reviewed, engine) with the next placeholder free across the list and found names, and the
+list's own new entries skip found placeholders too. Maps include found names with status `auto`;
+restoring also looks placeholders up live, so a map made before a name was found still restores it. A
+failure leaves the request masked by the list only and shows in Settings → Privacy. Events:
+`names_found`. API: `GET /api/pseudonyms/found`, `PATCH` (status), `POST …/found/review`, `POST
+…/found/list` (to the list, same placeholder), `DELETE`, `GET /api/pseudonyms/detection`. UI: a notice
+above the composer for unreviewed names in the chat; a "Names found in chats" table in Settings →
+Privacy with the engine choice and "also places".
+
+GLiNER (`urchade/gliner_multi-v2.1`, ~50 ms per text on this Mac after a one-time model download)
+keeps people from 0.3, places from 0.5 and organizations from 0.7: "Ada" in a sentence that also gave
+instructions scored 0.35, "Schule" scored 0.63 as an organization, and nothing else on the test texts
+(German, English, French, with and without names) scored below 0.5. On eleven test texts GLiNER and
+llama3.1:8b found the same names; both missed a one-word company ("Ostwerk"); neither flagged anything
+in texts without names.
+
+**UI.** In the chat header the **Mask** menu holds both switches, **Names** and **Identifiers**, each
+falling back to the project's default (the project's settings page sets `pseudonymize` and `mask` for
+new chats); the button reads Mask, Names masked, IDs masked or Masked, and is highlighted only when an
+online model is chosen and something would be replaced.
+
+*Not covered:* images, and files an agent (Claude Code, Codex, Vibe) reads itself.
+
 ### 5.6 Model behavior policy: routing and source verification
 
-A separate policy (`~/.myllama/behavior.yaml`, overridable per project in `project.yaml` under
-`behavior:`) decides **where an answer may come from** and **how its sources are checked**.
+There is no behavior policy file and no router. The composer's switches decide what an answer may
+draw on (web search, library, tools, research), and each answer records them (§5.4 "Answer details").
+What exists for source verification:
 
-*As built:* not as a policy. There is no `behavior.yaml` and no router: the composer's switches decide
-what an answer may draw on (web search, library, tools, research), and each answer records them
-(§5.4 "Answer details"). Of the verification steps, citation integrity is built (`[n]` must point to a
-source given that turn; answers whose numbers don't match are shown without broken links), and claim
-support is an on-demand **Check citations** action on an answer (`citationCheck.ts`): one model call
-per cited source judges each citing sentence supported / partial / unsupported / unclear with a
-quote, and a verdict whose quote isn't in the source is downgraded. Reference existence,
-self-consistency, `repair` and `block` are not built.
+- **Citation integrity** (deterministic, always on): `[n]` must point to a source given that turn;
+  answers whose numbers don't match are shown without broken links.
+- **Claim support**, on demand: a **Check citations** action on an answer
+  (`packages/research/src/citationCheck.ts`). One model call per cited source judges each citing
+  sentence supported / partial / unsupported / unclear with a quote, and a verdict whose quote isn't
+  in the source is downgraded.
+- Where the provider has native citations (Anthropic `citations` on document blocks, web search result
+  citations), those serve as the source mapping.
 
-#### Request routing
-
-Each turn gets a **route** before the model is called:
-
-| Route | Meaning | Prompt contract added |
-|---|---|---|
-| `context` | answer only from what's in context: attachments, project docs, library (RAG) hits, open documents | "Use only the sources below. Cite every claim as [n]. If the sources don't contain the answer, say so." |
-| `model` | the model's own knowledge, no retrieval | "Answer from your own knowledge. Don't invent citations; if you mention a source, say it is from memory." |
-| `web` | search first (§5.2), then answer from results | same as `context`, with web results as the sources |
-| `tools` | (later, §5.5) the model may call tools | per tool |
-| `auto` | the router picks (below) | the picked route's contract |
-
-**How `auto` decides**, in order (first match wins):
-
-1. **Explicit signals:** slash commands (`/search`, `/lib`), @-mentions, the composer's tools toggles, a
-   project's forced route.
-2. **Rules:** regexes and keywords from config (e.g. "latest", "today", a year ≥ the model's cutoff →
-   `web`; "in this document", "according to the file" → `context`).
-3. **Retrieval check:** run library/project retrieval first; if the best hits clear
-   `minRetrievalScore` and cover the question, use `context` (Corrective-RAG style: retrieval that
-   looks weak escalates instead of being forced on the model).
-4. **Classifier:** a small, fast model (default: a local Ollama model) returns structured output
-   `{needsFreshInfo, answerableFromContext, needsTools, confidence}`; below `minConfidence` it falls
-   back to `fallbackRoute` (Adaptive-RAG / Self-RAG style routing).
-
-The chosen route shows as a chip on the answer ("From: Library · 3 sources" / "From: model knowledge")
-and **Retry with route ▾** re-runs the turn with another route. Every routing decision is stored on
-the node (`route`, `reason`, classifier output) so it can be audited and tuned.
-
-#### Response verification (hallucinated sources)
-
-Checks run after the answer streams, cheapest first; each can be `off`, `annotate` (badges only),
-`repair` or `block`:
-
-1. **Citation integrity** (deterministic, always on, ~free): every `[n]` points to a source that was
-   actually given this turn; every URL, DOI or arXiv id in the text exists in the sources; quoted
-   passages ("…") are found (fuzzy match) in the cited source.
-2. **Claim support** (entailment): split the answer into claims, pair each with its cited passage, and
-   score support with an NLI-style checker: a small local model (MiniCheck, HHEM, AlignScore class)
-   or an LLM judge. Result per claim: supported / partial / unsupported / uncited.
-3. **Reference existence** (for `model` route answers that cite things from memory): resolve URLs
-   (HTTP HEAD), DOIs (doi.org / Crossref), and paper titles (OpenAlex / Semantic Scholar); flag ones
-   that don't resolve or whose metadata doesn't match.
-4. **Self-consistency** (optional, expensive): sample N extra answers and flag claims that don't recur
-   (SelfCheckGPT-style). Off by default.
-
-**Actions:** `annotate` underlines unsupported sentences and adds a verification badge
-("4/5 claims supported · 1 source not found"); `repair` asks the model to rewrite or drop unsupported
-sentences given the checker output (RARR / Chain-of-Verification style), shown as a new version of the
-answer (§4.5) so the original stays; `block` hides the answer behind a warning. All results are stored
-with the node and counted in usage statistics (kind `verify`).
-
-Where the provider has native citations (Anthropic `citations` on document blocks, web search result
-citations), those are used as the source mapping and check 1 becomes exact rather than fuzzy.
-
-#### Reference approaches
-
-Listed from memory as starting points; check each repo's current state and license before adopting.
+*Not built:* a `behavior.yaml` policy (global, with per-project override in `project.yaml`); request
+routing (`context` / `model` / `web` / `tools` / `auto` routes with prompt contracts, rules,
+retrieval check and classifier, a route chip, "Retry with route", stored route decisions); checks for
+quoted passages and for URLs, DOIs and arXiv ids in the text; reference existence (HEAD, Crossref,
+OpenAlex); self-consistency sampling; the `annotate` / `repair` / `block` actions and verification
+badges; usage statistics of kind `verify`. Starting points from the original plan, to be checked
+for current state and license before adopting:
 
 | Approach | What it does | Use here |
 |---|---|---|
-| SelfCheckGPT (`potsawee/selfcheckgpt`) | sample-consistency hallucination detection, no external sources | check 4 |
-| FActScore (`shmsw25/FActScore`) | split into atomic facts, verify each against a knowledge source | claim splitting in check 2 |
-| SAFE / LongFact (`google-deepmind/long-form-factuality`) | per-fact verification with search | check 2 with web |
+| SelfCheckGPT (`potsawee/selfcheckgpt`) | sample-consistency hallucination detection, no external sources | self-consistency check |
+| FActScore (`shmsw25/FActScore`) | split into atomic facts, verify each against a knowledge source | claim splitting |
+| SAFE / LongFact (`google-deepmind/long-form-factuality`) | per-fact verification with search | claim support with web |
 | RARR (Gao et al., 2022) | research-and-revise: find evidence, then edit unsupported text | `repair` action |
 | Chain-of-Verification (Dhuliawala et al., 2023) | model drafts verification questions, answers them independently, revises | `repair` action |
-| ALCE (`princeton-nlp/ALCE`) | benchmark + metrics for citation recall/precision | eval set for checks 1–2 |
-| MiniCheck (`Liyan06/MiniCheck`), AlignScore, Vectara HHEM (`vectara/hallucination-leaderboard`) | small grounding / entailment models | local checker for check 2 |
+| ALCE (`princeton-nlp/ALCE`) | benchmark + metrics for citation recall/precision | eval set for citation checks |
+| MiniCheck (`Liyan06/MiniCheck`), AlignScore, Vectara HHEM (`vectara/hallucination-leaderboard`) | small grounding / entailment models | local claim-support checker |
 | RAGAS (`explodinggradients/ragas`), TruLens, DeepEval | faithfulness / groundedness metrics for RAG | offline evaluation of the whole pipeline |
-| Self-RAG (`AkariAsai/self-rag`), Corrective RAG, Adaptive-RAG | retrieve-or-not decisions and retrieval quality gates | routing steps 3–4 |
+| Self-RAG (`AkariAsai/self-rag`), Corrective RAG, Adaptive-RAG | retrieve-or-not decisions and retrieval quality gates | routing |
+
+---
 
 ---
 
@@ -754,30 +703,25 @@ Each segment is tagged with its source so the meter and "View context" can show 
   reserve for output (`max_tokens`) and the auto-compact threshold line. Segments expand to their
   items: each project module, pinned doc, open document, attachment, RAG chunk, tool definition, and
   the history split into turns, with the largest items first so it is obvious what to drop.
-- **Switching model** shows a preview of the same context against the new model's window (and
-  its tokenizer, where known) before you send, e.g. "fits: 41% of 1M" or "won't fit in 32k: compact or
-  drop 12k".
+- **Switching model** shows a preview of the same context against the new model's window before
+  you send, e.g. "fits: 41% of 1M" or "won't fit in 32k: compact or drop 12k".
 - "View context" opens the exact assembled request (redacting API keys), with per-segment toggles to
   exclude something for the next turn.
-- Counting: exact pre-send counts where the provider offers them (Anthropic `count_tokens`); for Ollama
-  and OpenAI a local estimate (model tokenizer when known, otherwise a chars/4 heuristic marked "≈"),
-  corrected after each response from the provider's reported usage (`prompt_eval_count` for Ollama,
-  `usage.input_tokens` for the APIs).
-  *Revised after M12:* a calibrated total is split into myllama's segments, scaled only within
-0.8–1.25 (tokenizer differences), and a `provider` segment for the rest (Claude Code's or Codex's
-own prompt and tools, chat templates), so that overhead isn't shown as part of the system prompt.
-Usage carries `contextTokens`, the first model call's input: Claude Code's from the first
-`message_start`, Codex's only when it made one call (`null` otherwise). Anchors and calibration use
-it, since `inputTokens` sums every call of an agent run or tool loop; agent mode calibrates under
-`<ref>#agent`. Migration v13 cleared the Claude Code / Codex calibrations learned before.
-
-*As built (M4):* no local tokenizers. Each answer stores the heuristic size of what it was sent;
-  the next estimate is that answer's reported input tokens plus the heuristic growth since, scaled
-  by a per-model ratio learned from consecutive sends (so fixed overhead such as chat templates or
-  Claude Code's own prompt cancels out). A per-model offset covers the first send of a chat. Measured:
-  within 2% from the third turn, 10–15% on a chat's first send. Ollama's window is read from
-  `/api/ps` (the context the model was actually loaded with). For Claude Code, a resumed session also
-  holds the previous answer's thinking, which is added to the growth.
+- Counting: there are no local tokenizers. Each answer stores the heuristic size of what it was
+  sent (chars/4, marked "≈"); the next estimate is that answer's reported input tokens
+  (`prompt_eval_count` for Ollama, `usage.input_tokens` for the APIs) plus the heuristic growth
+  since, scaled by a per-model ratio learned from consecutive sends, so fixed overhead such as chat
+  templates or Claude Code's own prompt cancels out. A per-model offset covers the first send of a
+  chat. Measured: within 2% from the third turn, 10-15% on a chat's first send. Ollama's window is
+  read from `/api/ps` (the context the model was actually loaded with). For Claude Code, a resumed
+  session also holds the previous answer's thinking, which is added to the growth.
+- A calibrated total is split into myllama's segments, scaled only within 0.8-1.25 (tokenizer
+  differences), and a `provider` segment for the rest (Claude Code's or Codex's own prompt and
+  tools, chat templates), so that overhead isn't shown as part of the system prompt.
+  Usage carries `contextTokens`, the first model call's input: Claude Code's from the first
+  `message_start`, Codex's only when it made one call (`null` otherwise). Anchors and calibration
+  use it, since `inputTokens` sums every call of an agent run or tool loop; agent mode calibrates
+  under `<ref>#agent`. Migration v13 cleared the Claude Code / Codex calibrations learned before.
 
 ### 6.3 Projects: modular prompts
 
@@ -803,46 +747,42 @@ A project is a folder:
   module, drag to reorder, and an enable toggle. External edits are picked up by the file watcher.
 - Chats belong to at most one project; the project's defaults apply to new chats in it.
 
-*As built (project page, after M12):* `/p/:id` opens on the project's chats, newest first, with a
-search box once there are more than 8, a line saying what new chats start with (model, effort, the
-privacy switches; it links to the settings) and **New chat**. `/p/:id/settings` holds the name and
-description, defaults for new chats (model, effort, mask names, mask identifiers), the prompts
-(`AGENTS.md` and modules in the editor), project documents and **Delete project** (the folder moves to
-`~/.myllama/.trash/`; its chats stay, outside the project). A new project and the chat header's
-project menu open the settings; the sidebar opens the chats.
+The project page: `/p/:id` opens on the project's chats, newest first, with a search box once there
+are more than 8, a line saying what new chats start with (model, effort, the privacy switches; it
+links to the settings) and **New chat**. `/p/:id/settings` holds the name and description, defaults
+for new chats (model, effort, mask names, mask identifiers), the prompts (`AGENTS.md` and modules in
+the editor), project documents and **Delete project** (the folder moves to `~/.myllama/.trash/`; its
+chats stay, outside the project). A new project and the chat header's project menu open the
+settings; the sidebar opens the chats.
 
 ### 6.4 Skills
 
 - A skill is a folder with `SKILL.md` (frontmatter `name`, `description`) plus optional resources,
   the same format as Anthropic Agent Skills / Claude Code skills, so existing skills can be reused.
-- Sources (configurable): `~/.myllama/skills/`, `<project>/skills/`, and optionally `~/.claude/skills/`.
-- **Indexing**: at startup and on change, the server reads frontmatter only and builds the skills
-  index (name, description, path, token size). Only this index goes into the context.
-- **Loading**: the model calls `load_skill(name)` to pull the full body (and lists resource files it
-  can then read with `read_skill_file`). The user can force-load with `/skill name` or `@skill`.
-- Models without tool support get the index plus "say LOAD_SKILL:name" convention handled by the server.
-- Skills page: list, search, enabled per project, token size, last used.
+- Sources: `~/.myllama/skills`, `projects/<id>/skills` (that project's chats only) and, only when
+  turned on, `~/.claude/skills` (`config.yaml` `skills.claude`: `off` by default, `top`, or `all` for
+  the nested synced skills). The first name wins in that order; the folders are watched.
+- **Indexing**: `skills.ts` reads frontmatter only, at startup and on change, and builds the skills
+  index (name, description, path, token size). Only this index goes into the context, as a system
+  segment ("Skills index" in the meter).
+- **Loading**: tool-calling models get `load_skill` and `read_skill_file` (text files inside the
+  skill folder only, realpath-checked; absolute and `~/` paths that point inside it are accepted,
+  since skills often name their files that way). The user can force-load with `/skill name` at the
+  start of a message; it is expanded when the context is assembled, so it stays in history.
+- Other models, including the Claude subscription, are told to reply `LOAD_SKILL: name` /
+  `READ_SKILL_FILE: name path`: the loop holds back the start of each round while it could still be
+  such a line, then answers it as a user turn and runs another round (counted against the 8-round
+  cap), recording it like a tool call.
+- myllama's skills are its own: Claude Code's would bring the user's coding tooling into every chat,
+  so the Skills page imports them instead (`POST /api/skills/import` copies the folder into
+  `~/.myllama/skills` without dot files, caches or symlinks; `read_skill_file` maps a path into
+  another copy of the skill folder, such as the Claude Code one it came from, onto the copy).
+- Skills page: list, search, switches, token size, last used. Switches live in `config.yaml`
+  `skills.disabled` (global, not per project); uses are counted in `skill_usage` (migration v10).
+- Verified: `spec-gist` from `~/.claude/skills`, unchanged, loaded and followed with its lens files
+  by qwen3.6 (tools) and by Haiku on the subscription (`LOAD_SKILL`).
 
-*As built (M10):* `skills.ts` scans `~/.myllama/skills`, `projects/<id>/skills` (that project's chats
-only) and, only when turned on, `~/.claude/skills` (`config.yaml` `skills.claude`: `off` by default,
-`top`, or `all` for the nested synced skills), first name wins in that order, and watches the
-folders. myllama's skills are its own: Claude Code's would bring the user's coding tooling into
-every chat, so the Skills page imports them instead (`POST /api/skills/import` copies the folder
-into `~/.myllama/skills` without dot files, caches or symlinks; `read_skill_file` maps a path into
-another copy of the skill folder, such as the Claude Code one it came from, onto the copy). The index is a system
-segment ("Skills index" in the meter). Tool-calling models get `load_skill` and `read_skill_file`
-(text files inside the skill folder only, realpath-checked; absolute and `~/` paths that point inside
-it are accepted, since skills often name their files that way). Other models, including the Claude
-subscription, are told to reply `LOAD_SKILL: name` / `READ_SKILL_FILE: name path`: the loop holds
-back the start of each round while it could still be such a line, then answers it as a user turn
-and runs another round (counted against the 8-round cap), recording it like a tool call.
-`/skill name` at the start of a message is expanded when the context is assembled, so it stays in
-history. Switches live in `config.yaml` `skills.disabled` (global, not per project yet); uses are
-counted in `skill_usage` (migration v10). Verified: `spec-gist` from `~/.claude/skills`, unchanged,
-loaded and followed with its lens files by qwen3.6 (tools) and by Haiku on the subscription
-(`LOAD_SKILL`).
-
-### 6.4a Memory (added after M12)
+### 6.4a Memory
 
 `memory.ts`: `~/.myllama/memory.md` (all chats) and `projects/<id>/memory.md` (that project's chats),
 one memory per line, HTML comments ignored. When `memory.enabled` (default on), `ContextService`
@@ -850,12 +790,14 @@ adds a `memory` segment after the skills index ("# Memory" with "About the user"
 so the meter shows it and prompt caching keeps it in the stable prefix. Models that call tools get a
 local `remember` tool (`{fact, scope: all | project}`, policy `auto`, real values even when masked);
 `/remember text` in the composer and `POST /api/memory` add a line; the editor opens both files
-(Settings → Memory, project settings). Lines are de-duplicated case-insensitively. Not built: memory
-from past chats without being asked (ChatGPT's "reference chat history"), and a per-chat switch.
+(Settings → Memory, project settings). Lines are de-duplicated case-insensitively.
+
+*Not built:* memory from past chats without being asked (ChatGPT's "reference chat history"), and a
+per-chat switch.
 
 ### 6.5 Compaction
 
-- **Auto**: when the assembled context would exceed `compaction.autoThreshold` (default 80% of the
+- **Auto**: when the assembled context would exceed `compaction.threshold` (default 80% of the
   usable window after output reserve), compact before sending.
 - **Manual**: `/compact [focus instructions]` or the "Compact now" button.
 - **How**: a summarizer model (configurable; default a fast local or cheap model) receives the
@@ -863,14 +805,15 @@ from past chats without being asked (ChatGPT's "reference chat history"), and a 
   summary (goals, decisions, facts, open questions, files referenced). The summary becomes a
   `summary` node in the tree; the original nodes are kept and remain viewable/searchable, so
   compaction is non-destructive and branches made before it are unaffected.
-- **Provider-native**: for Anthropic, optionally use server-side compaction (beta) instead; for Claude
-  Code / Codex the agent compacts itself and myllama only shows it.
+- For Claude Code / Codex the agent compacts itself and myllama only shows it.
 - The meter shows before/after; a "compacted here" divider in the chat can be expanded.
-- *As built (M4):* the summary node is a child of the last summarized node (never on a visible
+- The summary node is a child of the last summarized node (never on a visible
   path); a path uses the newest summary whose cut lies on it, so editing above the cut sends the full
   history again. Repeated compactions fold the previous summary in. Histories larger than the
   summarizer's window are summarized in chunks. A Claude Code session started before the compaction
-  is not resumed (it still holds the full history). Provider-native compaction is not used yet.
+  is not resumed (it still holds the full history).
+
+*Not built:* provider-native compaction (Anthropic server-side, beta).
 
 ### 6.6 Token and usage statistics
 
@@ -915,19 +858,18 @@ from the provider's reported usage; counts that are estimates are flagged and sh
 4. **Export:** CSV or JSON of usage events for any filter.
 
 **Budgets (optional):** daily or monthly cost limits per provider or project. The composer warns
-before a send that would exceed one (using the pre-send estimate), and deep research runs stop at their
-own budget (§5.3).
+before a send that would exceed one (using the pre-send estimate). Budgets live in `config.yaml`
+under `budgets:` and are edited on the Stats page; research runs stop at their own cost budget
+(§5.3) and at a used-up Stats budget.
 
 Statistics are stored only in the local database and never leave the machine.
 
-*As built (M6):* costs are computed when a call is recorded (`pricing.ts`: built-in Claude API list
+**Details.** Costs are computed when a call is recorded (`packages/stats/src/pricing.ts`: built-in Claude API list
 prices including cache read/write rates and Haiku 5.5's long-prompt tier, or `models.yaml` pricing);
 API calls recorded before a price was known are priced once at startup. Chat calls store their
 context composition (`segments`, scaled to the measured total) for the growth chart. Project is
 taken from the chat at query time, so moving a chat moves its usage. "Per-branch totals" are shown
-as this path, the whole chat, and chats branched from it. Budgets live in `config.yaml` under
-`budgets:` and are edited on the Stats page; research runs stop at their own cost budget and at a used-up
-Stats budget (M12).
+as this path, the whole chat, and chats branched from it.
 
 ---
 
@@ -956,8 +898,8 @@ validation, edits the config files.
   external edits: with no unsaved changes the editor reloads silently; otherwise it shows a conflict
   banner with a diff and Keep mine / Take theirs.
 - **History:** each save is kept as a version in the DB (last 50 per file by default) with restore and diff.
-- **WYSIWYG** is not in v1: markdown source is the single source of truth, so files stay clean for git
-  and other tools. A WYSIWYG mode (Milkdown/TipTap) is an open question (GAPS.md).
+- Markdown source is the single source of truth, so files stay clean for git and other tools.
+  There is no WYSIWYG mode; adding one (Milkdown/TipTap) is an open question (GAPS.md).
 
 ### 7.2 Canvas for generated documents
 
@@ -967,12 +909,13 @@ and every change is a version.
 
 **How a document gets into the canvas**
 
-- The model calls `create_document({title, type, language?, content})` when its output is a
-  standalone deliverable. Setting `canvas.auto`: `auto` (model decides) · `ask` · `off`.
+- The model wraps a standalone deliverable in `<document title="…" type="…">…</document>`. All
+  models use this tag convention, tools or not: when `canvas.auto` is `auto` (the default; the
+  other value is `off`) the system prompt describes `<document title type>`, `<document id base>`
+  (full rewrite) and `<edit document base><find/><replace/></edit>`. A streaming parser
+  (`packages/documents/src/docstream.ts`) splits them from the chat text as the answer streams.
   Deep research reports (§5.3) always open in the canvas.
 - You click **Open in canvas** on a message or code block, run `/canvas [title]`, or create a new document.
-- Models without tool use: the system prompt asks them to wrap deliverables in
-  `<document title="…" type="…">…</document>`; the server turns that into a document as it streams.
 
 **Types:** markdown, code (any language, Shiki-highlighted), mermaid, HTML (previewed in a sandboxed
 iframe: `sandbox="allow-scripts"` without same-origin, strict CSP, no network by default), CSV
@@ -994,24 +937,26 @@ iframe: `sandbox="allow-scripts"` without same-origin, strict CSP, no network by
 Opens as a side panel (default), a full-window overlay (`⤢`), or a separate browser window that
 stays in sync over SSE. Several documents can be open as tabs.
 
-**Model edits.** `update_document({id, baseVersion, edits: [{find, replace}] | content})` — targeted
-find/replace edits for long documents, a full rewrite only when most of it changes. Each call
-creates a new version; changes stream into the canvas live, and the chat shows a compact card
-("Edited *Q3 market report* → v4, 3 changes", click to see the diff). If `baseVersion` is not
-current (you edited meanwhile), the server rejects the edit and returns the current text so the
-model re-applies on top of your changes instead of overwriting them.
+**Model edits.** `<edit document base><find/><replace/></edit>` blocks give targeted find/replace
+edits for long documents; `<document id base>` is a full rewrite, for when most of it changes. Each
+block becomes a version tied to the answer's node, and changes stream into the canvas live. Several
+edits to one document in one answer make one version. Edits apply to the version on the answer's
+branch; finds that don't match exactly once are reported, not retried. The chat shows a compact
+card ("Edited *Q3 market report* → v4, 3 changes", click to see the diff).
 
 **Your edits.** Direct edits are saved as `author: user` versions (squashed while you type, one
-version per editing session). On the next turn, open documents go into the context as an
-"Open documents" segment with id, version and current text, plus a short note of what you changed
-since the model last saw it.
+version per editing session; each carries the leaf it was made on). On the next turn, open
+documents go into the context as an "Open documents" segment with id, version and current text,
+plus a short note of what you changed since the model last saw it. They go in front of the current
+user message, not in the system prompt, so they never stay in the history; earlier answers show as
+short notes ("Wrote the document … v1").
 
 **Selection actions.** Select text in the preview or editor → **Ask** (quotes the selection into the
 composer), **Edit with instruction** (model returns an edit limited to that range, shown as a diff),
 **Explain**.
 
-**Export:** Markdown, self-contained HTML, PDF and DOCX via Pandoc when installed (otherwise the
-browser's print-to-PDF), code as a file with the right extension; Copy as markdown or rich text.
+**Export:** Markdown, self-contained HTML, DOCX via Pandoc (needs Pandoc installed), PDF by printing
+the HTML, code as a file with the right extension; Copy as markdown or rich text.
 
 **Data model**
 
@@ -1032,15 +977,8 @@ Versions link to chat nodes, so the canvas follows the conversation tree: when y
 branch, it shows the version that belongs to that branch (with a note if a newer version exists on
 another branch).
 
-*As built (M5):* there is no tool runtime yet (M8), so all models use the tag convention: the
-system prompt (when `canvas.auto: auto`) describes `<document title type>`, `<document id base>`
-(full rewrite) and `<edit document base><find/><replace/></edit>`. A streaming parser
-(`docstream.ts`) splits them from the chat text, and each block becomes a version tied to the
-answer's node. Edits apply to the version on the answer's branch; finds that don't match exactly once
-are reported, not retried. Several edits to one document in one answer make one version. User
-versions carry the leaf they were made on. Open documents go in front of the current user message
-(not the system prompt), so they never stay in the history; earlier answers show as short notes
-("Wrote the document … v1"). "Ask" mode for `canvas.auto` is not built.
+*Not built:* `create_document` / `update_document` as tools (with a `baseVersion` check that returns
+the current text), an "ask" value for `canvas.auto`.
 
 ### 7.3 Project documents
 
@@ -1053,29 +991,27 @@ Projects hold documents as well as prompts: reference material, drafts, outputs 
 - **Add to project** on an attachment chip in a chat.
 - **Link from the library:** pick library files; they are referenced, not copied, and stay in sync.
 - **New document:** opens the editor (§7.1) on a new `.md` file.
-- The model can propose saving with `save_to_project({documentId, path?})` (approval: `ask` by default).
 
 **Storage.** Everything lives in `projects/<slug>/docs/`. Markdown documents are `.md` files with
-frontmatter (`id`, `title`, `context`, `source` conversation). Added binary files (PDF, DOCX, …) are
-copied there; their extracted text is cached by hash in `data/files/` (§5.1). Library links are listed
-in `project.yaml` under `docs.links`. Files dropped into `docs/` from Finder appear automatically.
+frontmatter (`title`, `context`, `source`, `document`); other text files keep their settings in
+`project.yaml` under `docs:`. Only text files can be added. Files dropped into `docs/` from Finder
+appear automatically.
 
 **Context mode per document**
 
 | Mode | Behaviour |
 |---|---|
-| `pinned` | full text in every turn of every chat in the project (warns when pinned docs exceed 25% of the default model's window) |
-| `indexed` (default) | chunked into a project-scoped index; the model uses `project_search`, or it is retrieved automatically like RAG (§5.4) |
+| `pinned` (default) | full text in every turn of every chat in the project (warns when pinned docs exceed 25% of the default model's window) |
 | `manual` | only when @-mentioned in a message |
 | `off` | kept in the project, never sent |
-
-*As built (M5):* context modes are pinned / manual / off. `indexed` arrives with the index (M9);
-until then the default is `pinned`. Only text files can be added (no extraction yet), and library
-links are not built.
 
 **Project page:** a documents table (name, type, size, tokens, context mode, last edited, source
 chat), with Open in editor / Open in canvas, bulk mode changes, and a summary bar of pinned tokens
 against the default model's context window.
+
+*Not built:* PDF and Word files as project documents (needs file extraction), library links
+(`docs.links`), the `indexed` context mode (`project_search` and automatic retrieval), and the
+model-initiated `save_to_project` tool.
 
 ---
 
