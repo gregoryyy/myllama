@@ -11,6 +11,39 @@ their own changes.
 
 ---
 
+## v0.5.2 — Static analysis measures coupling and package structure; just setup
+
+**Timestamp** 20261129 14:59 on Day 3
+
+**New**
+- No change in behaviour.
+- `just setup` prepares a fresh clone: it checks Node 24 and pnpm, installs the packages and lists
+  which model tools (Ollama, Claude Code, Codex, Vibe) and optional tools it finds.
+- The analysis moved to `utils/sca/` (`metrics.mjs` and its test). It now also reports:
+  - propagation cost: the share of the code's lines a file depends on, directly or indirectly,
+    weighted by lines so that splitting a file doesn't count its code twice;
+  - per package: internal and outgoing imports, the internal ratio, cohesion H, layer, parts (groups
+    of its files that import each other) and entry files;
+  - Newman's modularity Q for the whole split, with `modularity()` able to score any proposed
+    grouping.
+- `docs/code-metrics.md` is now [static-analysis.md](static-analysis.md). It compares v0.4.4, v0.4.5 and
+  v0.5.1 and keeps only the rows each step changed.
+
+**Deviations from the plan**
+- The planned regrouping of the small packages was not done. Eight scored groupings moved Q by at most
+  +0.015, and the bundle packages stay as they are (GAPS.md G29).
+
+**Insights**
+- The first comparison looked as if the restructure had changed nothing. It was measured correctly:
+  v0.4.5 → v0.5.1 left all 4,579 functions unchanged while 165 of 197 files moved, so function metrics
+  couldn't move. A restructure needs coupling measures; propagation cost showed a 15% gain.
+- Modularity Q rated the new split worse (0.44 → 0.37). The code wasn't worse (Q 0.46 under the old
+  boundaries); Q penalises a layered design, where a library used by many files is the intent. For
+  layers the useful measures are layers, parts and entry files, and they found the real point: four
+  packages are themed bundles, not modules.
+- Choosing the metric is part of the analysis: the first two measures each pointed at a change
+  that wouldn't have helped.
+
 ## v0.5.1 — The backend's remaining parts in packages; the code analysis compared
 
 **Timestamp** 20261129 13:55 on Day 3
