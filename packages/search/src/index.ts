@@ -1,4 +1,6 @@
 // Web search providers and selection (DESIGN.md §5.2). Free, key-less providers are preferred.
+import type { SearchResult } from "./types.ts";
+export type { SearchResult };
 import { parseSearxngConfig, searxngSearch, type SearxngConfig } from "./searxng.ts";
 export * from "./searxng.ts";
 
@@ -9,11 +11,6 @@ function searxngConfigOf(s: SearchSettings): SearxngConfig | null {
 
 export type Cost = "free" | "free-self-hosted" | "free-tier";
 
-export interface SearchResult {
-  title: string;
-  url: string;
-  snippet: string;
-}
 
 export interface SearchProviderInfo {
   id: SearchProviderId;

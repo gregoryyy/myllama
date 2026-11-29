@@ -7,14 +7,14 @@
 import type { Guardrails } from "./guardrails.ts";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { z } from "zod";
 import { EFFORTS, type ConfigFileName, type Effort, type SettingsOp } from "@myllama/core";
 
-export const HOME = process.env.MYLLAMA_HOME ?? join(homedir(), ".myllama");
-export const DATA_DIR = join(HOME, "data");
+import { DATA_DIR, HOME } from "./paths.ts";
+
+export { DATA_DIR, HOME };
 
 // ---------- schemas ----------
 

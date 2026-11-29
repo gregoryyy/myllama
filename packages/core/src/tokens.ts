@@ -1,7 +1,6 @@
 // Token estimates for the context meter and the editor (DESIGN.md §6.2). A heuristic, not a tokenizer:
 // the server corrects it with provider counts (Anthropic count_tokens) or with the usage each answer
 // reports, so the meter converges on the provider's numbers within a conversation.
-import type { ChatMessage } from "./index.ts";
 
 /** ≈ tokens of a text: ~4 characters per token for Latin script, ~1.5 for other scripts (CJK, Cyrillic…). */
 export function estimateTokens(text: string): number {
@@ -22,7 +21,7 @@ export function estimateTokens(text: string): number {
 /** per-message framing (role markers, separators) in chat templates and APIs */
 export const MESSAGE_OVERHEAD_TOKENS = 4;
 
-export function estimateMessages(messages: Pick<ChatMessage, "content">[]): number {
+export function estimateMessages(messages: Array<{ content: string }>): number {
   if (!messages.length) return 0;
   return messages.reduce((n, m) => n + estimateTokens(m.content) + MESSAGE_OVERHEAD_TOKENS, 3);
 }

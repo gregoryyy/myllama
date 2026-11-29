@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { AttachmentRef, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";
 import type { Skills } from "./skills.ts";
-import { pageExcerpt } from "./scratch.ts";
+import { pageExcerpt } from "./pageExcerpt.ts";
 
 export interface ToolContext {
   signal: AbortSignal;

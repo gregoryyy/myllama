@@ -4,7 +4,7 @@
 // hook bus for myllama's tools, and through Claude Code's PreToolUse hook for its own tools.
 import { homedir } from "node:os";
 import { isAbsolute, normalize, resolve, sep } from "node:path";
-import { globMatch } from "./rules.ts";
+import { globMatch } from "./glob.ts";
 
 export interface Guardrails {
   /** folders besides a chat's working folder that agents may use */

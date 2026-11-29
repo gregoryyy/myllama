@@ -1,7 +1,7 @@
 // SearXNG as a configurable module: schema for the `search.searxng` config block, a query builder
 // that applies it, and a health check that explains the common setup mistakes.
 import { z } from "zod";
-import type { SearchResult } from "./index.ts";
+import type { SearchResult } from "./types.ts";
 
 export const SearxngConfig = z.object({
   enabled: z.boolean().default(true),

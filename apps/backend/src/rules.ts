@@ -12,8 +12,9 @@ import { existsSync, readdirSync, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import type { RuleFiring, RuleInfo } from "@myllama/core";
 import { z } from "zod";
-import { HOME } from "./config.ts";
+import { HOME } from "./paths.ts";
 import { readYaml, watchFile } from "./yamlFile.ts";
+import { globMatch } from "./glob.ts";
 
 export const RULES_FILE = join(HOME, "rules.yaml");
 
@@ -80,10 +81,7 @@ export function parseRules(data: unknown, source: string): { rules: Rule[]; erro
 }
 
 /** `mcp__github__*` → a regex; no wildcard: the exact name. */
-export function globMatch(glob: string, name: string): boolean {
-  const re = new RegExp(`^${glob.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
-  return re.test(name);
-}
+export { globMatch };
 
 export interface RuleScope {
   event: RuleEvent;

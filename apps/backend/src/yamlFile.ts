@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { basename, dirname } from "node:path";
 import { parseDocument, type Document } from "yaml";
-import { writeAtomic } from "./projects.ts";
+import { writeAtomic } from "./atomicWrite.ts";
 
 /** Change a YAML file in place, keeping comments; `initial` is used when the file doesn't exist yet. */
 export function editYaml(file: string, initial: string, change: (doc: Document) => void): void {

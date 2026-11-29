@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { z } from "zod";
 import { EFFORTS, estimateTokens, type ProjectDetail, type ProjectPatch, type ProjectSummary, type PromptModuleInfo } from "@myllama/core";
-import { HOME } from "./config.ts";
+import { HOME } from "./paths.ts";
+import { writeAtomic } from "./atomicWrite.ts";
 
 export const PROJECTS_DIR = join(HOME, "projects");
 /** tokens a turn may pull through handles (read_section, read_pages…) when a project doesn't say */
@@ -330,8 +331,4 @@ export function stripComments(text: string): string {
   return text.replace(/<!--[\s\S]*?-->/g, "");
 }
 
-export function writeAtomic(path: string, text: string): void {
-  const tmp = `${path}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, text, "utf8");
-  renameSync(tmp, path);
-}
+export { writeAtomic };
