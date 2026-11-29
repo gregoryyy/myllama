@@ -250,25 +250,8 @@ export class VibeProvider implements Provider {
       const promptFile = join(work, `prompt-${n}.md`);
       writeFileSync(promptFile, resume ? (lastUser?.content ?? "") : transcriptPrompt(req.messages));
       const outDir = join(work, `out-${n}`);
-      const args = ["--prompt-file", promptFile, "--output", "text", "--output-dir", outDir, "--system-prompt-file", systemFile];
-      if (resume) args.push("--resume", resume);
-      else {
-        // model and thinking level are set when a session starts
-        if (req.model !== VIBE_DEFAULT_MODEL) args.push("--model", req.model);
-        const thinking = vibeThinking(req.effort);
-        if (thinking) args.push("--thinking", thinking);
-      }
-      if (agent) args.push("--approval-policy", agent.approvals === "edits" ? "accept-edits" : "ask");
-      else args.push("--disabled-tools", "*");
-      if (socket) args.push("--agent-socket", socket.path);
-      const run = await this.exec(bin, args, cwd, signal);
-      let exp: VibeExport | null = null;
-      try {
-        exp = JSON.parse(readFileSync(join(outDir, "export.json"), "utf8")) as VibeExport;
-      } catch {
-        /* no export: an argument the parser rejected, or the run was killed */
-      }
-      return { run, exp };
+      const run = await this.exec(bin, vibeArgs(req, { promptFile, outDir, systemFile, resume, socket: socket?.path }), cwd, signal);
+      return { run, exp: readExport(outDir) };
     };
 
     let result: { run: VibeRun; exp: VibeExport | null } | null = null;
@@ -286,39 +269,64 @@ export class VibeProvider implements Provider {
     if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
     if (!result) return yield { type: "done", stopReason: "error", error: friendly(error ?? "vibe didn't run") };
 
-    const { run, exp } = result;
-    const text = run.stdout.trim();
-    const ended = performance.now();
-    if (text) yield { type: "text_delta", text };
-    const denied = (exp?.warnings ?? []).filter((w) => /^Tool call denied/.test(w.message)).map((w) => w.message);
-    if (denied.length) yield { type: "text_delta", text: `${text ? "\n\n" : ""}> ${denied.join("  \n> ")}` };
-
-    const u = exp?.usage;
-    if (u) {
-      const multi = (exp?.steps ?? 1) > 1;
-      yield {
-        type: "usage",
-        usage: {
-          inputTokens: u.prompt_tokens ?? 0,
-          outputTokens: u.completion_tokens ?? 0,
-          cacheReadTokens: u.cached_tokens || undefined,
-          contextTokens: multi ? null : (u.prompt_tokens ?? null),
-          durationMs: Math.round(ended - started),
-        },
-      };
-    }
-    const outcome = exp?.outcome ?? (run.code === 0 ? "finished" : undefined);
-    const failed = outcome !== "finished" && !(outcome && ["turn_limit", "token_limit", "price_limit", "length"].includes(outcome) && text);
-    if (exp?.session_id && !failed) {
-      const resumed = !!resumeId && exp.session_id === resumeId;
-      const turnsBefore = typeof req.resume?.turns === "number" && resumed ? req.resume.turns : 0;
-      yield { type: "provider_state", state: { sessionId: exp.session_id, model: req.model, turns: turnsBefore + 1, ...(agent ? { cwd: agent.cwd } : {}) } };
-    }
-    if (!failed) return yield { type: "done", stopReason: outcome === "length" ? "max_tokens" : "end" };
-    if (outcome === "refusal") return yield { type: "done", stopReason: "refusal", error: "Mistral declined to answer." };
-    const why = exp?.error?.message || lastLine(run.stderr) || `vibe exited with code ${run.code}${outcome ? ` (${outcome})` : ""}`;
-    yield { type: "done", stopReason: "error", error: friendly(why) };
+    yield* vibeResult(req, result, resumeId, started);
   }
+}
+
+/** The command line for one run: new session (model, thinking) or resumed, chat or agent mode, host tools. */
+function vibeArgs(req: ChatRequest, f: { promptFile: string; outDir: string; systemFile: string; resume?: string; socket?: string }): string[] {
+  const args = ["--prompt-file", f.promptFile, "--output", "text", "--output-dir", f.outDir, "--system-prompt-file", f.systemFile];
+  if (f.resume) args.push("--resume", f.resume);
+  else {
+    // model and thinking level are set when a session starts
+    if (req.model !== VIBE_DEFAULT_MODEL) args.push("--model", req.model);
+    const thinking = vibeThinking(req.effort);
+    if (thinking) args.push("--thinking", thinking);
+  }
+  if (req.agent) args.push("--approval-policy", req.agent.approvals === "edits" ? "accept-edits" : "ask");
+  else args.push("--disabled-tools", "*");
+  if (f.socket) args.push("--agent-socket", f.socket);
+  return args;
+}
+
+function readExport(outDir: string): VibeExport | null {
+  try {
+    return JSON.parse(readFileSync(join(outDir, "export.json"), "utf8")) as VibeExport;
+  } catch {
+    return null; // no export: an argument the parser rejected, or the run was killed
+  }
+}
+
+/** A finished run as events: the answer (and calls the user denied), usage, the session to resume, done. */
+function* vibeResult(req: ChatRequest, { run, exp }: { run: VibeRun; exp: VibeExport | null }, resumeId: string | undefined, started: number): Generator<ChatEvent> {
+  const text = run.stdout.trim();
+  const ended = performance.now();
+  if (text) yield { type: "text_delta", text };
+  const denied = (exp?.warnings ?? []).filter((w) => /^Tool call denied/.test(w.message)).map((w) => w.message);
+  if (denied.length) yield { type: "text_delta", text: `${text ? "\n\n" : ""}> ${denied.join("  \n> ")}` };
+  const u = exp?.usage;
+  if (u)
+    yield {
+      type: "usage",
+      usage: {
+        inputTokens: u.prompt_tokens ?? 0,
+        outputTokens: u.completion_tokens ?? 0,
+        cacheReadTokens: u.cached_tokens || undefined,
+        contextTokens: (exp?.steps ?? 1) > 1 ? null : (u.prompt_tokens ?? null),
+        durationMs: Math.round(ended - started),
+      },
+    };
+  const outcome = exp?.outcome ?? (run.code === 0 ? "finished" : undefined);
+  const failed = outcome !== "finished" && !(outcome && ["turn_limit", "token_limit", "price_limit", "length"].includes(outcome) && text);
+  if (exp?.session_id && !failed) {
+    const resumed = !!resumeId && exp.session_id === resumeId;
+    const turnsBefore = typeof req.resume?.turns === "number" && resumed ? req.resume.turns : 0;
+    yield { type: "provider_state", state: { sessionId: exp.session_id, model: req.model, turns: turnsBefore + 1, ...(req.agent ? { cwd: req.agent.cwd } : {}) } };
+  }
+  if (!failed) return yield { type: "done", stopReason: outcome === "length" ? "max_tokens" : "end" };
+  if (outcome === "refusal") return yield { type: "done", stopReason: "refusal", error: "Mistral declined to answer." };
+  const why = exp?.error?.message || lastLine(run.stderr) || `vibe exited with code ${run.code}${outcome ? ` (${outcome})` : ""}`;
+  yield { type: "done", stopReason: "error", error: friendly(why) };
 }
 
 function lastLine(s: string): string {
