@@ -9,6 +9,7 @@ import type {
   StopReason,
 } from "@myllama/core";
 import { parseNdjson } from "./ndjson.ts";
+import { StreamClock } from "./timing.ts";
 
 interface TagsResponse {
   models: Array<{
@@ -159,82 +160,35 @@ export class OllamaProvider implements Provider {
   }
 
   async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-    const started = performance.now();
-    let firstTokenAt: number | undefined;
-
-    const body: Record<string, unknown> = {
-      model: req.model,
-      stream: true,
-      messages: req.messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-        ...(m.toolCalls?.length ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.name, arguments: c.arguments } })) } : {}),
-        ...(m.role === "tool" ? { tool_name: m.toolName } : {}),
-        ...(m.images?.length ? { images: m.images.map((i) => i.data) } : {}),
-        ...(m.thinking ? { thinking: m.thinking } : {}),
-      })),
-    };
-    if (req.effort !== undefined) body.think = req.effort !== "off";
-    if (req.tools?.length && req.toolChoice !== "none") body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
-    let calledTools = false;
-    if (req.keepAlive) body.keep_alive = req.keepAlive;
-    const options: Record<string, unknown> = {};
-    if (req.options?.numCtx) options.num_ctx = req.options.numCtx;
-    if (req.options?.temperature !== undefined) options.temperature = req.options.temperature;
-    if (req.options?.maxOutputTokens) options.num_predict = req.options.maxOutputTokens;
-    if (Object.keys(options).length) body.options = options;
-
+    const clock = new StreamClock();
     let res: Response;
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api/chat`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(chatBody(req)),
         signal,
       });
     } catch (err) {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: `cannot reach Ollama: ${errMessage(err)}` };
     }
-    if (!res.ok || !res.body) {
-      const text = await res.text().catch(() => "");
-      let error = `Ollama HTTP ${res.status}`;
-      try {
-        error = (JSON.parse(text) as { error?: string }).error ?? error;
-      } catch {
-        if (text) error += `: ${text.slice(0, 200)}`;
-      }
-      return yield { type: "done", stopReason: "error", error };
-    }
+    if (!res.ok || !res.body) return yield { type: "done", stopReason: "error", error: await httpError(res) };
 
+    let calledTools = false;
     try {
       for await (const chunk of parseNdjson<ChatChunk>(res.body)) {
         if (chunk.error) return yield { type: "done", stopReason: "error", error: chunk.error };
-        const thinking = chunk.message?.thinking;
-        const content = chunk.message?.content;
-        if ((thinking || content) && firstTokenAt === undefined) firstTokenAt = performance.now();
+        const { thinking, content } = chunk.message ?? {};
+        if (thinking || content) clock.mark();
         if (thinking) yield { type: "thinking_delta", text: thinking };
         if (content) yield { type: "text_delta", text: content };
-        for (const tc of chunk.message?.tool_calls ?? []) {
-          if (!tc.function?.name) continue;
-          const args = typeof tc.function.arguments === "string" ? safeJson(tc.function.arguments) : (tc.function.arguments ?? {});
+        for (const call of toolCalls(chunk)) {
           calledTools = true;
-          yield { type: "tool_call", call: { id: `call_${Math.random().toString(36).slice(2, 10)}`, name: tc.function.name, arguments: args } };
+          yield { type: "tool_call", call };
         }
         if (chunk.done) {
-          const outputTokens = chunk.eval_count ?? 0;
-          const evalSec = (chunk.eval_duration ?? 0) / 1e9;
-          yield {
-            type: "usage",
-            usage: {
-              inputTokens: chunk.prompt_eval_count ?? 0,
-              outputTokens,
-              cacheReadTokens: chunk.prompt_eval_cached_count,
-              ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
-              durationMs: chunk.total_duration ? Math.round(chunk.total_duration / 1e6) : Math.round(performance.now() - started),
-              outputTokensPerSec: evalSec > 0 ? Math.round((outputTokens / evalSec) * 10) / 10 : undefined,
-            },
-          };
+          yield { type: "usage", usage: chunkUsage(chunk, clock) };
           return yield { type: "done", stopReason: calledTools ? "tool_use" : mapDoneReason(chunk.done_reason) };
         }
       }
@@ -245,6 +199,65 @@ export class OllamaProvider implements Provider {
       yield { type: "done", stopReason: "error", error: errMessage(err) };
     }
   }
+}
+
+/** The /api/chat body: messages (tool calls, images, thinking), think, tools, keep-alive and options. */
+function chatBody(req: ChatRequest): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    model: req.model,
+    stream: true,
+    messages: req.messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+      ...(m.toolCalls?.length ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.name, arguments: c.arguments } })) } : {}),
+      ...(m.role === "tool" ? { tool_name: m.toolName } : {}),
+      ...(m.images?.length ? { images: m.images.map((i) => i.data) } : {}),
+      ...(m.thinking ? { thinking: m.thinking } : {}),
+    })),
+  };
+  if (req.effort !== undefined) body.think = req.effort !== "off";
+  if (req.tools?.length && req.toolChoice !== "none") body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
+  if (req.keepAlive) body.keep_alive = req.keepAlive;
+  const options: Record<string, unknown> = {};
+  if (req.options?.numCtx) options.num_ctx = req.options.numCtx;
+  if (req.options?.temperature !== undefined) options.temperature = req.options.temperature;
+  if (req.options?.maxOutputTokens) options.num_predict = req.options.maxOutputTokens;
+  if (Object.keys(options).length) body.options = options;
+  return body;
+}
+
+/** Ollama's error message from a failed response (JSON `error`, else the status and text). */
+async function httpError(res: Response): Promise<string> {
+  const text = await res.text().catch(() => "");
+  try {
+    return (JSON.parse(text) as { error?: string }).error ?? `Ollama HTTP ${res.status}`;
+  } catch {
+    return `Ollama HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ""}`;
+  }
+}
+
+/** A chunk's tool calls with ids of our own (Ollama gives none). */
+function toolCalls(chunk: ChatChunk): Array<{ id: string; name: string; arguments: Record<string, unknown> }> {
+  return (chunk.message?.tool_calls ?? []).flatMap((tc) =>
+    tc.function?.name
+      ? [{ id: `call_${Math.random().toString(36).slice(2, 10)}`, name: tc.function.name, arguments: typeof tc.function.arguments === "string" ? safeJson(tc.function.arguments) : (tc.function.arguments ?? {}) }]
+      : [],
+  );
+}
+
+/** Usage from the final chunk: Ollama measures generation itself, so its own timings are used. */
+function chunkUsage(chunk: ChatChunk, clock: StreamClock) {
+  const outputTokens = chunk.eval_count ?? 0;
+  const evalSec = (chunk.eval_duration ?? 0) / 1e9;
+  const { ttftMs, durationMs } = clock.stats(outputTokens);
+  return {
+    inputTokens: chunk.prompt_eval_count ?? 0,
+    outputTokens,
+    cacheReadTokens: chunk.prompt_eval_cached_count,
+    ttftMs,
+    durationMs: chunk.total_duration ? Math.round(chunk.total_duration / 1e6) : durationMs,
+    outputTokensPerSec: evalSec > 0 ? Math.round((outputTokens / evalSec) * 10) / 10 : undefined,
+  };
 }
 
 function safeJson(s: string): Record<string, unknown> {
