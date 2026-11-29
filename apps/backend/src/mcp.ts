@@ -15,7 +15,7 @@ import { stringify } from "yaml";
 import { z } from "zod";
 import { HOME } from "./config.ts";
 import { editYaml, readYaml, watchFile } from "@myllama/common/yamlFile";
-import type { BuiltIn, ToolResult } from "./tools.ts";
+import type { BuiltIn, ToolResult } from "@myllama/tools/tools";
 
 export const MCP_FILE = join(HOME, "mcp.yaml");
 

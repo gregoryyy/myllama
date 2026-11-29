@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { findTool } from "../tools.ts";
+import { findTool } from "@myllama/tools/tools";
 import { loadFeatures, type Feature, type Kernel } from "./feature.ts";
 import { HookBus } from "./hooks.ts";
 import { ServiceRegistry } from "./services.ts";

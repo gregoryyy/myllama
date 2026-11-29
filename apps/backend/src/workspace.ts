@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { BuiltIn, ToolContext, ToolResult } from "./tools.ts";
+import type { BuiltIn, ToolContext, ToolResult } from "@myllama/tools/tools";
 
 export const WORKSPACE_TOOLS = ["list_files", "read_file", "search_files", "write_file", "edit_file", "run_command"];
 const SKIP = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".cache", ".DS_Store"]);

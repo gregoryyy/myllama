@@ -4,9 +4,9 @@
 import { estimateTokens } from "@myllama/core";
 import type { DatabaseSync } from "node:sqlite";
 import { ftsQuery } from "./db.ts";
-import type { DocRef } from "./retrieval.ts";
-import type { BuiltIn } from "./tools.ts";
-import { pageExcerpt } from "./pageExcerpt.ts";
+import type { DocRef } from "@myllama/tools/retrieval";
+import type { BuiltIn } from "@myllama/tools/tools";
+import { pageExcerpt } from "@myllama/tools/pageExcerpt";
 
 export interface ScratchItem {
   id: number;

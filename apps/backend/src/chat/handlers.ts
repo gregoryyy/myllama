@@ -12,7 +12,7 @@ import { z } from "zod";
 import { EFFORTS, NATIVE_SEARCH_LABEL, type ChatMessage, type ContentPart, type Conversation, type Effort, type MessageNode, type WebSearchMode } from "@myllama/core";
 import { agentFolder } from "../agentRoutes.ts";
 import { assembleContext, modelSwitchNote } from "../context.ts";
-import { answerApproval } from "../tools.ts";
+import { answerApproval } from "@myllama/tools/tools";
 import { HttpError, liveConversation, parse, visibleNode, withErrors } from "./http.ts";
 import { chatLibrary, effortFor, nodeEffort, resolveModel, type ChatCtx } from "./models.ts";
 import { streamReply } from "./reply.ts";

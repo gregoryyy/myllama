@@ -10,7 +10,7 @@ import { privacyFeature } from "./privacy.ts";
 import { researchFeature } from "./research.ts";
 import { rulesFeature } from "./rules.ts";
 import type { Feature as F } from "../kernel/feature.ts";
-import { retrievalTools } from "../retrieval.ts";
+import { retrievalTools } from "@myllama/tools/retrieval";
 import { scratchTools } from "../scratch.ts";
 import { delegateEachTool, delegateTool } from "../chat/subchat.ts";
 

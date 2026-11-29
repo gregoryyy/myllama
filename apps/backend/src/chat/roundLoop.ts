@@ -21,7 +21,7 @@ import { documentChanged } from "../documentRoutes.ts";
 import { goalNote, overBudget, parseGoal } from "../guardrails.ts";
 import { costOf } from "../pricing.ts";
 import { pseudonymizedChat, type NameMap } from "../pseudonyms.ts";
-import { RETRIEVAL_TOOLS, type RetrievalScope } from "../retrieval.ts";
+import { RETRIEVAL_TOOLS, type RetrievalScope } from "@myllama/tools/retrieval";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent, type UsageBase } from "../usage.ts";
 import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, type ChatCtx, type ResolvedModel } from "./models.ts";

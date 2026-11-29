@@ -51,9 +51,9 @@ import { presearch, type SourcesPart } from "./presearch.ts";
 import { answerSkillRequest } from "./skillRequests.ts";
 import { openInbox, steerNote, type SteerInbox } from "./steering.ts";
 import { AgentRows, runToolCall, toolsForTurn, type ToolTurn } from "./toolRunner.ts";
-import { docSource, RETRIEVAL_TOOLS, type RetrievalScope } from "../retrieval.ts";
+import { docSource, RETRIEVAL_TOOLS, type RetrievalScope } from "@myllama/tools/retrieval";
 import { pool, runSubchat } from "./subchat.ts";
-import { builtIns } from "../tools.ts";
+import { builtIns } from "@myllama/tools/tools";
 import { RoundLoop, type RoundsInput, type RoundsResult } from "./roundLoop.ts";
 import { lines, parseInvocation, render, renderDeep, type StepOutput, type Workflow } from "../workflows.ts";
 

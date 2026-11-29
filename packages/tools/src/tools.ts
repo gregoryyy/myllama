@@ -2,8 +2,13 @@
 // module defines what each tool does. Policies come from config.yaml `tools:` (auto | ask | deny).
 import { randomUUID } from "node:crypto";
 import type { AttachmentRef, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";
-import type { Skills } from "./skills.ts";
 import { pageExcerpt } from "./pageExcerpt.ts";
+
+/** What the skill tools need from the skills store (the backend's Skills). */
+export interface SkillSource {
+  loadText(name: string, projectId?: string | null, byTool?: boolean): { ok: true; text: string; skill: { name: string } } | { ok: false; text: string };
+  readFile(name: string, path: string, projectId?: string | null): { ok: boolean; text: string };
+}
 
 export interface ToolContext {
   signal: AbortSignal;
@@ -16,7 +21,7 @@ export interface ToolContext {
   readAttachment: (sha: string) => string | null;
   /** sources found so far in this answer; web_search appends and numbers them */
   sources: WebSource[];
-  skills?: Skills;
+  skills?: SkillSource;
   /** the chat's project (its own skills) */
   projectId?: string | null;
   /** the chat this call belongs to */

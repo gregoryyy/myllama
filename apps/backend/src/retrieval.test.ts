@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { userMessage } from "./context.ts";
-import { docSource, findSection, handlesBlock, outline, outlineText, retrievalTools, type RetrievalScope } from "./retrieval.ts";
-import type { ToolContext } from "./tools.ts";
+import { docSource, findSection, handlesBlock, outline, outlineText, retrievalTools, type RetrievalScope } from "@myllama/tools/retrieval";
+import type { ToolContext } from "@myllama/tools/tools";
 
 const CONTRACT = [
   "<!-- page 1 -->",

@@ -13,7 +13,7 @@ import { promptVars, renderVars, stripComments } from "../projects.ts";
 import type { PrivacyConv } from "../pseudonyms.ts";
 import { researchBudgetFrom } from "../research.ts";
 import { activeSearchProvider, searchSettings } from "../search.ts";
-import { toolInfos } from "../tools.ts";
+import { toolInfos } from "@myllama/tools/tools";
 
 export function chatFeature(): Feature {
   let ctx: ChatCtx;

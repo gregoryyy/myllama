@@ -2,7 +2,7 @@
 // task, the documents it may read, the tools that run without asking) and gets back only the result.
 // What the helper read never enters the main chat's context: that is the point.
 import type { ChatEvent, ChatMessage, ChatRequest, ToolCall, ToolDef, Usage } from "@myllama/core";
-import type { BuiltIn } from "../tools.ts";
+import type { BuiltIn } from "@myllama/tools/tools";
 
 export const SUBCHAT_PROMPT =
   "You are a helper working on one step of a larger task for another assistant. Do the task below using the tools, then reply with the result only: " +

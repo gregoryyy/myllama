@@ -3,7 +3,7 @@
 // M22) will use `before_tool` and the others. Hooks run in priority order (lower first), then in the
 // order features registered them.
 import type { ChatMessage, Conversation, RuleFiring, ToolCall, ToolDef } from "@myllama/core";
-import type { BuiltIn } from "../tools.ts";
+import type { BuiltIn } from "@myllama/tools/tools";
 import type { NameMap, PrivacyConv, PrivacyParts } from "../pseudonyms.ts";
 
 export interface ContextScope {

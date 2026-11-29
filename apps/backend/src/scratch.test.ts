@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Store } from "./db.ts";
-import { docSource } from "./retrieval.ts";
+import { docSource } from "@myllama/tools/retrieval";
 import { pageExcerpt, Scratch, scratchTools } from "./scratch.ts";
 
 describe("scratch store", () => {
