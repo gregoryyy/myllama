@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --parallel --filter @myllama/server --filter @myllama/web run dev",
-    "build": "pnpm --filter @myllama/web run build",
-    "start": "pnpm run build && pnpm --filter @myllama/server run start",
+    "dev": "pnpm --parallel --filter @myllama/backend --filter @myllama/frontend run dev",
+    "build": "pnpm --filter @myllama/frontend run build",
+    "start": "pnpm run build && pnpm --filter @myllama/backend run start",
     "typecheck": "pnpm -r run typecheck",
     "test": "vitest run",
     "metrics": "node utils/code-metrics.mjs"

@@ -1481,7 +1481,7 @@ code comes in through **open interfaces** only.
 
 | Layer | What | Today | After M20 |
 |---|---|---|---|
-| Feature modules | A feature declares what it adds: routes, its config.yaml section (schema), migrations, built-in tools, context parts, events, UI slots | `index.ts` (~360 lines) wires every feature by hand; 80 files in one folder | `apps/server/src/features/<name>/` with a `Feature` object each; `index.ts` loads the list; a feature can be turned off |
+| Feature modules | A feature declares what it adds: routes, its config.yaml section (schema), migrations, built-in tools, context parts, events, UI slots | `index.ts` (~360 lines) wires every feature by hand; 80 files in one folder | `apps/backend/src/features/<name>/` with a `Feature` object each; `index.ts` loads the list; a feature can be turned off |
 | Hook bus | `before_send`, `assemble_context`, `before_tool`, `after_tool`, `after_answer`, `before_compact` | Each feature hooks in its own way (masking wraps the provider, memory is a context part, the library is a tool) | Masking, name detection, memory, the library and the context engine use the bus; M18's user rules and M22's guardrails run on it too |
 | Local services | Processes myllama starts and watches: health, capabilities, install on demand, restart | The Python worker (extraction, OCR, GLiNER), whisper.cpp, Ollama, the agent CLIs, MCP servers, each started its own way | One `Service` contract and a Services view in Settings; split the Python worker only when dependencies clash |
 | Outside code | MCP (tools, then resources and prompts), OpenAPI tools (M18), skills | MCP tools, skills | Same, wider. No third-party code inside the server: that needs a stable API and isolation |

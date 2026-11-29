@@ -85,7 +85,7 @@ for (const sig of ["SIGINT", "SIGTERM"] as const)
 process.on("exit", () => worker.stop());
 
 // Production: serve the built web app (pnpm start). In dev, Vite serves it and proxies /api here.
-const webDist = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../web/dist");
+const webDist = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../frontend/dist");
 if (process.env.NODE_ENV === "production" && existsSync(webDist)) {
   const root = relative(process.cwd(), webDist) || ".";
   app.use("/*", serveStatic({ root }));
