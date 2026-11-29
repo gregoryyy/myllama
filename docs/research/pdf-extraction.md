@@ -75,3 +75,8 @@ Measured on the worker's fixtures and the README as a 20-page PDF:
 pdfplumber was faster on all three; PyMuPDF found more headings and one more table. Before the
 one-column filter, pdfplumber took a page's ruled frame for a table that held the whole page (21
 "tables" in the README). *Not measured yet:* retrieval quality on a real library.
+
+**Decision (2026-11-29):** the owner's own installation uses PyMuPDF through the extension. Richer
+Markdown from pdfplumber (heading levels by size rank, bold and italic, lists, code, links, running
+headers, two columns), measured against PyMuPDF's output, waits until other users depend on the
+default.
