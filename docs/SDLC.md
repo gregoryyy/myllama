@@ -49,7 +49,7 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
 ## Versions and releases
 
 - Versions are **tags on main** (GAPS.md G24): v0.0.x M1–M3, v0.1.x M4–M6, v0.2.x M7–M12, v0.3.x M13,
-  v0.4.x M18 and M20–M24, v0.5.x the package structure and extensions (M34), then v0.6–v0.9 for
+  v0.4.x M18 and M20–M24, v0.5.x the package structure, v0.6.0 extensions (M34), then v0.6–v0.9 for
   the phases in ROAD.md §5. A version ending in `.0` starts a line of work and gets a longer entry.
 - **Release notes first, then the tag.** Each version's entry in [RELEASE.md](RELEASE.md) has what's
   new, deviations from the plan, insights from the cycle, and a **Timestamp** with the day of

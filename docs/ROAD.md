@@ -557,19 +557,19 @@ are first-party code the user chooses to add, so they run like the M34 extension
 
 ## 5. Order (2026-11-29)
 
-The planned milestones in four phases, after M34. Each milestone is released as its own version
-when it is done; a phase is one line of versions, started by its first milestone's `.0`. M34 changes
-no behaviour, so it closes the v0.5 line of restructuring (v0.5.2 is the documents and code analysis
-since v0.5.1).
+The milestones in four phases. Each is released as its own version when it is done; a phase is one
+line of versions, started by its first milestone's `.0`. M34 opens v0.6: it adds the extension API (a
+contract extensions are written against), moves the endpoints of six features under `/api/ext/` and
+lets features be turned off while myllama runs, which is more than the restructuring of v0.5 (v0.5.2
+is the documents and code analysis since v0.5.1).
 
 | Phase | Milestones | Versions |
 |---|---|---|
-| 0 | M34 extensions as packages ✓ | v0.5.3 |
-| 1 | M35 subscription providers as extensions, M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.4 |
+| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions, M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.5 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
-M34 comes first so that M19, M25 and M26 are built as extensions. M35 opens phase 1 because it is the step that lets the core be published under a permissive license. M16 is in phase 2 because M27
+M34 comes first so that M19, M25 and M26 are built as extensions. M35 follows it because it is the step that lets the core be published under a permissive license. M16 is in phase 2 because M27
 uses its ontology. M26 opens the API to other apps before the security review in phase 4, so it
 brings its own keys per client and the launch token from M28 with it.
