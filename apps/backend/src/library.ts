@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync, watch, writeFileSync, 
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { libraryUrl, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type WebSource } from "@myllama/core";
-import { chunkMarkdown } from "./chunk.ts";
+import { chunkMarkdown } from "@myllama/retrieval/chunk";
 import type { AppConfig } from "./config.ts";
 import type { Store } from "@myllama/store/db";
 import { broadcast } from "./events.ts";

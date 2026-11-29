@@ -19,7 +19,7 @@ import type { Stats } from "../stats.ts";
 import { registerTool, type BuiltIn } from "@myllama/tools/tools";
 import type { Uploads } from "../uploads.ts";
 import type { Worker } from "../worker.ts";
-import type { Scratch } from "../scratch.ts";
+import type { Scratch } from "@myllama/retrieval/scratch";
 import type { Workflows } from "../workflows.ts";
 import type { HookBus, HookMap, HookName } from "./hooks.ts";
 import type { Service, ServiceRegistry } from "./services.ts";

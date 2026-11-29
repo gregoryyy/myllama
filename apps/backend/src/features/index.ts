@@ -11,7 +11,7 @@ import { researchFeature } from "./research.ts";
 import { rulesFeature } from "./rules.ts";
 import type { Feature as F } from "../kernel/feature.ts";
 import { retrievalTools } from "@myllama/tools/retrieval";
-import { scratchTools } from "../scratch.ts";
+import { scratchTools } from "@myllama/retrieval/scratch";
 import { delegateEachTool, delegateTool } from "../chat/subchat.ts";
 
 /** Reading documents by handle (M21): list_documents, outline, read_section, read_pages. */
