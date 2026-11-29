@@ -25,7 +25,7 @@ dev:
 start:
     pnpm start
 
-# Run the tests, e.g. `just test apps/server/src/voice.test.ts`
+# Run the tests, e.g. `just test apps/backend/src/voice.test.ts`
 test *ARGS:
     pnpm -s vitest run {{ARGS}}
 
@@ -55,9 +55,9 @@ instance name="test" offset="30":
     port=$((7331 + {{offset}})); web=$((5173 + {{offset}}))
     echo "instance {{name}}: data $home, server :$port, UI http://127.0.0.1:$web"
     export MYLLAMA_HOME="$home" MYLLAMA_SECRETS=file MYLLAMA_PORT=$port MYLLAMA_WEB_PORT=$web
-    pnpm --filter @myllama/server run dev & server=$!
+    pnpm --filter @myllama/backend run dev & server=$!
     trap 'kill $server 2>/dev/null' EXIT
-    pnpm --filter @myllama/web exec vite --bypass-lock
+    pnpm --filter @myllama/frontend exec vite --bypass-lock
 
 # Delete an instance's data folder
 instance-reset name:

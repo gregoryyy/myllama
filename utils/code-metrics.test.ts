@@ -7,13 +7,8 @@ import { analyze } from "./code-metrics.mjs";
 /** The ceiling: above this a function is hard to test and change safely. */
 const MAX_COMPLEXITY = 50;
 
-/** Cycles that exist today, each as its sorted files joined with " ↔ ". Remove a line when it's fixed. */
-const KNOWN_CYCLES = [
-  "apps/server/src/config.ts ↔ apps/server/src/guardrails.ts ↔ apps/server/src/projects.ts ↔ apps/server/src/rules.ts ↔ apps/server/src/yamlFile.ts",
-  "apps/server/src/retrieval.ts ↔ apps/server/src/scratch.ts ↔ apps/server/src/tools.ts",
-  "packages/core/src/index.ts ↔ packages/core/src/tokens.ts",
-  "packages/search/src/index.ts ↔ packages/search/src/searxng.ts",
-];
+/** Cycles allowed for now, each as its sorted files joined with " ↔ " (none since v0.5.0). */
+const KNOWN_CYCLES: string[] = [];
 
 type Fn = { file: string; name: string; line: number; complexity: number };
 

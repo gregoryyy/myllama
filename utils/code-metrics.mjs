@@ -10,8 +10,10 @@ import { createRequire } from "node:module";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const fromVite = createRequire(createRequire(join(ROOT, "apps/web/package.json")).resolve("vite"));
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** the checkout to measure (METRICS_ROOT: another checkout, e.g. an older version in a worktree) */
+const ROOT = process.env.METRICS_ROOT ?? REPO;
+const fromVite = createRequire(createRequire(join(REPO, "apps/frontend/package.json")).resolve("vite"));
 const { parseAst } = await import(fromVite.resolve("rolldown/parseAst"));
 
 const FUNCTION = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
@@ -44,6 +46,8 @@ export function analyze(root = ROOT) {
   const functions = [];
   const fileStats = [];
   const imports = [];
+  /** per file: exported types and interfaces (abstract) and other exports (concrete) */
+  const exported = new Map();
   for (const file of files) {
     const src = readFileSync(join(root, file), "utf8");
     const ast = parseAst(src, { lang: file.endsWith("x") ? "tsx" : "ts" });
@@ -72,6 +76,13 @@ export function analyze(root = ROOT) {
       }
       if (node.type === "ImportDeclaration" || (node.type === "ExportNamedDeclaration" && node.source) || node.type === "ExportAllDeclaration")
         if (node.source?.value) imports.push([file, node.source.value]);
+      if (node.type === "ExportNamedDeclaration" && node.declaration && !stack.length) {
+        const e = exported.get(file) ?? { abstract: 0, concrete: 0 };
+        const d = node.declaration;
+        if (d.type === "TSInterfaceDeclaration" || d.type === "TSTypeAliasDeclaration") e.abstract++;
+        else e.concrete += d.type === "VariableDeclaration" ? d.declarations.length : 1;
+        exported.set(file, e);
+      }
       const nests = fn && NESTING.has(node.type);
       if (nests) fn.maxDepth = Math.max(fn.maxDepth, ++fn.depth);
       for (const key of Object.keys(node)) {
@@ -92,7 +103,79 @@ export function analyze(root = ROOT) {
     walk(ast.program ?? ast);
     fileStats.push({ file, lines: src.split("\n").length, functions: fileFunctions, complexity: fileComplexity });
   }
-  return { functions, files: fileStats, cycles: cycles(fileStats.map((f) => f.file), imports), fan: fan(fileStats.map((f) => f.file), imports) };
+  const names = fileStats.map((f) => f.file);
+  return {
+    functions,
+    files: fileStats,
+    cycles: cycles(names, imports),
+    fan: fan(names, imports),
+    packages: packages(fileStats, functions, imports, exported),
+  };
+}
+
+/** The workspace package a file belongs to: apps/backend, packages/store… */
+const packageOf = (file) => file.split("/").slice(0, 2).join("/");
+
+/** "@myllama/store/db" → "packages/store"; apps are named @myllama/backend and @myllama/frontend. */
+function workspaceTarget(spec) {
+  const m = /^@myllama\/([a-z-]+)/.exec(spec);
+  if (!m) return null;
+  return m[1] === "backend" || m[1] === "frontend" ? `apps/${m[1]}` : `packages/${m[1]}`;
+}
+
+/**
+ * Package metrics (Robert C. Martin's): efferent couplings Ce (workspace packages it uses), afferent
+ * couplings Ca (packages that use it), instability I = Ce / (Ca + Ce), abstractness A = exported
+ * types / all exports, and the distance from the main sequence D = |A + I − 1| (0 is ideal: stable
+ * packages abstract, unstable ones concrete). Also size and complexity per package, and package cycles.
+ */
+function packages(fileStats, functions, imports, exported) {
+  const pk = new Map();
+  for (const f of fileStats) {
+    const p = packageOf(f.file);
+    const cur = pk.get(p) ?? { name: p, files: 0, lines: 0, functions: 0, complexity: 0, maxComplexity: 0, uses: new Set(), usedBy: new Set(), abstract: 0, concrete: 0 };
+    cur.files++;
+    cur.lines += f.lines;
+    const e = exported.get(f.file);
+    if (e) {
+      cur.abstract += e.abstract;
+      cur.concrete += e.concrete;
+    }
+    pk.set(p, cur);
+  }
+  for (const fn of functions) {
+    const cur = pk.get(packageOf(fn.file));
+    cur.functions++;
+    cur.complexity += fn.complexity;
+    cur.maxComplexity = Math.max(cur.maxComplexity, fn.complexity);
+  }
+  for (const [from, spec] of imports) {
+    const to = workspaceTarget(spec);
+    const p = packageOf(from);
+    if (!to || to === p || !pk.has(to)) continue;
+    pk.get(p).uses.add(to);
+    pk.get(to).usedBy.add(p);
+  }
+  return [...pk.values()].map((p) => {
+    const ce = p.uses.size;
+    const ca = p.usedBy.size;
+    const i = ce + ca ? ce / (ce + ca) : 0;
+    const a = p.abstract + p.concrete ? p.abstract / (p.abstract + p.concrete) : 0;
+    return {
+      name: p.name,
+      files: p.files,
+      lines: p.lines,
+      functions: p.functions,
+      meanComplexity: p.functions ? Math.round((p.complexity / p.functions) * 100) / 100 : 0,
+      maxComplexity: p.maxComplexity,
+      ce,
+      ca,
+      instability: Math.round(i * 100) / 100,
+      abstractness: Math.round(a * 100) / 100,
+      distance: Math.round(Math.abs(a + i - 1) * 100) / 100,
+      uses: [...p.uses].sort(),
+    };
+  });
 }
 
 /** Relative imports resolved to files: file → files it imports. */
@@ -100,8 +183,9 @@ function graph(files, imports) {
   const known = new Set(files);
   const edges = new Map();
   for (const [from, spec] of imports) {
-    if (!spec.startsWith(".")) continue;
-    let to = normalize(join(dirname(from), spec));
+    const ws = workspaceTarget(spec);
+    if (!spec.startsWith(".") && !ws) continue;
+    let to = ws ? `${ws}/src/${spec.split("/").slice(2).join("/") || "index"}` : normalize(join(dirname(from), spec));
     if (!known.has(to)) to = [".ts", ".tsx"].map((e) => to.replace(/\.(m?js|tsx?)$/, "") + e).find((f) => known.has(f)) ?? to;
     if (!known.has(to)) continue;
     if (!edges.has(from)) edges.set(from, new Set());
@@ -182,9 +266,16 @@ export function report(m) {
   out.push("", "MOST IMPORTED (fan-in) / IMPORTING MOST (fan-out)");
   out.push(`  in:  ${[...m.fan].sort((a, b) => b.in - a.in).slice(0, 10).map((f) => `${short(f.file)} ${f.in}`).join(" · ")}`);
   out.push(`  out: ${[...m.fan].sort((a, b) => b.out - a.out).slice(0, 10).map((f) => `${short(f.file)} ${f.out}`).join(" · ")}`);
+  out.push("", "PACKAGES (files, lines, mean/max complexity, Ce uses, Ca used by, I instability, A abstractness, D distance)");
+  for (const p of [...m.packages].sort((a, b) => b.lines - a.lines))
+    out.push(`  ${p.name.padEnd(20)} ${String(p.files).padStart(4)} ${String(p.lines).padStart(6)}  cx ${p.meanComplexity.toFixed(2).padStart(5)}/${String(p.maxComplexity).padStart(2)}  Ce ${p.ce} Ca ${String(p.ca).padStart(2)}  I ${p.instability.toFixed(2)} A ${p.abstractness.toFixed(2)} D ${p.distance.toFixed(2)}`);
   out.push("", `IMPORT CYCLES: ${m.cycles.length}`);
   for (const c of m.cycles) out.push(`  ${c.map(short).join(" ↔ ")}`);
   return out.join("\n");
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) console.log(report(analyze()));
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const m = analyze();
+  // --json: the raw numbers (for comparing two states)
+  console.log(process.argv.includes("--json") ? JSON.stringify(m) : report(m));
+}
