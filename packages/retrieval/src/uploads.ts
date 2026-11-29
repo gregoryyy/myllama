@@ -22,6 +22,7 @@ const TEXT = new Set([
 ]);
 const MIME: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+  ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".flac": "audio/flac", ".opus": "audio/ogg",
   ".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".html": "text/html", ".htm": "text/html",
@@ -35,8 +36,12 @@ export function mimeOf(name: string, given?: string): string {
   return MIME[ext] ?? (TEXT.has(ext) ? "text/plain" : given || "application/octet-stream");
 }
 
-export function kindOf(name: string, mime: string): "image" | "document" {
-  return mime.startsWith("image/") && IMAGE.has(extname(name).toLowerCase()) ? "image" : "document";
+const AUDIO = new Set([".wav", ".mp3", ".m4a", ".ogg", ".flac", ".opus"]);
+
+export function kindOf(name: string, mime: string): "image" | "document" | "audio" {
+  const ext = extname(name).toLowerCase();
+  if (mime.startsWith("audio/") && AUDIO.has(ext)) return "audio";
+  return mime.startsWith("image/") && IMAGE.has(ext) ? "image" : "document";
 }
 
 function toInfo(r: Row): UploadInfo {
@@ -94,7 +99,8 @@ export class Uploads {
         `INSERT INTO uploads (sha, name, mime, size, kind, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(sha) DO UPDATE SET status = excluded.status, error = NULL`,
       )
-      .run(sha, name, mime, data.byteLength, kind, kind === "image" ? "ready" : "pending", new Date().toISOString());
+      // images and sound files are kept as they are; documents get their text extracted
+      .run(sha, name, mime, data.byteLength, kind, kind === "document" ? "pending" : "ready", new Date().toISOString());
     if (kind === "document") this.extractLater(sha);
     return this.get(sha)!;
   }

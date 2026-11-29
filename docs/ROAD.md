@@ -247,7 +247,7 @@ anywhere. The order since 2026-11-29 is in §5.
 | M22 ✓ | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, DESIGN.md §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
 | M23 ✓ | Annotations and marks: highlights and notes on messages, tags and colours on chats | DESIGN.md §4.4 (stars), DESIGN.md §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
 | M24 ✓ | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | DESIGN.md §4.7, DESIGN.md §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
-| M25 | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, DESIGN.md §3.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
+| M25 ✓ (without images) | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, DESIGN.md §3.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
 | M26 | An OpenAI-compatible endpoint for other apps | DESIGN.md §3, DESIGN.md §6 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
 | M27 | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
 
@@ -435,6 +435,30 @@ speakers in the room (echo).
 - **Audio:** text-to-audio (speech through Kokoro; sounds or music where a local model exists),
   played in the answer and saved as an attachment.
 
+*As built (2026-11-29), without images.* **GGUF from Hugging Face:** Settings → Local models →
+From Hugging Face takes a repository (`user/repo`, its huggingface.co address or `hf.co/…`) and lists
+its GGUF quantizations with their sizes, counting a model split into several files once, and whether
+it has a vision projector ("sees images (+593 MB projector)"); **Pull** starts the usual Ollama pull of
+`hf.co/<repo>:<quant>`, which brings the projector along. Only the file list is read from Hugging
+Face (`GET /api/ollama/hf?repo=`, `apps/backend/src/huggingface.ts`); a private, missing or
+safetensors-only repository says so. Installed models already show their capabilities, so a pulled
+vision model shows "vision". **Audio:** a `text_to_speech` tool in the voice extension, offered while
+Kokoro can speak, makes a WAV with Kokoro (the voice from the language asked for, or the one named)
+and keeps it as an upload of the new kind `audio`; tool results can now carry files
+(`ToolResult.files`, `ToolCallRecord.files`, `ctx.uploads.add`), and the answer plays them. Sound
+files a user attaches are kept as audio too, and models are told they can't listen to them.
+**Deviations:** images are deferred to M36: this Mac's Ollama (0.40.17-rc3) answers
+`POST /api/generate` for `x/flux2-klein:9b` with 400 "image generation models are not currently
+supported", and Ollama documents image generation only for its command line (experimental, no
+editing). No sounds or music: there's no local model for them here. The vision GGUF wasn't pulled
+(no download), so "describes an image" is untested; the lookup was tried against Hugging Face's API.
+**Verified** on the test instance: a local model asked for a French sentence as audio called
+`text_to_speech`, which made a 3.5 s WAV with `ff_siwis` that plays in the answer (`audio/wav`,
+inline). The first try failed every time ("Speech isn't available: Kokoro needs the Python
+worker."): the availability check read Kokoro's `null`, which means it can speak, as missing; fixed.
+Looking up `https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF` listed Q4_K_M 1.1 GB, Q8_0
+1.9 GB and F16 3.6 GB with the 593 MB projector. 12 new tests.
+
 ### M26 OpenAI-compatible endpoint
 
 `/v1/chat/completions` and `/v1/models` on localhost, with a key per client. A client picks a model
@@ -469,6 +493,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M33 | Everyday polish: titles written by the model, two answers streaming at once, ⌘K in the editor, pasted images, a YAML mode for config files, the canvas asking before it creates a document | DESIGN.md §4, §7 | 3–5 days | a new chat gets a written title; two chats stream at the same time; ⌘K rewrites a selection; a pasted image becomes an attachment |
 | M34 ✓ | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
 | M35 ✓ | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
+| M36 | Images: text-to-image and image-to-image with Ollama image models (moved out of M25) | M25, Ollama serving image models over its API | 3–5 days | an image generated and then edited shows in the chat and the canvas, with versions |
 
 ### M28 Security review and hardening
 
@@ -614,6 +639,15 @@ known to the core (agent mode, billing, labels key on them). **Verified** on a t
 → "not added" with the command; added → the risk box; accepted → connected; a chat with Haiku 5.5
 through Claude Code answered. 314 tests pass, 3 new for the registry.
 
+### M36 Images
+
+Moved out of M25 on 2026-11-29: Ollama (0.40.17-rc3 here) refuses image models over its API, and
+documents image generation only for its command line. When it serves them (`x/flux2-klein`,
+`x/z-image-turbo`), an `images` extension adds a tool and a composer mode for text-to-image and, once
+Ollama supports it, image-to-image; results show in the answer (tool results carry files since M25)
+and open in the canvas as an image document with versions. Another local engine (diffusers in the
+Python worker) stays the fallback if Ollama doesn't.
+
 ---
 
 ## 5. Order (2026-11-29)
@@ -626,9 +660,9 @@ is the documents and code analysis since v0.5.1).
 
 | Phase | Milestones | Versions |
 |---|---|---|
-| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.5 |
+| 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint | v0.6.0–v0.6.5 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
-| 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |
+| 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
 M34 comes first so that M19, M25 and M26 are built as extensions. M35 follows it because it is the step that lets the core be published under a permissive license. M16 is in phase 2 because M27

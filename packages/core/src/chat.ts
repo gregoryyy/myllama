@@ -316,6 +316,8 @@ export interface ToolCallRecord {
   summary?: string;
   /** what the model got back (truncated for display) */
   result?: string;
+  /** files the tool made (an audio file, M25), shown and played in the answer */
+  files?: AttachmentRef[];
   error?: string;
   ms?: number;
 }
@@ -327,7 +329,8 @@ export interface AttachmentRef {
   name: string;
   mime: string;
   size: number;
-  kind: "image" | "document";
+  /** audio: a sound file a tool made (speech, M25); kept as a file, not read by models */
+  kind: "image" | "document" | "audio";
   pages?: number | null;
   /** tokens of the extracted text (documents) */
   tokens?: number | null;

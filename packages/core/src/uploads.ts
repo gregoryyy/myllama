@@ -8,7 +8,7 @@ export interface UploadInfo {
   name: string;
   mime: string;
   size: number;
-  kind: "image" | "document";
+  kind: "image" | "document" | "audio";
   status: "pending" | "ready" | "error";
   /** pymupdf4llm, markitdown, pdfjs, mammoth, text… */
   extractor?: string | null;

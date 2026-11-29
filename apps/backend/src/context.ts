@@ -136,6 +136,10 @@ export function userMessage(
       } else blocks.push(`[Image attached: ${a.name}${opts.vision ? "" : " (this model can't see images)"}]`);
       continue;
     }
+    if (a.kind === "audio") {
+      blocks.push(`[Audio file attached: ${a.name} (the model can't listen to it)]`);
+      continue;
+    }
     let body = opts.files?.text(a.sha);
     const totalChars = body?.length ?? 0;
     if (body === null || body === undefined) {

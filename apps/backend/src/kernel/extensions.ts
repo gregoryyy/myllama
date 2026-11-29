@@ -63,6 +63,12 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
     db: k.store.db,
     projects: { exists: (pid) => k.projects.exists(pid) },
     documents: k.documents,
+    uploads: {
+      add: (name, data, mime) => {
+        const info = k.uploads.add(name, data, mime);
+        return k.uploads.ref(info.sha, name)!;
+      },
+    },
     documentChanged: (docId, versionId, content) => documentChanged({ documents: k.documents, projectDocs: k.projectDocs }, docId, versionId, content),
     worker: k.worker,
     models: {

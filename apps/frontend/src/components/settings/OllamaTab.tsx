@@ -1,12 +1,14 @@
 // Settings → Local models (DESIGN.md §3.2, M7): everything you'd otherwise do with the ollama CLI.
 // Running models with memory use and Unload; Pull with live progress (keeps going if you leave the
-// page); installed models with Load, Duplicate, Rename, Create variant (Modelfile) and Delete.
+// page), also GGUF models from Hugging Face (M25); installed models with Load, Duplicate, Rename,
+// Create variant (Modelfile) and Delete.
 import { formatTokens, type OllamaInstalled, type OllamaPullJob } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api.ts";
 import { formatBytes } from "../../util.ts";
 import { input } from "../ui/ui.tsx";
+import { HuggingFacePull } from "./HuggingFacePull.tsx";
 
 const btn = "rounded-md border border-neutral-200 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
 
@@ -32,6 +34,13 @@ export function OllamaTab() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [filter, setFilter] = useState("");
 
+  /** Start pulling a model (a library name, or hf.co/<repo>:<quant>); the progress shows below. */
+  const pull = (name: string, then?: () => void) =>
+    void act("pull", async () => {
+      const job = await api.ollamaPull(name);
+      qc.setQueryData<OllamaPullJob[]>(["ollama", "pulls"], (l = []) => [job, ...l.filter((j) => j.id !== job.id)]);
+      then?.();
+    });
   const act = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
     setError(null);
@@ -98,13 +107,7 @@ export function OllamaTab() {
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            const name = pullName.trim();
-            if (!name) return;
-            void act("pull", async () => {
-              const job = await api.ollamaPull(name);
-              qc.setQueryData<OllamaPullJob[]>(["ollama", "pulls"], (l = []) => [job, ...l.filter((j) => j.id !== job.id)]);
-              setPullName("");
-            });
+            if (pullName.trim()) pull(pullName.trim(), () => setPullName(""));
           }}
         >
           <input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="model:tag" className={`${input} w-72`} aria-label="Model to pull" />
@@ -112,6 +115,7 @@ export function OllamaTab() {
             Pull
           </button>
         </form>
+        <HuggingFacePull busy={busy === "pull"} onPull={(name) => pull(name)} />
         <div className="mt-2 flex flex-col gap-1.5">
           {(pulls.data ?? []).map((j) => (
             <PullRow key={j.id} job={j} onCancel={() => void act(`cancel:${j.id}`, () => api.ollamaCancelPull(j.id))} />

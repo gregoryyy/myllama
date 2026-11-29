@@ -131,7 +131,7 @@ Extensions (§2.1) import `@myllama/extension-api`, `@myllama/ui` and library pa
 |---|---|
 | Chat | `chat/handlers.ts` (endpoints), `chat/reply.ts` (one streamed reply: context and compaction, research, search first, the model's rounds), `chat/toolRunner.ts` (tools for the turn, running a call, an agent's rows and approvals), `chat/presearch.ts`, `chat/skillRequests.ts`, `chat/models.ts`, `chat/http.ts` |
 | Context | `context.ts` (assembly, meter, calibration), `compaction.ts` + `compactRoutes.ts` |
-| Providers | `providers.ts` (config → adapters, billing), `packages/providers`: `ollama.ts`, `anthropic.ts`, `openai.ts`, `mistral.ts`, `claudeCode.ts`, `codex.ts`, `vibe.ts`, `hostMcp.ts` (myllama's tools for agents) |
+| Providers | `providers.ts` (config → adapters, billing), `ollamaAdmin.ts` (Local models), `huggingface.ts` (GGUF repositories, M25), `packages/providers`: `ollama.ts`, `anthropic.ts`, `openai.ts`, `mistral.ts`, `claudeCode.ts`, `codex.ts`, `vibe.ts`, `hostMcp.ts` (myllama's tools for agents) |
 | Tools | `@myllama/tools/tools` (built-ins, approvals), `mcp.ts` + `mcpRoutes.ts`, `skills.ts` + `skillRoutes.ts`, `agentRoutes.ts` |
 | Documents | `@myllama/documents` (`documents`, `canvasWriter` + `docstream`: the `<document>`/`<edit>` convention), `routes/documentRoutes.ts`, `projectDocs.ts`, `files.ts` (in-app file editor) |
 | Knowledge | `@myllama/retrieval`: `uploads` + `worker` (extraction), `library` + `chunk` (index, hybrid search), `search.ts` + `@myllama/research/pages` (web), `@myllama/research/citationCheck` |
@@ -227,7 +227,7 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | research | background jobs (`provide("research")`) | the Research switch, the run's card, following a run, Stop |
 | notebook | outputs per version (`notebook_outputs`), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view: cells run with Pyodide in a sandboxed iframe |
 | stars | starring answers | the star button, the Starred page |
-| voice | whisper.cpp, Kokoro (services) | dictation, Talk, read aloud, Settings → Voice |
+| voice | whisper.cpp, Kokoro (services), the `text_to_speech` tool (M25) | dictation, Talk, read aloud, Settings → Voice; tool files play in the answer |
 
 **Optional extensions (M35).** `extensions/optional/` holds the extensions used at the user's own risk:
 the providers `claude-code`, `codex` and `vibe`, and `pymupdf`, which plugs PyMuPDF into the worker as

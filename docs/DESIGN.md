@@ -9,10 +9,10 @@ A local, single-user chat app that keeps the clean feel of the Ollama chat windo
 multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG) and explicit
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
-Status: implemented, revised 2026-11-29. Built: M1–M14, M18, M19 (v1), M20–M24, M34 and M35 (ROAD.md §1), plus privacy
+Status: implemented, revised 2026-11-29. Built: M1–M14, M18, M19 (v1), M20–M25 (M25 without images), M34 and M35 (ROAD.md §1), plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 later changes listed in ROAD.md §1, such as per-chat library, answer details and starred answers.
-Planned: M15–M17, M19 later steps (ROAD.md §2), M25–M27 (ROAD.md §3) and M28–M33 (ROAD.md §4),
+Planned: M15–M17, M19 later steps (ROAD.md §2), M26–M27 (ROAD.md §3) and M28–M33 and M36 (ROAD.md §4),
 in the order of ROAD.md §5. For users: the
 [User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
@@ -115,7 +115,14 @@ adapter reads the maximum from `/api/show` (`model_info.*.context_length`), send
 from the model's settings, and the context meter uses the `num_ctx` actually sent — otherwise the
 meter lies and Ollama silently truncates.
 
-*Not built:* library search in the pull dialog (Ollama has no public API for it), push.
+**GGUF models from Hugging Face** (M25): "From Hugging Face" in Local models reads a repository's file
+list from Hugging Face's API (`huggingface.co/api/models/<repo>?blobs=true`, metadata only), lists its
+GGUF quantizations with their sizes and whether a vision projector (`mmproj`) comes along, and pulls
+`hf.co/<repo>:<quant>` through Ollama like any model. Gated repositories are marked; Ollama can't pull
+them without access.
+
+*Not built:* library search in the pull dialog (Ollama has no public API for it), push; image models
+(Ollama doesn't serve them over its API yet, ROAD.md M36).
 
 ### 3.3 Anthropic API
 
@@ -415,6 +422,11 @@ answer's language (guessed from common words for seven languages), preferring yo
 language's home region, then Premium/Enhanced voices, and never macOS's novelty voices. A specific
 voice and the speed are kept per browser (Settings → Voice); online voices (Chrome's "Google …")
 are listed apart and only used when picked, since they send the text out.
+
+*Speech as a file (M25).* The voice extension's `text_to_speech` tool, offered while Kokoro can speak,
+makes a WAV from text (voice from the language asked for, or the one named; speed 0.5–2) and keeps it
+as an `audio` upload; the tool call carries it as a file and the answer plays it. Sound files a user
+attaches are kept as audio and models are told they can't listen to them.
 
 *Conversation mode (M24).* Speech detection runs in the browser; answers are read a sentence at a
 time while they stream (system voices or Kokoro in the Python worker); talking over an answer steers

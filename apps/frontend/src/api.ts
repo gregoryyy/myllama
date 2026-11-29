@@ -27,6 +27,7 @@ import type {
   OllamaInstalled,
   OllamaModelDetail,
   OllamaPullJob,
+  HfGgufRepo,
   OllamaRunning,
   BudgetConfig,
   BudgetStatus,
@@ -177,6 +178,8 @@ export const api = {
   ollamaShow: (name: string) => request<OllamaModelDetail>(`/api/ollama/show?name=${encodeURIComponent(name)}`),
   ollamaPulls: () => request<OllamaPullJob[]>("/api/ollama/pulls"),
   ollamaPull: (name: string) => request<OllamaPullJob>("/api/ollama/pull", json("POST", { name })),
+  /** a Hugging Face repository's GGUF quantizations (M25) */
+  ollamaHf: (repo: string) => request<HfGgufRepo>(`/api/ollama/hf?repo=${encodeURIComponent(repo)}`),
   ollamaCancelPull: (id: string) => request<{ ok: boolean }>(`/api/ollama/pulls/${id}`, { method: "DELETE" }),
   ollamaDelete: (name: string) => request<{ ok: boolean }>(`/api/ollama/models/${encodeURIComponent(name)}`, { method: "DELETE" }),
   ollamaCopy: (source: string, destination: string, rename = false) => request<{ ok: boolean }>("/api/ollama/copy", json("POST", { source, destination, rename })),

@@ -11,6 +11,35 @@ their own changes.
 
 ---
 
+## v0.6.4 — GGUF models from Hugging Face; speech as audio files (M25, without images)
+
+**Timestamp** 20261129 17:50 on Day 3
+
+**New**
+- Settings → Local models → **From Hugging Face**: paste a repository (`user/repo` or its address) to see
+  its GGUF quantizations with their sizes and whether a vision projector comes along, and pull one
+  through Ollama as `hf.co/<repo>:<quant>`. Only the repository's file list is read from Hugging Face.
+- A `text_to_speech` tool (voice extension): with Kokoro set up, a model asked for a recording makes a
+  WAV on this computer, which plays in the answer and downloads from there.
+- Tool results can carry files (`files` on the tool call; `ctx.uploads.add()` for extensions), and
+  uploads have a new kind, `audio`: kept as they are, served inline, and described to models as
+  something they can't listen to.
+- Built on a branch (`m25-multimodal`) and merged through a pull request.
+
+**Deviations from the plan**
+- Images are moved to a new milestone, M36: the Ollama here (0.40.17-rc3) refuses image models over
+  its API (400 "image generation models are not currently supported"), and Ollama documents image
+  generation only for its command line.
+- No sounds or music: there's no local model for them here.
+- No vision GGUF was pulled (no download), so "describes an image" is untested.
+
+**Insights**
+- The availability check `problem() ?? "…"` read Kokoro's `null`, which means "can speak", as missing,
+  so the first live run failed nine times in a row while the tests passed: the tests gave the tool its
+  check directly, not through the extension's wiring.
+- Ollama already pulled `hf.co/…` names; what was missing was knowing what a repository has and how
+  big it is before a multi-gigabyte download.
+
 ## v0.6.3 — Python notebooks in the canvas (M19, v1); publishing prep
 
 **Timestamp** 20261129 17:05 on Day 3

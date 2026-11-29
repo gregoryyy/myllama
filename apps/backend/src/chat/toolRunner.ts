@@ -65,7 +65,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: realArgs, status: "running" };
   t.writer.parts.push({ type: "tool_call", call: rec });
   let policy = ctx.providers.config.toolPolicies[call.name] ?? tool?.defaultPolicy ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
-  let out: { content: string; summary: string; isError?: boolean; pulled?: number };
+  let out: { content: string; summary: string; isError?: boolean; pulled?: number; files?: ToolCallRecord["files"] };
   // rules (hooks) see the real values; they may stop the call, make it ask first, or change its arguments
   const gate = offered ? await ctx.hooks.gate("before_tool", { conversation: t.conversation, call: { ...call, arguments: realArgs } }) : null;
   for (const f of gate?.firings ?? []) t.writer.parts.push({ type: "rule", firing: f });
@@ -110,6 +110,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         saveScratch: (item) => ctx.scratch.save(t.conversation.id, item),
       });
       if (out.pulled) rec.pulled = out.pulled;
+      if (out.files?.length) rec.files = out.files;
     } catch (err) {
       out = { content: `Error: ${(err as Error).message}`, summary: `${tool.info.title} failed: ${(err as Error).message}`, isError: true };
     }

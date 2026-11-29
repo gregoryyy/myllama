@@ -1,6 +1,7 @@
 // Voice (DESIGN.md §4.7): dictation with whisper.cpp, and Kokoro's voices from the Python worker for
-// reading answers aloud and conversation mode (M24).
+// reading answers aloud and conversation mode (M24), and the text_to_speech tool (M25).
 import { defineExtension } from "@myllama/extension-api/server";
+import { speechTool } from "./speechTool.ts";
 import { KOKORO_DIR, kokoroFiles, modelDirsFor, mountVoiceRoutes, Voice, type Speaker } from "./voice.ts";
 
 let voice: Voice;
@@ -27,6 +28,14 @@ export default defineExtension({
     };
     voice = new Voice(() => ctx.config().voice, modelDirsFor(ctx.home), speaker);
   },
+  // text_to_speech (M25): offered while Kokoro can speak, so a model can make an audio file on request
+  hooks: () => ({
+    offer_tools: (s) => {
+      if (!voice.speaker?.problem()) s.want.add("text_to_speech");
+    },
+  }),
+  // (null from problem() means Kokoro can speak)
+  tools: (ctx) => [speechTool(ctx, () => (voice.speaker ? voice.speaker.problem() : "Kokoro needs the Python worker."))],
   services: () => [
     {
       id: "whisper",

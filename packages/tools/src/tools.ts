@@ -46,6 +46,8 @@ export interface ToolResult {
   isError?: boolean;
   /** tokens of documents this call pulled into the context (retrieval tools) */
   pulled?: number;
+  /** files the tool made (uploads), shown in the answer: an audio file plays there (M25) */
+  files?: AttachmentRef[];
 }
 
 export interface BuiltIn {
