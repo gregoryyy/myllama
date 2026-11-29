@@ -2,7 +2,7 @@
  *
  * Used by `just pdf` and `just pdfs`: pandoc --standalone --embed-resources --mathml
  * --css utils/pdf/style.css, then headless Chrome prints the page to an A4 PDF.
- * Adapted from the OrgFab repo's tools/dev/pdf-style.css.
+ * Adapted from the owner's earlier PDF stylesheet.
  *
  * Type: Charter/Georgia serif for body text, system sans for headings and tables,
  * Menlo for code. Body 10.5pt on screen, 10pt in print; code blocks stay at 8pt so
