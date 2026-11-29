@@ -6,7 +6,7 @@ import type { ChatEvent, ChatRequest, ContentPart, ModelInfo, Provider, Research
 import { nodeText } from "@myllama/core";
 import { Store } from "@myllama/store/db";
 import { Documents } from "./documents.ts";
-import { DEFAULT_BUDGET } from "./research.ts";
+import { DEFAULT_BUDGET } from "@myllama/research/research";
 import { directAnswer, reportTitle, ResearchJobs, TagFilter, type JobInput, type JobModel } from "./researchJobs.ts";
 
 const isPlan = (r: ChatRequest) => r.messages.at(-1)!.content.includes("Reply with JSON only");

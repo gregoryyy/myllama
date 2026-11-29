@@ -2,9 +2,9 @@
 import type { Context } from "hono";
 import { z } from "zod";
 import { citationBasis, citedClaims, clampEffort, nodeText, parseModelRef, type ContentPart } from "@myllama/core";
-import { checkCitationClaims } from "./citationCheck.ts";
+import { checkCitationClaims } from "@myllama/research/citationCheck";
 import type { Store } from "@myllama/store/db";
-import { fetchPageText } from "./pages.ts";
+import { fetchPageText } from "@myllama/research/pages";
 import type { Providers } from "./providers.ts";
 import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "./usage.ts";

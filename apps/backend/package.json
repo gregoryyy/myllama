@@ -18,6 +18,7 @@
     "@myllama/core": "workspace:*",
     "@myllama/privacy": "workspace:*",
     "@myllama/providers": "workspace:*",
+    "@myllama/research": "workspace:*",
     "@myllama/retrieval": "workspace:*",
     "@myllama/search": "workspace:*",
     "@myllama/store": "workspace:*",

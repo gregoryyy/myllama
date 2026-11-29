@@ -3,7 +3,7 @@
 import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatEvent, ToolCall, ToolCallRecord, ToolDef, WebSource } from "@myllama/core";
 import { webSearch } from "@myllama/search";
 import type { CanvasWriter } from "../canvasWriter.ts";
-import { fetchPageText } from "../pages.ts";
+import { fetchPageText } from "@myllama/research/pages";
 import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
 import { builtIns, findTool, requestApproval } from "@myllama/tools/tools";
 import { checkCall } from "../guardrails.ts";

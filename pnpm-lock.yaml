@@ -38,6 +38,9 @@ importers:
       '@myllama/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@myllama/research':
+        specifier: workspace:*
+        version: link:../../packages/research
       '@myllama/retrieval':
         specifier: workspace:*
         version: link:../../packages/retrieval
@@ -254,6 +257,22 @@ importers:
       openai:
         specifier: ^7.65.0
         version: 7.65.0(ws@8.23.0)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
+  packages/research:
+    dependencies:
+      '@myllama/common':
+        specifier: workspace:*
+        version: link:../common
+      '@myllama/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^26.6.11

@@ -4,7 +4,7 @@ import { resolveModel } from "../chat/index.ts";
 import { DATA_DIR } from "../config.ts";
 import { documentChanged } from "../documentRoutes.ts";
 import type { Feature } from "../kernel/feature.ts";
-import { fetchPageText } from "../pages.ts";
+import { fetchPageText } from "@myllama/research/pages";
 import { ResearchJobs } from "../researchJobs.ts";
 import { mountResearchRoutes } from "../researchRoutes.ts";
 import { searchSettings } from "../search.ts";

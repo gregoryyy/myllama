@@ -9,7 +9,7 @@ import { extname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { estimateTokens, type AttachmentRef, type UploadInfo } from "@myllama/core";
 import { broadcast } from "./events.ts";
-import { htmlToText } from "./pages.ts";
+import { htmlToText } from "@myllama/research/pages";
 import type { Worker } from "./worker.ts";
 
 type Row = Record<string, unknown>;
