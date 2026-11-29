@@ -230,3 +230,24 @@ describe("memory in the context", () => {
     expect(ctx.messages[0]!.content.endsWith("myllama (project)")).toBe(true);
   });
 });
+
+describe("assistantText", () => {
+  it("counts an answer's tool calls in one note instead of repeating each as a line", async () => {
+    const { assistantText } = await import("./context.ts");
+    const call = (name: string, status = "done") => ({ type: "tool_call", call: { id: name, name, arguments: {}, status, summary: `Searched the web for “${name}”` } });
+    const n = {
+      ...node("a", "assistant", "", null),
+      content: [
+        { type: "text", text: "Let me check." },
+        call("web_search"),
+        call("web_search"),
+        call("web_fetch", "denied"),
+        { type: "text", text: "Here's the plan." },
+      ],
+    } as MessageNode;
+    const text = assistantText(n);
+    expect(text).toBe("(For this reply I used web_search twice, web_fetch once (1 declined). The calls and their results aren't repeated here.)\n\nLet me check.\n\nHere's the plan.");
+    expect(text).not.toContain("[Tool:");
+    expect(assistantText(node("b", "assistant", "No tools.", null))).toBe("No tools.");
+  });
+});

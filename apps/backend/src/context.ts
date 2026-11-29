@@ -209,17 +209,35 @@ export function modelSwitchNote(path: MessageNode[], currentModelRef: string): s
   );
 }
 
-/** An answer as the model sees it later: its text, with the documents it wrote as short notes. */
+const times = (k: number) => (k === 1 ? "once" : k === 2 ? "twice" : `${k} times`);
+
+/**
+ * An answer as the model sees it later: its text, with the documents it wrote as short notes. Its
+ * tool calls become one note in front, not a line each: small models copied `[Tool: …]` lines as
+ * text instead of calling the tool, then cited sources they never fetched.
+ */
 export function assistantText(n: MessageNode): string {
   let out = "";
+  let between = false;
+  const used = new Map<string, number>();
+  let declined = 0;
+  let failed = 0;
+  const line = (text: string) => (out += `${out && !out.endsWith("\n") ? "\n" : ""}${text}\n`);
   for (const p of n.content) {
-    if (p.type === "text") out += p.text;
-    else if (p.type === "steer") {
+    if (p.type === "text") {
+      // text from the next tool round starts a new paragraph
+      if (between && out && p.text && !/\s$/.test(out) && !/^\s/.test(p.text)) out += "\n\n";
+      out += p.text;
+      between = false;
+    } else if (p.type === "steer") {
       // what the user added while this answer was written stays part of the conversation
-      out += `${out && !out.endsWith("\n") ? "\n" : ""}[The user added while this answer was written: ${p.text}]\n`;
+      line(`[The user added while this answer was written: ${p.text}]`);
     } else if (p.type === "tool_call") {
-      // the call is remembered, not its full result (which can be long)
-      out += `${out && !out.endsWith("\n") ? "\n" : ""}[Tool: ${p.call.summary ?? p.call.name}${p.call.status === "denied" ? " (declined)" : p.call.status === "error" ? " (failed)" : ""}]\n`;
+      // counted, not repeated: neither the call nor its (often long) result
+      used.set(p.call.name, (used.get(p.call.name) ?? 0) + 1);
+      if (p.call.status === "denied") declined++;
+      if (p.call.status === "error") failed++;
+      between = true;
     } else if (p.type === "document") {
       const r = p.ref;
       const what =
@@ -228,10 +246,13 @@ export function assistantText(n: MessageNode): string {
           : r.action === "rewritten"
             ? `Rewrote the document "${r.title}" (id ${r.documentId}) → v${r.version}.`
             : `Edited the document "${r.title}" (id ${r.documentId}) → v${r.version}: ${r.changes ?? 0} change(s)${r.failed ? `, ${r.failed} not applied` : ""}.`;
-      out += `${out && !out.endsWith("\n") ? "\n" : ""}[${what}]\n`;
+      line(`[${what}]`);
     }
   }
-  return out.trim();
+  if (!used.size) return out.trim();
+  const calls = [...used].map(([name, k]) => `${name} ${times(k)}`).join(", ");
+  const problems = [declined && `${declined} declined`, failed && `${failed} failed`].filter(Boolean).join(", ");
+  return `(For this reply I used ${calls}${problems ? ` (${problems})` : ""}. The calls and their results aren't repeated here.)\n\n${out.trim()}`;
 }
 
 export function summaryText(node: MessageNode): string {

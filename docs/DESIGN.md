@@ -733,7 +733,11 @@ Stable parts first so provider prompt caching hits:
 5. **Tool definitions** (sent in the provider's tools field; counted in the meter).
 6. **Chat-level system prompt** (`/system`), if any.
 7. **Compaction summary** if the history was compacted (§6.5).
-8. **History** — active path messages after the summary.
+8. **History** — active path messages after the summary. An earlier answer's tool calls aren't
+   repeated: one note in front counts them ("For this reply I used web_search 17 times…"). With a
+   line per call (`[Tool: Searched the web for …]`), qwen3.8 sometimes wrote such lines as text
+   instead of calling the tool, and cited sources it never fetched: 7 of 20 replays of one captured
+   request, against 1 of 20 with the note and 0 of 15 with neither.
 9. **Open canvas documents** — current version of each open or referenced document (§7.2).
 10. **This turn's attachments / RAG block / @-mentions**.
 11. **User message**.
