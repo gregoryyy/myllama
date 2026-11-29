@@ -8,6 +8,7 @@
 //   allowed and avoids the history-editing check when a chat mixes models.
 // - Refusal fallbacks (server-side, beta) for the models that support them, when enabled.
 import Anthropic from "@anthropic-ai/sdk";
+import { StreamClock } from "./timing.ts";
 import { TextBreaks } from "./textBreaks.ts";
 import type {
   ChatMessage, ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
@@ -124,63 +125,10 @@ export class AnthropicProvider implements Provider {
   }
 
   async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-    const started = performance.now();
-    let firstTokenAt: number | undefined;
-    const t = await this.traitsFor(req.model);
-
-    const system = req.messages
-      .filter((m) => m.role === "system")
-      .map((m) => m.content)
-      .join("\n\n");
-    const messages: Anthropic.MessageParam[] = req.messages
-      .filter((m) => m.role !== "system")
-      .reduce<Anthropic.MessageParam[]>(toAnthropicMessages, []);
-
-    const maxTokens = Math.min(req.options?.maxOutputTokens ?? 64_000, t.maxOutput);
-    const params: Anthropic.MessageCreateParamsNonStreaming = {
-      model: req.model,
-      max_tokens: maxTokens,
-      messages,
-      ...(system ? { system } : {}),
-      ...(this.opts.promptCaching !== false ? { cache_control: { type: "ephemeral" as const } } : {}),
-    };
-    if (t.adaptive) {
-      params.thinking = { type: "adaptive", display: "summarized" };
-      if (req.effort && req.effort !== "off") params.output_config = { effort: req.effort };
-    } else if (t.budgetThinking && req.effort && req.effort !== "off") {
-      params.thinking = { type: "enabled", budget_tokens: Math.max(1024, Math.min(16_000, maxTokens - 1024)) };
-    }
-    if (req.nativeWebSearch) {
-      params.tools = [
-        WEB_SEARCH_2026.test(req.model)
-          ? { type: "web_search_20260209", name: "web_search", max_uses: 5 }
-          : { type: "web_search_20250305", name: "web_search", max_uses: 5 },
-      ];
-    }
-    if (req.tools?.length) {
-      params.tools = [
-        ...(params.tools ?? []),
-        ...req.tools.filter((t) => !(req.nativeWebSearch && t.name === "web_search")).map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters as Anthropic.Tool.InputSchema })),
-      ];
-    }
-    if (req.tools?.length && req.toolChoice === "none") params.tool_choice = { type: "none" };
-    // client tool calls being streamed: block index → id, name, partial JSON
-    const clientTools = new Map<number, { id: string; name: string; json: string }>();
-
+    const clock = new StreamClock();
+    const { params, messages } = buildParams(req, await this.traitsFor(req.model), this.opts.promptCaching !== false);
     const useFallbacks = this.opts.refusalFallbacks !== false && FALLBACK_MODELS.test(req.model);
-
-    let inputTokens = 0;
-    let cacheRead = 0;
-    let cacheWrite = 0;
-    let outputTokens = 0;
-    let stopReason: StopReason = "end";
-    let refusal: string | undefined;
-
-    // web search state: results seen (numbered in order), tool inputs being streamed, citations per text block
-    const sources: WebSource[] = [];
-    const toolInput = new Map<number, string>();
-    const blockCitations = new Map<number, Set<string>>();
-
+    const state = new StreamState(clock);
     try {
       let turn = messages;
       for (let round = 0; ; round++) {
@@ -190,102 +138,8 @@ export class AnthropicProvider implements Provider {
               { signal },
             )
           : this.client.messages.stream({ ...params, messages: turn }, { signal });
-
-        const breaks = new TextBreaks();
-        for await (const ev of stream as AsyncIterable<Anthropic.RawMessageStreamEvent>) {
-          switch (ev.type) {
-            case "message_start": {
-              const u = ev.message.usage;
-              inputTokens = u.input_tokens ?? 0;
-              cacheRead = u.cache_read_input_tokens ?? 0;
-              cacheWrite = u.cache_creation_input_tokens ?? 0;
-              break;
-            }
-            case "content_block_start": {
-              const b = ev.content_block as { type: string; name?: string; content?: unknown; id?: string };
-              if (b.type !== "text" && b.type !== "thinking" && b.type !== "redacted_thinking") breaks.interrupt();
-              if (b.type === "tool_use" && b.name) clientTools.set(ev.index, { id: b.id ?? "", name: b.name, json: "" });
-              else if (b.type === "server_tool_use" && b.name === "web_search") toolInput.set(ev.index, "");
-              else if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
-                const found: WebSource[] = [];
-                for (const r of b.content as Array<{ type: string; url: string; title: string; page_age?: string | null }>) {
-                  if (r.type !== "web_search_result" || sources.some((x) => x.url === r.url)) continue;
-                  const src = { title: r.title, url: r.url, snippet: r.page_age ? `(${r.page_age})` : "" };
-                  sources.push(src);
-                  found.push(src);
-                }
-                yield { type: "search", status: "done", results: found };
-              }
-              break;
-            }
-            case "content_block_delta":
-              if (ev.delta.type === "text_delta" && ev.delta.text) {
-                firstTokenAt ??= performance.now();
-                yield { type: "text_delta", text: breaks.text(ev.delta.text) };
-              } else if (ev.delta.type === "thinking_delta" && ev.delta.thinking) {
-                firstTokenAt ??= performance.now();
-                yield { type: "thinking_delta", text: ev.delta.thinking };
-              } else if (ev.delta.type === "input_json_delta" && clientTools.has(ev.index)) {
-                clientTools.get(ev.index)!.json += ev.delta.partial_json;
-              } else if (ev.delta.type === "input_json_delta" && toolInput.has(ev.index)) {
-                toolInput.set(ev.index, toolInput.get(ev.index)! + ev.delta.partial_json);
-              } else if (ev.delta.type === "citations_delta" && ev.delta.citation.type === "web_search_result_location") {
-                const set = blockCitations.get(ev.index) ?? new Set<string>();
-                set.add(ev.delta.citation.url);
-                blockCitations.set(ev.index, set);
-              }
-              break;
-            case "content_block_stop": {
-              const ct = clientTools.get(ev.index);
-              if (ct) {
-                let args: Record<string, unknown> = {};
-                try {
-                  args = (JSON.parse(ct.json || "{}") as Record<string, unknown>) ?? {};
-                } catch {
-                  /* malformed: the tool reports missing arguments */
-                }
-                clientTools.delete(ev.index);
-                yield { type: "tool_call", call: { id: ct.id, name: ct.name, arguments: args } };
-              }
-              if (toolInput.has(ev.index)) {
-                let query = "";
-                try {
-                  query = String((JSON.parse(toolInput.get(ev.index) || "{}") as { query?: unknown }).query ?? "");
-                } catch {
-                  /* partial input */
-                }
-                toolInput.delete(ev.index);
-                yield { type: "search", status: "searching", query };
-              }
-              // Claude's citations are structured, not inline; add [n] markers matching the sources list
-              const cited = blockCitations.get(ev.index);
-              if (cited?.size) {
-                const marks = [...cited]
-                  .map((url) => sources.findIndex((x) => x.url === url) + 1)
-                  .filter((n) => n > 0)
-                  .sort((a, b) => a - b);
-                if (marks.length) yield { type: "text_delta", text: ` ${marks.map((n) => `[${n}]`).join("")}` };
-                blockCitations.delete(ev.index);
-              }
-              break;
-            }
-            case "message_delta": {
-              const u = ev.usage as { output_tokens?: number | null; input_tokens?: number | null; cache_read_input_tokens?: number | null };
-              if (u.output_tokens != null) outputTokens += u.output_tokens;
-              if (u.input_tokens != null) inputTokens = u.input_tokens;
-              if (u.cache_read_input_tokens != null) cacheRead = u.cache_read_input_tokens;
-              stopReason = mapStopReason(ev.delta.stop_reason);
-              if (ev.delta.stop_reason === "refusal") {
-                const details = (ev.delta as { stop_details?: { category?: string | null; explanation?: string | null } | null }).stop_details;
-                refusal = `The model declined to answer${details?.category ? ` (${details.category})` : ""}.${details?.explanation ? ` ${details.explanation}` : ""}`;
-              }
-              break;
-            }
-            default:
-              break;
-          }
-        }
-
+        state.newRound();
+        for await (const ev of stream as AsyncIterable<Anthropic.RawMessageStreamEvent>) yield* state.handle(ev);
         const final = await stream.finalMessage();
         if (final.stop_reason === "tool_use") yield { type: "turn_raw", raw: final.content };
         // A long server-tool turn can pause; continue it by sending the partial assistant turn back.
@@ -299,22 +153,187 @@ export class AnthropicProvider implements Provider {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: describeError(err) };
     }
+    yield { type: "usage", usage: state.usage() };
+    yield { type: "done", stopReason: state.stopReason, ...(state.refusal ? { error: state.refusal } : {}) };
+  }
+}
 
-    const ended = performance.now();
-    const genSec = firstTokenAt !== undefined ? (ended - firstTokenAt) / 1000 : 0;
-    yield {
-      type: "usage",
-      usage: {
-        inputTokens: inputTokens + cacheRead + cacheWrite,
-        outputTokens,
-        cacheReadTokens: cacheRead,
-        cacheWriteTokens: cacheWrite,
-        ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
-        durationMs: Math.round(ended - started),
-        outputTokensPerSec: genSec > 0.05 ? Math.round((outputTokens / genSec) * 10) / 10 : undefined,
-      },
+/** The request: system prompt apart, thinking by the model's traits, web search and client tools. */
+function buildParams(req: ChatRequest, t: ModelTraits, caching: boolean): { params: Anthropic.MessageCreateParamsNonStreaming; messages: Anthropic.MessageParam[] } {
+  const system = req.messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n\n");
+  const messages = req.messages.filter((m) => m.role !== "system").reduce<Anthropic.MessageParam[]>(toAnthropicMessages, []);
+  const maxTokens = Math.min(req.options?.maxOutputTokens ?? 64_000, t.maxOutput);
+  const params: Anthropic.MessageCreateParamsNonStreaming = {
+    model: req.model,
+    max_tokens: maxTokens,
+    messages,
+    ...(system ? { system } : {}),
+    ...(caching ? { cache_control: { type: "ephemeral" as const } } : {}),
+  };
+  const effortOn = !!req.effort && req.effort !== "off";
+  if (t.adaptive) {
+    params.thinking = { type: "adaptive", display: "summarized" };
+    if (effortOn) params.output_config = { effort: req.effort as Exclude<Effort, "off"> };
+  } else if (t.budgetThinking && effortOn) {
+    params.thinking = { type: "enabled", budget_tokens: Math.max(1024, Math.min(16_000, maxTokens - 1024)) };
+  }
+  const tools: Anthropic.ToolUnion[] = [];
+  if (req.nativeWebSearch)
+    tools.push(WEB_SEARCH_2026.test(req.model) ? { type: "web_search_20260209", name: "web_search", max_uses: 5 } : { type: "web_search_20250305", name: "web_search", max_uses: 5 });
+  for (const tool of req.tools ?? []) {
+    if (req.nativeWebSearch && tool.name === "web_search") continue;
+    tools.push({ name: tool.name, description: tool.description, input_schema: tool.parameters as Anthropic.Tool.InputSchema });
+  }
+  if (tools.length) params.tools = tools;
+  if (req.tools?.length && req.toolChoice === "none") params.tool_choice = { type: "none" };
+  return { params, messages };
+}
+
+const parseJson = <T>(json: string, fallback: T): T => {
+  try {
+    return (JSON.parse(json || "{}") as T) ?? fallback;
+  } catch {
+    return fallback; // malformed or partial input
+  }
+};
+
+/**
+ * One answer's stream, across paused-turn continuations: usage, the stop reason, client tool calls and
+ * web search inputs being assembled, search results numbered in order, and citations per text block
+ * (turned into [n] markers when the block ends). `handle` maps one SDK event to ours.
+ */
+class StreamState {
+  inputTokens = 0;
+  cacheRead = 0;
+  cacheWrite = 0;
+  outputTokens = 0;
+  stopReason: StopReason = "end";
+  refusal: string | undefined;
+  private readonly sources: WebSource[] = [];
+  /** block index → client tool call being streamed */
+  private readonly clientTools = new Map<number, { id: string; name: string; json: string }>();
+  /** block index → web search input being streamed */
+  private readonly searchInput = new Map<number, string>();
+  /** block index → urls cited by that text block */
+  private readonly citations = new Map<number, Set<string>>();
+  private breaks = new TextBreaks();
+
+  constructor(private readonly clock: StreamClock) {}
+
+  newRound(): void {
+    this.breaks = new TextBreaks();
+  }
+
+  *handle(ev: Anthropic.RawMessageStreamEvent): Generator<ChatEvent> {
+    switch (ev.type) {
+      case "message_start": {
+        const u = ev.message.usage;
+        this.inputTokens = u.input_tokens ?? 0;
+        this.cacheRead = u.cache_read_input_tokens ?? 0;
+        this.cacheWrite = u.cache_creation_input_tokens ?? 0;
+        return;
+      }
+      case "content_block_start":
+        return yield* this.blockStart(ev.index, ev.content_block as { type: string; name?: string; content?: unknown; id?: string });
+      case "content_block_delta":
+        return yield* this.delta(ev.index, ev.delta);
+      case "content_block_stop":
+        return yield* this.blockStop(ev.index);
+      case "message_delta":
+        return this.messageDelta(ev);
+      default:
+        return;
+    }
+  }
+
+  private *blockStart(index: number, b: { type: string; name?: string; content?: unknown; id?: string }): Generator<ChatEvent> {
+    if (b.type !== "text" && b.type !== "thinking" && b.type !== "redacted_thinking") this.breaks.interrupt();
+    if (b.type === "tool_use" && b.name) this.clientTools.set(index, { id: b.id ?? "", name: b.name, json: "" });
+    else if (b.type === "server_tool_use" && b.name === "web_search") this.searchInput.set(index, "");
+    else if (b.type === "web_search_tool_result" && Array.isArray(b.content)) yield { type: "search", status: "done", results: this.addResults(b.content) };
+  }
+
+  /** New search results, numbered after the ones seen before (duplicates skipped). */
+  private addResults(content: Array<{ type: string; url: string; title: string; page_age?: string | null }>): WebSource[] {
+    const found: WebSource[] = [];
+    for (const r of content) {
+      if (r.type !== "web_search_result" || this.sources.some((x) => x.url === r.url)) continue;
+      const src = { title: r.title, url: r.url, snippet: r.page_age ? `(${r.page_age})` : "" };
+      this.sources.push(src);
+      found.push(src);
+    }
+    return found;
+  }
+
+  private *delta(index: number, d: Anthropic.RawContentBlockDeltaEvent["delta"]): Generator<ChatEvent> {
+    if (d.type === "text_delta" && d.text) {
+      this.clock.mark();
+      yield { type: "text_delta", text: this.breaks.text(d.text) };
+    } else if (d.type === "thinking_delta" && d.thinking) {
+      this.clock.mark();
+      yield { type: "thinking_delta", text: d.thinking };
+    } else if (d.type === "input_json_delta") {
+      const tool = this.clientTools.get(index);
+      if (tool) tool.json += d.partial_json;
+      else if (this.searchInput.has(index)) this.searchInput.set(index, this.searchInput.get(index)! + d.partial_json);
+    } else if (d.type === "citations_delta" && d.citation.type === "web_search_result_location") {
+      const set = this.citations.get(index) ?? new Set<string>();
+      set.add(d.citation.url);
+      this.citations.set(index, set);
+    }
+  }
+
+  private *blockStop(index: number): Generator<ChatEvent> {
+    const tool = this.clientTools.get(index);
+    if (tool) {
+      this.clientTools.delete(index);
+      yield { type: "tool_call", call: { id: tool.id, name: tool.name, arguments: parseJson<Record<string, unknown>>(tool.json, {}) } };
+    }
+    if (this.searchInput.has(index)) {
+      const query = String(parseJson<{ query?: unknown }>(this.searchInput.get(index)!, {}).query ?? "");
+      this.searchInput.delete(index);
+      yield { type: "search", status: "searching", query };
+    }
+    // Claude's citations are structured, not inline; add [n] markers matching the sources list
+    const marks = this.markers(index);
+    if (marks) yield { type: "text_delta", text: marks };
+  }
+
+  /** " [1][3]" for the sources a text block cited, or "" */
+  private markers(index: number): string {
+    const cited = this.citations.get(index);
+    this.citations.delete(index);
+    if (!cited?.size) return "";
+    const nums = [...cited]
+      .map((url) => this.sources.findIndex((x) => x.url === url) + 1)
+      .filter((n) => n > 0)
+      .sort((a, b) => a - b);
+    return nums.length ? ` ${nums.map((n) => `[${n}]`).join("")}` : "";
+  }
+
+  private messageDelta(ev: Anthropic.RawMessageDeltaEvent): void {
+    const u = ev.usage as { output_tokens?: number | null; input_tokens?: number | null; cache_read_input_tokens?: number | null };
+    if (u.output_tokens != null) this.outputTokens += u.output_tokens;
+    if (u.input_tokens != null) this.inputTokens = u.input_tokens;
+    if (u.cache_read_input_tokens != null) this.cacheRead = u.cache_read_input_tokens;
+    this.stopReason = mapStopReason(ev.delta.stop_reason);
+    if (ev.delta.stop_reason === "refusal") {
+      const details = (ev.delta as { stop_details?: { category?: string | null; explanation?: string | null } | null }).stop_details;
+      this.refusal = `The model declined to answer${details?.category ? ` (${details.category})` : ""}.${details?.explanation ? ` ${details.explanation}` : ""}`;
+    }
+  }
+
+  usage() {
+    return {
+      inputTokens: this.inputTokens + this.cacheRead + this.cacheWrite,
+      outputTokens: this.outputTokens,
+      cacheReadTokens: this.cacheRead,
+      cacheWriteTokens: this.cacheWrite,
+      ...this.clock.stats(this.outputTokens),
     };
-    yield { type: "done", stopReason, ...(refusal ? { error: refusal } : {}) };
   }
 }
 
