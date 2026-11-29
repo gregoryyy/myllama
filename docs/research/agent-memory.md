@@ -1,6 +1,8 @@
 # Advanced context management: the `agent-memory` extension (plan, rev. 2)
 
-Sources:
+In the roadmap the parts below are milestones M37–M41, with vectors folded into M31 (ROAD.md).
+
+Sources (full references in literature.md; how memory should behave, from both papers: memory-model.md):
 - **P1:** Du, *Memory for Autonomous LLM Agents: Mechanisms, Evaluation, and Emerging Frontiers*,
   arXiv:2603.07670, §3 "A Unified Taxonomy of Agent Memory".
 - **P2:** Alake et al., *Oracle Agent Memory as an Enterprise Memory Substrate for Long-Horizon AI
@@ -24,7 +26,7 @@ extension's data model or a part of its code.
 | | semantic | memory.md lines | `fact`, `preference` and `profile` items, plus the graph |
 | | procedural | skills (§6.4) | `lesson` and `procedure` items that point to skills (later) |
 | **3.2 Substrate** | context text | everything goes into the context | core memory.md, and the card |
-| | vector | none (M21 gap) | `amem_vec`, optional (milestone E) |
+| | vector | none (M21 gap) | `amem_vec`, optional (M31) |
 | | structured (SQL, key-value, KG) | none | **the memory graph: entities, relations, attributes** |
 | | executable | skills | skills stay where they are; this extension only links to them |
 | | hybrid | none | FTS, graph walk and vectors, fused |
@@ -51,10 +53,10 @@ From P2, the extension takes:
 - **Actor profiles:** the user (and later agents) as an entity in the graph, with attributes.
   Today the user is the unstructured "About the user" block.
 - **Deleting a chat** removes chat-scoped records. User-scoped and project-scoped records survive
-  unless their only evidence is gone (milestone D).
+  unless their only evidence is gone (M41).
 
 P2 leaves dedup, revision, staleness and forgetting as future work. P1 §7 and the plan's milestones
-B and D cover them.
+M39 and M41 cover them.
 
 ## 3. Structured representation: the memory graph
 
@@ -82,7 +84,7 @@ amem_attr(entity_id, key, value, type: text|number|date|money|ref, valid_from, v
           -- structured data: contract.end_date = 2026-12-31, budget = 2000 EUR
 amem_evidence(record_id, conversation_id, node_id, quote)    -- provenance for every record
 amem_fts (FTS5 over item text, entity names and aliases)
-amem_vec (record_id, model, vector)                          -- milestone E
+amem_vec (record_id, model, vector)                          -- M31
 amem_log (at, op, record_id, conversation_id, detail)        -- every read, write and change
 ```
 
@@ -115,7 +117,7 @@ Design rules:
 
 ## 4. Milestones (revised)
 
-**A. Store, graph and prompted control** (~1.5 weeks)
+**M37. Store, graph and prompted control** (~1.5 weeks)
 
 *As built (2026-11-29, branch feat/agent-memory).*
 - **Where it lives:** `extensions/agent-memory`.
@@ -165,7 +167,7 @@ Design rules:
   - "When does the Acme contract end?" is answered from `query_memory`.
   - A fact that changes keeps its history.
 
-**B. Write path: extraction and consolidation** (~1.5 weeks)
+**M39. Write path: extraction and consolidation** (~1.5 weeks)
 - An extractor runs in the background after each answer (`after_answer`), using a local model by
   default. From the turn it proposes items, entities, edges and attributes, each with an evidence
   quote.
@@ -175,22 +177,22 @@ Design rules:
 - Gate: the turn shows "3 suggested memories". By default nothing becomes active without approval,
   until extraction proves reliable.
 
-**C. Episodes, context card and reflection** (~1 week)
+**M40. Episodes, context card and reflection** (~1 week)
 - `before_compact` and a finished chat each produce an episode: a P2 thread summary linked to its
   nodes and its entities.
 - The card gains a "last time in this project" line.
 - Reflection turns episodes into lessons and decisions, each with `because` edges and cited episodes.
 
-**D. Forgetting and governance** (~4 days)
+**M41. Forgetting and governance** (~4 days)
 - Use reinforces items and time decays them. A sweep archives what has gone stale.
 - `forget` and deleting a chat cascade along evidence.
 - Export the store, and the graph as JSON-LD or Turtle.
 
-**E. Vectors and hybrid retrieval** (~4 days, optional)
+**Part of M31: Vectors and hybrid retrieval** (~4 days, optional)
 - Embeddings via the py-worker.
 - Results from FTS, graph expansion and vector search are fused with reciprocal rank fusion.
 
-**F. Observability and evaluation** (alongside every milestone)
+**M38. Observability and evaluation** (alongside every milestone)
 - A memory trace next to M21's retrieval trace.
 - `agent-memory.test.ts` regressions.
 - A LongMemEval-style set with graph questions (multi-hop, "as of", attribute filters). P2 is

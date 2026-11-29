@@ -5,7 +5,7 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 `~/.myllama/`. The [User Guide](docs/user-guide.md) describes what it does and how it works;
 The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SDLC.md) (how it's developed), [ARCH.md](docs/ARCH.md) (how it's built),
 [DESIGN.md](docs/DESIGN.md) (how each capability works), [ROAD.md](docs/ROAD.md) (milestones and plans),
-[GAPS.md](docs/GAPS.md) (design questions), [SEC.md](docs/SEC.md) (security), [RELEASE.md](docs/RELEASE.md) (release notes) and
+[GAPS.md](docs/GAPS.md) (design questions), [research/](docs/research/README.md) (research questions, notes and literature), [SEC.md](docs/SEC.md) (security), [RELEASE.md](docs/RELEASE.md) (release notes) and
 [static-analysis.md](docs/static-analysis.md); [extensions.md](docs/extensions.md) describes the extension mechanism and lists the extensions.
 
 ## Goals
@@ -31,6 +31,10 @@ The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SD
 4. **Input to OrgFab Gist and Gate,** which distill an AI-generated codebase and validate it against
    a representation of its requirements and constraints, or against its formal variant, the OrgFab
    digital twin.
+5. **Research on small language models,** run through the API: how reliable and predictable local
+   models can be made (Q1), which memory and context structures keep them focused (Q2), and how
+   relation structures are built from the documents in scope (Q3). See
+   [IDEA.md](docs/IDEA.md#2-the-research).
 
 ## What it does
 
@@ -865,7 +869,7 @@ each milestone released as its own version:
 1. **v0.6:** the extensions (M34), the subscription providers as extensions (M35), clarifying
    questions for deep research (M14), a notebook canvas (M19, v1), GGUF models from Hugging Face
    with speech as audio files (M25) and an OpenAI-compatible endpoint for other apps (M26), all built.
-2. **v0.7, research and knowledge:** entities and relations with a graph view (M15), ontologies and
+2. **v0.7, research and knowledge:** agent memory (M37 built, M38–M41), entities and relations with a graph view (M15), ontologies and
    Obsidian (M16), a research workspace of questions (M17), and a due-diligence template for a deal
    room as their test case (M27).
 3. **v0.8:** privacy coverage for images, addresses and agent reads (M30), retrieval quality (M31),
