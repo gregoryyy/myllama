@@ -6,6 +6,7 @@
 import OpenAI from "openai";
 import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
 import { StreamClock } from "./timing.ts";
+import { ToolCallParts } from "./toolCallParts.ts";
 import { TextBreaks } from "./textBreaks.ts";
 
 export interface OpenAIOptions {
@@ -157,7 +158,7 @@ export class OpenAIProvider implements Provider {
     let usage: OpenAI.CompletionUsage | undefined;
     let stopReason: StopReason = "end";
     // tool calls arrive in pieces, by index
-    const calls = new Map<number, { id: string; name: string; args: string }>();
+    const calls = new ToolCallParts();
     try {
       for await (const chunk of stream) {
         const choice = chunk.choices[0];
@@ -171,13 +172,7 @@ export class OpenAIProvider implements Provider {
           clock.mark();
           yield { type: "text_delta", text: delta.content };
         }
-        for (const tc of delta?.tool_calls ?? []) {
-          const cur = calls.get(tc.index) ?? { id: "", name: "", args: "" };
-          if (tc.id) cur.id = tc.id;
-          if (tc.function?.name) cur.name += tc.function.name;
-          if (tc.function?.arguments) cur.args += tc.function.arguments;
-          calls.set(tc.index, cur);
-        }
+        for (const tc of delta?.tool_calls ?? []) calls.add(tc.index, { id: tc.id, name: tc.function?.name, args: tc.function?.arguments });
         if (choice?.finish_reason === "length") stopReason = "max_tokens";
         else if (choice?.finish_reason === "content_filter") stopReason = "refusal";
         if (chunk.usage) usage = chunk.usage;
@@ -186,7 +181,7 @@ export class OpenAIProvider implements Provider {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: describeError(err, this.official) };
     }
-    for (const [i, c] of [...calls.entries()].sort((a, b) => a[0] - b[0])) yield { type: "tool_call", call: { id: c.id || `call_${i}`, name: c.name, arguments: parseArgs(c.args) } };
+    for (const call of calls.done()) yield { type: "tool_call", call };
     if (calls.size) stopReason = "tool_use";
     if (usage) {
       yield {

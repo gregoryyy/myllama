@@ -8,6 +8,8 @@ import { HTTPClient, Mistral } from "@mistralai/mistralai";
 import type { BaseModelCard, ChatCompletionStreamRequest, CompletionEvent, ContentChunk, FTModelCard, ReasoningEffort } from "@mistralai/mistralai/models/components";
 import { MistralError } from "@mistralai/mistralai/models/errors";
 import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, Usage } from "@myllama/core";
+import { StreamClock } from "./timing.ts";
+import { ToolCallParts } from "./toolCallParts.ts";
 
 export interface MistralOptions {
   id?: string;
@@ -112,76 +114,65 @@ export class MistralProvider implements Provider {
   }
 
   async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-    const started = performance.now();
-    let firstTokenAt: number | undefined;
+    const clock = new StreamClock();
     let stream: AsyncIterable<CompletionEvent>;
-    const open = (withEffort: boolean) => this.client.chat.stream(this.request(req, withEffort), { fetchOptions: { signal } });
     try {
-      const withEffort = !!req.effort && !this.noEffort.has(req.model);
-      try {
-        stream = await open(withEffort);
-      } catch (err) {
-        // not every model takes reasoning_effort (or every level): ask again without it
-        if (withEffort && err instanceof MistralError && [400, 422].includes(err.statusCode) && /reasoning/i.test(err.body || err.message)) {
-          this.noEffort.add(req.model);
-          stream = await open(false);
-        } else throw err;
-      }
+      stream = await this.open(req, signal);
     } catch (err) {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: describeError(err) };
     }
-
     let usage: Usage | undefined;
     let stopReason: StopReason = "end";
-    const calls = new Map<number, { id: string; name: string; args: string }>();
+    const calls = new ToolCallParts();
     try {
       for await (const ev of stream) {
-        const chunk = ev.data;
-        const choice = chunk.choices[0];
-        const content = choice?.delta.content;
-        for (const part of typeof content === "string" ? [{ type: "text" as const, text: content }] : (content ?? [])) {
-          const piece = textOf(part as ContentChunk);
-          if (!piece.text) continue;
-          firstTokenAt ??= performance.now();
+        const choice = ev.data.choices[0];
+        for (const piece of pieces(choice?.delta.content)) {
+          clock.mark();
           yield piece.thinking ? { type: "thinking_delta", text: piece.text } : { type: "text_delta", text: piece.text };
         }
         for (const [n, tc] of (choice?.delta.toolCalls ?? []).entries()) {
-          const i = tc.index ?? n;
-          const cur = calls.get(i) ?? { id: "", name: "", args: "" };
-          if (tc.id && tc.id !== "null") cur.id = tc.id;
-          if (tc.function.name) cur.name += tc.function.name;
           const a = tc.function.arguments;
-          if (a) cur.args += typeof a === "string" ? a : JSON.stringify(a);
-          calls.set(i, cur);
+          calls.add(tc.index ?? n, { id: tc.id, name: tc.function.name, args: typeof a === "string" ? a : a ? JSON.stringify(a) : "" });
         }
         if (choice?.finishReason === "length" || choice?.finishReason === "model_length") stopReason = "max_tokens";
-        if (chunk.usage) {
-          const u = chunk.usage as typeof chunk.usage & { promptTokensDetails?: { cachedTokens?: number }; prompt_tokens_details?: { cached_tokens?: number } };
-          usage = {
-            inputTokens: u.promptTokens ?? 0,
-            outputTokens: u.completionTokens ?? 0,
-            cacheReadTokens: u.promptTokensDetails?.cachedTokens ?? u.prompt_tokens_details?.cached_tokens,
-          };
-        }
+        if (ev.data.usage) usage = usageOf(ev.data.usage);
       }
     } catch (err) {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: describeError(err) };
     }
-    for (const [i, c] of [...calls.entries()].sort((a, b) => a[0] - b[0])) {
-      let args: Record<string, unknown> = {};
-      try {
-        args = JSON.parse(c.args || "{}") as Record<string, unknown>;
-      } catch {
-        /* malformed: the tool reports what's missing */
-      }
-      yield { type: "tool_call", call: { id: c.id || `call_${i}`, name: c.name, arguments: args } };
-    }
+    for (const call of calls.done()) yield { type: "tool_call", call };
     if (calls.size) stopReason = "tool_use";
-    if (usage) yield { type: "usage", usage: timing(usage, started, firstTokenAt) };
+    if (usage) yield { type: "usage", usage: { ...usage, ...clock.stats(usage.outputTokens) } };
     yield { type: "done", stopReason };
   }
+
+  /** Open the stream; models that don't take reasoning_effort (or this level) are asked again without it. */
+  private async open(req: ChatRequest, signal: AbortSignal): Promise<AsyncIterable<CompletionEvent>> {
+    const open = (withEffort: boolean) => this.client.chat.stream(this.request(req, withEffort), { fetchOptions: { signal } });
+    const withEffort = !!req.effort && !this.noEffort.has(req.model);
+    try {
+      return await open(withEffort);
+    } catch (err) {
+      if (!(withEffort && err instanceof MistralError && [400, 422].includes(err.statusCode) && /reasoning/i.test(err.body || err.message))) throw err;
+      this.noEffort.add(req.model);
+      return await open(false);
+    }
+  }
+}
+
+/** A delta's content as text and thinking pieces (a string, or a list of chunks). */
+function pieces(content: unknown): Array<{ text: string; thinking: boolean }> {
+  const parts = typeof content === "string" ? [{ type: "text" as const, text: content }] : ((content as ContentChunk[] | null | undefined) ?? []);
+  return parts.map((p) => textOf(p as ContentChunk)).filter((p) => p.text);
+}
+
+/** Mistral's usage (camelCase from the SDK; some servers send snake_case details). */
+function usageOf(raw: { promptTokens?: number; completionTokens?: number }): Usage {
+  const u = raw as typeof raw & { promptTokensDetails?: { cachedTokens?: number }; prompt_tokens_details?: { cached_tokens?: number } };
+  return { inputTokens: u.promptTokens ?? 0, outputTokens: u.completionTokens ?? 0, cacheReadTokens: u.promptTokensDetails?.cachedTokens ?? u.prompt_tokens_details?.cached_tokens };
 }
 
 /** The text of a streamed content chunk; thinking chunks carry theirs in a list. */
@@ -192,17 +183,6 @@ function textOf(part: ContentChunk): { text: string; thinking: boolean } {
     return { text: inner.map((t) => t.text ?? "").join(""), thinking: true };
   }
   return { text: "", thinking: false };
-}
-
-function timing(u: Usage, started: number, firstTokenAt: number | undefined): Usage {
-  const ended = performance.now();
-  const genSec = firstTokenAt !== undefined ? (ended - firstTokenAt) / 1000 : 0;
-  return {
-    ...u,
-    ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
-    durationMs: Math.round(ended - started),
-    outputTokensPerSec: genSec > 0.05 ? Math.round((u.outputTokens / genSec) * 10) / 10 : undefined,
-  };
 }
 
 function describeError(err: unknown): string {
