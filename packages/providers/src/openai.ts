@@ -4,7 +4,8 @@
 // The models endpoint reports no context window or reasoning support, so those come from heuristics
 // here and can be overridden per model in models.yaml (contextWindow, effortLevels).
 import OpenAI from "openai";
-import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, Usage, WebSource } from "@myllama/core";
+import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
+import { StreamClock } from "./timing.ts";
 import { TextBreaks } from "./textBreaks.ts";
 
 export interface OpenAIOptions {
@@ -86,179 +87,33 @@ export class OpenAIProvider implements Provider {
   }
 
   private async *chatResponses(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-    const started = performance.now();
-    let firstTokenAt: number | undefined;
-    const instructions = req.messages
-      .filter((m) => m.role === "system")
-      .map((m) => m.content)
-      .join("\n\n");
-    const input: OpenAI.Responses.ResponseInputItem[] = req.messages
-      .filter((m) => m.role !== "system")
-      .flatMap((m): OpenAI.Responses.ResponseInputItem[] => {
-        if (m.role === "tool") return [{ type: "function_call_output", call_id: m.toolCallId ?? "", output: m.content }];
-        // an assistant turn from the tool loop: its output items as returned (reasoning + function calls)
-        if (m.role === "assistant" && Array.isArray(m.raw)) return m.raw as OpenAI.Responses.ResponseInputItem[];
-        if (m.role === "assistant" && m.toolCalls?.length) {
-          return [
-            ...(m.content ? [{ role: "assistant" as const, content: m.content }] : []),
-            ...m.toolCalls.map((c) => ({ type: "function_call" as const, call_id: c.id, name: c.name, arguments: JSON.stringify(c.arguments) })),
-          ];
-        }
-        if (m.images?.length && m.role === "user") {
-          return [
-            {
-              role: "user",
-              content: [
-                { type: "input_text", text: m.content },
-                ...m.images.map((i) => ({ type: "input_image" as const, image_url: `data:${i.mime};base64,${i.data}`, detail: "auto" as const })),
-              ],
-            },
-          ];
-        }
-        return [{ role: m.role as "user" | "assistant", content: m.content }];
-      });
-    const tools: OpenAI.Responses.Tool[] = [
-      ...(req.nativeWebSearch ? [{ type: "web_search" as const }] : []),
-      ...(req.tools ?? [])
-        .filter((t) => !(req.nativeWebSearch && t.name === "web_search"))
-        .map((t) => ({ type: "function" as const, name: t.name, description: t.description, parameters: t.parameters, strict: false })),
-    ];
-
-    const build = (withSummary: boolean): OpenAI.Responses.ResponseCreateParamsStreaming => ({
-      model: req.model,
-      input,
-      stream: true,
-      store: false,
-      ...(instructions ? { instructions } : {}),
-      ...(tools.length ? { tools, ...(req.toolChoice === "none" ? { tool_choice: "none" as const } : {}) } : {}),
-      // without storage, reasoning must travel with the function calls to the next request
-      ...(req.tools?.length && req.effort ? { include: ["reasoning.encrypted_content" as const] } : {}),
-      ...(req.options?.maxOutputTokens ? { max_output_tokens: req.options.maxOutputTokens } : {}),
-      ...(req.effort
-        ? { reasoning: { effort: EFFORT_MAP[req.effort], ...(withSummary ? { summary: "auto" as const } : {}) } }
-        : req.options?.temperature !== undefined
-          ? { temperature: req.options.temperature }
-          : {}),
-    });
-
+    const clock = new StreamClock();
     let stream: AsyncIterable<OpenAI.Responses.ResponseStreamEvent>;
     try {
       try {
-        stream = await this.client.responses.create(build(!!req.effort && !this.summariesRejected), { signal });
+        stream = await this.client.responses.create(responsesParams(req, !!req.effort && !this.summariesRejected), { signal });
       } catch (err) {
         // Reasoning summaries can require organization verification; retry once without them.
-        if (req.effort && err instanceof OpenAI.APIError && err.status === 400 && /summar/i.test(err.message)) {
-          this.summariesRejected = true;
-          stream = await this.client.responses.create(build(false), { signal });
-        } else throw err;
+        if (!(req.effort && err instanceof OpenAI.APIError && err.status === 400 && /summar/i.test(err.message))) throw err;
+        this.summariesRejected = true;
+        stream = await this.client.responses.create(responsesParams(req, false), { signal });
       }
     } catch (err) {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: describeError(err, this.official) };
     }
-
-    let usage: OpenAI.Responses.ResponseUsage | undefined;
-    let stopReason: StopReason = "end";
-    let error: string | undefined;
-    let calledTools = false;
-    const sources: WebSource[] = [];
-    const breaks = new TextBreaks();
+    const state = new ResponsesState(clock);
     try {
-      for await (const ev of stream) {
-        switch (ev.type) {
-          case "response.web_search_call.searching":
-            yield { type: "search", status: "searching" };
-            break;
-          case "response.output_item.added":
-            if (ev.item.type !== "message" && ev.item.type !== "reasoning") breaks.interrupt();
-            break;
-          case "response.output_item.done":
-            if (ev.item.type === "function_call") {
-              const fc = ev.item as { call_id: string; name: string; arguments: string };
-              let args: Record<string, unknown> = {};
-              try {
-                args = JSON.parse(fc.arguments || "{}") as Record<string, unknown>;
-              } catch {
-                /* malformed arguments: the tool reports what's missing */
-              }
-              calledTools = true;
-              yield { type: "tool_call", call: { id: fc.call_id, name: fc.name, arguments: args } };
-            } else if (ev.item.type === "web_search_call") {
-              const action = (ev.item as { action?: { type?: string; query?: string; queries?: string[] } }).action;
-              const query = action?.query ?? action?.queries?.join("; ");
-              if (query) yield { type: "search", status: "searching", query };
-            }
-            break;
-          case "response.output_text.annotation.added": {
-            const a = ev.annotation as { type?: string; url?: string; title?: string };
-            if (a.type === "url_citation" && a.url && !sources.some((x) => x.url === a.url)) {
-              const src = { title: a.title || a.url, url: a.url, snippet: "" };
-              sources.push(src);
-              yield { type: "search", status: "done", results: [src] };
-            }
-            break;
-          }
-          case "response.output_text.delta":
-            firstTokenAt ??= performance.now();
-            yield { type: "text_delta", text: breaks.text(ev.delta) };
-            break;
-          case "response.reasoning_summary_text.delta":
-            firstTokenAt ??= performance.now();
-            yield { type: "thinking_delta", text: ev.delta };
-            break;
-          case "response.reasoning_summary_part.done":
-            yield { type: "thinking_delta", text: "\n\n" };
-            break;
-          case "response.completed":
-            usage = ev.response.usage ?? undefined;
-            if (calledTools) yield { type: "turn_raw", raw: ev.response.output };
-            break;
-          case "response.incomplete":
-            usage = ev.response.usage ?? undefined;
-            stopReason = ev.response.incomplete_details?.reason === "max_output_tokens" ? "max_tokens" : "end";
-            if (ev.response.incomplete_details?.reason === "content_filter") {
-              stopReason = "refusal";
-              error = "The response was stopped by OpenAI's content filter.";
-            }
-            break;
-          case "response.failed":
-            stopReason = "error";
-            error = ev.response.error?.message ?? "OpenAI reported a failed response";
-            break;
-          case "error":
-            stopReason = "error";
-            error = ev.message;
-            break;
-          default:
-            break;
-        }
-      }
+      for await (const ev of stream) yield* state.handle(ev);
     } catch (err) {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: describeError(err, this.official) };
     }
-
-    if (usage) {
-      yield {
-        type: "usage",
-        usage: timing(
-          {
-            inputTokens: usage.input_tokens,
-            outputTokens: usage.output_tokens,
-            reasoningTokens: usage.output_tokens_details?.reasoning_tokens,
-            cacheReadTokens: usage.input_tokens_details?.cached_tokens,
-          },
-          started,
-          firstTokenAt,
-        ),
-      };
-    }
-    yield { type: "done", stopReason: calledTools && stopReason === "end" ? "tool_use" : stopReason, ...(error ? { error } : {}) };
+    yield* state.finish();
   }
 
   private async *chatCompletions(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-    const started = performance.now();
-    let firstTokenAt: number | undefined;
+    const clock = new StreamClock();
     let stream: AsyncIterable<OpenAI.Chat.ChatCompletionChunk>;
     try {
       stream = await this.client.chat.completions.create(
@@ -309,11 +164,11 @@ export class OpenAIProvider implements Provider {
         const delta = choice?.delta as (OpenAI.Chat.ChatCompletionChunk.Choice.Delta & { reasoning_content?: string; reasoning?: string }) | undefined;
         const reasoning = delta?.reasoning_content ?? delta?.reasoning;
         if (reasoning) {
-          firstTokenAt ??= performance.now();
+          clock.mark();
           yield { type: "thinking_delta", text: reasoning };
         }
         if (delta?.content) {
-          firstTokenAt ??= performance.now();
+          clock.mark();
           yield { type: "text_delta", text: delta.content };
         }
         for (const tc of delta?.tool_calls ?? []) {
@@ -331,44 +186,184 @@ export class OpenAIProvider implements Provider {
       if (signal.aborted) return yield { type: "done", stopReason: "aborted" };
       return yield { type: "done", stopReason: "error", error: describeError(err, this.official) };
     }
-    for (const [i, c] of [...calls.entries()].sort((a, b) => a[0] - b[0])) {
-      let args: Record<string, unknown> = {};
-      try {
-        args = JSON.parse(c.args || "{}") as Record<string, unknown>;
-      } catch {
-        /* malformed */
-      }
-      yield { type: "tool_call", call: { id: c.id || `call_${i}`, name: c.name, arguments: args } };
-    }
+    for (const [i, c] of [...calls.entries()].sort((a, b) => a[0] - b[0])) yield { type: "tool_call", call: { id: c.id || `call_${i}`, name: c.name, arguments: parseArgs(c.args) } };
     if (calls.size) stopReason = "tool_use";
     if (usage) {
       yield {
         type: "usage",
-        usage: timing(
-          {
-            inputTokens: usage.prompt_tokens,
-            outputTokens: usage.completion_tokens,
-            reasoningTokens: usage.completion_tokens_details?.reasoning_tokens,
-            cacheReadTokens: usage.prompt_tokens_details?.cached_tokens,
-          },
-          started,
-          firstTokenAt,
-        ),
+        usage: {
+          inputTokens: usage.prompt_tokens,
+          outputTokens: usage.completion_tokens,
+          reasoningTokens: usage.completion_tokens_details?.reasoning_tokens,
+          cacheReadTokens: usage.prompt_tokens_details?.cached_tokens,
+          ...clock.stats(usage.completion_tokens),
+        },
       };
     }
     yield { type: "done", stopReason };
   }
 }
 
-function timing(u: Usage, started: number, firstTokenAt: number | undefined): Usage {
-  const ended = performance.now();
-  const genSec = firstTokenAt !== undefined ? (ended - firstTokenAt) / 1000 : 0;
+/** Our messages → Responses API input items (system messages go into `instructions`). */
+function toResponsesInput(messages: ChatRequest["messages"]): OpenAI.Responses.ResponseInputItem[] {
+  return messages
+    .filter((m) => m.role !== "system")
+    .flatMap((m): OpenAI.Responses.ResponseInputItem[] => {
+      if (m.role === "tool") return [{ type: "function_call_output", call_id: m.toolCallId ?? "", output: m.content }];
+      // an assistant turn from the tool loop: its output items as returned (reasoning + function calls)
+      if (m.role === "assistant" && Array.isArray(m.raw)) return m.raw as OpenAI.Responses.ResponseInputItem[];
+      if (m.role === "assistant" && m.toolCalls?.length)
+        return [
+          ...(m.content ? [{ role: "assistant" as const, content: m.content }] : []),
+          ...m.toolCalls.map((c) => ({ type: "function_call" as const, call_id: c.id, name: c.name, arguments: JSON.stringify(c.arguments) })),
+        ];
+      if (m.images?.length && m.role === "user")
+        return [
+          {
+            role: "user",
+            content: [
+              { type: "input_text", text: m.content },
+              ...m.images.map((i) => ({ type: "input_image" as const, image_url: `data:${i.mime};base64,${i.data}`, detail: "auto" as const })),
+            ],
+          },
+        ];
+      return [{ role: m.role as "user" | "assistant", content: m.content }];
+    });
+}
+
+/** The Responses request; `withSummary` asks for reasoning summaries (some organizations can't get them). */
+function responsesParams(req: ChatRequest, withSummary: boolean): OpenAI.Responses.ResponseCreateParamsStreaming {
+  const instructions = req.messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n\n");
+  const tools: OpenAI.Responses.Tool[] = [
+    ...(req.nativeWebSearch ? [{ type: "web_search" as const }] : []),
+    ...(req.tools ?? [])
+      .filter((t) => !(req.nativeWebSearch && t.name === "web_search"))
+      .map((t) => ({ type: "function" as const, name: t.name, description: t.description, parameters: t.parameters, strict: false })),
+  ];
+  const sampling = req.effort
+    ? { reasoning: { effort: EFFORT_MAP[req.effort], ...(withSummary ? { summary: "auto" as const } : {}) } }
+    : req.options?.temperature !== undefined
+      ? { temperature: req.options.temperature }
+      : {};
   return {
-    ...u,
-    ttftMs: firstTokenAt !== undefined ? Math.round(firstTokenAt - started) : undefined,
-    durationMs: Math.round(ended - started),
-    outputTokensPerSec: genSec > 0.05 ? Math.round((u.outputTokens / genSec) * 10) / 10 : undefined,
+    model: req.model,
+    input: toResponsesInput(req.messages),
+    stream: true,
+    store: false,
+    ...(instructions ? { instructions } : {}),
+    ...(tools.length ? { tools, ...(req.toolChoice === "none" ? { tool_choice: "none" as const } : {}) } : {}),
+    // without storage, reasoning must travel with the function calls to the next request
+    ...(req.tools?.length && req.effort ? { include: ["reasoning.encrypted_content" as const] } : {}),
+    ...(req.options?.maxOutputTokens ? { max_output_tokens: req.options.maxOutputTokens } : {}),
+    ...sampling,
   };
+}
+
+const parseArgs = (json: string): Record<string, unknown> => {
+  try {
+    return (JSON.parse(json || "{}") as Record<string, unknown>) ?? {};
+  } catch {
+    return {}; // malformed arguments: the tool reports what's missing
+  }
+};
+
+/** One Responses stream: text and reasoning, function calls, web searches and cited sources, usage, the end. */
+class ResponsesState {
+  private usage: OpenAI.Responses.ResponseUsage | undefined;
+  private stopReason: StopReason = "end";
+  private error: string | undefined;
+  private calledTools = false;
+  private readonly sources: WebSource[] = [];
+  private readonly breaks = new TextBreaks();
+
+  constructor(private readonly clock: StreamClock) {}
+
+  *handle(ev: OpenAI.Responses.ResponseStreamEvent): Generator<ChatEvent> {
+    switch (ev.type) {
+      case "response.web_search_call.searching":
+        return yield { type: "search", status: "searching" };
+      case "response.output_item.added":
+        if (ev.item.type !== "message" && ev.item.type !== "reasoning") this.breaks.interrupt();
+        return;
+      case "response.output_item.done":
+        return yield* this.itemDone(ev.item);
+      case "response.output_text.annotation.added":
+        return yield* this.annotation(ev.annotation as { type?: string; url?: string; title?: string });
+      case "response.output_text.delta":
+        this.clock.mark();
+        return yield { type: "text_delta", text: this.breaks.text(ev.delta) };
+      case "response.reasoning_summary_text.delta":
+        this.clock.mark();
+        return yield { type: "thinking_delta", text: ev.delta };
+      case "response.reasoning_summary_part.done":
+        return yield { type: "thinking_delta", text: "\n\n" };
+      case "response.completed":
+        this.usage = ev.response.usage ?? undefined;
+        if (this.calledTools) yield { type: "turn_raw", raw: ev.response.output };
+        return;
+      case "response.incomplete":
+        return this.incomplete(ev.response);
+      case "response.failed":
+        return this.fail(ev.response.error?.message ?? "OpenAI reported a failed response");
+      case "error":
+        return this.fail(ev.message);
+      default:
+        return;
+    }
+  }
+
+  private *itemDone(item: OpenAI.Responses.ResponseOutputItem): Generator<ChatEvent> {
+    if (item.type === "function_call") {
+      const fc = item as { call_id: string; name: string; arguments: string };
+      this.calledTools = true;
+      yield { type: "tool_call", call: { id: fc.call_id, name: fc.name, arguments: parseArgs(fc.arguments) } };
+    } else if (item.type === "web_search_call") {
+      const action = (item as { action?: { type?: string; query?: string; queries?: string[] } }).action;
+      const query = action?.query ?? action?.queries?.join("; ");
+      if (query) yield { type: "search", status: "searching", query };
+    }
+  }
+
+  private *annotation(a: { type?: string; url?: string; title?: string }): Generator<ChatEvent> {
+    if (a.type !== "url_citation" || !a.url || this.sources.some((x) => x.url === a.url)) return;
+    const src = { title: a.title || a.url, url: a.url, snippet: "" };
+    this.sources.push(src);
+    yield { type: "search", status: "done", results: [src] };
+  }
+
+  private incomplete(r: { usage?: OpenAI.Responses.ResponseUsage | null; incomplete_details?: { reason?: string } | null }): void {
+    this.usage = r.usage ?? undefined;
+    const reason = r.incomplete_details?.reason;
+    this.stopReason = reason === "max_output_tokens" ? "max_tokens" : "end";
+    if (reason === "content_filter") {
+      this.stopReason = "refusal";
+      this.error = "The response was stopped by OpenAI's content filter.";
+    }
+  }
+
+  private fail(message: string): void {
+    this.stopReason = "error";
+    this.error = message;
+  }
+
+  *finish(): Generator<ChatEvent> {
+    const u = this.usage;
+    if (u)
+      yield {
+        type: "usage",
+        usage: {
+          inputTokens: u.input_tokens,
+          outputTokens: u.output_tokens,
+          reasoningTokens: u.output_tokens_details?.reasoning_tokens,
+          cacheReadTokens: u.input_tokens_details?.cached_tokens,
+          ...this.clock.stats(u.output_tokens),
+        },
+      };
+    yield { type: "done", stopReason: this.calledTools && this.stopReason === "end" ? "tool_use" : this.stopReason, ...(this.error ? { error: this.error } : {}) };
+  }
 }
 
 function describeError(err: unknown, official: boolean): string {
