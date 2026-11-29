@@ -15,7 +15,7 @@ later changes listed in ROAD.md §1, such as per-chat library, answer details an
 Planned: M15–M17, M19 later steps (ROAD.md §2), M27 (ROAD.md §3) and M28–M33 and M36 (ROAD.md §4),
 in the order of ROAD.md §5. For users: the
 [User Guide](user-guide.md) describes what the app does and how it works; the
-[README](../README.md) covers setup and reference.
+[README](../README.md) covers setup, and the [reference](reference.md) every setting and file.
 
 ---
 
@@ -544,8 +544,10 @@ list appended; the chat text is its first paragraph. Research gets only AGENTS.m
 prompts as its system prompt (no canvas or skills instructions), and stray `<document>` tags are
 filtered.
 
+Each run's notes and sources are also saved as `~/.myllama/data/research/<answer-id>.md`.
+
 *Not built:* the library as a research source, a separate (cheaper or local) worker model, the automatic review
-pass, notes saved as files under `~/.myllama/data/research/<id>/`.
+pass.
 
 ### 5.4 RAG over a shared library folder
 

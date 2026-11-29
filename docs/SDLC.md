@@ -27,7 +27,8 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
    `~/.myllama`. Live checks use real models (local ones through Ollama, Claude through the
    subscription) and the browser; features without UI tests are checked by hand there.
 5. **Document,** in the same change: the user guide (with screenshots where the UI changed), the
-   README, DESIGN.md or ARCH.md, and GAPS.md for any decision taken.
+   reference for new settings, DESIGN.md or ARCH.md, and GAPS.md for any decision taken. The README
+   changes only when setup or the goals do.
 6. **Commit and push**: a new feature on its own branch and a pull request into main, which is merged
    when it passes its checks; small fixes and documents straight to main. Messages say what changed
    and why.
@@ -63,11 +64,33 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
   A feature's entry is written on its branch, so it reaches main with the merge.
 - `just versions` lists the tags.
 
+## Commands
+
+The [justfile](../justfile) runs everything (`just` lists it); each Node task is also a pnpm script.
+
+| Command | What it does |
+|---|---|
+| `just setup` | check Node and pnpm, install, list the optional tools found |
+| `just dev` / `just start` | the dev servers (UI on 5173) / the built UI served on 7331 |
+| `just check` | type check, tests (with the static-analysis limits) and `just unslop`; before every commit |
+| `just test [FILES]` / `just typecheck` | the tests, or some of them / type check every package |
+| `just unslop [FILES]` | flag slop in the docs (rules in `.claude/skills/unslop/SKILL.md`) |
+| `just metrics` | complexity, sizes, dependencies and import cycles ([static-analysis.md](static-analysis.md)) |
+| `just instance NAME OFFSET` | a myllama with its own data folder (`.instances/NAME`) and ports (7331 + OFFSET, 5173 + OFFSET); `just instance-reset NAME` clears it |
+| `just worker [EXTRAS]` | install the Python worker; `ocr ner tts` add OCR, GLiNER and Kokoro |
+| `just extension add/remove NAME` | add or remove an optional extension |
+| `just searxng-up` / `just searxng-down` | local web search in Docker (http://127.0.0.1:8888) |
+| `just open [PORT]` | print and open the sign-in link |
+| `just pdfs [PATHS]` / `just pdf FILE` / `just clean` | a PDF of each Markdown document (pandoc and headless Chrome) / of one / remove them |
+| `just licenses` | the dependencies' licenses |
+| `just versions` / `just release X.Y.Z "message"` | the version tags / tag main, after checking it's clean, pushed and has its RELEASE.md entry |
+
 ## Documents
 
 | Document | What it holds | Changes when |
 |---|---|---|
-| [README](../README.md) | goals, what the app does, setup, commands, reference | a feature or command is added |
+| [README](../README.md) | what myllama is, its goals, first steps, the documents | setup or the goals change |
+| [reference.md](reference.md) | every settings key, file format and environment variable | a setting or file is added |
 | [IDEA.md](IDEA.md) | why myllama exists: the product and the process goals | the goals change |
 | [SDLC.md](SDLC.md) | how it is built (this file) | the process changes |
 | [ARCH.md](ARCH.md) | how it is built technically: stack, apps and packages, structure, configuration, API | the structure changes |

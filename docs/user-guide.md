@@ -7,9 +7,9 @@ projects with their own instructions and documents, web search and deep research
 citations, a searchable library of your own files, a canvas for documents, tools, agents that work in
 a folder, privacy masking for online models, and an honest account of what every answer cost.
 
-This guide describes what the app does and how it works, and why it works that way. For installing
-and the full list of settings, see the [README](../README.md); for the technical design, see
-[DESIGN.md](DESIGN.md).
+This guide describes what the app does and how it works, and why it works that way. For installing,
+see the [README](../README.md); for every setting and file format, the [reference](reference.md); for
+the technical design, [DESIGN.md](DESIGN.md).
 
 ---
 
@@ -742,7 +742,8 @@ app picks the change up at once. A file with a mistake isn't applied: the last g
 use and Settings shows the error.
 
 **API keys** are stored in the macOS Keychain; the files only hold a reference, and keys never reach
-the browser.
+the browser. The [reference](reference.md) lists every key of these files and the environment
+variables.
 
 ---
 
@@ -781,32 +782,49 @@ the browser.
 ## 14. Limits worth knowing
 
 - Only one answer streams at a time; queue or steer the next message while it runs.
+- Chat titles are the first line of the first message.
 - Memory is only what you or the model saved; it doesn't draw on past chats by itself. Search finds
   words, not meaning.
-- Codex answers arrive a message at a time and Vibe answers in one piece, without visible thinking.
-- Agent mode for Codex and Vibe can't ask before each command.
-- The Mistral API and Vibe were built against their documentation and tested with stand-ins, not yet
-  with a live account.
-- Library search has no reranker; project documents can't be indexed for search (pin them, mention
-  them, or put them in the library).
-- Masking catches listed names (with a genitive s) and the names detection finds, which can miss
-  some; it doesn't catch street addresses or birth dates.
-- Conversation mode was tested with recorded speech, not yet with a live microphone and speakers in
-  the same room. Telling you from the speaker relies on loudness and on what was just read; with
-  speakers, speak up, or use headphones. Kokoro doesn't speak German or Dutch (a system voice does).
-- Chat titles are the first line of the first message.
-
-The README's *Known limits* has the complete list.
+- **Providers:** the Anthropic and OpenAI adapters are tested against recorded stream formats and the
+  OpenAI one against Ollama, not yet against the live APIs; the Mistral API and Vibe were built from
+  their documentation and tested with stand-ins. Earlier thinking isn't replayed to Claude: history
+  goes as text. Codex answers arrive a message at a time and Vibe answers in one piece, without
+  visible thinking; agent mode for both can't ask before each command. Codex reads your
+  `~/.codex/config.toml`, including its MCP servers.
+- **Files and images:** long attachments are cut and read by page, not indexed like library files.
+  Models can't listen to sound files. Generating or editing images isn't built (Ollama here refuses
+  image models); speech is the only audio myllama makes.
+- **Voice:** conversation mode was tested with recorded speech, not yet with a live microphone and
+  speakers in one room; with speakers, speak up, or use headphones. Kokoro doesn't speak German or
+  Dutch (a system voice does).
+- **Skills and MCP:** a skill's switch applies everywhere, its scripts never run, and `@skill` isn't
+  built (use `/skill name`). MCP brings tools only: no resources, prompts, sampling or OAuth sign-in
+  (use a token header).
+- **Masking** catches listed names (with a genitive s) and the names detection finds, which can miss
+  some; it doesn't catch street addresses or birth dates, images, or files an agent reads itself.
+  **View context** shows names found in earlier sends, not yet those in the draft.
+- **Deep research** runs on the chat's model, doesn't check every claim by itself (use **Check
+  citations**), and asks clarifying questions only before a run starts.
+- **Agent mode** shows edits per tool call, with no file browser or diff of the whole folder.
+- **Library** search has no reranker and no per-folder scopes in the composer; project documents
+  can't be indexed for search (pin them, mention them, or put them in the library).
+- **Local models:** there's no search of the Ollama library and no pushing to a registry.
+- **Stats:** costs haven't been compared with the providers' dashboards, Claude Code's usage limits
+  aren't shown, and answers from before M6 show their context as one "history" area.
+- **Notebooks** load Pyodide from cdn.jsdelivr.net the first time; the model doesn't see cell
+  outputs, and only the chat's attached files are handed in.
+- **Canvas:** the model can't ask before creating a document, an edit it can't apply is reported
+  rather than retried, and the pop-out window shows saved versions, not the live stream.
+- **Editor and context:** AI commands on a selection (⌘K), pasting images and a YAML mode aren't
+  built; the context drawer can't leave a part out for one turn, and switching models doesn't preview
+  another tokenizer. Unusual amounts like "$5 per month" can be read as math.
 
 ### What's planned
 
-The next steps, in [ROAD.md](ROAD.md) and the README's *Roadmap*: rules you set that
-hold for every message and tool call; a context that pulls documents in when a step needs them
-instead of loading them all, and shows what it pulled; a knowledge graph of the people, companies and
-terms in your files; a research workspace of questions you and the model work through, with project
-templates such as due diligence on a deal room; agents with a file tree, a terminal, sub-agents and
-fixed workflows; image and audio generation; and an endpoint that lets other apps use myllama's
-models.
+The milestones are in [ROAD.md](ROAD.md) §5: research and knowledge next (agent memory, entities and
+relations, ontologies, a research workspace, a deal-room template), then privacy for images and
+addresses, retrieval quality, image generation and polish, and last a security review and a check
+against the live provider APIs.
 
 ---
 
