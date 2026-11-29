@@ -1,19 +1,7 @@
-import {
-  activePath,
-  latestLeaf,
-  nodeSources,
-  siblingsOf,
-  nodeText,
-  type DocumentRef,
-  type DocumentView,
-  type Effort,
-  type MessageNode,
-  type ModelInfo,
-  type ProviderStatus,
-} from "@myllama/core";
+import { activePath, nodeSources, siblingsOf, nodeText, type DocumentRef, type DocumentView, type Effort, type MessageNode, type ModelInfo, type ProviderStatus } from "@myllama/core";
 import { CodeActionsContext } from "@myllama/markdown";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { useCanvas } from "../hooks/useCanvas.ts";
 import { useChatCache } from "../hooks/useChatCache.ts";
@@ -22,6 +10,10 @@ import { useChatStream, type Live } from "../hooks/useChatStream.ts";
 import { useMessageActions } from "../hooks/useMessageActions.ts";
 import { useMessageQueue } from "../hooks/useMessageQueue.ts";
 import { useCompare } from "../hooks/useCompare.ts";
+import { useCompareFlow } from "../hooks/useCompareFlow.ts";
+import { useNodeMarks } from "../hooks/useNodeMarks.ts";
+import { useChatScroll } from "../hooks/useChatScroll.ts";
+import { useContextMeter } from "../hooks/useContextMeter.ts";
 import { useModelChoice } from "../hooks/useModelChoice.ts";
 import { useToolChoices } from "../hooks/useToolChoices.ts";
 import { navigate } from "../router.ts";
@@ -37,9 +29,10 @@ import { CompareGrid } from "./CompareGrid.tsx";
 import { CompareMenu } from "./CompareMenu.tsx";
 import { ContextPanel, ContextRing } from "./ContextMeter.tsx";
 import { Canvas, type SelectionActions } from "./Canvas.tsx";
-import { ToolsMenu } from "./Tools.tsx";
+import { ChatToolsMenu } from "./ChatToolsMenu.tsx";
+import { BranchDivider } from "./BranchDivider.tsx";
 import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx";
-import { IconBranch, IconLayers } from "./icons.tsx";
+import { IconLayers } from "./icons.tsx";
 import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
 import { stopSpeaking } from "../speech.ts";
 import { useConversation } from "../hooks/useConversation.ts";
@@ -74,7 +67,6 @@ export function ChatView({
   searchProvider,
   projectId: newChatProject,
 }: Props) {
-  const qc = useQueryClient();
   const detail = useQuery({
     queryKey: ["conversation", conversationId],
     queryFn: () => api.conversation(conversationId!),
@@ -124,13 +116,6 @@ export function ChatView({
   }, [conversationId]);
   useEffect(() => () => stopSpeaking(), []);
 
-  // ----- context meter (DESIGN.md §6.2)
-  const [meterDraft, setMeterDraft] = useState(draft);
-  useEffect(() => {
-    const t = setTimeout(() => setMeterDraft(draft), 400);
-    return () => clearTimeout(t);
-  }, [draft]);
-  const [contextOpen, setContextOpen] = useState(false);
   const files = useAttachments();
   const [viewing, setViewing] = useState<{ sha: string; name: string } | null>(null);
 
@@ -154,58 +139,22 @@ export function ChatView({
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
-  const [compacting, setCompacting] = useState(false);
-  const contextReq = modelRef
-    ? {
-        conversationId: conversationId ?? undefined,
-        projectId: conversationId ? undefined : (newChatProject ?? null),
-        systemPrompt: conversationId ? undefined : pendingSystem || null,
-        ...(conversationId ? {} : pendingPrivacy),
-        modelRef,
-        draft: meterDraft.startsWith("/") ? "" : meterDraft,
-        attachments: files.ready.length ? files.ready : undefined,
-      }
-    : null;
-  const contextQ = useQuery({
-    queryKey: [
-      "context",
-      conversationId,
-      conversation?.activeLeafId,
-      conversation?.projectId,
-      conversation?.systemPrompt,
-      detail.data?.nodes.length,
-      newChatProject,
-      pendingSystem,
-      pendingPrivacy.pseudonymize,
-      pendingPrivacy.mask,
-      conversation?.pseudonymize,
-      conversation?.mask,
-      modelRef,
-      contextReq?.draft,
-      files.ready.map((f) => f.sha).join(","),
-    ],
-    queryFn: ({ signal }) => api.context(contextReq!, signal),
-    enabled: !!contextReq && !busy && (!conversationId || !!detail.data),
-    placeholderData: keepPreviousData,
-    staleTime: 10_000,
-    retry: false,
+  const meter = useContextMeter({
+    conversationId,
+    conversation,
+    nodeCount: detail.data?.nodes.length,
+    loaded: !!detail.data,
+    newChatProject,
+    pendingSystem,
+    pendingPrivacy,
+    modelRef,
+    draft,
+    attachments: files.ready,
+    busy,
+    upsertNode,
+    setActionError,
   });
-
-  const compactNow = async (focus?: string) => {
-    if (!conversationId) return;
-    setCompacting(true);
-    setActionError(null);
-    try {
-      const { node } = await api.compact(conversationId, { focus: focus?.trim() || undefined });
-      upsertNode(conversationId, node);
-      setContextOpen(false);
-      void qc.invalidateQueries({ queryKey: ["context"] });
-    } catch (err) {
-      setActionError(`Couldn't compact: ${(err as Error).message}`);
-    } finally {
-      setCompacting(false);
-    }
-  };
+  const marks = useNodeMarks({ conversationId, projectId: conversation?.projectId ?? newChatProject ?? null, patchDetail, setActionError });
 
   /** /compact [focus] and /system [text] run here instead of being sent */
   const command = (text: string): boolean => {
@@ -214,11 +163,11 @@ export function ChatView({
     setDraft("");
     if (m[1] === "remember") {
       if (!m[2]?.trim()) navigate("/settings/memory");
-      else void rememberNow(m[2].trim());
+      else void marks.remember(m[2].trim());
     } else if (m[1] === "canvas") void newDocument({ title: m[2]?.trim() || "Untitled", type: "markdown", content: "" });
     else if (m[1] === "compact") {
       if (!conversationId) setActionError("Nothing to compact in a new chat.");
-      else void compactNow(m[2]);
+      else void meter.compactNow(m[2]);
     } else if (m[2]?.trim()) void saveSystemPrompt(m[2]).catch((err: Error) => setActionError(err.message));
     else setSystemOpen(true);
     return true;
@@ -233,7 +182,7 @@ export function ChatView({
       return;
     }
     if (override === undefined && command(text)) return;
-    pendingCompare.current = compareWith.length ? compareWith : null;
+    compare.arm();
     if (override === undefined) {
       setDraft("");
       files.clear();
@@ -278,42 +227,7 @@ export function ChatView({
   } });
 
   // ----- side-by-side comparison: the composer's model answers, the others answer the same message
-  const compareReason = tc.researchOn ? "Deep research answers with one model; turn Research off to compare." : agent ? "Agent mode works with one model; turn it off to compare." : null;
-  const compareWith = compareReason ? [] : cmp.models.filter((r) => r !== modelRef && chatModels.some((m) => m.ref === r));
-  /** user messages whose answers show side by side */
-  const [comparing, setComparing] = useState<Set<string>>(new Set());
-  const toggleComparing = (userNodeId: string) =>
-    setComparing((s) => {
-      const next = new Set(s);
-      if (next.has(userNodeId)) next.delete(userNodeId);
-      else next.add(userNodeId);
-      return next;
-    });
-  const pendingCompare = useRef<string[] | null>(null);
-  const chosenRef = useRef(false);
-  useEffect(() => {
-    const first = liveHere?.nodeId;
-    const models = pendingCompare.current;
-    if (!first || !models || !conversationId) return;
-    const userNodeId = detail.data?.nodes.find((n) => n.id === first)?.parentId;
-    if (!userNodeId) return;
-    pendingCompare.current = null;
-    chosenRef.current = false;
-    setComparing((s) => new Set(s).add(userNodeId));
-    const conv = conversationId;
-    void cmp
-      .start(
-        conv,
-        first,
-        models.map((m) => ({ conversationId: conv, modelRef: m, effort: effortFor(m), webSearch: tc.webSearchFor(m), tools: tc.toolsFor(m) })),
-      )
-      .then(() => {
-        // the chat continues from the composer model's answer unless you picked another
-        if (chosenRef.current) return;
-        patchDetail(conv, (d) => ({ ...d, conversation: { ...d.conversation, activeLeafId: first } }));
-        void api.patchConversation(conv, { activeLeafId: first }).catch(() => undefined);
-      });
-  }, [liveHere?.nodeId, detail.data, conversationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const compare = useCompareFlow({ cmp, tc, conversationId, nodes, liveHere, modelRef, chatModels, agentOn: !!agent, effortFor: (m) => effortFor(m), patchDetail });
   const anyBusy = busy || cmp.busy;
 
   const quote = (t: string) => t.split("\n").map((l) => `> ${l}`).join("\n");
@@ -339,96 +253,15 @@ export function ChatView({
     setActionError,
   });
 
-  // ----- scrolling: stick to bottom while streaming unless the user scrolled up -----
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const stickRef = useRef(true);
-  const onScroll = () => {
-    const el = scrollRef.current;
-    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-  };
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (el && stickRef.current && live) el.scrollTop = el.scrollHeight;
-  });
-  useEffect(() => {
-    stickRef.current = true;
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [conversationId, detail.isSuccess]);
+  const { scrollRef, onScroll, highlightId } = useChatScroll({ conversationId, detail: detail.data, loaded: detail.isSuccess, path, streaming: !!live, patchDetail, setActionError });
 
-  // a link to one answer (?node=…, from the Starred page): show its branch, scroll to it, highlight it
-  const [highlightId, setHighlightId] = useState<string | null>(null);
-  useEffect(() => {
-    const target = new URLSearchParams(location.search).get("node");
-    const nodes = detail.data?.nodes;
-    if (!target || !conversationId || !nodes?.some((n) => n.id === target)) return;
-    if (!path.some((n) => n.id === target)) {
-      const leaf = latestLeaf(nodes, target);
-      patchDetail(conversationId, (d) => ({ ...d, conversation: { ...d.conversation, activeLeafId: leaf } }));
-      void api.patchConversation(conversationId, { activeLeafId: leaf }).catch((err: Error) => setActionError(`Couldn't switch version: ${err.message}`));
-      return; // runs again with the new path
-    }
-    history.replaceState(null, "", `/c/${conversationId}`);
-    stickRef.current = false;
-    requestAnimationFrame(() => document.getElementById(`node-${target}`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
-    setHighlightId(target);
-    const t = setTimeout(() => setHighlightId(null), 2500);
-    return () => clearTimeout(t);
-  }, [conversationId, detail.data, path]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // /remember: one line into memory (a project chat's goes to the project's memory)
-  const [info, setInfo] = useState<string | null>(null);
-  useEffect(() => {
-    if (!info) return;
-    const t = setTimeout(() => setInfo(null), 4000);
-    return () => clearTimeout(t);
-  }, [info]);
-  const rememberNow = async (text: string) => {
-    const pid = conversation?.projectId ?? newChatProject ?? null;
-    try {
-      const r = await api.remember(text, pid);
-      if (!r.enabled) setActionError("Saved, but memory is turned off (Settings → Memory), so chats don't get it.");
-      else setInfo(r.added ? `Remembered${pid ? " for this project" : ""}: ${text}` : `Already remembered: ${text}`);
-      void qc.invalidateQueries({ queryKey: ["context"] });
-    } catch (err) {
-      setActionError(`Couldn't remember that: ${(err as Error).message}`);
-    }
-  };
-
-  const toggleStar = async (n: MessageNode) => {
-    if (!conversationId) return;
-    try {
-      const node = await api.starNode(n.id, !n.starredAt);
-      patchDetail(conversationId, (d) => ({ ...d, nodes: d.nodes.map((x) => (x.id === n.id ? { ...x, starredAt: node.starredAt } : x)) }));
-      void qc.invalidateQueries({ queryKey: ["starred"] });
-    } catch (err) {
-      setActionError(`Couldn't star: ${(err as Error).message}`);
-    }
-  };
-
-  const toggleKeep = async (n: MessageNode) => {
-    if (!conversationId) return;
-    try {
-      const node = await api.keepNode(n.id, !n.kept);
-      patchDetail(conversationId, (d) => ({ ...d, nodes: d.nodes.map((x) => (x.id === n.id ? { ...x, kept: node.kept } : x)) }));
-    } catch (err) {
-      setActionError(`Couldn't keep it: ${(err as Error).message}`);
-    }
-  };
-
-  /** The answer for a node, live while it streams (the main stream, or a compared model's). */
-  const liveFor = (n: MessageNode): Live | null => {
-    if (liveHere?.nodeId === n.id) return liveHere;
-    const c = cmp.live[n.id];
-    return c && conversationId ? { conversationId, nodeId: n.id, ...c } : null;
-  };
   const answerView = (n: MessageNode, l: Live | null, inGrid = false) => (
     <AssistantMessage
                 key={n.id}
                 anchorId={`node-${n.id}`}
                 highlight={highlightId === n.id}
                 starred={!!n.starredAt}
-                onStar={conversationId && !l ? () => void toggleStar(n) : undefined}
+                onStar={conversationId && !l ? () => void marks.toggleStar(n) : undefined}
                 research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
                 researchActions={{
                   live: !!l,
@@ -449,7 +282,7 @@ export function ChatView({
                 stopReason={l ? l.stopReason : n.stopReason}
                 error={l ? l.error : n.error}
                 siblings={inGrid ? undefined : siblingNav(n)}
-                onCompare={!inGrid && n.parentId && (siblingNav(n)?.total ?? 0) > 1 ? () => toggleComparing(n.parentId!) : undefined}
+                onCompare={!inGrid && n.parentId && (siblingNav(n)?.total ?? 0) > 1 ? () => compare.toggle(n.parentId!) : undefined}
                 models={chatModels}
                 onRetry={(ref) => retry(n, ref)}
                 onBranch={() => void branch(n)}
@@ -482,7 +315,7 @@ export function ChatView({
 
   const notice = (
     <>
-      <ChatNotice ollamaError={ollamaError} context={contextQ.data} actionError={actionError} info={info} />
+      <ChatNotice ollamaError={ollamaError} context={meter.view} actionError={actionError} info={marks.info} />
       <FoundNamesNotice conversationId={conversationId} />
     </>
   );
@@ -536,7 +369,7 @@ export function ChatView({
       searchProvider={searchProvider}
       research={tc.researchOn}
       onResearchChange={tc.chooseResearch}
-      compare={<CompareMenu models={chatModels} current={modelRef} value={cmp.models} onChange={cmp.setModels} disabledReason={compareReason} />}
+      compare={<CompareMenu models={chatModels} current={modelRef} value={cmp.models} onChange={cmp.setModels} disabledReason={compare.reason} />}
       unavailable={unavailable}
       autoFocusKey={`${conversationId ?? newChatProject ?? "new"}-${composerFocus}`}
       notice={notice}
@@ -552,34 +385,13 @@ export function ChatView({
       skills={skillsQ.data?.filter((s) => s.enabled)}
       workflows={workflowsQ.data?.filter((w) => !w.error)}
       tools={
-        <ToolsMenu
-          web={{
-            on: tc.webSearchOn,
-            onChange: tc.chooseWebSearch,
-            how: tc.effectiveHow(modelRef),
-            onHow: tc.chooseWebHow,
-            modes: tc.webModesFor(modelRef),
-            nativeLabel: tc.abilities(modelRef).nativeLabel,
-            provider: searchProvider,
-          }}
-          library={{ on: cs.libraryOn, onChange: (v) => void cs.saveLibrary(v), ready: tc.libraryReady, byTool: tc.abilities(modelRef).tools }}
-          documents={conversationId ? { mode: cs.retrieval, own: cs.retrievalOwn, onChange: (m) => void cs.saveRetrieval(m), byTool: tc.abilities(modelRef).tools } : undefined}
-          calculator={{
-            on: tc.selectedTools.includes("calculator"),
-            onChange: (v) => tc.setSelectedTools([...tc.selectedTools.filter((t) => t !== "calculator"), ...(v ? ["calculator"] : [])]),
-            available: tc.abilities(modelRef).tools,
-          }}
-          mcp={{
-            on: tc.selectedTools.flatMap((t) => (t.startsWith("mcp:") ? [t.slice(4)] : [])),
-            onChange: (names) => tc.setSelectedTools([...tc.selectedTools.filter((t) => !t.startsWith("mcp:")), ...names.map((n) => `mcp:${n}`)]),
-            available: tc.abilities(modelRef).tools,
-          }}
-          apis={{
-            on: tc.selectedTools.flatMap((t) => (t.startsWith("api:") ? [t.slice(4)] : [])),
-            onChange: (names) => tc.setSelectedTools([...tc.selectedTools.filter((t) => !t.startsWith("api:")), ...names.map((n) => `api:${n}`)]),
-            available: tc.abilities(modelRef).tools,
-          }}
-          attachments={tc.abilities(modelRef).tools && (files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment")))}
+        <ChatToolsMenu
+          tc={tc}
+          cs={cs}
+          modelRef={modelRef}
+          conversationId={conversationId}
+          searchProvider={searchProvider}
+          hasAttachments={files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment"))}
         />
       }
       attachments={
@@ -591,15 +403,15 @@ export function ChatView({
           </div>
         ) : null
       }
-      meter={<ContextRing view={contextQ.data} open={contextOpen} onClick={() => setContextOpen((o) => !o)} />}
+      meter={<ContextRing view={meter.view} open={meter.open} onClick={() => meter.setOpen((o) => !o)} />}
       overlay={
-        contextOpen && contextQ.data ? (
+        meter.open && meter.view ? (
           <ContextPanel
-            view={contextQ.data}
-            onClose={() => setContextOpen(false)}
-            onCompact={conversationId ? (focus) => void compactNow(focus) : null}
-            compacting={compacting}
-            loadMessages={async () => (contextReq ? (await api.context({ ...contextReq, includeMessages: true })).messages : [])}
+            view={meter.view}
+            onClose={() => meter.setOpen(false)}
+            onCompact={conversationId ? (focus) => void meter.compactNow(focus) : null}
+            compacting={meter.compacting}
+            loadMessages={async () => (meter.request ? (await api.context({ ...meter.request, includeMessages: true })).messages : [])}
             stats={convStats.data}
           />
         ) : null
@@ -706,31 +518,7 @@ export function ChatView({
         {conversationId && <HighlightLayer conversationId={conversationId} container={scrollRef} />}
         <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
           {path.map((n) => {
-            const divider =
-              origin && n.id === origin.nodeId ? (
-                <div className="flex items-center gap-3 text-xs text-neutral-500" key={`${n.id}-divider`}>
-                  <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-                  <IconBranch size={13} />
-                  {origin.title ? (
-                    <span>
-                      Branched from{" "}
-                      <a
-                        href={`/c/${origin.conversationId}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          navigate(`/c/${origin.conversationId}`);
-                        }}
-                        className="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200"
-                      >
-                        {origin.title}
-                      </a>
-                    </span>
-                  ) : (
-                    <span>Branched from a deleted chat</span>
-                  )}
-                  <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-                </div>
-              ) : null;
+            const divider = origin && n.id === origin.nodeId ? <BranchDivider key={`${n.id}-divider`} origin={origin} /> : null;
 
             const compacted = summariesAfter.get(n.id)?.map((s) => <CompactionDivider key={s.id} node={s} />) ?? null;
             if (n.role === "user") {
@@ -745,7 +533,7 @@ export function ChatView({
                   attachments={n.content.flatMap((p) => (p.type === "attachment" ? [p.file] : []))}
                   onOpenAttachment={(a) => setViewing({ sha: a.sha, name: a.name })}
                   kept={n.kept}
-                  onKeep={conversationId ? () => void toggleKeep(n) : undefined}
+                  onKeep={conversationId ? () => void marks.toggleKeep(n) : undefined}
                 />,
                 divider,
                 compacted,
@@ -753,7 +541,7 @@ export function ChatView({
             }
             if (n.role !== "assistant") return null;
             const l = liveHere?.nodeId === n.id ? liveHere : null;
-            const versions = n.parentId && comparing.has(n.parentId) ? siblingsOf(detail.data?.nodes ?? [], n) : [];
+            const versions = n.parentId && compare.comparing.has(n.parentId) ? siblingsOf(detail.data?.nodes ?? [], n) : [];
             if (versions.length > 1) {
               return [
                 <CompareGrid
@@ -763,12 +551,12 @@ export function ChatView({
                   models={chatModels}
                   wide={!canvasPane}
                   busy={busy}
-                  render={(v) => answerView(v, liveFor(v), true)}
+                  render={(v) => answerView(v, compare.liveFor(v), true)}
                   onChoose={(v) => {
-                    chosenRef.current = true;
+                    compare.choose();
                     switchTo(v);
                   }}
-                  onClose={() => toggleComparing(n.parentId!)}
+                  onClose={() => compare.toggle(n.parentId!)}
                 />,
                 divider,
                 compacted,
