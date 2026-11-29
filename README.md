@@ -2,7 +2,7 @@
 
 A local chat app for Ollama, your Claude, Codex and Mistral subscriptions (through Claude Code, the
 Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-compatible servers. Everything runs on this machine; state lives in
-`~/.myllama/`. The [User Guide](docs/USER_GUIDE.md) describes what it does and how it works;
+`~/.myllama/`. The [User Guide](docs/user-guide.md) describes what it does and how it works;
 [DESIGN.md](docs/DESIGN.md) has the full design, and [RELEASE.md](docs/RELEASE.md) the release notes.
 
 ## Goals
@@ -82,7 +82,21 @@ or build once and serve everything from the server:
 pnpm start      # http://127.0.0.1:7331
 ```
 
-Other commands: `pnpm test` (unit tests), `pnpm typecheck`.
+Other commands: `pnpm test` (unit tests), `pnpm typecheck`, `pnpm metrics` (code metrics,
+[docs/code-metrics.md](docs/code-metrics.md)).
+
+The `justfile` ([just](https://just.systems), `brew install just`) adds the tasks around the code;
+`just` lists them:
+
+- `just check`: type check and tests (including the code-metrics limits), before a commit.
+- `just instance test 30`: a separate myllama with its own data folder (`.instances/test`) and ports
+  (server 7361, UI 5203), so testing never touches `~/.myllama`. `just instance-reset test` clears it.
+- `just worker ner tts`: install the Python worker with GLiNER and Kokoro (`just worker` for OCR only).
+- `just searxng-up` / `just searxng-down`: local web search in Docker.
+- `just pdfs docs`: a PDF next to each Markdown document (`docs/user-guide.md.pdf`…), with pandoc and
+  headless Chrome; `just pdf FILE` for one, `just clean` to remove them. Needs `brew install pandoc`.
+- `just release 0.4.6 "M25: images"`: tag main and push the tag, after checking that main is clean,
+  pushed, and has a `## v0.4.6` entry in [docs/RELEASE.md](docs/RELEASE.md); `just versions` lists the tags.
 
 ## Data and config
 

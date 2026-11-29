@@ -1,0 +1,207 @@
+/* style.css: print stylesheet for the Markdown documents (README, AGENTS, docs/).
+ *
+ * Used by `just pdf` and `just pdfs`: pandoc --standalone --embed-resources --mathml
+ * --css utils/pdf/style.css, then headless Chrome prints the page to an A4 PDF.
+ * Adapted from the OrgFab repo's tools/dev/pdf-style.css.
+ *
+ * Type: Charter/Georgia serif for body text, system sans for headings and tables,
+ * Menlo for code. Body 10.5pt on screen, 10pt in print; code blocks stay at 8pt so
+ * wide listings fit an A4 text block.
+ */
+
+:root {
+  --ink:    #1c1e21;
+  --muted:  #5a6270;
+  --accent: #3b4bd8;
+  --rule:   #d8dce2;
+  --panel:  #f4f6f8;
+  --mono:  "Menlo", "DejaVu Sans Mono", "Consolas", monospace;
+  --sans:  -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --serif: "Charter", "Bitstream Charter", Georgia, Cambria, serif;
+}
+
+html { font-size: 10.5pt; }
+
+body {
+  font-family: var(--serif);
+  color: var(--ink);
+  background: #fff;
+  line-height: 1.5;
+  max-width: 44em;
+  margin: 0 auto;
+  padding: 2.5em 1.5em;
+}
+
+/* ---- headings: sans, tight, kept with their content ---- */
+
+h1, h2, h3, h4 {
+  font-family: var(--sans);
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  break-after: avoid-page;
+}
+
+h1 {
+  font-size: 1.9rem;
+  margin: 0 0 0.9em;
+  padding-bottom: 0.35em;
+  border-bottom: 3px solid var(--accent);
+}
+
+h2 {
+  font-size: 1.4rem;
+  margin: 2.1em 0 0.6em;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid var(--rule);
+}
+
+h3 { font-size: 1.12rem; margin: 1.7em 0 0.5em; }
+h4 { font-size: 1rem;    margin: 1.4em 0 0.4em; }
+
+/* ---- body copy ---- */
+
+p  { margin: 0.65em 0; orphans: 3; widows: 3; }
+ul, ol { margin: 0.6em 0; padding-left: 1.5em; }
+li { margin: 0.28em 0; }
+li > p { margin: 0.3em 0; }
+
+strong { font-weight: 650; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+hr { border: 0; border-top: 1px solid var(--rule); margin: 2.2em 0; }
+
+/* task lists (TODO.md): pandoc renders [ ] and [x] as disabled checkboxes */
+ul.task-list { list-style: none; padding-left: 1.2em; }
+ul.task-list li input[type="checkbox"] { margin: 0 0.45em 0 -1.2em; vertical-align: -0.1em; }
+
+/* ---- blockquotes: notes and generated-file headers ---- */
+
+blockquote {
+  margin: 1.1em 0;
+  padding: 0.65em 1.1em;
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  font-size: 0.95em;
+  break-inside: avoid;
+}
+blockquote p { margin: 0.35em 0; }
+
+/* ---- code ---- */
+
+code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  background: var(--panel);
+  border-radius: 3px;
+  padding: 0.08em 0.3em;
+}
+
+pre {
+  font-family: var(--mono);
+  font-size: 8pt;
+  line-height: 1.2;
+  white-space: pre;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.9em 1.1em;
+  margin: 1.1em 0;
+  overflow-x: auto;
+  break-inside: avoid;
+}
+
+pre code {
+  font-size: inherit;
+  background: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+/* ---- Mermaid diagrams (utils/pdf/mermaid.html turns them into SVG) ---- */
+
+pre.mermaid {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: center;
+  white-space: normal;
+}
+pre.mermaid svg { max-width: 100%; height: auto; }
+
+/* ---- LaTeX insets: ```latex blocks typeset by utils/pdf/latex.lua into SVG ---- */
+
+.latex-inset { margin: 0.9em 0; text-align: center; break-inside: avoid; }
+.latex-inset svg { max-width: 100%; height: auto; }
+
+/* ---- math: pandoc --mathml; display formulas centred, kept whole ---- */
+
+math { font-family: "STIX Two Math", "Latin Modern Math", "Cambria Math", math; }
+
+math[display="block"] {
+  margin: 0.9em 0;
+  overflow-x: auto;
+  break-inside: avoid;
+}
+
+/* ---- images: never wider than the text column ---- */
+/* Screenshots (docs/flipbook/) are wide and some are whole pages, so they're
+   scaled to the column and, in print, to the page height, and kept whole. */
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.2em auto;
+  border: 1px solid var(--rule);
+  page-break-inside: avoid;
+}
+
+/* ---- tables: sans, quiet rules, subtle zebra ---- */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.1em 0;
+  font-family: var(--sans);
+  font-size: 0.87rem;
+  line-height: 1.35;
+}
+
+th {
+  text-align: left;
+  font-weight: 650;
+  padding: 0.45em 0.6em 0.3em;
+  border-bottom: 2px solid var(--ink);
+}
+
+td {
+  padding: 0.38em 0.6em;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+tbody tr:nth-child(even) td { background: #fafbfc; }
+tr { break-inside: avoid; }
+
+/* ---- print ---- */
+
+@media print {
+  @page { size: A4; margin: 2cm; }
+
+  html { font-size: 10pt; }
+
+  body {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  img { max-height: 19cm; width: auto; }  /* leaves room for the heading and a caption on the same page */
+  a { color: inherit; }            /* links read as plain text on paper */
+  tbody tr:nth-child(even) td { background: #f5f6f8; }  /* survives print rasterizing */
+  pre, blockquote { break-inside: avoid; }
+  p:has(+ blockquote) { break-after: avoid; }  /* a label ("Coach:") stays with its quote */
+}
