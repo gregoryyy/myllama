@@ -4,7 +4,7 @@ import { latestLeaf, siblingsOf, type Effort, type MessageNode } from "@myllama/
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type StreamRequest } from "../api.ts";
-import type { SiblingNav } from "../components/Message.tsx";
+import type { SiblingNav } from "../components/chat/Message.tsx";
 import { navigate } from "../router.ts";
 import { useChatCache } from "./useChatCache.ts";
 import type { useToolChoices } from "./useToolChoices.ts";

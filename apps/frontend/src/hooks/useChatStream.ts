@@ -4,8 +4,8 @@ import type { ConversationDetail, ResearchState, StopReason, ToolCallRecord, Usa
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { api, streamChat, type StreamRequest } from "../api.ts";
-import type { LiveDoc } from "../components/Canvas.tsx";
-import type { SourcesPart } from "../components/Message.tsx";
+import type { LiveDoc } from "../components/canvas/Canvas.tsx";
+import type { SourcesPart } from "../components/chat/Message.tsx";
 import { navigate } from "../router.ts";
 import { useChatCache } from "./useChatCache.ts";
 

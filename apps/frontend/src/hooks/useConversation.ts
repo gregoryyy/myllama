@@ -5,8 +5,8 @@
 // reading. What the microphone hears of the speaker itself is recognised and ignored.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
-import { listen, type DetectorEvent, type Listener } from "../listen.ts";
-import { isEcho, readAloudSettings, startReading, stopSpeaking, type Reader } from "../speech.ts";
+import { listen, type DetectorEvent, type Listener } from "../voice/listen.ts";
+import { isEcho, readAloudSettings, startReading, stopSpeaking, type Reader } from "../voice/speech.ts";
 import type { Live } from "./useChatStream.ts";
 
 export type TalkState = "off" | "starting" | "listening" | "hearing" | "transcribing" | "thinking" | "speaking";

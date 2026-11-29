@@ -5,7 +5,7 @@ import { NATIVE_SEARCH_LABEL, type ModelInfo, type WebSearchMode } from "@myllam
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api.ts";
-import { useToolSelection, type WebHow } from "../components/Tools.tsx";
+import { useToolSelection, type WebHow } from "../components/chat/Tools.tsx";
 import { storage } from "../util.ts";
 
 const WEB_KEY = "myllama.web";

@@ -4,7 +4,7 @@ import { nodeText, type Conversation, type DocType, type MessageNode } from "@my
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.ts";
-import type { CanvasLayout, LiveDoc } from "../components/Canvas.tsx";
+import type { CanvasLayout, LiveDoc } from "../components/canvas/Canvas.tsx";
 import { useChatCache } from "./useChatCache.ts";
 
 export function useCanvas(o: { conversationId: string | null; conversation: Conversation | undefined; setActionError: (msg: string | null) => void }) {
