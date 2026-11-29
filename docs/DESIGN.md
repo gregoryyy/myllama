@@ -11,7 +11,7 @@ Built since: M13 (name detection for masking), M18 (rules and API tools), M20 (t
 §10.2), M21 (the context engine), M22 (agents: workspace, sub-agents, workflows, goals,
 guardrails), M23 (highlights, notes and tags) and M24 (conversation mode). Planned: M14–M17, M19
 (§10.1) and M25–M27 (§10.3). The sections describe the design; *As built* notes record where the implementation chose differently or
-went further. For users: the [User Guide](USER_GUIDE.md) describes what the app does and how it works; the
+went further. For users: the [User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.
 
 ---
@@ -132,7 +132,7 @@ myllama/
     py-worker/           # FastAPI extraction service (uv project)
     searxng/             # optional local SearXNG (Docker)
   config.example/        # sample ~/.myllama files
-  docs/                  # DESIGN.md (this file), USER_GUIDE.md, images/
+  docs/                  # DESIGN.md (this file), RELEASE.md, user-guide.md, images/
   README.md
 ```
 
@@ -1720,6 +1720,9 @@ and write the report into the canvas. Masking (M13) applies throughout when onli
 ---
 
 ## 11. Open questions
+
+These are kept, with their answers, assumptions and comments, in [GAPS.md](GAPS.md) (G1–G16 below,
+plus later architecture and process questions). The list here is a summary.
 
 1. **Web app vs desktop shell** — still a localhost web app; documents pop out into browser windows.
    Open: wrap in Tauri for a dock icon and a global shortcut?

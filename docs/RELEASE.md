@@ -1,0 +1,612 @@
+# Myllama: Release Notes
+
+One entry per tagged version, newest first. Each lists what's new, where the build departed from the
+plan in [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
+v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M23.
+
+Releases ending in `.0` start a line of work and carry a longer overview of it: what the line is
+for, how it was built, where it departed from the plan and what it taught. Patch releases list
+their own changes.
+
+---
+
+## v0.4.5 — Codebase: complexity hotspots split up
+
+Timestamp 20261129 13:12
+
+**New**
+- No change in behaviour. The ten most complex functions are split into small steps, so they're easier
+  to test and change:
+  - The provider adapters (Claude Code, Anthropic, OpenAI, Codex, Vibe, Ollama, Mistral): request
+    building in helpers, stream handling in a state class with one handler per event.
+  - The chat's model rounds move from `ReplyTurn.rounds` into a `RoundLoop` class (`chat/roundLoop.ts`).
+  - The research job runner: its dependencies in one method, the report in a `ReportRun` class.
+  - The chat view: comparison, marks, scrolling and the context meter in hooks; the Tools menu and the
+    branch divider in components (810 → 598 lines).
+- Shared pieces replace copies: `StreamClock` (timing and speed for every adapter) and `ToolCallParts`
+  (tool calls streamed in pieces, for OpenAI-compatible servers and Mistral).
+
+**Deviations from the plan**
+- The analysis also proposed splitting the server into packages and breaking three import cycles; that
+  comes next, on its own branch, so file moves don't collide with these edits.
+
+**Insights**
+- Measured with a parser over all 4,579 functions: functions above complexity 50 went from 4 to 0
+  (Claude Code's `run` 111 → 21, `rounds` 94 → 22, Anthropic's `chat` 78 → 18, `ChatView` 59 → 44).
+- Complexity sat in a few places, not everywhere: the median function has complexity 1, and the
+  hotspots were the stream handlers that grew one feature at a time.
+- The work ran on a branch in its own worktree while another agent built M24 on main; the two parts
+  it was editing (`reply.ts`, `ChatView`) waited until its work was committed, then the branch was
+  rebased and merged without conflicts.
+- Recorded-stream tests covered the adapters well enough to refactor them safely; the chat view had
+  no tests, so it was checked live in the browser (star, Keep, context panel, Tools menu, comparing).
+
+---
+
+## v0.4.4 — Conversation mode (M24)
+
+Timestamp 20261129 13:05
+
+**New**
+- **Talk**, next to the microphone: a hands-free spoken conversation. Speech detection in the browser
+  (with an adaptive noise floor, stricter while an answer is being read) sends each turn to
+  whisper.cpp, which now uses Silero VAD when its model is present.
+- Answers are read a sentence at a time while they stream, with system voices or Kokoro (a local
+  neural voice in the Python worker's `tts` extra).
+- Talking over a running answer steers it; reading pauses until the model takes it.
+- Spoken turns tell the model it is being heard, so it answers in plain spoken sentences and
+  writes no documents.
+
+**Deviations from the plan**
+- Kokoro was planned as a later step; it shipped with conversation mode as an optional extra.
+
+**Insights**
+- Recorded WAV uploads clashed with ffmpeg's output file name; fixed along the way.
+
+---
+
+## v0.4.3 — Highlights, notes and tags (M23)
+
+Timestamp 20261129 11:45
+
+**New**
+- Select text in any message to highlight it in one of five colours, with a note and tags; click a
+  highlight to edit or remove it.
+- Chats get tags and a colour (header menu, a dot in the sidebar).
+- A Notes page lists highlights by tag, with export; a chat exports as Markdown with its highlights.
+- Search across chats also finds notes and chat tags.
+
+**Deviations from the plan**
+- Highlights are stored as the quoted text plus which occurrence of it, not as positions in the page,
+  and painted with the browser's CSS Custom Highlight API. They survive re-rendering and theme
+  changes, and React's DOM is left alone.
+
+**Insights**
+- Anchoring on text rather than layout was the decision that made highlights robust; everything
+  else followed from it.
+
+---
+
+## v0.4.2 — Agent workspace and orchestration (M22)
+
+Timestamp 20261128 23:35
+
+**New**
+- Agent mode for any model that calls tools, not only Claude Code, Codex and Vibe: list, read and
+  search files freely; write, edit and run commands after asking; up to 40 rounds.
+- Guardrails in config.yaml: allowed folders, command deny and allow lists (sudo, `rm -rf /` and
+  piping into `sh` blocked by default), host lists, and a budget per answer (tokens, minutes, dollars).
+  They apply to myllama's tools and, through a hook, to Claude Code's own.
+- `delegate_each`: the same task once per item (files, documents), each in its own context, three
+  at a time.
+- Workflows: YAML files of steps (a tool call or a prompt), run with `/workflow name key=value`, each
+  step a row and the run recorded with the answer.
+- The workspace pane: the folder's files, the agent's commands with their output, and a box for your
+  own commands. `/goal` makes the model work until a goal is met or its budget runs out.
+
+**Deviations from the plan**
+- Workflows are plain YAML with templated steps, not a visual editor; the "draw it" part of the plan
+  is left for later.
+- Sub-agents run on the chat's model and masking; there is no separate cheaper worker model yet.
+
+**Insights**
+- Tested live: a guardrail stopped Claude reading `~/Documents`; sub-agents summarized 50 files in
+  218 s and found the highest fee; a workflow produced the same trace twice; a goal wrote a correct
+  sorted summary file.
+- Symlinked roots broke paths for new files in new folders; path checks now resolve through links
+  and the nearest existing parent.
+
+---
+
+## v0.4.1 — Context engine (M21), with rules and API tools (M18)
+
+Timestamp 20261128 19:01
+
+**New**
+- **Rules** (M18) in `rules.yaml` (global, per project, per skill) fire before a send, around every
+  tool call and after an answer. They can block, ask, rewrite, add a note or run a command, and every
+  firing shows in the answer. Settings → Rules lists rules, problems and recent firings.
+- **Tools from APIs** (M18): an OpenAPI 3 spec becomes one tool per chosen operation, with its key in
+  the Keychain; reading calls run, others ask.
+- **Kept rules and messages:** `rule:` lines and messages marked Keep are carried word for word
+  through every later summary.
+- **Summary preferences per project:** what to keep, how long, which model.
+- **Documents by handle:** in lazy or hybrid mode the model gets a list of documents and reads
+  outlines, sections or pages as it needs them, within a reading budget (20,000 tokens by default).
+- **Scratch store** per chat for fetched pages and notes; a **retrieval trace** under each answer;
+  **sub-chats** (`delegate`) with their own context.
+- A Context section in project settings.
+
+**Deviations from the plan**
+- M18 came before M21, as planned after M20, and shipped in the same version rather than its own.
+- Rules live in `rules.yaml`, not `hooks.yaml`, and a skill's rules in a file in its folder rather
+  than its front matter.
+- The trace is a list per answer, not yet the graph view the plan describes.
+
+**Insights**
+- A 504-file deal room was answered from 4 searches within the 20k budget, with all six
+  change-of-control clauses right: fetching on demand beat pinning by a wide margin.
+- A rule survived three compactions word for word; this was the most common silent failure before.
+- A local model could hand reading to a sub-chat, so context isolation isn't only for large models.
+
+---
+
+## v0.4.0 — Modular core (M20)
+
+Timestamp 20261128 18:27
+
+### The v0.4 line: from features to a platform
+
+v0.4 turns myllama from a growing list of features into a structure later work plugs into, and
+then uses that structure for the three biggest pieces since the first release: rules (M18), a
+context engine (M21) and agents (M22), plus annotations (M23).
+
+**Why now.** By v0.3, `index.ts` wired 20-odd features by hand, and every idea on the roadmap
+(context policies, guardrails, sub-agents, deal-room templates) needed to step into the same three
+places: before a request is sent, around tool calls, and when the context is put together. Without
+a common way in, each would have been wired by hand again.
+
+**The decision.** Three options were weighed: separate services, a code-plugin system, and a
+modular monolith. Separate services would add network hops and split state over one SQLite file
+for a single user on one machine. A plugin system would need a stable API and isolation for
+third-party code. The modular monolith keeps one process and one database, gives each feature a
+contract (routes, tools, hooks, services, config, migrations), and leaves outside extensions to
+open interfaces: MCP, OpenAPI tools (M18) and skills.
+
+**What the line delivers**
+- v0.4.0: the kernel, 17 features, the hook bus, Services in Settings.
+- v0.4.1: rules on every chat turn and tools from OpenAPI specs (M18); the context engine (M21):
+  kept rules, summary preferences, documents by handle, a reading budget, a scratch store, the
+  retrieval trace and sub-chats.
+- v0.4.2: agent mode for any tool-calling model, guardrails, sub-agents over many items, workflows,
+  the workspace pane and goals (M22).
+- v0.4.3: highlights, notes and tags (M23).
+
+**Departures from the plan, across the line**
+- M18 was moved ahead of M21 so its hooks could be the bus everything else used.
+- The planned frontend slots for features are only partly done; most UI still lives in shared
+  components.
+- Visual pieces of the plan (a graph view of the retrieval trace, a workflow editor) were replaced
+  by lists and YAML first.
+
+**What the line taught**
+- Structure paid off at once: rules, guardrails, masking and memory all landed on the same hooks,
+  and M21 and M22 shared the sub-chat machinery instead of building it twice.
+- Fetching on demand beats pinning for large collections: the 504-file deal room was answered from
+  4 searches inside a 20k-token budget, with all six change-of-control clauses right.
+- Rules that survive summaries fix the most common silent failure of long chats.
+- Live tests with real folders (symlinked roots, `~/Documents`) found path bugs that unit tests
+  with temporary folders did not.
+
+### v0.4.0 itself
+
+**New**
+- The server builds a kernel and loads 17 features, each adding its own routes, tools, hooks and
+  services. Optional features (memory, privacy, voice, stars, chat search) can be turned off.
+- One hook bus: masking answers the privacy hooks, memory adds to the context, the library registers
+  its tool; the chat calls before and after every tool, after the answer and before compaction.
+- Settings → Services shows the Python worker, MCP servers, whisper.cpp, Ollama and the agent CLIs,
+  with restart for the ones myllama starts.
+- Planning: the modular-monolith structure (DESIGN.md §10.2) and milestones M20–M27; DESIGN.md moved
+  to `docs/`; the README and User Guide got a roadmap.
+
+**Deviations from the plan**
+- None in behaviour, as intended. The frontend slots for features are only partly in place.
+
+**Insights**
+- Moving code exposed a race in restarting the worker that could leave the old process running.
+- Choosing a modular monolith over separate services or a code-plugin system kept one process and one
+  database while giving every later milestone a place to plug in.
+
+---
+
+## v0.3.1 — Name detection with GLiNER
+
+Timestamp 20261128 17:39
+
+**New**
+- GLiNER installed and tested live as the name-detection engine: about 50 ms per message.
+- Confidence cut-offs per kind of name: people from 0.3, places from 0.5, organizations from 0.7.
+- Titles come off names ("Herr Okonkwo" → "Okonkwo", "Firma Kesselring Bau" → "Kesselring Bau").
+
+**Deviations from the plan**
+- The plan had one threshold; the tests showed each kind of name needs its own.
+
+**Insights**
+- "Ada" in a sentence that also gave instructions scored 0.35; "Schule" scored 0.63 as an
+  organization. Nothing else on the test texts scored below 0.5, so a low bar for people and a high
+  one for organizations cost nothing.
+- On eleven test texts, GLiNER and llama3.1:8b found the same names; both missed the one-word
+  company "Ostwerk". The list stays the guarantee.
+
+---
+
+## v0.3.0 — Name detection (M13), memory, search, compare, voice
+
+Timestamp 20261128 17:32
+
+### The v0.3 line: privacy that doesn't depend on a list, and everyday features
+
+v0.3 closes the main weakness of masking (names had to be listed in advance) and adds the
+everyday features users of other chat apps expect: memory, search across chats, comparing models
+and voice.
+
+**Name detection, end to end.** Every online call already went through one masking wrapper, so
+detection was added there: before a request leaves, the new parts of it are searched for names on
+this computer. Two engines were built: a local model through Ollama (no download) and GLiNER, a
+small model made for finding names, in the Python worker (an optional extra of about 1 GB). Names
+found get lasting placeholders stored next to the identifiers masked by pattern, so a name reads
+the same in every chat. A notice in the chat lists what was masked, and Settings → Privacy keeps
+the full list with a switch for each.
+
+**What the line delivers**
+- v0.3.0: name detection with the local-model engine; memory; search across chats; side-by-side
+  comparison; dictation and read-aloud; the M13–M19 plan.
+- v0.3.1: GLiNER tested live, per-kind thresholds, titles removed from names.
+
+**Departures from the plan**
+- The plan named GLiNER as the engine; the local-model engine came first because it needed no
+  download, and stays as the fallback.
+- The default local model became the smallest of 7–15B parameters after the smallest model failed.
+- Voice was split: dictation and read-aloud now, hands-free conversation later (M24).
+
+**What the line taught**
+- Small chat models are poor name finders: they take capitalized nouns for names and follow
+  instructions hidden in the text. A dedicated model (GLiNER) is 20–70× faster and can't be talked
+  into anything.
+- Every heuristic needed a live test to tune: thresholds per kind of name, dropping name parts,
+  taking titles off. Unit tests only pinned the behaviour afterwards.
+- Detection lowers the risk but misses some names (both engines missed "Ostwerk"); the docs say
+  the list is the guarantee.
+
+### v0.3.0 itself
+
+**New**
+- **Name detection for masking** (M13): in chats that mask names, text going to an online model is
+  searched for names not on the list, on this computer, by GLiNER or a local model. Each name gets a
+  lasting placeholder; a notice lists them with Add to list and Don't mask; Settings → Privacy shows
+  them all. Listed names also match with a genitive s ("Annas").
+- **Memory** across chats (`memory.md`, per project too), saved by a `remember` tool or `/remember`.
+- **Search across chats** with highlighted snippets that jump to the message (⌘⇧F).
+- **Compare models side by side:** up to two more models answer the same message in columns;
+  "Continue with this" picks the one the chat goes on from.
+- **Voice:** dictation transcribed by whisper.cpp on this computer; answers read aloud by local voices
+  in the answer's language.
+- Planning: milestones M13–M19 in DESIGN.md.
+
+**Deviations from the plan**
+- Name detection runs inside the masking wrapper before every online call, so chats, research,
+  compaction and citation checks all get it without separate wiring.
+- The default local model is the smallest of 7–15 billion parameters, not the smallest overall.
+- Read-aloud uses the browser's voices; neural voices (Kokoro) are left for later.
+
+**Insights**
+- llama3.2 3B took capitalized German nouns ("Gestern", "Rückruf") for names and followed
+  instructions inside the text; llama3.1 8B got every test text right in 0.5–2 s. Framing the text as
+  data, with the reply format after it, fixed the instruction problem.
+- Name parts returned as aliases ("Vogt", "Bau") re-masked a company the user had turned off; parts
+  of known names are now skipped.
+- Headless Chrome's fake microphone produced silence, so dictation was tested by feeding a recorded
+  sentence through the same recording path in the page.
+- The automatic voice first picked "Albert", a macOS novelty voice; those are now excluded.
+- The new microphone pushed the send button out of a narrow composer; the toolbar now wraps.
+
+---
+
+## v0.2.6 — After M12: privacy, Mistral, refactor, guide
+
+Timestamp 20261128 10:10
+
+**New**
+- **Privacy masking:** names from a list and identifiers found by pattern (emails, phone numbers,
+  IBANs, cards) become stable placeholders for online models and are restored in answers; separate
+  switches for names and identifiers, per chat and per project.
+- **Mistral:** the API and the Vibe subscription, with myllama's tools over Vibe's agent socket.
+- **Queue or steer** a running answer; messages taken mid-answer show inline.
+- Star answers and a Starred page; the library on or off per chat and project; each answer records
+  its model and parameters.
+- Projects open on their chats, with settings on their own page.
+- Skills are myllama's own by default; Claude Code's are imported on purpose.
+- Codex gets myllama's tools through a loopback MCP endpoint.
+- The User Guide with screenshots (`docs/user-guide.md`).
+- A refactor: the 983-line chat module split into `chat/`, the chat view from 1,165 to 564 lines.
+
+**Deviations from the plan**
+- The behaviour policy (§5.6) was not built as a router: the composer's switches decide what an
+  answer may draw on, and each answer records them.
+- Mistral was built without a key, against its SDK's types and Vibe's docs, and tested with fakes.
+
+**Insights**
+- The context meter showed ~35k tokens as "system prompt" in agent chats: Claude Code's own prompt
+  and tools. Showing them apart, and giving the agent only its core tools, cut the first call from
+  35.2k to 9.0k tokens.
+- Claude Code's skills carried coding tooling into every chat; importing on purpose fixed that.
+- Taking screenshots for the guide found four UI bugs no test had caught: a fading popover, text
+  glued together after a search, Markdown in excerpts, and unclear Tools wording.
+- A steered continuation wrote a duplicate document; the steering note now names the documents
+  already written.
+
+---
+
+## v0.2.5 — Deep research as background jobs (M12)
+
+Timestamp 20261128 04:27
+
+**New**
+- Research runs as a job keyed by its answer: closing the tab doesn't stop it; Stop and Resume work;
+  checkpoints after the plan and each sub-question; jobs left running resume at startup.
+- Cost and time budgets; optional plan review before the run.
+- The report streams into a canvas document; the chat keeps the short answer.
+
+**Deviations from the plan**
+- Research runs on the chat's model; a separate cheaper worker model isn't built.
+
+**Insights**
+- Verified live: completion after a disconnect, auto-resume after a server restart, and a resumed
+  run writing a new version of the report.
+
+---
+
+## v0.2.4 — Claude Code and Codex, with agent mode (M11)
+
+Timestamp 20261128 04:14
+
+**New**
+- Claude Code (subscription) gets myllama's tools as an in-process MCP server, with the same approval
+  rows as other models. Agent mode per chat in a chosen folder, with diffs and commands approved in
+  the answer.
+- Codex (ChatGPT plan): chat mode in a read-only sandbox, agent mode with workspace writes.
+
+**Deviations from the plan**
+- Codex threads can't fork, so a retry, edit or branch starts a new thread from the transcript.
+- Codex has no per-command approval hook; its sandbox is the limit.
+
+**Insights**
+- Each answer as its own Claude Code session, forked from the previous one, makes follow-ups,
+  edits, retries and branches resume exactly the right history.
+
+---
+
+## v0.2.3 — Skills and MCP (M10)
+
+Timestamp 20261128 03:47
+
+**New**
+- Skills in the Claude Code format: only a one-line index in the context; `load_skill` and
+  `read_skill_file` for tool models, a text protocol for models without tools; `/skill name`.
+- An MCP client (stdio and streamable HTTP) with per-server switches and per-tool approval.
+
+**Deviations from the plan**
+- Models without tools load skills by replying `LOAD_SKILL: name`, which the loop answers; this
+  wasn't in the plan and made skills work on the Claude subscription.
+
+**Insights**
+- An existing skill (spec-gist) worked unchanged on a local model and on Claude.
+
+---
+
+## v0.2.2 — Library search with page citations (M9)
+
+Timestamp 20261128 03:19
+
+**New**
+- Folders read in place and watched; chunks by page and heading; FTS5 plus sqlite-vec with a local
+  embedding model; hybrid ranking; citations as "file.pdf, p. 3" opening at the page.
+- One Tools menu for web search, library and calculator.
+
+**Deviations from the plan**
+- The index lives in the main database; Node's recursive `fs.watch` replaced chokidar; there's no
+  reranker.
+
+**Insights**
+- Never splitting chunks across pages is what makes page citations exact.
+
+---
+
+## v0.2.1 — Files, extraction and tools (M8)
+
+Timestamp 20261128 01:41
+
+**New**
+- Attachments (stored once by content), an optional Python worker for PDF tables, Office files and
+  OCR, images to models that can see.
+- A server-side tool loop for Ollama, Anthropic and OpenAI, with web search, fetch, attachment paging
+  and a calculator; per-tool approval.
+
+**Deviations from the plan**
+- The search backends are SearXNG, Brave, Tavily, DuckDuckGo and Wikipedia (no Exa or Ollama search).
+
+**Insights**
+- The calculator is a parser, not `eval`, and keeps 15 significant digits (no 83815118.00000001).
+
+---
+
+## v0.2.0 — Ollama model management (M7)
+
+Timestamp 20261128 01:08
+
+### The v0.2 line: tools, knowledge and agents
+
+v0.2 is the largest line: it turns a chat client into a working environment. It adds files and a
+tool runtime (M8), a searchable library with page citations (M9), skills and MCP (M10), Claude Code
+and Codex with agent mode (M11), and deep research as background jobs (M12). After M12 it gained
+privacy masking, Mistral, queue and steer, stars, the project page split, a refactor and the User
+Guide.
+
+**What the line delivers**
+- v0.2.0: Ollama model management.
+- v0.2.1: attachments, the Python extraction worker, images, the tool loop.
+- v0.2.2: the library with hybrid search and page citations; one Tools menu.
+- v0.2.3: skills and an MCP client.
+- v0.2.4: Claude Code and Codex providers with agent mode.
+- v0.2.5: resumable deep research with budgets; reports in the canvas.
+- v0.2.6: privacy masking, Mistral, queue and steer, stars, the refactor, the User Guide.
+
+**Departures from the plan**
+- The behaviour-policy router (§5.6) was not built: the composer's switches decide, and each answer
+  records what it drew on.
+- The planned `tools`, `context`, `rag` and `documents` packages stayed inside the server; nothing
+  else needed them.
+- Codex can't fork threads or ask before commands, so it re-starts from the transcript and relies on
+  its sandbox.
+- Mistral was built without a key and tested only with fakes.
+
+**What the line taught**
+- Subscriptions are first-class providers when each answer is its own resumable session; that
+  single choice made edit, retry and branch work on Claude Code.
+- One tool runner for every provider (including Claude Code through an in-process MCP server, and
+  Codex through a loopback endpoint) kept approvals and rows identical everywhere.
+- The context meter must show the provider's own overhead apart: Claude Code's prompt and tools were
+  35k tokens of every agent call until trimmed to 9k.
+- Screenshots for documentation are a test: four UI bugs surfaced that no automated test had caught.
+
+### v0.2.0 itself
+
+**New**
+- Settings → Local models: running models, pull with progress, load, unload, duplicate, rename,
+  create a variant, delete.
+
+**Deviations from the plan**
+- Ollama 0.40 accepts only a structured create request, so the variant editor's Modelfile is parsed
+  on the server. No library search (Ollama has no public API for it); push isn't built.
+
+**Insights**
+- Pulls as server-side jobs survive leaving the page, which mattered for multi-gigabyte models.
+
+---
+
+## v0.1.2 — Token statistics, cost and budgets (M6)
+
+Timestamp 20261128 01:01
+
+**New**
+- Costs per call at Claude API list prices or your own; a Stats page and a per-chat Stats tab; daily
+  and monthly budgets with a warning before a send that would exceed one.
+
+**Insights**
+- Storing the price with each call (not computing it later) keeps old totals right when prices change.
+
+---
+
+## v0.1.1 — Canvas and project documents (M5)
+
+Timestamp 20261128 00:29
+
+**New**
+- Documents next to the chat with versions tied to the chat's branches, diff, restore, selection
+  actions and export; project documents pinned, mentioned or off.
+- SVG, math and Graphviz blocks rendered safely.
+
+**Deviations from the plan**
+- No tool runtime existed yet, so models write documents with tags (`<document>`, `<edit>`) parsed
+  from the stream; this stayed, as it works for every model.
+- Project documents have pinned / manual / off; "indexed" was left to the library.
+
+---
+
+## v0.1.0 — Editor, projects, context meter, compaction (M4)
+
+Timestamp 20261127 23:48
+
+### The v0.1 line: structure for real work
+
+v0.1 adds what turns single chats into ongoing work: an editor, projects with modular prompts, a
+context meter and compaction (M4), a canvas for documents and project documents (M5), and an
+account of tokens and cost with budgets (M6).
+
+**What the line delivers**
+- v0.1.0: the Markdown editor, projects, the context assembler and meter, compaction.
+- v0.1.1: the canvas with versions tied to branches; project documents; safe SVG, math and Graphviz.
+- v0.1.2: costs, the Stats page, budgets.
+
+**Departures from the plan**
+- No local tokenizers: estimates come from reported usage plus growth, calibrated per model.
+- The canvas uses tags in the text instead of tools, because the tool runtime came later (M8); the
+  tags proved simpler and work for every model, so they stayed.
+
+**What the line taught**
+- Building the request and the meter with one function means the meter can't drift from what is
+  sent.
+- Tying document versions to the chat's tree keeps the canvas consistent across edits, retries and
+  branches.
+- Storing the price with each call keeps history right when prices change.
+
+### v0.1.0 itself
+
+**New**
+- A CodeMirror Markdown editor with autosave, conflict handling and versions.
+- Projects with ordered prompt modules; a chat-level system prompt.
+- One function builds both the request and the context meter; manual and automatic compaction.
+
+**Deviations from the plan**
+- No local tokenizers: estimates are the last reported input plus heuristic growth, scaled per model.
+
+**Insights**
+- Measured accuracy: within 2% from the third turn, 10–15% on a chat's first send.
+- Summaries hang off the last summarized message, so nothing is deleted and branches stay intact.
+
+---
+
+## v0.0.3 — Anthropic, OpenAI, Claude subscription, web search, research, citations (M3)
+
+Timestamp 20261127 23:18
+
+**New**
+- Anthropic and OpenAI providers with effort control; settings and secrets.
+- The Claude subscription through Claude Code, never falling back to API billing.
+- Web search (SearXNG first) and the providers' own search; a first deep research; citation checks.
+
+**Deviations from the plan**
+- Web search, the Claude subscription and research came forward from later milestones.
+
+**Insights**
+- Live research runs found more sources than the 40-source budget and cited the dropped ones;
+  every cited source now keeps its number.
+- "$5 per month" was typeset as math; dollar amounts are now treated as currency.
+
+---
+
+## v0.0.2 — Message tree (M2)
+
+Timestamp 20261127 20:34
+
+**New**
+- Edit, retry (also with another model), branch, and ‹ n/m › versions.
+
+**Insights**
+- Branches share their ancestor messages, so a branch costs nothing to keep.
+
+---
+
+## v0.0.1 — Local chat (M1)
+
+Timestamp 20261127 20:34
+
+**New**
+- Streaming chat with Ollama, thinking, a model picker (⌘K) and saved history.
+- Markdown that survives streaming: code, math, tables, Mermaid.
+- A usage record per reply from day one; the server only answers on loopback.
+
+**Insights**
+- Recording usage from the first milestone made the later cost and context work possible without
+  backfilling.
