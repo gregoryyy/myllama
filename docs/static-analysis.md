@@ -1,11 +1,11 @@
 # Static analysis
 
-Static metrics of the codebase, measured by `just metrics` (`utils/code-metrics.mjs`), comparing
+Static metrics of the codebase, measured by `just metrics` (`utils/sca/metrics.mjs`), comparing
 **v0.4.4** (the last version before any structural work) with **v0.5.1** (after the hotspot refactor
 in v0.4.5 and the package structure in v0.5.0 and v0.5.1). The script parses every source file under
 `apps/<app>/src` and `packages/<package>/src` (tests excluded) with the TypeScript parser that Vite
 already brings. `just metrics --json` prints the raw numbers; `METRICS_ROOT=<checkout>` measures
-another checkout, such as an older version in a worktree. `utils/code-metrics.test.ts` runs with the
+another checkout, such as an older version in a worktree. `utils/sca/metrics.test.ts` runs with the
 other tests and keeps the limits below.
 
 ## What is measured
@@ -22,8 +22,11 @@ other tests and keeps the limits below.
 | **I** (instability) | Ce / (Ca + Ce): 0 means everything depends on it and it depends on nothing (hard to change), 1 the reverse. |
 | **A** (abstractness) | Exported types and interfaces / all exports. |
 | **D** (distance from the main sequence) | \|A + I − 1\|: 0 is the ideal balance (stable packages abstract, unstable ones concrete). Near 1 with I ≈ 0 is the "zone of pain": concrete and depended on. |
+| **Internal ratio** | A package's file-level imports that stay inside it / all its file-level imports. 1.0: it only uses itself; below 0.5 it uses other packages more than itself. Unlike Ce it counts imports, not packages. |
+| **Cohesion H** | Martin's relational cohesion: (internal imports + 1) / files. 1.5–4 is usual for a module whose files work together; below 1 its files barely use each other. |
+| **Modularity Q** | Newman's modularity of the whole split: the share of imports inside packages minus what a random split of the same sizes would give. Above about 0.3 the split follows real structure. `modularity()` takes any grouping, so a proposed regrouping can be measured before code moves. |
 
-Package metrics are Robert C. Martin's; here they treat `apps/backend` and `apps/frontend` as packages too.
+Ce, Ca, I, A, D and H are Robert C. Martin's package metrics; here they treat `apps/backend` and `apps/frontend` as packages too.
 
 ## Limits enforced by the tests
 
@@ -47,6 +50,9 @@ functions), and neither did complexity apart from the hotspots; the most complex
 | Workspace packages (excluding the apps) | 5 | 5 | **15** |
 | Server app | 85 files, 16,600 lines | 86 files, 16,833 lines | 55 files, 9,301 lines |
 | Package dependency edges | 10 | 10 | 41 |
+| Imports inside their package | 81% | 81% | **63%** |
+| … on the server side (server app and its packages) | 81% | 82% | **49%** |
+| **Modularity Q** | 0.44 | 0.44 | **0.37** |
 
 The two steps did different things:
 
@@ -75,6 +81,42 @@ as before. Most of the gain is that dependencies are declared, acyclic and check
 
 The intermediate state **v0.5.0** measured: 13 packages, 0 cycles, backend 43 top-level files /
 11,833 lines, 34 dependency edges, mean D 0.34.
+
+## Cohesion of the packages
+
+The restructure made the package split **less** modular by the numbers: Q fell from 0.44 to 0.37, and
+on the server side half the imports now cross a package line (49% stay inside, against 81%). Some of
+that is automatic, since cutting one package into eleven turns its internal imports into imports
+between packages, but Q corrects for chance and still falls. The new boundaries cut through parts of
+the server that use each other a lot.
+
+The code itself didn't get worse: measured with v0.4.4's boundaries (the server packages counted as
+part of the server again), v0.5.1 has 81% of imports inside and Q 0.46, slightly better than v0.4.4.
+Only the boundaries changed.
+
+| Package (v0.5.1) | Imports inside / to others | Internal ratio | Cohesion H |
+|---|---|---|---|
+| core | 20 / 0 | 1.00 | 1.50 |
+| search, common | 3 / 0, 1 / 0 | 1.00 | 1.33, 0.33 |
+| markdown | 13 / 1 | 0.93 | 1.56 |
+| apps/frontend | 297 / 75 | 0.80 | 3.51 |
+| providers | 24 / 8 | 0.75 | 1.92 |
+| editor | 4 / 2 | 0.67 | 1.00 |
+| tools | 2 / 2 | 0.50 | 1.00 |
+| apps/backend | 163 / 184 | 0.47 | 2.98 |
+| documents, store, privacy, retrieval | 2–4 / 3–13 | 0.24–0.40 | 1.00 |
+| agents, kernel, research, stats | 0 / 3–12 | 0.00 | 0.20–0.33 |
+
+- **The frontend, `providers`, `markdown` and the leaf libraries** are well bounded.
+- **`apps/backend`** at 0.47 is expected: wiring the packages together is its job.
+- **`agents`, `kernel`, `research` and `stats`** have no imports between their own files, only to
+  other packages. `agents` is the clearest case: five files that don't use each other and twelve
+  imports out. Small packages with one main file and a types file can't score high on file-level
+  imports, so part of this is the measure's resolution; counting symbols would be fairer.
+
+What the split does give is acyclic dependencies the tests enforce, smaller folders and a 15% lower
+propagation cost. What it doesn't give yet is cohesion: several small packages are slices cut out by
+file rather than modules with an inside.
 
 ## Packages at v0.4.4
 
@@ -150,15 +192,18 @@ rendering rather than logic.
 
 ## Where to improve next
 
-1. **Split the tool contract from the built-in tools** (`tools`, D 0.48), so packages depend on types.
-2. **The remaining hotspots at 40–49**, starting with `runToolCall` (deepest nesting) and
+1. **Regroup the packages with no inside** (`agents`, `kernel`, `research`, `stats`): merge each into
+   the package that uses it most, or group by what imports what, and accept a grouping only if
+   `modularity()` scores it above the current 0.37.
+2. **Split the tool contract from the built-in tools** (`tools`, D 0.48), so packages depend on types.
+3. **The remaining hotspots at 40–49**, starting with `runToolCall` (deepest nesting) and
    `assembleContext`, then the large components (`DocPane`, `App`, `ChatView`).
-3. **`context.ts` (784 lines)**, the largest file: split assembly, the meter and calibration; it stays
+4. **`context.ts` (784 lines)**, the largest file: split assembly, the meter and calibration; it stays
    in the backend because it needs settings, projects, project documents, skills and providers
    (GAPS.md G19).
-4. **`core/src/chat.ts` (781 lines)**: models, the conversation tree and the HTTP API reference each
+5. **`core/src/chat.ts` (781 lines)**: models, the conversation tree and the HTTP API reference each
    other; separating them needs a few shared types moved first.
-5. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
+6. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
    tests, so changes there are checked by hand.
 
 Update this page with each release that changes the structure (`just metrics`).

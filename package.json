@@ -8,7 +8,7 @@
     "start": "pnpm run build && pnpm --filter @myllama/backend run start",
     "typecheck": "pnpm -r run typecheck",
     "test": "vitest run",
-    "metrics": "node utils/code-metrics.mjs"
+    "metrics": "node utils/sca/metrics.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

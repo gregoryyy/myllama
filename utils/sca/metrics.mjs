@@ -1,6 +1,6 @@
 // Static code metrics for myllama: cyclomatic complexity per function, function and file sizes,
 // folder sizes, how often files import each other, and import cycles. `pnpm metrics` prints a
-// report; `code-metrics.test.ts` uses `analyze()` to keep complexity and cycles from growing back.
+// report; `metrics.test.ts` uses `analyze()` to keep complexity and cycles from growing back.
 // docs/static-analysis.md explains the numbers and records the current state.
 //
 // The parser is the one Vite already brings (rolldown's oxc parser), so nothing extra is installed.
@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "../..");
 /** the checkout to measure (METRICS_ROOT: another checkout, e.g. an older version in a worktree) */
 const ROOT = process.env.METRICS_ROOT ?? REPO;
 const fromVite = createRequire(createRequire(join(REPO, "apps/frontend/package.json")).resolve("vite"));
@@ -110,6 +110,7 @@ export function analyze(root = ROOT) {
     cycles: cycles(names, imports),
     fan: fan(names, imports),
     propagation: propagation(fileStats, imports),
+    modularity: modularity(names, imports),
     packages: packages(fileStats, functions, imports, exported),
   };
 }
@@ -157,6 +158,10 @@ function packages(fileStats, functions, imports, exported) {
     pk.get(p).uses.add(to);
     pk.get(to).usedBy.add(p);
   }
+  // File-level imports inside a package and to other packages (cohesion and coupling)
+  for (const p of pk.values()) (p.internal = 0), (p.external = 0);
+  for (const [from, tos] of graph(fileStats.map((f) => f.file), imports))
+    for (const to of tos) pk.get(packageOf(from))[packageOf(to) === packageOf(from) ? "internal" : "external"]++;
   return [...pk.values()].map((p) => {
     const ce = p.uses.size;
     const ca = p.usedBy.size;
@@ -174,6 +179,10 @@ function packages(fileStats, functions, imports, exported) {
       instability: Math.round(i * 100) / 100,
       abstractness: Math.round(a * 100) / 100,
       distance: Math.round(Math.abs(a + i - 1) * 100) / 100,
+      internal: p.internal,
+      external: p.external,
+      internalRatio: p.internal + p.external ? Math.round((p.internal / (p.internal + p.external)) * 100) / 100 : 1,
+      cohesion: Math.round(((p.internal + 1) / p.files) * 100) / 100,
       uses: [...p.uses].sort(),
     };
   });
@@ -254,6 +263,34 @@ function propagation(fileStats, imports) {
   };
 }
 
+/**
+ * Newman's modularity Q of the package split, over file-level imports: the share of imports inside a
+ * package minus the share a random split with the same package sizes (by import degree) would give.
+ * Above about 0.3 the split follows real structure. `partition` maps a file to its group; by default
+ * its package, but any proposed grouping can be passed to compare it before moving code.
+ */
+export function modularity(files, imports, partition = packageOf) {
+  const edges = graph(files, imports);
+  let total = 0;
+  const inside = new Map();
+  const degree = new Map();
+  const add = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
+  for (const [from, tos] of edges)
+    for (const to of tos) {
+      total++;
+      const a = partition(from);
+      const b = partition(to);
+      add(degree, a);
+      add(degree, b);
+      if (a === b) add(inside, a);
+    }
+  if (!total) return { q: 0, internalShare: 1 };
+  let q = 0;
+  for (const [g, d] of degree) q += (inside.get(g) ?? 0) / total - (d / (2 * total)) ** 2;
+  const within = [...inside.values()].reduce((n, v) => n + v, 0);
+  return { q: Math.round(q * 100) / 100, internalShare: Math.round((within / total) * 100) / 100 };
+}
+
 /** How many files import each file (fan-in) and how many each imports (fan-out). */
 function fan(files, imports) {
   const edges = graph(files, imports);
@@ -294,9 +331,10 @@ export function report(m) {
   const pr = m.propagation;
   out.push("", `PROPAGATION COST: ${(pr.cost * 100).toFixed(1)}% (a file depends on ${pr.meanReachLines} lines on average, directly or indirectly)`);
   out.push(`  widest: ${pr.top.map((t) => `${short(t.file)} ${t.lines}`).join(" · ")}`);
-  out.push("", "PACKAGES (files, lines, mean/max complexity, Ce uses, Ca used by, I instability, A abstractness, D distance)");
+  out.push("", `MODULARITY: Q ${m.modularity.q}, ${Math.round(m.modularity.internalShare * 100)}% of imports stay inside their package`);
+  out.push("", "PACKAGES (files, lines, mean/max complexity, Ce uses, Ca used by, I instability, A abstractness, D distance, in/out imports, internal ratio, cohesion H)");
   for (const p of [...m.packages].sort((a, b) => b.lines - a.lines))
-    out.push(`  ${p.name.padEnd(20)} ${String(p.files).padStart(4)} ${String(p.lines).padStart(6)}  cx ${p.meanComplexity.toFixed(2).padStart(5)}/${String(p.maxComplexity).padStart(2)}  Ce ${p.ce} Ca ${String(p.ca).padStart(2)}  I ${p.instability.toFixed(2)} A ${p.abstractness.toFixed(2)} D ${p.distance.toFixed(2)}`);
+    out.push(`  ${p.name.padEnd(20)} ${String(p.files).padStart(4)} ${String(p.lines).padStart(6)}  cx ${p.meanComplexity.toFixed(2).padStart(5)}/${String(p.maxComplexity).padStart(2)}  Ce ${p.ce} Ca ${String(p.ca).padStart(2)}  I ${p.instability.toFixed(2)} A ${p.abstractness.toFixed(2)} D ${p.distance.toFixed(2)}  ${String(p.internal).padStart(3)}/${String(p.external).padEnd(3)} ${p.internalRatio.toFixed(2)} H ${p.cohesion.toFixed(2)}`);
   out.push("", `IMPORT CYCLES: ${m.cycles.length}`);
   for (const c of m.cycles) out.push(`  ${c.map(short).join(" ↔ ")}`);
   return out.join("\n");

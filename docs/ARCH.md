@@ -105,7 +105,7 @@ myllama/
     py-worker/           # FastAPI extraction service (uv project): extraction, OCR, GLiNER, Kokoro
     searxng/             # optional local SearXNG (Docker)
   config.example/        # sample ~/.myllama files
-  docs/                  # IDEA, ARCH (this file), DESIGN, ROAD, GAPS, RELEASE, user-guide, code-metrics, images/
+  docs/                  # IDEA, ARCH (this file), DESIGN, ROAD, GAPS, SEC, SDLC, RELEASE, user-guide, static-analysis, images/
   README.md
 ```
 

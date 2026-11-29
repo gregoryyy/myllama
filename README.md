@@ -92,7 +92,7 @@ just start      # http://127.0.0.1:7331
 
 | Command | What it does |
 |---|---|
-| `just check` | type check, tests (including the code-metrics limits) and `just unslop`; run it before a commit |
+| `just check` | type check, tests (including the static-analysis limits) and `just unslop`; run it before a commit |
 | `just unslop [FILES]` | flag slop in the docs: "label: tagline" headings and stock phrases (rules in `.claude/skills/unslop/SKILL.md`) |
 | `just test [FILES]` | the tests, or only some, e.g. `just test apps/backend/src/voice.test.ts` |
 | `just typecheck` | type check every package |

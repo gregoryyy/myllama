@@ -2,7 +2,7 @@
 // above complexity 50, and no import cycles besides the known ones (to be removed by the package split).
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: a plain .mjs script without types
-import { analyze } from "./code-metrics.mjs";
+import { analyze } from "./metrics.mjs";
 
 /** The ceiling: above this a function is hard to test and change safely. */
 const MAX_COMPLEXITY = 50;
