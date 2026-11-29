@@ -46,7 +46,7 @@ document; the review is still to be done (last section).
 | Threat | Designed protection | Where |
 |---|---|---|
 | A web page calls the local API (cross-site requests, DNS rebinding) | loopback-only binding; requests with a non-local `Host` or a foreign `Origin` are refused | ARCH.md §4 (`security.ts`) |
-| Another program on this computer uses myllama's own API | the launch token (M26): `/api` answers only a browser that opened myllama from its link (an HttpOnly, SameSite=Strict cookie per port) or a request with the token; the token file is readable only by its owner and can be renewed | ARCH.md §4 (`launchToken.ts`) |
+| Another program on this computer uses myllama's own API | the launch token (M26): `/api` answers only a browser signed in with it (an HttpOnly, SameSite=Strict cookie per port) or a request with the token; the token file is readable only by its owner and can be renewed. The server opens the sign-in link in the default browser at start and when the Sign in button asks: the caller never receives the token, and the link opens only on myllama's own UI ports | ARCH.md §4 (`launchToken.ts`) |
 | An app given access to `/v1` does more than chat | `/v1` has only models and chat completions, each app needs its own key (kept as a hash, removable at once), requests get the project's masking and the budgets, usage is counted per app | DESIGN.md §3.7 |
 | API keys leak to the browser or into files | keys stay in the Keychain; the browser never receives them after saving; files hold references | ARCH.md §3.2 |
 | Chat content reveals people and identifiers to online providers | masking of listed and detected names, and of identifiers by pattern, with placeholders restored in answers | DESIGN.md §5.5a |
@@ -65,6 +65,10 @@ From the design documents, without a code review:
 - **A program running as the same user can read the launch token file** (`~/.myllama/data/launch-token`,
   mode 600) and so use `/api`; the token keeps out other users' programs, programs that only reach the
   port, and pages in the browser.
+- **Any program that reaches the port can press Sign in** (`POST /api/session/open`): it can't get
+  the token, but it can make the default browser open myllama, at most once every five seconds. A
+  browser signed out with *Sign other browsers out* can sign in again the same way, if it's the
+  default one: the renewal guards against programs, not against people at this computer.
 - **Files an agent reads itself are not masked** (Claude Code, Codex and Vibe read files directly).
 - **Codex and Vibe can't ask before each command** in agent mode; their sandboxes are the limit.
 - **MCP servers and rule commands run with the user's rights**; myllama doesn't sandbox them.

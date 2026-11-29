@@ -2,11 +2,15 @@
 // from its link. The token is kept in the data folder (readable only by you) until it's rotated; opening
 // http://localhost:<port>/?token=… sets a cookie for that browser, so bookmarks keep working. Other
 // programs on this computer can't use /api without it; they use the OpenAI-compatible /v1 with a key.
+// Nobody has to handle the link: the server opens it in the default browser when it starts, and a
+// browser that isn't signed in gets a Sign in button that has the server open it again.
 //   POST /api/session         {token}  sign this browser in (sets the cookie)
 //   GET  /api/session         whether this browser is signed in
-//   POST /api/session/rotate  a new token: every other browser has to open the new link
+//   POST /api/session/open    {port}   open the link in the default browser (the Sign in button)
+//   POST /api/session/rotate  a new token: every other browser has to sign in again
+import { spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
@@ -15,6 +19,7 @@ const YEAR = 365 * 24 * 3600;
 
 export class LaunchToken {
   private value: string | null = null;
+  private seenAt = 0;
 
   constructor(
     readonly file: string,
@@ -61,25 +66,89 @@ export class LaunchToken {
   signIn(c: Context): void {
     setCookie(c, this.cookieName, this.get(), { httpOnly: true, sameSite: "Strict", path: "/", maxAge: YEAR });
   }
+
+  /** A note next to the token, touched when a signed-in browser uses myllama (at most once a minute). */
+  get seenFile(): string {
+    return `${this.file}.seen`;
+  }
+
+  seen(): void {
+    const now = Date.now();
+    if (now - this.seenAt < 60_000) return;
+    this.seenAt = now;
+    try {
+      writeFileSync(this.seenFile, "", { mode: 0o600 });
+    } catch {
+      // only a hint for openOnStart
+    }
+  }
+
+  /** Whether a signed-in browser used myllama in the last `ms` (then a restart needn't open a tab). */
+  seenWithin(ms: number): boolean {
+    try {
+      return Date.now() - statSync(this.seenFile).mtimeMs < ms;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/** Open a link in the default browser (open on macOS, start on Windows, else xdg-open); quiet if none. */
+export function openInBrowser(url: string): void {
+  const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
+  try {
+    const p = spawn(cmd, args, { detached: true, stdio: "ignore" });
+    p.on("error", () => {});
+    p.unref();
+  } catch {
+    // no browser to open: the printed link and the Sign in button remain
+  }
 }
 
 /** /api answers only a browser with the cookie (or a request with the X-Myllama-Token header). */
+/** Requests that need no sign-in: signing in, and asking the server to open the sign-in link. */
+const OPEN = new Set(["/api/session", "/api/session/open"]);
+
 export function launchTokenGuard(t: LaunchToken, enabled: () => boolean): MiddlewareHandler {
   return async (c, next) => {
     const path = c.req.path;
-    if (!enabled() || !path.startsWith("/api/") || (path === "/api/session" && c.req.method === "POST")) return next();
-    if (t.matches(getCookie(c, t.cookieName)) || t.matches(c.req.header("x-myllama-token"))) return next();
-    return c.json({ error: "Open myllama from its link: `just open`, or the link the server printed when it started.", code: "launch_token" }, 401);
+    if (!path.startsWith("/api/") || (OPEN.has(path) && c.req.method === "POST")) return next();
+    if (!enabled()) return (t.seen(), next());
+    const cookie = t.matches(getCookie(c, t.cookieName));
+    if (cookie || t.matches(c.req.header("x-myllama-token"))) {
+      if (cookie) t.seen();
+      return next();
+    }
+    return c.json({ error: "This browser isn't signed in to myllama.", code: "launch_token" }, 401);
   };
 }
 
-export function mountSessionRoutes(app: Hono, t: LaunchToken, enabled: () => boolean): void {
+export interface SessionOptions {
+  /** ports the UI is served on; the link opens only on one of these (the first unless the page names another) */
+  uiPorts: number[];
+  open?: (url: string) => void;
+}
+
+export function mountSessionRoutes(app: Hono, t: LaunchToken, enabled: () => boolean, opts: SessionOptions): void {
+  const open = opts.open ?? openInBrowser;
+  let openedAt = 0;
   app.post("/api/session", async (c) => {
     if (!enabled()) return c.json({ signedIn: true });
     const body = (await c.req.json().catch(() => null)) as { token?: unknown } | null;
-    if (typeof body?.token !== "string" || !t.matches(body.token)) return c.json({ error: "This link is old or wrong: open myllama with the link from `just open`.", code: "launch_token" }, 401);
+    if (typeof body?.token !== "string" || !t.matches(body.token)) return c.json({ error: "This sign-in link is old: use the Sign in button.", code: "launch_token" }, 401);
     t.signIn(c);
     return c.json({ signedIn: true });
+  });
+  // The Sign in button. Whoever asks only makes the default browser open the link: the token goes to
+  // that browser, never to the caller, and only to a port myllama's UI is served on.
+  app.post("/api/session/open", async (c) => {
+    if (!enabled()) return c.json({ opened: false, signedIn: true });
+    if (Date.now() - openedAt < 5000) return c.json({ error: "Just opened: look for the new tab." }, 429);
+    const body = (await c.req.json().catch(() => null)) as { port?: unknown } | null;
+    const port = opts.uiPorts.find((p) => p === body?.port) ?? opts.uiPorts[0]!;
+    openedAt = Date.now();
+    open(t.link(port));
+    return c.json({ opened: true });
   });
   app.get("/api/session", (c) => c.json({ signedIn: true, tokenRequired: enabled() }));
   app.post("/api/session/rotate", (c) => {
@@ -88,4 +157,55 @@ export function mountSessionRoutes(app: Hono, t: LaunchToken, enabled: () => boo
     t.signIn(c);
     return c.json({ signedIn: true });
   });
+}
+
+export interface OpenOnStart {
+  /** the port the browser should open (Vite's in development) */
+  uiPort: number;
+  /** server.openBrowser, and not MYLLAMA_OPEN_BROWSER=off */
+  enabled: boolean;
+  tokenOn: boolean;
+  env?: NodeJS.ProcessEnv;
+  /** the parent process: a watcher that restarts the server keeps its pid (dev), so it opens once */
+  parent?: number;
+  open?: (url: string) => void;
+  /** whether the UI answers yet */
+  up?: (url: string) => Promise<boolean>;
+}
+
+const answers = async (url: string) => {
+  try {
+    await fetch(url, { signal: AbortSignal.timeout(1000) });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Open myllama in the default browser when the server starts, signed in. Not over SSH (the browser
+ * would be on the other machine), not when a signed-in browser used it in the last 10 minutes (its tab
+ * reconnects by itself), and once per watcher in development, where every edit restarts the server.
+ */
+export async function openOnStart(t: LaunchToken, o: OpenOnStart): Promise<"opened" | "skipped"> {
+  const env = o.env ?? process.env;
+  if (!o.enabled || env.SSH_CONNECTION || env.SSH_TTY || t.seenWithin(10 * 60_000)) return "skipped";
+  const marker = `${t.file}.opened`;
+  const parent = String(o.parent ?? process.ppid);
+  try {
+    if (readFileSync(marker, "utf8").trim() === parent) return "skipped";
+  } catch {
+    // never opened before
+  }
+  const base = `http://localhost:${o.uiPort}/`;
+  // Vite may still be starting
+  const up = o.up ?? answers;
+  for (let i = 0; i < 40 && !(await up(base)); i++) await new Promise((r) => setTimeout(r, 500));
+  (o.open ?? openInBrowser)(o.tokenOn ? t.link(o.uiPort) : base);
+  try {
+    writeFileSync(marker, parent, { mode: 0o600 });
+  } catch {
+    // opens again on the next start
+  }
+  return "opened";
 }

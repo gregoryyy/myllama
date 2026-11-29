@@ -613,6 +613,9 @@ the review in M28, M26 also brings M28's launch token for myllama's own frontend
   - `/api` needs its cookie (HttpOnly, SameSite=Strict, named after the server's port, a year), set
     by opening the link the server prints or `just open`.
   - Settings → Services → *Sign other browsers out* renews it.
+  - After the release nobody has to see the link: the server opens it in the default
+    browser when it starts, and a browser that isn't signed in has a Sign in button that makes the
+    server open it again. Handing people a link and a terminal command was too much to explain.
 - **Deviations:** myllama's own tools (skills, the library) aren't offered to these requests: the
   project's prompt, masking and budgets apply, its tools don't.
 - **Tested:**

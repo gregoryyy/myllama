@@ -346,9 +346,13 @@ stats               GET overview · conversations/:id · export?format=csv|json 
 Security: the server listens on `127.0.0.1` only and rejects any request whose `Host` or `Origin`
 isn't loopback (DNS rebinding, other sites' pages). `/api` also needs the **launch token** (M26,
 `launchToken.ts`): a token kept in `~/.myllama/data/launch-token` (mode 600) until renewed; opening
-`http://localhost:<port>/?token=…` (printed at start, and by `just open`) makes the page call
-`POST /api/session`, which sets an HttpOnly, SameSite=Strict cookie named after the server's port for a
-year. Without it `/api` answers 401 (`code: launch_token`) and the page says how to open myllama.
+`http://localhost:<port>/?token=…` makes the page call `POST /api/session`, which sets an HttpOnly,
+SameSite=Strict cookie named after the server's port for a year. The server opens that link in the
+default browser when it starts (`openOnStart`: not over SSH, not while a signed-in tab was used in the
+last ten minutes, once per dev watcher; `server.openBrowser`, `MYLLAMA_OPEN_BROWSER=off`). Without the
+cookie `/api` answers 401 (`code: launch_token`) and the page shows **Sign in**, which calls
+`POST /api/session/open`: the server opens the link again, on one of the UI's own ports only, and the
+page reloads once its browser is signed in. The link is also printed at start, and by `just open`.
 `config.yaml security.launchToken: false` (or `MYLLAMA_LAUNCH_TOKEN=off`) turns it off. The
 OpenAI-compatible `/v1` sits outside it and checks its own per-app keys. Keys never reach the browser
 after being saved.
