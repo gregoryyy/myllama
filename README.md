@@ -820,12 +820,12 @@ takes effect when myllama starts again.
 
 ## Roadmap
 
-Built: M1–M13, M18 and M20–M24. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases, each
+Built: M1–M13, M18 and M20–M24. Planned in [ROAD.md](docs/ROAD.md) §5: first non-core features
+as extension packages (M34, v0.5.3, which closes the restructuring), then four phases, each
 milestone released as its own version:
 
-1. **v0.6:** non-core features as extension packages (M34), clarifying questions for deep research
-   (M14), a notebook canvas (M19), GGUF models from Hugging Face with image and audio generation
-   (M25), an OpenAI-compatible endpoint (M26).
+1. **v0.6:** clarifying questions for deep research (M14), a notebook canvas (M19), GGUF models from
+   Hugging Face with image and audio generation (M25), an OpenAI-compatible endpoint (M26).
 2. **v0.7, research and knowledge:** entities and relations with a graph view (M15), ontologies and
    Obsidian (M16), a research workspace of questions (M17), and a due-diligence template for a deal
    room as their test case (M27).

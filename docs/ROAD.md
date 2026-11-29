@@ -499,15 +499,19 @@ own process. MCP, OpenAPI tools and skills stay the way in for outside code unti
 
 ## 5. Order (2026-11-29)
 
-The planned milestones in four phases. Each milestone is released as its own version when it is
-done; a phase is one line of versions, started by its first milestone's `.0`.
+The planned milestones in four phases, after M34. Each milestone is released as its own version
+when it is done; a phase is one line of versions, started by its first milestone's `.0`. M34 changes
+no behaviour, so it closes the v0.5 line of restructuring (v0.5.2 is the documents and code analysis
+since v0.5.1).
 
 | Phase | Milestones | Versions |
 |---|---|---|
-| 1 | M34 extensions as packages, then M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.4 |
+| 0 | M34 extensions as packages | v0.5.3 |
+| 1 | M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.3 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
-M34 comes first so that M19, M25 and M26 are built as extensions. M16 is in phase 2 because M27 uses its ontology. M26 opens the API to other apps before the security
-review in phase 4, so it brings its own keys per client and the launch token from M28 with it.
+M34 comes first so that M19, M25 and M26 are built as extensions. M16 is in phase 2 because M27
+uses its ontology. M26 opens the API to other apps before the security review in phase 4, so it
+brings its own keys per client and the launch token from M28 with it.
