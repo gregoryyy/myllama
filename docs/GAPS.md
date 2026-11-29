@@ -230,7 +230,7 @@ The process these answers belong to is described in [SDLC.md](SDLC.md).
 - **Question:** Upper or lower case for documents?
 - **Status:** answered (2026-11-29)
 - **Answer:** documents with a fixed role are lower case (`user-guide.md`, `code-metrics.md`);
-  documents that keep changing during development are upper case (`IDEA.md`, `SDLC.md`, `ARCH.md`, `DESIGN.md`, `ROAD.md`, `RELEASE.md`,
+  documents that keep changing during development are upper case (`IDEA.md`, `SDLC.md`, `ARCH.md`, `SEC.md`, `DESIGN.md`, `ROAD.md`, `RELEASE.md`,
   `GAPS.md`), as is `README.md`.
 
 ### G26 pnpm scripts or just

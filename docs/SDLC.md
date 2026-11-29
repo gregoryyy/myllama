@@ -66,6 +66,7 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
 | [ARCH.md](ARCH.md) | how it is built technically: stack, apps and packages, structure, configuration, API | the structure changes |
 | [DESIGN.md](DESIGN.md) | how each capability works, one section per area | a capability is added or changed |
 | [ROAD.md](ROAD.md) | milestones built and planned, with scope, size and "done when" | plans are made or a milestone is built |
+| [SEC.md](SEC.md) | the threat model, designed protections and known gaps (an outline, not yet a review) | a feature crosses a trust boundary |
 | [GAPS.md](GAPS.md) | design questions with answers, assumptions and comments | a question is raised or decided |
 | [RELEASE.md](RELEASE.md) | each version: what's new, deviations, insights | a version is tagged |
 | [user-guide.md](user-guide.md) | the app for its users, with screenshots | the UI or behaviour changes |
