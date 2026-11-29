@@ -34,7 +34,7 @@ The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SD
 
 ## What it does
 
-**Status: milestones M1–M13, M18 and M20–M24 in [ROAD.md](docs/ROAD.md) are built; M14–M17, M19 and M25–M33 are planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M13, M18 and M20–M24 in [ROAD.md](docs/ROAD.md) are built; M14–M17, M19 and M25–M34 are planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -823,8 +823,9 @@ takes effect when myllama starts again.
 Built: M1–M13, M18 and M20–M24. Planned in [ROAD.md](docs/ROAD.md) §5, in four phases, each
 milestone released as its own version:
 
-1. **v0.6:** clarifying questions for deep research (M14), a notebook canvas (M19), GGUF models from
-   Hugging Face with image and audio generation (M25), an OpenAI-compatible endpoint (M26).
+1. **v0.6:** non-core features as extension packages (M34), clarifying questions for deep research
+   (M14), a notebook canvas (M19), GGUF models from Hugging Face with image and audio generation
+   (M25), an OpenAI-compatible endpoint (M26).
 2. **v0.7, research and knowledge:** entities and relations with a graph view (M15), ontologies and
    Obsidian (M16), a research workspace of questions (M17), and a due-diligence template for a deal
    room as their test case (M27).

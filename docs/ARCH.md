@@ -158,7 +158,7 @@ runs in **supervised local services**, and outside code comes in through **open 
 | Feature modules | A feature declares what it adds: routes, built-in tools, hooks, services. `apps/backend/src/features/<name>.ts` holds a `Feature` object each; `features/index.ts` lists them in start order and `index.ts` loads the list. An optional feature can be turned off with `config.yaml` `features.disabled` (after a restart); `GET /api/features` shows what each added |
 | Hook bus | `privacy`, `privacy_parts`, `context`, `offer_tools`, `before_send`, `before_tool`, `after_tool`, `after_answer`, `extra_tools`, `tool_impl`, `before_compact` (`@myllama/kernel/hooks`). Hooks run ordered by priority; a hook can change, block or note. Masking, memory, the library, user rules and guardrails use the bus |
 | Local services | Processes myllama starts and watches: health, capabilities, install on demand, restart. One `Service` contract (`@myllama/kernel/services`) and a Services view in Settings; the Python worker is split only when dependencies clash |
-| Outside code | MCP tools, OpenAPI tools, skills. No third-party code inside the server: that needs a stable API and isolation |
+| Outside code | MCP tools, OpenAPI tools, skills. No third-party code inside the server: that needs a stable API and isolation (planned: first-party extensions as packages in M34, user-installed ones after M28; ROAD.md §4) |
 
 The `Feature` contract (`apps/backend/src/kernel/feature.ts`):
 

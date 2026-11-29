@@ -12,7 +12,7 @@ context management. Everything runs on `localhost`; state lives in `~/.myllama/`
 Status: implemented, revised 2026-11-29. Built: M1–M13, M18 and M20–M24 (ROAD.md §1), plus privacy
 (pseudonymization and masking, §5.5a), Mistral (API and Vibe subscription, §3.4a, §3.5) and the
 later changes listed in ROAD.md §1, such as per-chat library, answer details and starred answers.
-Planned: M14–M17, M19 (ROAD.md §2), M25–M27 (ROAD.md §3) and M28–M33 (ROAD.md §4),
+Planned: M14–M17, M19 (ROAD.md §2), M25–M27 (ROAD.md §3) and M28–M34 (ROAD.md §4),
 in the order of ROAD.md §5. For users: the
 [User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup and reference.

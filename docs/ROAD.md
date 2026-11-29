@@ -408,10 +408,11 @@ and write the report into the canvas. Masking (M13) applies throughout when onli
 
 ---
 
-## 4. Milestones M28–M33 (planned 2026-11-29)
+## 4. Milestones M28–M34 (planned 2026-11-29)
 
 Collected on 2026-11-29 from the known limits in the README, the gaps in [SEC.md](SEC.md) and the
-open questions in GAPS.md: work that no earlier milestone covers.
+open questions in GAPS.md: work that no earlier milestone covers. M34 came from the question whether
+the modular monolith (M20) should load non-core features as packages.
 
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
@@ -421,6 +422,7 @@ open questions in GAPS.md: work that no earlier milestone covers.
 | M31 | Retrieval quality: a reranker, folder scopes, indexed project documents, long attachments indexed, audio attachments transcribed, a retrieval eval | M9, M21, DESIGN.md §5.4 | ~1 week | on a 30-question eval over the library the reranker puts more right sections in the top five; a chat scoped to one folder cites only that folder; an attached audio file is transcribed |
 | M32 | MCP and skills complete: MCP resources, prompts, sampling and OAuth sign-in; skill switches per project, `@skill`, skill scripts | M10, GAPS.md G13 | ~1 week | an MCP server signed in with OAuth offers its resources and prompts in the composer; a skill turned off in one project stays on in another; `@skill` loads a skill |
 | M33 | Everyday polish: titles written by the model, two answers streaming at once, ⌘K in the editor, pasted images, a YAML mode for config files, the canvas asking before it creates a document | DESIGN.md §4, §7 | 3–5 days | a new chat gets a written title; two chats stream at the same time; ⌘K rewrites a selection; a pasted image becomes an attachment |
+| M34 | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
 
 ### M28 Security review and hardening
 
@@ -468,6 +470,31 @@ Titles written by a small local model after the first answer; more than one chat
 time; ⌘K commands on an editor selection; pasted images become attachments; a YAML mode with schema
 checks for the config files; `canvas.auto: ask`.
 
+### M34 Extensions as packages
+
+The first of two steps (GAPS.md G17). Step 1, this milestone, covers first-party extensions only:
+
+- **Extension API** (`@myllama/extension-api`): a narrow, versioned surface instead of the whole
+  `Kernel`: hooks, tools, services, routes under `/api/ext/<id>`, the extension's own settings slice
+  and migrations, events. The tool contract moves here from `tools`, separate from the built-in
+  tools (the coupling the v0.5.1 metrics pointed at).
+- **UI slots:** a Settings tab, a composer button, a message action, a pane, a page and a canvas
+  document type. An extension's frontend part is loaded with a dynamic import and shares React with
+  the app.
+- **Manifest:** a `myllama` field in the package's `package.json` (id, title, API version,
+  permissions). The loader finds enabled extensions at startup; Settings → Features turns them on
+  and off.
+- **Moved out:** voice, annotations and notes, memory, research, API tools and stars. Masking stays
+  first-party and on by default (a privacy guarantee); chat, providers, context, the store,
+  projects and the tool runtime stay in the core.
+
+M19, M25 and M26 are then built as extensions, which tests the API on a canvas type with its own UI,
+on services with UI, and on routes alone.
+
+Step 2, extensions installed by the user while myllama runs, waits for M28: code loaded into the
+server runs with the user's rights, so it needs the manifest's permissions enforced and probably its
+own process. MCP, OpenAPI tools and skills stay the way in for outside code until then.
+
 ---
 
 ## 5. Order (2026-11-29)
@@ -477,10 +504,10 @@ done; a phase is one line of versions, started by its first milestone's `.0`.
 
 | Phase | Milestones | Versions |
 |---|---|---|
-| 1 | M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.3 |
+| 1 | M34 extensions as packages, then M14 clarifying questions, M19 notebook canvas, M25 more multimodal, M26 OpenAI-compatible endpoint | v0.6.0–v0.6.4 |
 | 2 | M15 semantic extraction, then M16 ontologies and M17 the research workspace, with M27 the deal-room template as their test case | v0.7.0–v0.7.3 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish | v0.8.0–v0.8.3 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
-M16 is in phase 2 because M27 uses its ontology. M26 opens the API to other apps before the security
+M34 comes first so that M19, M25 and M26 are built as extensions. M16 is in phase 2 because M27 uses its ontology. M26 opens the API to other apps before the security
 review in phase 4, so it brings its own keys per client and the launch token from M28 with it.
