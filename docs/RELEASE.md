@@ -1,7 +1,7 @@
 # Myllama: Release Notes
 
 One entry per tagged version, newest first. Each lists what's new, where the build departed from the
-plan in [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
+plan in [ROAD.md](ROAD.md) and [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
 v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M24, v0.5.x =
 the package structure.
 
@@ -301,7 +301,7 @@ open interfaces: MCP, OpenAPI tools (M18) and skills.
   its tool; the chat calls before and after every tool, after the answer and before compaction.
 - Settings → Services shows the Python worker, MCP servers, whisper.cpp, Ollama and the agent CLIs,
   with restart for the ones myllama starts.
-- Planning: the modular-monolith structure (DESIGN.md §10.2) and milestones M20–M27; DESIGN.md moved
+- Planning: the modular-monolith structure (ARCH.md §2) and milestones M20–M27; DESIGN.md moved
   to `docs/`; the README and User Guide got a roadmap.
 
 **Deviations from the plan**

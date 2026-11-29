@@ -1,4 +1,4 @@
-// The optional Python extraction worker (DESIGN.md §2.1): services/py-worker, started with `uv run`
+// The optional Python extraction worker (ARCH.md §1.1): services/py-worker, started with `uv run`
 // on a Unix socket in the data folder. Without uv (or with extraction.worker: off) uploads fall back
 // to TypeScript extraction.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";

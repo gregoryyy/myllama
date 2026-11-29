@@ -1,4 +1,4 @@
-// Local services (DESIGN.md §10.2): processes myllama starts and watches (the Python worker, MCP
+// Local services (ARCH.md §2): processes myllama starts and watches (the Python worker, MCP
 // servers), relies on (Ollama, the agent CLIs) or runs per use (whisper-cli). One contract, so
 // Settings → Services can show them all and restart the ones myllama manages.
 import type { ServiceInfo } from "@myllama/core";

@@ -774,7 +774,7 @@ The README's *Known limits* has the complete list.
 
 ### What's planned
 
-The next steps, in [DESIGN.md](DESIGN.md) §10 and the README's *Roadmap*: rules you set that
+The next steps, in [ROAD.md](ROAD.md) and the README's *Roadmap*: rules you set that
 hold for every message and tool call; a context that pulls documents in when a step needs them
 instead of loading them all, and shows what it pulled; a knowledge graph of the people, companies and
 terms in your files; a research workspace of questions you and the model work through, with project

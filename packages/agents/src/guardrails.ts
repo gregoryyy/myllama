@@ -1,4 +1,4 @@
-// Guardrails (DESIGN.md §10.3 M22): limits myllama enforces on agents, workflows and chats alike,
+// Guardrails (ROAD.md §3 M22): limits myllama enforces on agents, workflows and chats alike,
 // whatever the model says: the working folder (and folders you add), commands (deny and allow lists),
 // hosts (for fetching and APIs) and a budget per answer (tokens, minutes, dollars). They run on the
 // hook bus for myllama's tools, and through Claude Code's PreToolUse hook for its own tools.

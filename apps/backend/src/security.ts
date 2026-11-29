@@ -1,5 +1,5 @@
 // Reject requests that don't come from a loopback page. Guards against DNS rebinding (Host check)
-// and cross-site requests from other browser tabs (Origin check). DESIGN.md §9.
+// and cross-site requests from other browser tabs (Origin check). ARCH.md §4.
 import type { MiddlewareHandler } from "hono";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);

@@ -1,4 +1,4 @@
-// Workflows (DESIGN.md §10.3 M22): steps written down in a YAML file and run the same way every time,
+// Workflows (ROAD.md §3 M22): steps written down in a YAML file and run the same way every time,
 // each step a row in the answer, so a run can be read, compared and re-run. They live in
 // ~/.myllama/workflows/<name>.yaml and a project's workflows/ folder; `/workflow name key=value…` in
 // the composer runs one.

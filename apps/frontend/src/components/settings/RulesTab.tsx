@@ -1,4 +1,4 @@
-// Settings → Rules (DESIGN.md §10.1 M18): rules myllama enforces around every chat turn, whatever
+// Settings → Rules (ROAD.md §2 M18): rules myllama enforces around every chat turn, whatever
 // the model says. ~/.myllama/rules.yaml in the editor, the rules it read (and problems), and the last
 // rules that fired.
 import { useQuery, useQueryClient } from "@tanstack/react-query";

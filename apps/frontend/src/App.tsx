@@ -22,7 +22,7 @@ import { storage } from "./util.ts";
 
 const SIDEBAR_KEY = "myllama.sidebar";
 
-/** Refresh settings, models and provider status when config files or keys change (DESIGN.md §8.2). */
+/** Refresh settings, models and provider status when config files or keys change (ARCH.md §3.2). */
 function useLiveConfig() {
   const qc = useQueryClient();
   useEffect(() => {

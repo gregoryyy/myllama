@@ -1,4 +1,4 @@
-// Workspace tools (DESIGN.md §10.3 M22): agent mode for any model that calls tools. The chat's folder
+// Workspace tools (ROAD.md §3 M22): agent mode for any model that calls tools. The chat's folder
 // is the workspace: list_files, read_file, search_files, write_file, edit_file, run_command. Reads run
 // by themselves; writes and commands ask first (config.yaml `tools:` can change that). Guardrails
 // (guardrails.ts) check every call against the folder, the command rules and the hosts.

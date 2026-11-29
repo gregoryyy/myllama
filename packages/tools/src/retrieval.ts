@@ -1,4 +1,4 @@
-// Retrieval by handles (DESIGN.md §10.3 M21): instead of putting whole documents into the prompt, the
+// Retrieval by handles (ROAD.md §3 M21): instead of putting whole documents into the prompt, the
 // model gets their names and sizes and pulls what the current step needs: list_documents, outline,
 // read_section, read_pages. Documents are library files (lib:<id>), the project's documents
 // (doc:<file>) and this chat's attachments (att:<sha>). What a turn pulls is counted against a budget.

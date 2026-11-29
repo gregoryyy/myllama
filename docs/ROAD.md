@@ -1,0 +1,406 @@
+# ROAD: what is built and what comes next
+
+The milestones: those built (their story is in [RELEASE.md](RELEASE.md), their design in
+[DESIGN.md](DESIGN.md)) and those planned, with scope, size and when each is done. Open design
+questions are in [GAPS.md](GAPS.md); the structure the milestones build on is in [ARCH.md](ARCH.md).
+A planned milestone keeps its design notes here until it is built; its *As built* notes stay with
+it as the record of how the plan was carried out.
+
+---
+
+## 1. Built
+
+All built and verified against their "done when" (see each section's *As built* note).
+
+| # | Scope | Done when |
+|---|---|---|
+| M1 | Skeleton: monorepo, server, UI shell, SQLite, Ollama chat streaming, model picker, full markdown rendering (DESIGN.md §4.6), usage events recorded from day one | can chat with a local model; code, math, tables and mermaid render while streaming |
+| M2 | Conversation tree: copy/edit/retry/branch, sibling navigation, stop | all six message actions work and survive reload |
+| M3 | Anthropic + OpenAI adapters, effort mapping, keys in Keychain, Settings UI from schema, YAML sync | switch models mid-chat across three providers |
+| M4 | Markdown editor (DESIGN.md §7.1); context assembler, meter, AGENTS.md, projects with modules, manual + auto compaction | prompts editable in-app; meter matches provider-reported usage within 5% |
+| M5 | Canvas (DESIGN.md §7.2): create/update tools, versions, diff, selection actions, export; project documents (DESIGN.md §7.3) with context modes | a report is drafted in the canvas, edited by both sides, saved to a project and used in a new chat |
+| M6 | Token statistics (DESIGN.md §6.6): message footer, conversation Stats tab, Stats page, budgets, export | totals match provider dashboards for a test day |
+| M7 | Ollama model management UI (pull/delete/copy/create/ps/unload) | full lifecycle without the CLI |
+| M8 | Files pipeline + py-worker; tool runtime; web search (native + SearXNG/Brave) | PDF with tables answered correctly; cited web answers |
+| M9 | Library RAG: indexer, hybrid search, citations, Library page | answers cite file + page from the shared folder |
+| M10 | Skills index + load_skill; MCP client | an existing Claude Code skill works unchanged |
+| M11 | Claude Code + Codex providers (chat mode, then agent mode) | a chat runs on the subscription and resumes after restart |
+| M12 | Deep research jobs (report opens in the canvas) | report with citations, budgets enforced, resumable |
+
+**After M12**
+
+| Change | Where |
+|---|---|
+| Skills are myllama's own; Claude Code skills are imported, not used directly | DESIGN.md §6.4 |
+| Context meter: the provider's own prompt and tools shown apart; calibration from the first call's context, agent mode apart | DESIGN.md §6.2 |
+| Agent mode: Claude Code limited to its core tools (35k → 9k tokens per call) | DESIGN.md §3.5 |
+| Codex gets myllama's tools through a loopback MCP endpoint | DESIGN.md §3.5 |
+| Privacy: pseudonymized names and masked identifiers for online models | DESIGN.md §5.5a |
+| Privacy: separate per-chat switches for names and identifiers (migration v16), project defaults for both | DESIGN.md §5.5a |
+| Mistral: the API (`mistral`) and the Vibe subscription (`vibe`), with myllama's tools over Vibe's agent socket | DESIGN.md §3.4a, DESIGN.md §3.5 |
+| Refactor: the chat module split into `chat/`, shared helpers, the chat view split into hooks | ARCH.md §1.3 |
+| Projects open on their chats; settings on their own page (`/p/:id/settings`) | DESIGN.md §6.3 |
+| Library on or off per chat and per project; each answer records its model and parameters | DESIGN.md §5.4 |
+| Starred answers and a Starred page | DESIGN.md §4.4 |
+| Queue and steer messages while an answer runs | DESIGN.md §4.3 |
+| Memory (memory.md, a project's memory.md, the remember tool, /remember) | DESIGN.md §6.4a |
+| Compare models side by side (parallel retries of one answer, shown in columns) | DESIGN.md §4.4 |
+| Search across chats: SQLite FTS5 over message text (`nodes_fts`, migration v19), the Search page | DESIGN.md §4.5 |
+| Voice: dictation with whisper.cpp on this machine, answers read aloud with local voices | DESIGN.md §4.7 |
+
+---
+
+## 2. Milestones M13–M19 (planned 2026-11-28)
+
+Ideas collected on 2026-11-28, ordered by value for one daily user and by what each needs from the
+ones before it. None is built yet. One piece runs through them: **finding entities in text** (M13)
+serves masking, the semantic layer (M15–M16) and research (M17), so it comes first.
+
+| # | Scope | Builds on | Size | Done when |
+|---|---|---|---|---|
+| M13 ✓ | Names found by a local NER model and masked, not only listed names (built and tested live with GLiNER and with a local model) | DESIGN.md §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
+| M14 | Deep research asks clarifying questions before it plans | DESIGN.md §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
+| M15 | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §5.4, DESIGN.md §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
+| M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
+| M17 | Research workspace: a tree of questions you and the model edit, run and answer | M14, M15, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
+| M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §5.5, DESIGN.md §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
+| M19 | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | DESIGN.md §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
+
+### M13 Named-entity detection for masking
+
+*Built 2026-11-28; see DESIGN.md §5.5a "Name detection (M13, as built)" for what was built and how it differs.*
+
+Today names are masked only when they're listed in `pseudonyms.yaml`; a local model can suggest
+names (`POST /api/pseudonyms/suggest`), but nothing finds them at send time.
+
+- **Detector:** a py-worker endpoint `POST /ner` running a GLiNER multilingual model on the CPU
+  (downloaded once; labels are free text, so person, organization, location and project-defined
+  labels such as "client" or "product" work without training). Without the worker, it falls back to
+  the local model (the existing suggest call), else masking stays list-only and the Mask menu says so.
+- **When:** for chats with **Names** on and an online model, on new text only: the user message,
+  extracted attachment text, tool results and pinned documents. Results are cached by text hash, so a
+  long chat isn't scanned again.
+- **What happens to a find:** it gets a stable placeholder in the `masked_values` registry (so
+  `PERSON_7` is the same person across chats) and is masked like a listed name. The surface form the
+  model saw ("Annas") is matched, and listed names also match a small set of inflections (German
+  genitive -s, English possessive).
+- **Review:** the composer shows "3 new names masked" with each one: keep masking it automatically,
+  add it to `pseudonyms.yaml` (with its kind and aliases), or never mask it (a stoplist, for public
+  names such as "Lisbon" that only add noise).
+- **Limit stated in the UI:** detection lowers the risk but can miss names; the list remains the
+  guarantee.
+
+### M14 Clarifying questions for deep research
+
+Before planning, the research model returns up to four questions, each with a suggested answer
+(scope, time range, region, depth, what the report is for). They show in the research card; you
+answer, accept the suggestions or skip. The answers go into the plan prompt and the job's `input`,
+so a resumed job keeps them. `research.clarify: auto | off` in config.yaml; `auto` skips the step
+when the question is already specific (the model says so).
+
+### M15 Semantic extraction and the knowledge graph
+
+You pick the content (library files or folders, attachments, canvas documents, a chat) and,
+optionally, reference ontologies or a term list; myllama extracts entities and relations, each tied
+to where it was found.
+
+- **Store** (SQLite, new migration): `kg_entities` (label, type, aliases, description, project),
+  `kg_relations` (source, predicate, target, confidence), `kg_mentions` (entity or relation → a
+  library chunk, upload, message or document version, with the character range), `kg_schemas`
+  (classes and predicates, imported or defined). Every fact keeps its sources, like library citations.
+- **Extraction:** M13's detector finds spans; a model pass (local by default, masked when online)
+  types them and proposes relations, limited to the schema's classes and predicates when one is
+  given. Runs as a background job like library indexing, with progress and a budget.
+- **Entity resolution:** the same thing under several names is merged by normalized label, aliases
+  and embedding similarity; uncertain merges wait for you to confirm.
+- **Outputs:**
+  - Glossary: a canvas document of terms, definitions and sources.
+  - Taxonomy: a broader/narrower hierarchy (SKOS-like), as a nested list or a diagram.
+  - Graph: a new canvas document type `graph`, an interactive view (Cytoscape.js) to filter by
+    type, expand neighbours and open a mention at its page.
+  - Export: Turtle, JSON-LD, CSV and GraphML.
+- **In chats:** built-in tools `graph_search` (entities by name or type) and `graph_neighbors`
+  (relations around one, with sources) let a model answer from the graph, the way `library_search`
+  answers from text.
+
+### M16 Ontologies, Obsidian and a model-kept wiki
+
+- **Import:** SKOS, OWL and RDF in Turtle, RDF/XML or JSON-LD, plus CSV term lists. Imported classes,
+  predicates and labels become a project's `kg_schemas` and steer M15's extraction, so labels use your
+  terms; imported instances join the graph as entities.
+- **Obsidian:** a vault added as a library root of type `obsidian`. Front matter, `[[links]]`, tags
+  and aliases become entities and relations without a model. Write-back creates or updates notes in a
+  folder you choose, always as a diff you approve, never touching notes you didn't allow.
+- **Wiki:** a project option where the model keeps one Markdown page per important entity, updated
+  from new sources with citations. Pages are versioned like canvas documents; the model edits against
+  the version you last saw (as canvas edits do), so your own changes are never overwritten.
+
+### M17 Research workspace
+
+A project tab with a tree of research questions. Each question has a status, notes, a model and a
+budget. The model suggests sub-questions and follow-ups (from the plan or from findings); you accept,
+edit, reorder or add your own. Each question runs as its own research job; its findings are cited
+claims attached to the question and, after M15, linked to entities. A synthesis job writes the report
+into the canvas from the answered tree. Clarifying questions (M14) apply per question.
+
+### M18 Hooks, hard rules and tools from APIs
+
+*As built (2026-11-28).* **Rules** are in `rules.yaml` (not `hooks.yaml`), a project's `rules.yaml`
+and a skill's folder `rules.yaml` (not front matter; read each time, active while the chat's path
+loaded the skill by `/skill` or `load_skill`). `rules.ts` parses and validates them (event × action,
+regexes, rewrite needs match and replace), `features/rules.ts` answers the hooks: `before_send` (in
+the reply's model call, before masking, so rules see real values; each rule shows once per answer;
+a block ends the answer with "Not sent: …"), `before_tool` (block → a denied call marked `blocked`,
+the model told not to retry another way; ask → approval even for `auto` tools, with the rule's
+message; rewrite → arguments), `after_tool` (block withholds, rewrite redacts), `after_answer` (notes,
+added before the answer is saved). Firings are `{type: "rule"}` parts shown as rows; the last 200 are
+in `GET /api/rules`. Commands run with `/bin/sh -c` in `~/.myllama`, the event as JSON on stdin,
+exit 2 = deny, stdout JSON = `{decision, message, arguments, text}`, other failures are reported and
+let the turn go on. The hook bus gained result-returning calls (`beforeSend`, `gate`, `afterTool`,
+`afterAnswer`) and `extra_tools` / `tool_impl` for tools that change while running. **APIs**:
+`apis.ts` reads OpenAPI 3 (JSON or YAML, local `$ref`s), one tool per operation (`api__<api>__<id>`,
+≤64 characters), parameters and JSON body as the tool's schema, auth none | bearer | header | query
+from `${keychain:api-<name>}`; GET/HEAD default to `auto`, others to `ask` (a tool's new
+`defaultPolicy`), config.yaml `tools:` overrides per operation. Specs from URLs are cached in
+`data/apis/`. Selected per chat as `api:<name>` in the Tools menu; agents get them as host tools.
+Tested live: a block rule stopped web_fetch twice when the model retried with another URL; an ask
+rule made the calculator wait for approval; before_send blocked a message with a password and a note
+made the model answer in German; Claude listed and added notes through a local API (adding asked
+first) and was blocked from deleting one by a rule.
+
+- **Hooks:** rules in `hooks.yaml` (or a skill's front matter, active while it's loaded, or a
+  project's) on `before_send`, `before_tool`, `after_tool` and `after_answer`, matched by tool, skill,
+  project or a regex. Actions: block with a message the model sees, require approval, rewrite (regex),
+  or run a command you configured, which gets the event as JSON and answers allow, deny or a change.
+  They're enforced by myllama, so a model can't argue past them; every firing shows in the answer.
+- **APIs:** add an OpenAPI 3 spec (file or URL) in Settings → Tools. You choose the operations;
+  each becomes a tool with the API's auth from the secret store (bearer, header or query key).
+  Defaults: `GET` calls `auto`, everything else `ask`. They're treated like MCP tools for masking.
+
+### M19 Notebook canvas and scripts
+
+- **v1:** a canvas document type `notebook` with Markdown and Python cells. Cells run in the browser
+  with Pyodide in a Web Worker: no access to your files or the network beyond what you hand in
+  (attachments, library files, a URL you allow). Outputs (text, tables, charts) are saved with the
+  version. Models write and edit cells like other canvas documents.
+- **Later:** a `run_python` tool that runs on this machine with uv in a macOS sandbox (no network
+  unless allowed, writes only to a scratch folder), so models can execute code during an answer; and
+  scheduled background scripts, which need a job scheduler (also the base for scheduled automations).
+
+---
+
+## 3. Milestones M20–M27 (planned 2026-11-28)
+
+Collected on 2026-11-28 (second batch). Order: **M20 first** (the structure), then M18 (its hooks
+become the bus), M21 with sub-chats, M15–M17 with **M27 as their test case**, then M22. M23–M26 fit
+anywhere.
+
+| # | Scope | Builds on | Size | Done when |
+|---|---|---|---|---|
+| M20 ✓ | Modular core: feature modules, hook bus, service supervisor (no new behaviour) | ARCH.md §2 | 3–5 days | every feature loads from `features/`; masking, memory and the library run on the hook bus; all tests pass unchanged |
+| M21 ✓ | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, DESIGN.md §6 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
+| M22 ✓ | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, DESIGN.md §3.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
+| M23 ✓ | Annotations and marks: highlights and notes on messages, tags and colours on chats | DESIGN.md §4.4 (stars), DESIGN.md §4.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
+| M24 ✓ | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | DESIGN.md §4.7, DESIGN.md §4.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
+| M25 | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, DESIGN.md §3.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
+| M26 | An OpenAI-compatible endpoint for other apps | DESIGN.md §3, DESIGN.md §6 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
+| M27 | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
+
+### M20 Modular core
+
+*As built (2026-11-28).* `index.ts` now builds a kernel and loads 17 features from `features/`
+(settings, projects, canvas, stats, uploads, library, skills, mcp, memory, privacy, voice, stars,
+chat-search, ollama, research, agents, chat), each declaring `init`, `hooks`, `tools`, `services` and
+`routes`; optional ones (memory, privacy, voice, stars, chat-search) can be left out with
+`features.disabled`. On the hook bus: masking answers `privacy` / `privacy_parts` (the chat, the
+context view, compaction, citation checks and research get their name map from it); memory adds to
+`context` and `offer_tools` and registers `remember`; the library registers `library_search`.
+Built-in tools can be registered by features (`registerTool`) and say themselves whether they run
+locally (`local`, which replaced the `LOCAL_TOOLS` list) and why they're unavailable. The chat calls
+`before_tool` (a block becomes a denied call the model is told about), `after_tool`, `after_answer`
+and `before_compact`; nothing subscribes to these yet (M18 will). Services: the Python worker and MCP
+(managed, restartable), whisper.cpp (command), Ollama, Claude Code, Codex and Vibe (external), shown
+in Settings → Services with the features list. Found on the way: a restarted worker's old process
+could null the new one when it exited (and leave orphans); fixed. Not done yet, still planned: each
+feature's config.yaml section and migrations living with it (the schema and migrations stay in
+`config.ts` and `db.ts`), the library's search-first step on a hook, and UI slots in the web app.
+
+Moves code without changing behaviour, feature by feature, each step with the full test suite.
+Order: the hook bus and `Feature` contract; then memory, voice, stars and search (small, self-contained);
+then masking and name detection (the `before_send` hook replaces wrapping the provider); then the
+library, skills and MCP; then research and agent mode. The `Service` contract (start, health,
+capabilities, install extras, restart with backoff, logs) takes over the Python worker first, then
+whisper.cpp and the agent CLIs. A Services view in Settings shows each one's state. The frontend
+gets matching slots (composer buttons, answer actions, settings tabs, header menus) so a feature's
+UI lives with it.
+
+### M21 Context engine
+
+*As built (2026-11-28).* **Kept:** `keptFrom()` collects `rule:` lines of user messages (also
+`regel:`, `règle:`, `regla:`) and messages marked Keep (`nodes.kept`, migration v21, `PUT
+/api/nodes/:id/keep`) from the summarized part, after what earlier summaries kept, into
+`CompactionInfo.kept`; the summary segment ends with a "Kept word for word" block. **Summary
+preferences:** `project.yaml summary: {keep, maxWords, model}` go into the summarizer's prompt; the
+model takes precedence over `compaction.model`. **Retrieval:** `conversations.retrieval` (v21), else
+`project.yaml retrieval: {mode, budget}`; eager is the default and changes nothing. In lazy and hybrid
+the pinned project documents not sent whole and big attachments (`handleOver`: 0 or 2,000 tokens)
+become handles, listed in a "Documents you can read from" segment (`handles`) or as attachment stubs.
+`retrieval.ts` has the outline (markdown headings, page ranges from `<!-- page N -->` markers),
+`findSection` (§n = outline position; a bare number or "Section n" = a heading numbered so), and the
+tools `list_documents`, `outline`, `read_section`, `read_pages`; a `DocSource` per turn joins library
+files (`Library.docList()` with token sums; only when the chat uses the library), project documents,
+attachments and the scratch store. Reads and library passages count against the turn's budget
+(`ToolResult.pulled` → `ToolCallRecord.pulled`, `ReplyParams.retrieval`); reads past it are refused
+with a message. **Scratch:** table `scratch` + `scratch_fts` (v22); `web_fetch` keeps pages there in
+lazy/hybrid and returns the first 3,000 characters with a handle; `save_note`, `search_scratch`.
+**Trace:** `RetrievalTrace.tsx`, a vertical graph from the tool rows. **Sub-chats:** `delegate`
+(`chat/subchat.ts`) runs up to six rounds on the same masked model call with the tools whose policy
+is `auto` among the reading and search tools, an empty context, its own budget; only the text comes
+back, its steps in the row's summary; not offered to agent providers. Tested: three compactions kept
+a `rule:` and Claude followed it afterwards; a 504-file library (a generated deal room) answered with
+4 searches (≈19k of a 20k budget) and found all six change-of-control clauses correctly; a local
+model (Qwen 3.8) delegated reading two sections and reported correctly (which showed "section 4"
+meant the heading, now handled). Not built: embeddings for scratch search (keyword only), a
+"Documents" choice for a chat before its first message, the "find the best" idea (GAPS.md).
+
+The context window becomes a **view** on a larger store, filled by policy instead of all at once.
+
+- **Kept rules.** Lines marked as rules (in AGENTS.md, a project prompt or a chat: `rule:` or a
+  pinned message) are never summarized away: compaction keeps them word for word, whatever their age,
+  overriding the keep-recent rule.
+- **Summary preferences.** Per project: what a summary must keep (decisions, numbers, open
+  questions, names), how long it may be, and which model writes it.
+- **On-demand retrieval.** Instead of pinning whole documents, the model gets handles: a file tree,
+  document outlines, `read_section(doc, heading)`, `read_pages(file, from, to)`, search tools. It
+  pulls what the current step needs. Pinning stays for what must always be there.
+- **Retrieval policy.** Per project and chat: eager (pin), lazy (handles only) or hybrid (pin small,
+  handle large), with a token budget for pulled content per turn.
+- **Retrieval trace.** Each answer shows what it pulled, in order, as a small graph (question →
+  searches → sections read → claims), next to the context meter.
+- **An outside store per chat.** Downloads, fetched pages, notes, intermediate results and
+  embeddings made on the fly live in a scratch area the model can list, search and read, but which
+  isn't in the context until read.
+- **Sub-chats.** A step can be handed to a sub-chat with its own context (a question, the handles it
+  may use, a budget); only its result comes back. Shared with M22's sub-agents.
+
+### M22 Agent workspace and orchestration
+
+*As built (2026-11-28).* **Workspace tools** (`workspace.ts`): agent mode for any model that calls
+tools and runs myllama's loop: `list_files`, `read_file`, `search_files` (JS walk, skips .git,
+node_modules…), `write_file`, `edit_file` (unique match, diff in the result) and `run_command` (`sh -c`,
+120 s default, 600 max); writes and commands default to `ask` (`BuiltIn.defaultPolicy`); paths are
+resolved through links and the nearest existing parent and must stay in the folder; 40 rounds
+(`AGENT_MAX_ROUNDS`). **Guardrails** (`guardrails.ts`, config.yaml `guardrails`): `checkCall` for the
+folder (+ `folders`), commands (built-in deny list, `deny`/`allow` globs, absolute paths, `~` and
+`cd ..` outside the folder; programs under /usr, /bin, /opt/homebrew and temp folders are allowed),
+hosts (`web_fetch`, Claude's WebFetch); on the hook bus (`before_tool`) for myllama's tools and
+through `AgentRequest.guard` → Claude Code's PreToolUse hook (deny with a reason) for its own; a
+block is a "Guardrail" rule row. `overBudget` (tokens, minutes, dollars via pricing) ends an answer
+with a last turn to wrap up. Codex and Vibe have no per-call hook. **Sub-agents:** `delegate_each`
+(`chat/subchat.ts`, `pool` of 3) over items, results kept as a scratch item. **Workflows**
+(`workflows.ts`, `ReplyTurn.runWorkflow`): YAML in `workflows/` (a project's first), inputs with
+defaults, steps `tool`+`args` or `prompt` (+`tools`, `model`), `each:` over `{{steps.x.lines}}` or a
+list, templates `{{inputs.x}}`, `{{steps.x.output}}`, `{{item}}`; prompt steps are helpers at
+temperature 0; every step a row, the last output the answer, `ReplyParams.workflow` the trace;
+`/workflow name k=v`, suggested in the composer; `GET /api/workflows`. **Goals:** `/goal [--tokens
+N] [--minutes M] [--usd D] …` adds a note to keep working until done and report "Goal reached." /
+"Goal not reached.", 40 rounds, the goal's budget over the guardrails'; the prefix is stripped from
+what the model reads. **Workspace pane** (`WorkspacePane.tsx`, header **Files**): file tree and
+viewer, the agent's commands (from the chat's rows, after each answer), and your own commands
+(`POST /api/conversations/:id/workspace/run`, non-interactive, 120 s; no PTY, so no interactive
+programs). Tested: a guardrail stopped Claude's `ls ~/Documents` (Claude then said so and ran `ls`
+in the folder); Qwen 3.8 listed 50 files and summarized each through `delegate_each` in 218 s, then
+named the highest fee correctly; a workflow ran the same three steps twice with the same trace and the
+right largest fee; a `/goal` produced a correct, sorted summary file in 53 s. Not built: a real
+terminal (PTY), live updates of the agent's commands in the pane while it streams, guardrails inside
+Codex and Vibe beyond their sandboxes.
+
+- **Workspace:** a file tree of the agent's folder and a terminal pane beside the chat (the user's
+  shell in that folder, and the agent's commands as they run).
+- **Tools and goals:** more built-in tools (fetch, file search, diff, run a test command) and a goal
+  field: "find X using these tools until Y" with a budget, the agent choosing the steps.
+- **Sub-agents:** tasks split off with their own context and tools. First case: a research sub-agent
+  reads 50 files of a data room and returns summaries (or embeddings) to the orchestrating chat.
+- **Fixed workflows:** steps written as a workflow file (inputs, steps, which model or tool, what
+  passes on), run the same way each time, with a trace of each step that can be read and re-run.
+  Explainable where an agent choosing its own steps isn't.
+- **Guardrails:** M18's hooks plus allowlists (folders, commands, hosts), budgets (tokens, time,
+  money) and required approvals, enforced on the bus for agents, workflows and chats alike.
+
+### M23 Annotations and marks
+
+Select text in a message to highlight it and add a note; tag chats and give them a colour. Notes and
+tags are searchable (FTS, DESIGN.md §4.5), listed on a Notes page per tag, and exportable with the chat.
+
+*As built (2026-11-29).* A highlight (`annotations`, migration v23) is stored as its **quote and which
+occurrence** of it in the message's text, not as DOM offsets, so it survives re-rendering and a
+different theme; it is painted with the **CSS Custom Highlight API** (`::highlight(ml-green)` …),
+which leaves React's DOM alone, and repainted when the messages change. Selecting text in an answer
+or your own message (snapped to whole words) shows five colours and *Note…*; clicking a highlight
+opens its note, tags and colour, or removes it. Tags are lower case, without `#`, words joined by `-`.
+Notes are indexed in `annotations_fts` (quote, note, tags), and chat search returns them as **Note**
+hits; a chat's own tags are matched too. Chats get tags and a colour in the header (a dot in the
+sidebar, with the note count). The **Notes** page groups highlights by tag (a highlight with two tags
+shows under both), `/notes?tag=x` lists one tag with the chats tagged with it, and both export as
+Markdown. *Export with notes* writes the chat's active path with each message's highlights after it.
+Verified on the test instance: a highlight made by mouse, with a note and tags, was found by search
+("board memo"), listed under #todo, and exported with the chat (`notes.test.ts` covers the same).
+
+### M24 Conversation mode
+
+Voice step 2 and 3 of DESIGN.md §4.7: speech detection (Silero VAD in the worker or the browser) to know when
+you stop; answers read sentence by sentence while they stream; speaking while it answers steers or
+queues (as ⌘↵ and Enter do); a clear listening / thinking / speaking state. Better local voices
+(Kokoro in the worker) as a choice next to the system voices.
+
+*As built (2026-11-29).* **Listening** (`listen.ts`): the microphone (echo cancellation, noise
+suppression on) feeds an AudioWorklet; `SpeechDetector` compares each 21 ms frame's loudness with a
+noise floor it keeps learning (a steady noise with no pause for 30 s becomes the floor). A turn
+starts with 90 ms of sound within 135 ms, ends after 900 ms of quiet, and is dropped under 350 ms; it
+is sent as 16 kHz WAV with 600 ms from before the start. Silero runs in whisper-cli (`--vad`, when a
+`ggml-silero-*.bin` is next to the Whisper model) rather than in the browser, so no model is
+downloaded into the page. **Reading** (`speech.ts`): a `Reader` takes the answer as it grows, splits
+`speakable()` text into sentences (a full stop ends one only before a space), and reads all but the
+last until the answer is final; it picks the voice once from the first 80 characters. Kokoro
+(`kokoro-onnx` in the worker's `tts` extra, model files in `~/.cache/kokoro`) makes each sentence as
+WAV while the one before plays (about 6× real time here); it is used for the automatic voice where it
+speaks the language. **The loop** (`useConversation`): listening → hearing → transcribing →
+thinking → speaking → listening. Turns go out with `spoken: true`, which drops the canvas
+instructions and adds a *Conversation mode* section to the system prompt (plain spoken sentences,
+answer first, short unless asked); as a separate message after the question it made models answer
+the note instead. While an answer is read, detection is stricter: it learns the speaker's level in
+the first 600 ms and then needs 8 dB more, 240 ms of sound within 360 ms (speech dips between
+syllables), and a transcript mostly made of words just read counts as echo. Talking over a running
+answer steers it (`POST /nodes/:id/steer`); reading holds until the answer's steering mark appears,
+then goes on from there, so the rest of the old answer isn't read. Over an answer that is only being
+read, it stops and sends. "Stop" stops reading. A short answer can arrive whole as it finishes, so
+the end of an answer is read from the saved node. **Verified** on the test instance with recorded
+speech (macOS `say`) fed in as the microphone: five turns with Sonnet 5.5 and no keyboard. A spoken
+"Make the keeper a cat instead." steered the story mid-answer, the next answer knew the keeper was
+a grey tomcat, and all 21 sentences were read with Kokoro. Not verified: a live microphone with
+speakers in the room (echo).
+
+### M25 More multimodal
+
+- **GGUF from Hugging Face:** pull by `hf.co/<user>/<repo>:<quant>` through Ollama (which supports
+  it), with the vision projector for multimodal models; shown in Local models with their size and
+  capabilities.
+- **Images:** text-to-image and image-to-image through Ollama image models (flux2-klein is installed
+  here), as a tool and a composer mode; results in the chat and as canvas documents with versions.
+- **Audio:** text-to-audio (speech through Kokoro; sounds or music where a local model exists),
+  played in the answer and saved as an attachment.
+
+### M26 OpenAI-compatible endpoint
+
+`/v1/chat/completions` and `/v1/models` on localhost, with a key per client. A client picks a model
+and optionally a project (`model: "project/<id>/claude-code:sonnet"`), so its prompt, skills,
+library and masking apply. Usage is recorded under the client's name.
+
+### M27 Research strategy templates: a deal room
+
+A project template describes a research strategy: document types to recognize, what to extract
+(with an ontology, M16), a question tree to start from (M17), a checklist, sub-agents to run (M22) and
+a report layout. The first template is **due diligence on a deal room**: index the folder, classify
+documents (contracts, financials, corporate, HR, IP), extract parties, dates, amounts, obligations,
+change-of-control and termination clauses with page citations, fill a risk checklist, keep a Q&A log,
+and write the report into the canvas. Masking (M13) applies throughout when online models are used.

@@ -2,7 +2,7 @@
 
 Design questions for myllama, with their answers, the assumptions behind each answer, and comments.
 Open questions are the gaps still to close; answered ones stay here so the reasoning can be found
-later, and so an answer can be reopened when an assumption turns out wrong. DESIGN.md describes what is
+later, and so an answer can be reopened when an assumption turns out wrong. DESIGN.md and ARCH.md describe what is
 built; this file records why, and what is still undecided.
 
 Each entry has a **status**: *open* (no answer yet), *proposed* (an answer suggested, not confirmed),
@@ -228,7 +228,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 - **Question:** Upper or lower case for documents?
 - **Status:** answered (2026-11-29)
 - **Answer:** documents with a fixed role are lower case (`user-guide.md`, `code-metrics.md`);
-  documents that keep changing during development are upper case (`DESIGN.md`, `RELEASE.md`,
+  documents that keep changing during development are upper case (`IDEA.md`, `ARCH.md`, `DESIGN.md`, `ROAD.md`, `RELEASE.md`,
   `GAPS.md`), as is `README.md`.
 
 ### G26 Task runner: pnpm scripts or just

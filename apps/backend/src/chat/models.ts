@@ -47,7 +47,7 @@ export interface ChatCtx {
   library: Library;
   skills: Skills;
   mcp: Mcp;
-  /** where features step into a turn (DESIGN.md §10.2) */
+  /** where features step into a turn (ARCH.md §2) */
   hooks: HookBus;
   /** each chat's scratch store (M21) */
   scratch: Scratch;

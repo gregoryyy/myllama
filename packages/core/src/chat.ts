@@ -238,7 +238,7 @@ export type ContentPart =
   | { type: "tool_call"; call: ToolCallRecord }
   /** a message you sent while this answer was being written, which it took into account (steering) */
   | { type: "steer"; text: string }
-  /** a rule that fired during this answer (DESIGN.md §10.1 M18) */
+  /** a rule that fired during this answer (ROAD.md §2 M18) */
   | { type: "rule"; firing: RuleFiring };
 
 /** A rule that fired: what it did and why (shown in the answer, Settings → Rules). */
@@ -453,7 +453,7 @@ export interface MessageNode {
   params?: ReplyParams;
   /** when the answer was starred (bookmarked); absent when it isn't */
   starredAt?: string;
-  /** kept word for word through compaction (DESIGN.md §10.3 M21) */
+  /** kept word for word through compaction (ROAD.md §3 M21) */
   kept?: boolean;
   /** the meter's estimate of the context this answer was sent with (server-side bookkeeping) */
   contextEstimate?: number;
@@ -482,7 +482,7 @@ export interface MemoryView {
   project: { file: string; items: string[] } | null;
 }
 
-/** A process myllama starts, watches or relies on (GET /api/services, DESIGN.md §10.2). */
+/** A process myllama starts, watches or relies on (GET /api/services, ARCH.md §2). */
 export interface ServiceInfo {
   id: string;
   title: string;

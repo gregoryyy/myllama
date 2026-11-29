@@ -1,4 +1,4 @@
-// Highlights and notes in messages, tags and a colour on chats (DESIGN.md §10.3 M23).
+// Highlights and notes in messages, tags and a colour on chats (ROAD.md §3 M23).
 // A highlight is stored as the quoted text and which occurrence of it in its message, so it survives
 // re-rendering; it is painted with the CSS Custom Highlight API, which leaves React's DOM alone.
 // Select text in a message to highlight it; click a highlight to add or change its note and tags.

@@ -1,4 +1,4 @@
-// API tools (DESIGN.md §10.1 M18): OpenAPI specs in apis.yaml become tools (see apis.ts).
+// API tools (ROAD.md §2 M18): OpenAPI specs in apis.yaml become tools (see apis.ts).
 //   GET    /api/apis                     the APIs, their operations and state
 //   POST   /api/apis                     {name, spec, baseUrl?, auth?: {type, name?}, key?}  add or change one
 //   PUT    /api/apis/:name/operations    {operations: [operationId…]}  which become tools

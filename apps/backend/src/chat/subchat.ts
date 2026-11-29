@@ -1,4 +1,4 @@
-// Sub-chats (DESIGN.md §10.3 M21): the model hands a step to a helper with its own, empty context (the
+// Sub-chats (ROAD.md §3 M21): the model hands a step to a helper with its own, empty context (the
 // task, the documents it may read, the tools that run without asking) and gets back only the result.
 // What the helper read never enters the main chat's context: that is the point.
 import type { ChatEvent, ChatMessage, ChatRequest, ToolCall, ToolDef, Usage } from "@myllama/core";

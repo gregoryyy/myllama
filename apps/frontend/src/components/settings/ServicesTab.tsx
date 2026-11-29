@@ -1,4 +1,4 @@
-// Settings → Services (DESIGN.md §10.2): the processes myllama starts, watches or relies on, and the
+// Settings → Services (ARCH.md §2): the processes myllama starts, watches or relies on, and the
 // features it's made of. Services myllama starts can be restarted here; optional features can be
 // turned off (config.yaml features.disabled, after a restart of myllama).
 import type { FeatureInfo, ServiceInfo } from "@myllama/core";

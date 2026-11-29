@@ -1,4 +1,4 @@
-// Settings page (DESIGN.md §8). Everything here writes to ~/.myllama/*.yaml (comments kept) or the
+// Settings page (ARCH.md §3). Everything here writes to ~/.myllama/*.yaml (comments kept) or the
 // secret store; edits made to those files by hand show up here live.
 import { type ModelInfo } from "@myllama/core";
 import { useQuery } from "@tanstack/react-query";

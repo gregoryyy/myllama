@@ -1,4 +1,4 @@
-// API tools (DESIGN.md §10.1 M18): an OpenAPI 3 spec in ~/.myllama/apis.yaml becomes tools, one per
+// API tools (ROAD.md §2 M18): an OpenAPI 3 spec in ~/.myllama/apis.yaml becomes tools, one per
 // operation you choose, with the API's key from the secret store. Calls that only read (GET, HEAD)
 // run by themselves; the rest ask first, unless config.yaml `tools:` says otherwise. They send things
 // out, so with masking they get placeholders, like MCP tools.

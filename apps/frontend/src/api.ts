@@ -123,7 +123,7 @@ export const api = {
   starNode: (nodeId: string, starred: boolean) =>
     request<MessageNode>(`/api/nodes/${nodeId}/star`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ starred }) }),
   starred: () => request<StarredAnswer[]>("/api/starred"),
-  // ----- highlights, notes and tags (DESIGN.md §10.3 M23)
+  // ----- highlights, notes and tags (ROAD.md §3 M23)
   annotations: (f: { conversationId?: string; tag?: string } = {}) =>
     request<Annotation[]>(`/api/annotations?${new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1])).toString()}`),
   addAnnotation: (body: { conversationId: string; nodeId: string; quote: string; occurrence: number; note?: string; color?: ChatColor; tags?: string[] }) =>

@@ -1,4 +1,4 @@
-// Names found by detection (DESIGN.md §10.1 M13): in chats that mask names, names that aren't on the
+// Names found by detection (ROAD.md §2 M13): in chats that mask names, names that aren't on the
 // list are found on this computer (GLiNER or a local model) and masked too. The chat shows what was
 // found; Settings → Privacy lists them all and sets how they're found.
 import type { FoundName, NameDetectionStatus } from "@myllama/core";

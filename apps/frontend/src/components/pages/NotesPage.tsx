@@ -1,4 +1,4 @@
-// Notes (sidebar → Notes, DESIGN.md §10.3 M23): every highlight with its note, by tag. Pick a tag to see
+// Notes (sidebar → Notes, ROAD.md §3 M23): every highlight with its note, by tag. Pick a tag to see
 // its highlights and the chats tagged with it; export them as Markdown. Opening one jumps to the passage.
 import type { Annotation } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

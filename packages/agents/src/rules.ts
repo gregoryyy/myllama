@@ -1,4 +1,4 @@
-// Rules (DESIGN.md §10.1 M18): fixed rules that myllama enforces around a chat turn, whatever the
+// Rules (ROAD.md §2 M18): fixed rules that myllama enforces around a chat turn, whatever the
 // model says. They live in ~/.myllama/rules.yaml, a project's rules.yaml (its chats only) and a skill's
 // rules.yaml (while that skill is loaded in the chat). Each rule fires on one event:
 //   before_send   the request about to go to the model   block · rewrite · note · command

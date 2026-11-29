@@ -1,4 +1,4 @@
-// Name detection (DESIGN.md §10.1 M13): in chats that mask names, text bound for an online model is
+// Name detection (ROAD.md §2 M13): in chats that mask names, text bound for an online model is
 // scanned for names that aren't on the list (pseudonyms.yaml). What's found gets a lasting placeholder
 // (PERSON_7) and is masked like a listed name; the chat shows what was found, to keep, add to the list
 // or never mask. Two engines, both on this machine: GLiNER in the Python worker (fast, made for this),

@@ -1,4 +1,4 @@
-// The hook bus (DESIGN.md §10.2): the points where features step into a chat turn, in one place.
+// The hook bus (ARCH.md §2): the points where features step into a chat turn, in one place.
 // Masking answers `privacy`, memory adds to `context` and `offer_tools`; rules and guardrails (M18,
 // M22) will use `before_tool` and the others. Hooks run in priority order (lower first), then in the
 // order features registered them.

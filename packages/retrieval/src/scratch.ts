@@ -1,4 +1,4 @@
-// A chat's scratch store (DESIGN.md §10.3 M21): pages it fetched, notes the model saved, intermediate
+// A chat's scratch store (ROAD.md §3 M21): pages it fetched, notes the model saved, intermediate
 // results. They stay outside the context until read: they show up as documents (scratch:<id>) for
 // list_documents, outline and read_section, and save_note / search_scratch add to and search them.
 import { estimateTokens } from "@myllama/core";

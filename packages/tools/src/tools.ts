@@ -350,7 +350,7 @@ export const BUILT_IN: BuiltIn[] = [
 /** Tools features added (library_search, remember…), after the ones defined here. */
 const registered: BuiltIn[] = [];
 
-/** Add a feature's tool (DESIGN.md §10.2). A name can only be registered once. */
+/** Add a feature's tool (ARCH.md §2). A name can only be registered once. */
 export function registerTool(t: BuiltIn): void {
   if (builtIns().some((x) => x.def.name === t.def.name)) throw new Error(`tool ${t.def.name} is registered twice`);
   registered.push(t);

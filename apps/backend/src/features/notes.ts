@@ -1,4 +1,4 @@
-// Annotations (DESIGN.md §10.3 M23): highlights in messages with a note, colour and tags; tags and a
+// Annotations (ROAD.md §3 M23): highlights in messages with a note, colour and tags; tags and a
 // colour on chats; the Notes page; a chat exported as Markdown with its highlights.
 //   GET    /api/annotations?conversationId=&tag=
 //   POST   /api/annotations          {conversationId, nodeId, quote, occurrence, note?, color?, tags?}

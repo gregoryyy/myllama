@@ -1,4 +1,4 @@
-// The server (DESIGN.md §2, §10.2): the kernel everything shares, then the features in order
+// The server (ARCH.md §1, §10.2): the kernel everything shares, then the features in order
 // (features/index.ts), each adding its routes, tools, hooks and services.
 import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";

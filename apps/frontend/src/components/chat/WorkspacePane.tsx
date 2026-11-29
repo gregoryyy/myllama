@@ -1,4 +1,4 @@
-// The workspace pane (DESIGN.md §10.3 M22): beside an agent chat, the working folder's files (click one
+// The workspace pane (ROAD.md §3 M22): beside an agent chat, the working folder's files (click one
 // to read it), the commands the agent ran with their output, and a box to run your own commands there.
 import type { MessageNode, ToolCallRecord } from "@myllama/core";
 import { useQuery } from "@tanstack/react-query";

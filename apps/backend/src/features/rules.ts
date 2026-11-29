@@ -1,4 +1,4 @@
-// Rules (DESIGN.md §10.1 M18): rules.yaml, a project's rules.yaml and a loaded skill's rules.yaml,
+// Rules (ROAD.md §2 M18): rules.yaml, a project's rules.yaml and a loaded skill's rules.yaml,
 // enforced on the hook bus around every chat turn. See rules.ts for the file format.
 import { join } from "node:path";
 import { activePath, nodeText, type ChatMessage, type Conversation, type RuleFiring } from "@myllama/core";

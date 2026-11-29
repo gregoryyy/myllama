@@ -1,4 +1,4 @@
-// Settings service (DESIGN.md §8): ~/.myllama/{config,providers,models}.yaml.
+// Settings service (ARCH.md §3): ~/.myllama/{config,providers,models}.yaml.
 // - One zod schema per file; objects are loose so keys from later milestones (search, library…) survive.
 // - The Settings page writes through apply(): edits the YAML document in place (comments kept),
 //   validates the result, then writes atomically. Invalid files never take effect: the last good

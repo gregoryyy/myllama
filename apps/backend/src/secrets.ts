@@ -1,4 +1,4 @@
-// Secret storage (DESIGN.md §8.2). API keys live in the macOS Keychain (service "myllama") and config
+// Secret storage (ARCH.md §3.2). API keys live in the macOS Keychain (service "myllama") and config
 // files refer to them as ${keychain:<name>}. Where no keychain is available — or MYLLAMA_SECRETS=file —
 // they go to ~/.myllama/secrets.env (mode 600) instead. Values never leave the server.
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";

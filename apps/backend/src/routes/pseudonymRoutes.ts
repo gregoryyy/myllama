@@ -79,7 +79,7 @@ export function mountPseudonymRoutes(
     return c.json(view());
   });
 
-  // ----- names found by detection (DESIGN.md §10.1 M13)
+  // ----- names found by detection (ROAD.md §2 M13)
   //   GET    /api/pseudonyms/found?conversationId=&unreviewed=1
   //   PATCH  /api/pseudonyms/found       {name, status: auto | ignored}
   //   POST   /api/pseudonyms/found/review {conversationId}   the chat's notice is dismissed

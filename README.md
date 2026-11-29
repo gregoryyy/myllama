@@ -3,7 +3,10 @@
 A local chat app for Ollama, your Claude, Codex and Mistral subscriptions (through Claude Code, the
 Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-compatible servers. Everything runs on this machine; state lives in
 `~/.myllama/`. The [User Guide](docs/user-guide.md) describes what it does and how it works;
-[DESIGN.md](docs/DESIGN.md) has the full design, and [RELEASE.md](docs/RELEASE.md) the release notes.
+The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [ARCH.md](docs/ARCH.md) (how it's built),
+[DESIGN.md](docs/DESIGN.md) (how each capability works), [ROAD.md](docs/ROAD.md) (milestones and plans),
+[GAPS.md](docs/GAPS.md) (design questions), [RELEASE.md](docs/RELEASE.md) (release notes) and
+[code-metrics.md](docs/code-metrics.md).
 
 ## Goals
 
@@ -31,7 +34,7 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 
 ## What it does
 
-**Status: milestones M1–M13, M18 and M20–M22 in DESIGN.md are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
+**Status: milestones M1–M13, M18 and M20–M24 in [ROAD.md](docs/ROAD.md) are built; the rest of M14–M27 is planned (see [Roadmap](#roadmap)).**
 What it does:
 
 - **Chat** with any of those models and switch between them mid-chat. Answers stream as markdown
@@ -816,7 +819,7 @@ takes effect when myllama starts again.
 
 ## Roadmap
 
-Planned in [DESIGN.md §10.1–10.3](docs/DESIGN.md), in this order:
+Planned in [ROAD.md](docs/ROAD.md) (§2 and §3), in this order:
 
 1. ~~**Modular core (M20)**~~: built. Features are modules on one set of hooks, with supervised local
    services (Settings → Services).

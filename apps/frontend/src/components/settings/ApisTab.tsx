@@ -1,4 +1,4 @@
-// Settings → APIs (DESIGN.md §10.1 M18): an OpenAPI 3 spec (URL or file) becomes tools, one per
+// Settings → APIs (ROAD.md §2 M18): an OpenAPI 3 spec (URL or file) becomes tools, one per
 // operation you tick. Keys go to the secret store; apis.yaml only holds a reference. Calls that only
 // read run by themselves, the others ask first (change it per operation).
 import type { ApiInfo, ToolPolicy } from "@myllama/core";

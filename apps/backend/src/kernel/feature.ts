@@ -1,4 +1,4 @@
-// Features (DESIGN.md §10.2): each one says what it adds (routes, tools, hooks, services) and the
+// Features (ARCH.md §2): each one says what it adds (routes, tools, hooks, services) and the
 // loader wires it in. The kernel holds what everything shares; features that own a service (the
 // library, skills, MCP, research…) set it on the kernel when they start, in list order.
 import type { FeatureInfo } from "@myllama/core";

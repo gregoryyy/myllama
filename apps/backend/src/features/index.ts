@@ -1,4 +1,4 @@
-// The features myllama is made of (DESIGN.md §10.2), in start order: a feature can use what the ones
+// The features myllama is made of (ARCH.md §2), in start order: a feature can use what the ones
 // before it set up. Optional ones can be turned off with config.yaml `features.disabled`.
 import type { Feature } from "../kernel/feature.ts";
 import { apisFeature } from "./apis.ts";

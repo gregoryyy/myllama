@@ -1,4 +1,4 @@
-// Ollama model management endpoints (DESIGN.md §9: /api/ollama/*). `?provider=` picks another
+// Ollama model management endpoints (ARCH.md §4: /api/ollama/*). `?provider=` picks another
 // Ollama-type provider (default: the built-in "ollama").
 import type { Context, Hono } from "hono";
 import { z } from "zod";

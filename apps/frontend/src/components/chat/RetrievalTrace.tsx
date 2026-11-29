@@ -1,4 +1,4 @@
-// What an answer pulled into its context, in order (DESIGN.md §10.3 M21): the question, the searches,
+// What an answer pulled into its context, in order (ROAD.md §3 M21): the question, the searches,
 // the outlines it looked at, the parts it read (with their size), the notes it kept, then the answer.
 // A chip under the answer opens it.
 import type { ReplyParams, ToolCallRecord } from "@myllama/core";

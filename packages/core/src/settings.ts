@@ -1,7 +1,7 @@
-// Settings (DESIGN.md §8).
+// Settings (ARCH.md §3).
 import type { ProviderStatus } from "./chat.ts";
 
-// ---------- settings (DESIGN.md §8) ----------
+// ---------- settings (ARCH.md §3) ----------
 
 export type ConfigFileName = "config" | "providers" | "models";
 
