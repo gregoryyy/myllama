@@ -32,32 +32,28 @@ Package metrics are Robert C. Martin's; here they treat `apps/backend` and `apps
 
 ## v0.4.4 → v0.5.1
 
+Only the rows a step changed. The size of the code barely moved (37,614 → 38,260 lines, 4,493 → 4,579
+functions), and neither did complexity apart from the hotspots; the most complex functions are listed below.
+
 | Measure | v0.4.4 | v0.4.5 | v0.5.1 |
 |---|---|---|---|
-| Source files | 188 | 197 | 221 |
-| Lines | 37,614 | 38,127 | 38,260 |
-| Functions | 4,493 | 4,579 | 4,579 |
-| Mean complexity | 2.78 | 2.74 | 2.74 |
-| Complexity: 99th percentile / highest | 22 / **111** | 20 / 49 | 20 / 49 |
-| Functions above 20 / above 50 | 50 / **4** | 44 / 0 | 44 / 0 |
-| Functions nested 6 deep or more | 14 | 8 | 8 |
-| Functions over 200 lines | 9 | 7 | 7 |
+| Highest complexity | **111** | 49 | 49 |
+| Functions above 50 | **4** | 0 | 0 |
 | **Import cycles** | **4** | 4 | **0** |
 | **Propagation cost** | 12.0% | 11.9% | **10.1%** |
 | Lines a file depends on, mean / widest | 4,527 / 21,360 | 4,528 / 21,725 | 3,854 / 21,822 |
 | Largest folder | `apps/server/src`, 61 files | the same | `apps/frontend/src/components/chat`, 26 files |
-| Files over 500 lines | 14 | 15 | 14 |
 | Largest file | `core/src/index.ts`, 1,496 lines | the same | `backend/src/context.ts`, 784 lines |
 | Workspace packages (excluding the apps) | 5 | 5 | **15** |
 | Server app | 85 files, 16,600 lines | 86 files, 16,833 lines | 55 files, 9,301 lines |
 | Package dependency edges | 10 | 10 | 41 |
-| Mean distance D (packages) | 0.31 | 0.32 | 0.30 |
 
 The two steps did different things:
 
 - **v0.4.5 rewrote the hotspots.** The four functions above 50 were split: `claudeCode` `run`
   (111, 262 lines, nesting 10), `reply.ts` `rounds` (94), the Anthropic `chat` (78) and `ChatView`
-  (59, 746 lines). The highest complexity fell from 111 to 49, deep nesting from 14 functions to 8.
+  (59, 746 lines). The highest complexity fell from 111 to 49, and functions nested 6 deep or more from
+14 to 8.
   The structure stayed as it was.
 - **v0.5.0 and v0.5.1 moved code without rewriting it.** Complexity didn't change; what changed is
   where code lives and how it depends on itself. The server's parts became ten packages with
