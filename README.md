@@ -690,24 +690,25 @@ The server listens on `127.0.0.1` only and rejects requests whose `Host` or `Ori
 ## Layout
 
 ```
-apps/backend        Hono server: features and routes, chat/ (endpoints, the streamed reply, the round
-                    loop, tool runner), context assembly and meter, skills, MCP client, library index,
-                    research jobs, uploads, settings, secrets, stats
-apps/frontend       React UI: sidebar, chat, composer, model picker (⌘K), canvas, projects, library,
-                    skills, stats, settings; src/hooks holds the chat view's state
-packages/core       shared types (provider interface, chat events, conversation tree, usage, settings)
+apps/backend        Hono server: features/, routes/, chat/ (endpoints, the streamed reply, the round loop,
+                    tool runner), context assembly, settings, projects, skills, MCP, the wiring
+apps/frontend       React UI in feature folders: components/chat, canvas, settings, pages, voice, ui;
+                    hooks/ holds the chat view's state, voice/ the speech code
+packages/core       shared types by domain (chat and the conversation tree, usage, settings, projects, …)
 packages/providers  provider adapters: Ollama, Claude/Codex/Vibe subscriptions, Anthropic, OpenAI, Mistral
 packages/search     web search providers (SearXNG, Brave, Tavily, DuckDuckGo, Wikipedia)
 packages/markdown   streaming-safe markdown renderer (Shiki, KaTeX, Mermaid)
 packages/editor     markdown editor (CodeMirror 6) used for every prompt file
 packages/common     small server-side helpers (paths, YAML files, atomic writes, JSON in replies, globs)
-packages/kernel     the hook bus and supervised local services
-packages/store      the SQLite database
+packages/kernel     the hook bus, supervised local services and the event bus
+packages/store      the SQLite database (migrations, row helpers)
+packages/stats      usage events, prices, statistics and budgets
+packages/documents  canvas documents and the <document>/<edit> stream parser
 packages/tools      built-in tools and the document tools (outline, read_section, read_pages)
-packages/retrieval  chunking for the library index, the per-chat scratch store
+packages/retrieval  the library index, uploads and extraction, chunking, the scratch store
 packages/privacy    masking, name detection, pseudonyms
 packages/research   the research engine, citation checks, page fetching
-packages/agents     workspace tools, guardrails, rules, workflows
+packages/agents     workspace tools, guardrails, rules, workflows, tools from OpenAPI specs
 services/py-worker  optional Python service (extraction, OCR, GLiNER, Kokoro), started with uv
 config.example      sample ~/.myllama files
 ```

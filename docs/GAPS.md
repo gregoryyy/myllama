@@ -165,7 +165,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 - **Status:** answered (2026-11-29)
 - **Answer:** `apps/backend` and `apps/frontend` (not a top-level `src/`, which would give paths like
   `src/backend/src`), and `packages/` for everything shared, including the server's parts: `common`,
-  `kernel`, `store`, `tools`, `retrieval`, `privacy`, `research`, `agents`.
+  `kernel`, `store`, `stats`, `documents`, `tools`, `retrieval`, `privacy`, `research`, `agents`.
 - **Assumptions:** `apps/` + `packages/` is what pnpm and TypeScript tooling expect; "shared" would
   mislabel packages that only the backend uses.
 - **Comments:** packages export their modules by path (`@myllama/privacy/pseudonyms`) and never import
@@ -175,8 +175,8 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 - **Question:** Which parts of the server stay in `apps/backend` rather than in packages?
 - **Status:** answered (2026-11-29)
 - **Answer:** the wiring (`kernel/feature.ts`, which connects every backend class), features and
-  routes, the chat's reply and round loop, context assembly, the library index, documents and
-  settings.
+  routes, the chat's reply and round loop, context assembly, settings, projects, skills and MCP. Since
+  v0.5.1 the library index, uploads and documents are packages, behind small interfaces.
 - **Assumptions:** these need the app's settings and services; moving them would only move the
   coupling.
 - **Comments:** a candidate for a later split once their dependencies are behind interfaces.

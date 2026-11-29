@@ -120,9 +120,10 @@ worker at startup and shows its status in Settings.
 ```
 myllama/
   apps/
-    backend/             # Hono server: features, routes, chat (the streamed reply, the round loop), context,
-                         # settings and the wiring (kernel/feature.ts) — everything that needs the whole app
-    frontend/            # React UI: components/, hooks/ (the chat view's state), api.ts, router.ts
+    backend/             # Hono server: features/, routes/, chat/ (the streamed reply, the round loop), context
+                         # assembly, settings, projects, skills, MCP and the wiring (kernel/feature.ts)
+    frontend/            # React UI: components/{chat,canvas,settings,pages,voice,ui}, hooks/ (the chat
+                         # view's state), voice/ (speech), api.ts, router.ts
   packages/
     core/                # shared types: messages, events, context, settings, usage
     providers/           # adapters: ollama, anthropic, openai, mistral, claude-code, codex, vibe; hostMcp
@@ -130,13 +131,15 @@ myllama/
     markdown/            # shared streaming-safe renderer (chat, canvas, editor preview)
     editor/              # CodeMirror 6 markdown editor
     common/              # small server-side helpers: paths, YAML files, atomic writes, JSON in replies, globs
-    kernel/              # the hook bus and supervised local services (M20)
-    store/               # the SQLite database (db.ts)
+    kernel/              # the hook bus, supervised local services (M20) and the event bus (SSE)
+    store/               # the SQLite database (db.ts, migrations, row helpers)
+    stats/               # usage events, prices and costs, statistics and budgets
+    documents/           # canvas documents and the <document>/<edit> stream parser and writer
     tools/               # built-in tools, document tools by handle (retrieval.ts), page excerpts
-    retrieval/           # chunking for the library index, the per-chat scratch store
+    retrieval/           # the library index, uploads and extraction (worker client), chunking, scratch store
     privacy/             # masking, name detection, pseudonyms (M13)
     research/            # the research engine, citation checks, page fetching
-    agents/              # workspace tools, guardrails, rules, workflows (M18, M22)
+    agents/              # workspace tools, guardrails, rules, workflows, tools from OpenAPI specs
   services/
     py-worker/           # FastAPI extraction service (uv project): extraction, OCR, GLiNER, Kokoro
     searxng/             # optional local SearXNG (Docker)
@@ -148,8 +151,11 @@ myllama/
 *As built (v0.5.0):* the server's modules moved into packages (§10.2). A package exports its modules
 by path (`@myllama/privacy/pseudonyms`), depends only on `core`, `common` and packages below it, and
 never on `apps/backend`; there are no import cycles (`pnpm metrics` checks). `kernel/feature.ts`, the
-contract that wires every backend class together, stays in the backend; so do the library index,
-documents and context assembly, which need the app's settings and services. Packages keep their own
+contract that wires every backend class together, stays in the backend; so does context assembly,
+which needs the app's settings, projects, project documents, skills and providers (GAPS.md G19). The
+library, uploads and the worker client take their settings and providers through small interfaces
+(`LibraryConfig`, `LibraryProviders`). Since v0.5.1: `stats` and `documents` packages, route files in
+`apps/backend/src/routes/`, the frontend in feature folders, and `core` split by domain. Packages keep their own
 unit tests; tests that need backend modules stay in `apps/backend`.
 
 ### 2.3 Code map (backend and its packages)
@@ -160,16 +166,16 @@ unit tests; tests that need backend modules stay in `apps/backend`.
 | Context | `context.ts` (assembly, meter, calibration), `compaction.ts` + `compactRoutes.ts` |
 | Providers | `providers.ts` (config → adapters, billing), `packages/providers`: `ollama.ts`, `anthropic.ts`, `openai.ts`, `mistral.ts`, `claudeCode.ts`, `codex.ts`, `vibe.ts`, `hostMcp.ts` (myllama's tools for agents) |
 | Tools | `@myllama/tools/tools` (built-ins, approvals), `mcp.ts` + `mcpRoutes.ts`, `skills.ts` + `skillRoutes.ts`, `agentRoutes.ts` |
-| Documents | `documents.ts`, `canvasWriter.ts` + `docstream.ts` (the `<document>`/`<edit>` convention), `documentRoutes.ts`, `projectDocs.ts`, `files.ts` (in-app file editor) |
-| Knowledge | `uploads.ts` + `worker.ts` (extraction), `library.ts` + `@myllama/retrieval/chunk` (index, hybrid search), `search.ts` + `@myllama/research/pages` (web), `@myllama/research/citationCheck` |
+| Documents | `@myllama/documents` (`documents`, `canvasWriter` + `docstream`: the `<document>`/`<edit>` convention), `routes/documentRoutes.ts`, `projectDocs.ts`, `files.ts` (in-app file editor) |
+| Knowledge | `@myllama/retrieval`: `uploads` + `worker` (extraction), `library` + `chunk` (index, hybrid search), `search.ts` + `@myllama/research/pages` (web), `@myllama/research/citationCheck` |
 | Research | `@myllama/research/research` (the runner), `researchJobs.ts` (background jobs, checkpoints), `researchRoutes.ts` |
 | Privacy | `@myllama/privacy`: `pseudonyms` (names, the replace/restore map, the model-call wrapper), `masking` (patterns), `nameFinder` (M13), `pseudonymRoutes.ts` |
-| Data and settings | `@myllama/store/db` (store, migrations), `config.ts` (schema, YAML files), `secrets.ts`, `stats.ts` + `pricing.ts` + `usage.ts`, `events.ts` (SSE to all windows) |
+| Data and settings | `@myllama/store/db` (store, migrations), `config.ts` (schema, YAML files), `secrets.ts`, `@myllama/stats` (`stats`, `pricing`, `usage`), `@myllama/kernel/events` (SSE to all windows) |
 | Shared helpers | `@myllama/common`: `jsonReply` (JSON in model replies), `yamlFile` (edit YAML keeping comments, watch a file), `paths`, `atomicWrite`, `glob`, `plainText`; `security.ts` (loopback only) |
 | Kernel (M20) | `kernel/feature.ts` (the `Feature` contract, the `Kernel`, the loader), `@myllama/kernel/hooks` (the hook bus), `@myllama/kernel/services` (local services, `/api/services`) |
 | Agents (M22) | `@myllama/agents`: `workspace` (workspace tools), `guardrails` (folder, commands, hosts, budget, `/goal`), `workflows` + `ReplyTurn.runWorkflow`, `chat/subchat.ts` (`delegate_each`) |
 | Context (M21) | `@myllama/tools/retrieval` (handles, outline, read tools), `@myllama/retrieval/scratch` (per-chat store), `chat/subchat.ts` (delegate), `compaction.ts` (`keptFrom`, `keptBlock`) |
-| Rules and APIs (M18) | `@myllama/agents/rules` (rule files, matching, commands) + `features/rules.ts` (the hooks), `apis.ts` (OpenAPI → tools) + `features/apis.ts` |
+| Rules and APIs (M18) | `@myllama/agents/rules` (rule files, matching, commands) + `features/rules.ts` (the hooks), `@myllama/agents/apis` (OpenAPI → tools) + `features/apis.ts` |
 | Voice (§4.7, M24) | `voice.ts` (whisper.cpp with Silero VAD, Kokoro status and `POST /api/voice/speak`), worker `tts.py` (Kokoro); web: `listen.ts` (speech detection, WAV), `speech.ts` (the sentence reader, system voices and Kokoro, echo check), `hooks/useConversation.ts`, `TalkMode.tsx` |
 | Features (M20) | `features/index.ts` (the list, in start order), `chat.ts`, `rules.ts`, `apis.ts`, `library.ts`, `memory.ts`, `privacy.ts`, `research.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, stars, chat search, voice, Ollama, agents), `notes.ts` (highlights, notes, tags, Markdown export; M23) |
 

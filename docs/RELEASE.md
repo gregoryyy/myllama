@@ -2,11 +2,105 @@
 
 One entry per tagged version, newest first. Each lists what's new, where the build departed from the
 plan in [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
-v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M23.
+v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M24, v0.5.x =
+the package structure.
 
 Releases ending in `.0` start a line of work and carry a longer overview of it: what the line is
 for, how it was built, where it departed from the plan and what it taught. Patch releases list
 their own changes.
+
+---
+
+## v0.5.1 — The backend's remaining parts in packages; the code analysis compared
+
+**Timestamp** 20261129 13:55 on Day 3
+
+**New**
+- No change in behaviour.
+- Two more packages: `stats` (usage events, prices, statistics, budgets) and `documents` (canvas
+  documents and the `<document>`/`<edit>` stream parser and writer).
+- `retrieval` now holds the library index, uploads and the extraction-worker client, which take their
+  settings and providers through two small interfaces (`LibraryConfig`, `LibraryProviders`); the
+  event bus moved to `kernel`; the API tools (M18) to `agents`.
+- The backend's 16 route files are in `apps/backend/src/routes/`. Its top level went from 43 to 17
+  files.
+- The code analysis measures packages now (Ce, Ca, instability, abstractness, distance from the main
+  sequence), follows `@myllama/…` imports in the cycle check, prints raw numbers with `--json` and
+  measures another checkout with `METRICS_ROOT`. docs/code-metrics.md compares v0.4.5 with v0.5.1.
+
+**Deviations from the plan**
+- Context assembly (`context.ts`) stays in the backend: it needs settings, projects, project
+  documents, skills and the providers, so moving it would need five interfaces just to move the
+  coupling (GAPS.md G19). `projectDocs.ts` stays with the projects code it builds on.
+
+**Insights**
+- From v0.4.5 to v0.5.1 complexity didn't move (4,579 functions, highest 49); structure did: import
+  cycles 4 → 0, packages 5 → 15, the backend app 16,833 → 9,301 lines, the largest folder 61 → 26
+  files, the largest file 1,496 → 784 lines.
+- The package metrics point at the next step: `tools` is depended on by four packages but mostly
+  concrete (D 0.48); separating the tool contract from the built-in tools would fix that. `common`
+  scores the "zone of pain" (D 1.00) but is 100 lines of settled helpers.
+
+---
+
+## v0.5.0 — Packages: apps/backend, apps/frontend and the server's parts
+
+**Timestamp** 20261129 13:52 on Day 3
+
+### The v0.5 line: a structure the next milestones build on
+
+v0.5 turns the server's 61-file folder into packages with declared, acyclic dependencies, gives the
+frontend feature folders, and splits the three largest files. Nothing a user sees changes; what
+changes is where code lives and what may depend on what.
+
+**Why now.** The analysis after v0.4.5 found the complexity hotspots fixed but the structure not: one
+folder with 61 server files, four import cycles, a 1,496-line type file, and every new milestone
+adding to the same places. The coming milestones (graph and research M15–M17, multimodal M25,
+templates M27) each add a domain, so they need homes first.
+
+**The decisions** (GAPS.md G17–G19): `apps/backend` and `apps/frontend` instead of a top-level `src/`
+(which would give `src/backend/src`); `packages/` for everything shared, including the server's parts;
+packages export their modules by path (`@myllama/privacy/pseudonyms`) and never import the backend;
+what needs the whole app (the wiring, context assembly, settings, projects, skills) stays in the
+backend.
+
+**What the line delivers**
+- v0.5.0: the rename; the four import cycles broken; nine packages (`common`, `tools`, `privacy`,
+  `store`, `retrieval`, `research`, `agents`, `kernel`); frontend components in feature folders
+  (`chat`, `canvas`, `settings`, `pages`, `voice`, `ui`); `core` split by domain (the index re-exports
+  11 domain files); `db.ts` without its migrations and row helpers (1,007 → 644 lines); `Settings.tsx`
+  as one file per tab (982 → 102 lines); package metrics in `pnpm metrics`.
+- v0.5.1: `stats` and `documents` packages, the library behind interfaces in `retrieval`, routes in
+  `routes/`, and the before/after analysis.
+
+**Departures from the plan, across the line**
+- `retrieval.ts` (the document tools by handle) turned out to belong in `tools`, not `retrieval`: it is
+  a set of tools and only needs `core`.
+- A `common` package, not in the plan, holds the helpers every package needs (paths, YAML files,
+  atomic writes, JSON in replies, globs).
+- `kernel/feature.ts` stays in the backend: it is the wiring of every backend class.
+- Tests that need backend modules (masking with the database, uploads with context assembly) stay in
+  `apps/backend`; packages keep their own unit tests.
+- The planned `context` package wasn't made (see v0.5.1).
+
+**What the line taught**
+- A move script that rewrites every import, run one package at a time with the full test suite
+  after each, made a 20-commit restructure routine: no step broke a test for long.
+- Cycles hid in small things: a home-folder constant, an atomic-write helper, a glob matcher and a
+  page excerpt each sat in the wrong file. Breaking all four took new files of 5–30 lines.
+- Splitting `core` by its section comments needed one check: sections that reference each other
+  (models, the conversation tree and the API; usage, the meter and statistics) stay together, or the
+  split creates new cycles.
+
+### v0.5.0 itself
+
+**New**
+- No change in behaviour. The structure above; `pnpm metrics` reports packages (Ce, Ca, instability,
+  abstractness, distance).
+
+**Insights**
+- Live checks after the move: tool calls through Ollama and Claude, masking (Claude saw only the
+  placeholder), and every page and settings tab rendering without errors.
 
 ---
 
