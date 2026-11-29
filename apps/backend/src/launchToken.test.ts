@@ -1,20 +1,21 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { LaunchToken, launchTokenGuard, mountSessionRoutes } from "./launchToken.ts";
+import { LaunchToken, launchTokenGuard, mountSessionRoutes, openOnStart } from "./launchToken.ts";
 
 function setup(enabled = true) {
   const file = join(mkdtempSync(join(tmpdir(), "myllama-token-")), "data", "launch-token");
   const t = new LaunchToken(file, 7331);
   const app = new Hono();
+  const opened: string[] = [];
   app.use("*", launchTokenGuard(t, () => enabled));
-  mountSessionRoutes(app, t, () => enabled);
+  mountSessionRoutes(app, t, () => enabled, { uiPorts: [5173, 7331], open: (url) => opened.push(url) });
   app.get("/api/info", (c) => c.json({ ok: true }));
   app.get("/index.html", (c) => c.text("page"));
   app.get("/v1/models", (c) => c.json({ data: [] }));
-  return { t, app, file };
+  return { t, app, file, opened };
 }
 
 describe("launch token (M26)", () => {
@@ -58,9 +59,65 @@ describe("launch token (M26)", () => {
     expect((await app.request("/api/info", { headers: { cookie: pair } })).status).toBe(401);
   });
 
+  it("Sign in opens the link in the default browser, only on a UI port, never in the answer", async () => {
+    const { t, app, opened } = setup();
+    const ask = (port: number) => app.request("/api/session/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port }) });
+    const res = await ask(7331);
+    expect(res.status).toBe(200);
+    expect(await res.text()).not.toContain(t.get());
+    expect(opened).toEqual([`http://localhost:7331/?token=${t.get()}`]);
+    // at most once every few seconds
+    expect((await ask(7331)).status).toBe(429);
+  });
+
+  it("never opens the link on a port the UI isn't served on", async () => {
+    const { t, app, opened } = setup();
+    await app.request("/api/session/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port: 9999 }) });
+    expect(opened).toEqual([`http://localhost:5173/?token=${t.get()}`]);
+  });
+
+  it("notes when a signed-in browser uses myllama", async () => {
+    const { t, app } = setup();
+    expect(t.seenWithin(60_000)).toBe(false);
+    await app.request("/api/info", { headers: { "x-myllama-token": t.get() } });
+    expect(t.seenWithin(60_000)).toBe(false);
+    await app.request("/api/info", { headers: { cookie: `${t.cookieName}=${t.get()}` } });
+    expect(t.seenWithin(60_000)).toBe(true);
+  });
+
   it("does nothing when it's turned off", async () => {
     const { app } = setup(false);
     expect((await app.request("/api/info")).status).toBe(200);
     expect(await (await app.request("/api/session")).json()).toEqual({ signedIn: true, tokenRequired: false });
+  });
+});
+
+describe("opening myllama when the server starts", () => {
+  const start = (t: LaunchToken, o: Partial<Parameters<typeof openOnStart>[1]> = {}) => {
+    const opened: string[] = [];
+    const run = openOnStart(t, { uiPort: 5173, tokenOn: true, enabled: true, env: {}, parent: 100, open: (u) => opened.push(u), up: async () => true, ...o });
+    return run.then((r) => ({ r, opened }));
+  };
+  const token = () => new LaunchToken(join(mkdtempSync(join(tmpdir(), "myllama-start-")), "launch-token"), 7331);
+
+  it("opens the signed-in link once per watcher, and the plain address without a token", async () => {
+    const t = token();
+    expect(await start(t)).toEqual({ r: "opened", opened: [`http://localhost:5173/?token=${t.get()}`] });
+    // the dev watcher restarted the server: same parent
+    expect((await start(t)).r).toBe("skipped");
+    expect((await start(t, { parent: 101, tokenOn: false })).opened).toEqual(["http://localhost:5173/"]);
+  });
+
+  it("stays quiet when turned off, over SSH, or while a signed-in tab is in use", async () => {
+    const t = token();
+    expect((await start(t, { enabled: false })).r).toBe("skipped");
+    expect((await start(t, { env: { SSH_CONNECTION: "1.2.3.4 5 6.7.8.9 22" } })).r).toBe("skipped");
+    t.seen();
+    expect((await start(t)).r).toBe("skipped");
+    // a tab last used an hour ago doesn't count
+    const old = new Date(Date.now() - 3600_000);
+    utimesSync(t.seenFile, old, old);
+    expect((await start(t)).r).toBe("opened");
+    expect(existsSync(`${t.file}.opened`)).toBe(true);
   });
 });

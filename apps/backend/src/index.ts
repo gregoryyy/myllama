@@ -19,7 +19,7 @@ import { Projects, PROJECTS_DIR } from "./projects.ts";
 import { Providers } from "./providers.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
-import { LaunchToken, launchTokenGuard, mountSessionRoutes } from "./launchToken.ts";
+import { LaunchToken, launchTokenGuard, mountSessionRoutes, openOnStart } from "./launchToken.ts";
 import { Stats } from "@myllama/stats/stats";
 import { Scratch } from "@myllama/retrieval/scratch";
 import { Workflows } from "@myllama/agents/workflows";
@@ -71,8 +71,10 @@ app.use("*", loopbackOnly);
 // the launch token (M26): /api answers only browsers that opened myllama from its link
 const launchToken = new LaunchToken(join(DATA_DIR, "launch-token"), settings.config.port);
 const tokenOn = () => settings.config.launchToken;
+// in development the UI is Vite's port
+const uiPort = process.env.NODE_ENV === "production" ? settings.config.port : Number(process.env.MYLLAMA_WEB_PORT) || 5173;
 app.use("*", launchTokenGuard(launchToken, tokenOn));
-mountSessionRoutes(app, launchToken, tokenOn);
+mountSessionRoutes(app, launchToken, tokenOn, { uiPorts: [...new Set([uiPort, settings.config.port])] });
 const features = await loadFeatures(kernel, app, await allFeatures(), settings.config.disabledFeatures);
 // turning a feature off in config.yaml takes effect at once (turning one on that didn't start needs a restart)
 settings.on("change", () => features.setDisabled(settings.config.disabledFeatures));
@@ -104,9 +106,6 @@ if (process.env.NODE_ENV === "production" && existsSync(webDist)) {
 const { host, port } = settings.config;
 serve({ fetch: app.fetch, hostname: host, port }, (addr) => {
   console.log(`myllama ${VERSION} listening on http://${host}:${addr.port}  (home: ${HOME}, secrets: ${secrets.backend})`);
-  if (tokenOn()) {
-    // in development the UI is Vite's port; `just open` opens the right one
-    const ui = process.env.NODE_ENV === "production" ? addr.port : Number(process.env.MYLLAMA_WEB_PORT) || 5173;
-    console.log(`open myllama: ${launchToken.link(ui)}`);
-  }
+  if (tokenOn()) console.log(`open myllama: ${launchToken.link(uiPort)}`);
+  void openOnStart(launchToken, { uiPort, tokenOn: tokenOn(), enabled: settings.config.openBrowser });
 });

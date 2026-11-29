@@ -23,6 +23,7 @@ export const ConfigSchema = z.looseObject({
   server: z
     .looseObject({
       port: z.number().int().min(1024).max(65535).default(7331).meta({ title: "Port", description: "Takes effect after a restart." }),
+      openBrowser: z.boolean().default(true).meta({ title: "Open the browser on start", description: "Open myllama in the default browser, signed in, when the server starts (not over SSH, and not when it's already open)." }),
     })
     .prefault({})
     .meta({ title: "Server" }),
@@ -139,7 +140,7 @@ export const ConfigSchema = z.looseObject({
       launchToken: z
         .boolean()
         .default(true)
-        .meta({ title: "Launch token", description: "myllama's own API answers only browsers that opened myllama from its link (`just open`). Turn off only if something else on this computer needs /api." }),
+        .meta({ title: "Browser sign-in", description: "myllama's own API answers only browsers signed in to it (the server signs your default browser in when it starts, or with the Sign in button), so other programs on this computer can't use it. Turn off only if something else on this computer needs /api." }),
     })
     .prefault({})
     .meta({ title: "Security" }),
@@ -300,6 +301,8 @@ export interface AppConfig {
   disabledFeatures: string[];
   /** /api needs the launch token (M26; config.yaml security.launchToken, MYLLAMA_LAUNCH_TOKEN=off) */
   launchToken: boolean;
+  /** open the browser when the server starts (config.yaml server.openBrowser, MYLLAMA_OPEN_BROWSER=off) */
+  openBrowser: boolean;
   /** finding names to mask that aren't on the list */
   nameDetection: { setting: "auto" | "worker" | "model" | "off"; model: string | null; places: boolean };
   budgets: Budget[];
@@ -373,6 +376,7 @@ function derive(
     voice: { model: cfg.voice.model?.trim() || null, language: cfg.voice.language.trim() || "auto" },
     disabledFeatures: cfg.features.disabled,
     launchToken: process.env.MYLLAMA_LAUNCH_TOKEN === "off" ? false : cfg.security.launchToken,
+    openBrowser: process.env.MYLLAMA_OPEN_BROWSER === "off" ? false : cfg.server.openBrowser,
     guardrails: { folders: cfg.guardrails.folders, commands: { allow: cfg.guardrails.commands.allow, deny: cfg.guardrails.commands.deny }, hosts: { allow: cfg.guardrails.hosts.allow, deny: cfg.guardrails.hosts.deny }, budget: { ...cfg.guardrails.budget } },
     nameDetection: { setting: cfg.privacy.detectNames, model: cfg.privacy.detectModel?.trim() || null, places: cfg.privacy.detectPlaces },
     budgets: cfg.budgets,

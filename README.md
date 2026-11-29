@@ -87,13 +87,13 @@ lists them. Each Node task is also a pnpm script, so `pnpm install`, `pnpm dev`,
 ```bash
 just setup      # checks Node and pnpm, installs, lists the optional tools found
 just dev        # server on 127.0.0.1:7331, UI on http://127.0.0.1:5173 (data in ~/.myllama)
-just open       # opens myllama with its link (needed once per browser)
 ```
 
-myllama answers only browsers that opened it from its link, which the server prints when it starts
-and `just open` opens; after that the browser stays signed in, and bookmarks work. Settings → Services
-→ *Sign other browsers out* makes a new link. This keeps other programs on the computer off
-myllama's own API (`security.launchToken: false` in config.yaml turns it off).
+The server opens myllama in your default browser when it starts, already signed in; a browser that
+isn't signed in shows a **Sign in** button. Signing in keeps other programs on the computer off
+myllama's own API (SEC.md). `server.openBrowser: false` in config.yaml (or `MYLLAMA_OPEN_BROWSER=off`)
+stops the browser opening, `security.launchToken: false` turns sign-in off, and `just open` prints and
+opens the sign-in link for another browser.
 
 or build once and serve everything from the server:
 

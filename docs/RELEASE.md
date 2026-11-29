@@ -11,6 +11,28 @@ their own changes.
 
 ---
 
+## Unreleased — myllama signs the browser in by itself
+
+**New**
+- **Starting myllama opens it in your default browser, already signed in** (`just dev`, `just start`).
+  It doesn't when you're connected over SSH, when a signed-in tab was used in the last ten minutes (it
+  reconnects by itself), or when the dev watcher restarts the server. `server.openBrowser: false` (or
+  `MYLLAMA_OPEN_BROWSER=off`) turns it off.
+- **A browser that isn't signed in shows a Sign in button** instead of instructions: the server opens
+  the sign-in link in the default browser, and the page follows once that signed it in. `just open`
+  remains for a browser that isn't the default one.
+
+**Deviations from the plan**
+- M26 asked people to open the link the server printed, or run `just open`. That was protection people
+  had to understand before they could use myllama; now they never see the token.
+
+**Insights**
+- The button is safe for anyone to press because the server never answers with the token: it only
+  makes the default browser open the link, on one of myllama's own UI ports. Taking the port from the
+  request instead would have let a program listen on a port of its own and receive the token.
+
+---
+
 ## v0.6.5 — An OpenAI-compatible API for other apps; the launch token (M26)
 
 **Timestamp** 20261129 19:10 on Day 3
