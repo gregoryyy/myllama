@@ -1,9 +1,10 @@
-# Code metrics
+# Static analysis
 
-Static metrics of the codebase, measured by `pnpm metrics` (`utils/code-metrics.mjs`), comparing
-**v0.4.5** (before the restructure) with **v0.5.1** (after it). The script parses every source file
-under `apps/<app>/src` and `packages/<package>/src` (tests excluded) with the TypeScript parser that
-Vite already brings. `pnpm metrics -- --json` prints the raw numbers; `METRICS_ROOT=<checkout>` measures
+Static metrics of the codebase, measured by `just metrics` (`utils/code-metrics.mjs`), comparing
+**v0.4.4** (the last version before any structural work) with **v0.5.1** (after the hotspot refactor
+in v0.4.5 and the package structure in v0.5.0 and v0.5.1). The script parses every source file under
+`apps/<app>/src` and `packages/<package>/src` (tests excluded) with the TypeScript parser that Vite
+already brings. `just metrics --json` prints the raw numbers; `METRICS_ROOT=<checkout>` measures
 another checkout, such as an older version in a worktree. `utils/code-metrics.test.ts` runs with the
 other tests and keeps the limits below.
 
@@ -25,36 +26,60 @@ Package metrics are Robert C. Martin's; here they treat `apps/backend` and `apps
 
 ## Limits enforced by the tests
 
-- **No function above complexity 50.** The highest is 49.
-- **No import cycles.** There were four at v0.4.5; there are none now, and the test allows none.
+- **No function above complexity 50.** There were four at v0.4.4; the highest now is 49.
+- **No import cycles.** There were four at v0.4.4; there are none now, and the test allows none.
 
-## v0.4.5 → v0.5.1
+## v0.4.4 → v0.5.1
 
-| Measure | v0.4.5 | v0.5.1 | Change |
+| Measure | v0.4.4 | v0.4.5 | v0.5.1 |
 |---|---|---|---|
-| Source files | 197 | 221 | +24 (splits and new package entry files) |
-| Lines | 38,127 | 38,260 | +133 (imports, package headers) |
-| Functions | 4,579 | 4,579 | — |
-| Complexity: 99th percentile / highest | 20 / 49 | 20 / 49 | — (v0.4.5 already split the hotspots) |
-| Functions above 20 / above 50 | 44 / 0 | 44 / 0 | — |
-| **Import cycles** | **4** | **0** | −4 |
-| **Largest folder** | `apps/server/src`, 61 files | `apps/frontend/src/components/chat`, 26 files | the backend's top level 61 → 17 files |
-| Files over 500 lines | 15 | 14 | −1 |
-| Largest file | `core/src/index.ts`, 1,496 lines | `backend/src/context.ts`, 784 lines | `core` split by domain (largest part `chat.ts`, 781) |
-| `db.ts` | 1,007 lines | 644 lines | migrations and row helpers in their own files |
-| `Settings.tsx` | 982 lines | 102 lines | one file per tab (largest `ProvidersTab.tsx`, 285) |
-| Workspace packages (excluding the apps) | 5 | **15** | +10 |
-| Backend app | 86 files, 16,833 lines | 55 files, 9,301 lines | −45% of its lines moved into packages |
-| Package dependency edges | 10 | 41 | the server's parts now depend on each other explicitly |
-| Mean instability I / mean distance D (packages) | 0.30 / 0.32 | 0.43 / 0.30 | closer to the main sequence |
+| Source files | 188 | 197 | 221 |
+| Lines | 37,614 | 38,127 | 38,260 |
+| Functions | 4,493 | 4,579 | 4,579 |
+| Mean complexity | 2.78 | 2.74 | 2.74 |
+| Complexity: 99th percentile / highest | 22 / **111** | 20 / 49 | 20 / 49 |
+| Functions above 20 / above 50 | 50 / **4** | 44 / 0 | 44 / 0 |
+| Functions nested 6 deep or more | 14 | 8 | 8 |
+| Functions over 200 lines | 9 | 7 | 7 |
+| **Import cycles** | **4** | 4 | **0** |
+| Largest folder | `apps/server/src`, 61 files | the same | `apps/frontend/src/components/chat`, 26 files |
+| Files over 500 lines | 14 | 15 | 14 |
+| Largest file | `core/src/index.ts`, 1,496 lines | the same | `backend/src/context.ts`, 784 lines |
+| Workspace packages (excluding the apps) | 5 | 5 | **15** |
+| Server app | 85 files, 16,600 lines | 86 files, 16,833 lines | 55 files, 9,301 lines |
+| Package dependency edges | 10 | 10 | 41 |
+| Mean distance D (packages) | 0.31 | 0.32 | 0.30 |
 
-Complexity didn't change: this release moved code, it didn't rewrite it. What changed is **where
-code lives and how it depends on itself**: the server's parts are packages with declared, acyclic
-dependencies, the frontend has feature folders, and the three largest files are split.
+The two steps did different things:
 
-The intermediate state **v0.5.0** (UI folders and large-file splits on top of the first packages)
-measured: 13 packages, 0 cycles, backend 43 top-level files / 11,833 lines, 34 dependency edges,
-mean D 0.34.
+- **v0.4.5 rewrote the hotspots.** The four functions above 50 were split: `claudeCode` `run`
+  (111, 262 lines, nesting 10), `reply.ts` `rounds` (94), the Anthropic `chat` (78) and `ChatView`
+  (59, 746 lines). The highest complexity fell from 111 to 49, deep nesting from 14 functions to 8.
+  The structure stayed as it was.
+- **v0.5.0 and v0.5.1 moved code without rewriting it.** Complexity didn't change; what changed is
+  where code lives and how it depends on itself. The server's parts became ten packages with
+  declared, acyclic dependencies; the frontend got feature folders; the largest files were split
+  (`core/src/index.ts` 1,496 lines by domain, `db.ts` 1,007 → 644, `Settings.tsx` 982 → 102). The
+  server app lost 45% of its lines to packages.
+
+The intermediate state **v0.5.0** measured: 13 packages, 0 cycles, backend 43 top-level files /
+11,833 lines, 34 dependency edges, mean D 0.34.
+
+## Packages at v0.4.4
+
+| Package | Files | Lines | Mean / max cx | Ce | Ca | I | A | D |
+|---|---|---|---|---|---|---|---|---|
+| apps/server | 85 | 16,600 | 2.95 / 94 | 3 | 0 | 1.00 | 0.20 | 0.20 |
+| apps/web | 73 | 14,903 | 2.41 / 59 | 3 | 0 | 1.00 | 0.12 | 0.12 |
+| providers | 11 | 2,656 | 4.72 / 111 | 1 | 1 | 0.50 | 0.28 | 0.22 |
+| core | 3 | 1,828 | 2.75 / 16 | 0 | 5 | 0.00 | 0.83 | 0.17 |
+| markdown | 9 | 716 | 2.74 / 13 | 1 | 2 | 0.33 | 0.10 | 0.57 |
+| editor | 5 | 536 | 2.46 / 19 | 2 | 1 | 0.67 | 0.29 | 0.05 |
+| search | 2 | 375 | 3.37 / 14 | 0 | 1 | 0.00 | 0.45 | 0.55 |
+
+At v0.4.4 the package view says little: almost half the code was one server package with three
+dependencies, so its internal structure (61 files in one folder, four import cycles) was invisible
+to package metrics.
 
 ## Packages at v0.5.1
 
@@ -125,4 +150,4 @@ rendering rather than logic.
 5. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
    tests, so changes there are checked by hand.
 
-Update this page with each release that changes the structure (`pnpm metrics`).
+Update this page with each release that changes the structure (`just metrics`).

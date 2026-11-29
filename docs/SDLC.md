@@ -70,7 +70,7 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
 | [GAPS.md](GAPS.md) | design questions with answers, assumptions and comments | a question is raised or decided |
 | [RELEASE.md](RELEASE.md) | each version: what's new, deviations, insights | a version is tagged |
 | [user-guide.md](user-guide.md) | the app for its users, with screenshots | the UI or behaviour changes |
-| [code-metrics.md](code-metrics.md) | the code's measured state, compared between versions | the structure changes |
+| [static-analysis.md](static-analysis.md) | the code's measured state, compared between versions | the structure changes |
 
 Documents follow the writing rules of the `unslop` skill (`.claude/skills/unslop/SKILL.md`,
 checked by `just unslop`). Documents that keep changing during development are upper case; documents with a fixed role are
@@ -81,7 +81,7 @@ section numbers stay stable.
 
 - **Types and tests:** `just check` before every commit. Tests run against recorded provider streams,
   temporary databases and fixtures; the UI has no automated tests yet.
-- **Code metrics** (`just metrics`, [code-metrics.md](code-metrics.md)): a test fails on a function
+- **Code metrics** (`just metrics`, [static-analysis.md](static-analysis.md)): a test fails on a function
   above complexity 50 or any import cycle. Structural changes are measured before and after.
 - **Live checks** with real models and the browser after each feature, on a test instance.
 - **Screenshots** for the user guide double as a review: taking them has found UI bugs no test caught.
@@ -99,7 +99,7 @@ section numbers stay stable.
 
 ## Measuring the process
 
-- **Code:** the metrics per version in [code-metrics.md](code-metrics.md).
+- **Code:** the metrics per version in [static-analysis.md](static-analysis.md).
 - **Time:** development time per version without idle time, from the session logs (GAPS.md G28, not
   measured yet); the Timestamp lines in RELEASE.md give the calendar.
 - **Outcome:** the release notes' deviations and insights record where the process held and where it

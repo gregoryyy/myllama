@@ -6,7 +6,7 @@ Codex CLI and Mistral Vibe), the Anthropic, OpenAI and Mistral APIs, and OpenAI-
 The documents in [docs/](docs): [IDEA.md](docs/IDEA.md) (why), [SDLC.md](docs/SDLC.md) (how it's developed), [ARCH.md](docs/ARCH.md) (how it's built),
 [DESIGN.md](docs/DESIGN.md) (how each capability works), [ROAD.md](docs/ROAD.md) (milestones and plans),
 [GAPS.md](docs/GAPS.md) (design questions), [SEC.md](docs/SEC.md) (security), [RELEASE.md](docs/RELEASE.md) (release notes) and
-[code-metrics.md](docs/code-metrics.md).
+[static-analysis.md](docs/static-analysis.md).
 
 ## Goals
 
@@ -80,7 +80,7 @@ Commands come as a [justfile](justfile) ([just](https://just.systems), `brew ins
 lists them. Each Node task is also a pnpm script, so `pnpm install`, `pnpm dev`, `pnpm test` work too.
 
 ```bash
-just install    # pnpm install
+just setup      # checks Node and pnpm, installs, lists the optional tools found
 just dev        # server on 127.0.0.1:7331, UI on http://127.0.0.1:5173 (data in ~/.myllama)
 ```
 
@@ -96,7 +96,7 @@ just start      # http://127.0.0.1:7331
 | `just unslop [FILES]` | flag slop in the docs: "label: tagline" headings and stock phrases (rules in `.claude/skills/unslop/SKILL.md`) |
 | `just test [FILES]` | the tests, or only some, e.g. `just test apps/backend/src/voice.test.ts` |
 | `just typecheck` | type check every package |
-| `just metrics` | complexity, sizes, package dependencies and import cycles ([docs/code-metrics.md](docs/code-metrics.md)) |
+| `just metrics` | complexity, sizes, package dependencies and import cycles ([docs/static-analysis.md](docs/static-analysis.md)) |
 | `just instance test 30` | a separate myllama with its own data folder (`.instances/test`) and ports (server 7361, UI 5203), so testing never touches `~/.myllama`; `just instance-reset test` clears it |
 | `just worker [EXTRAS]` | install the Python worker: `just worker` for OCR, `just worker ocr ner tts` adds GLiNER and Kokoro |
 | `just searxng-up` / `just searxng-down` | local web search in Docker (http://127.0.0.1:8888) |

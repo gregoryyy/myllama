@@ -1,7 +1,7 @@
 // Static code metrics for myllama: cyclomatic complexity per function, function and file sizes,
 // folder sizes, how often files import each other, and import cycles. `pnpm metrics` prints a
 // report; `code-metrics.test.ts` uses `analyze()` to keep complexity and cycles from growing back.
-// docs/code-metrics.md explains the numbers and records the current state.
+// docs/static-analysis.md explains the numbers and records the current state.
 //
 // The parser is the one Vite already brings (rolldown's oxc parser), so nothing extra is installed.
 import { execSync } from "node:child_process";

@@ -1,4 +1,4 @@
-// Keeps the codebase from sliding back after the v0.4.5 cleanup (docs/code-metrics.md): no function
+// Keeps the codebase from sliding back after the v0.4.5 cleanup (docs/static-analysis.md): no function
 // above complexity 50, and no import cycles besides the known ones (to be removed by the package split).
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: a plain .mjs script without types

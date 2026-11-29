@@ -229,7 +229,7 @@ The process these answers belong to is described in [SDLC.md](SDLC.md).
 ### G25 Document names
 - **Question:** Upper or lower case for documents?
 - **Status:** answered (2026-11-29)
-- **Answer:** documents with a fixed role are lower case (`user-guide.md`, `code-metrics.md`);
+- **Answer:** documents with a fixed role are lower case (`user-guide.md`, `static-analysis.md`);
   documents that keep changing during development are upper case (`IDEA.md`, `SDLC.md`, `ARCH.md`, `SEC.md`, `DESIGN.md`, `ROAD.md`, `RELEASE.md`,
   `GAPS.md`), as is `README.md`.
 
@@ -248,7 +248,7 @@ The process these answers belong to is described in [SDLC.md](SDLC.md).
 - **Answer:** a test fails when a function goes above complexity 50 or an import cycle appears.
 - **Assumptions:** 50 is where a function becomes hard to change safely; the stricter target is 20,
   not enforced (44 functions are between 21 and 50).
-- **Comments:** lower the limit as hotspots are split (docs/code-metrics.md lists them).
+- **Comments:** lower the limit as hotspots are split (docs/static-analysis.md lists them).
 
 ### G28 Measuring development time
 - **Question:** How much active development time did each version take, without idle time?

@@ -26,7 +26,7 @@ their own changes.
   files.
 - The code analysis measures packages now (Ce, Ca, instability, abstractness, distance from the main
   sequence), follows `@myllama/…` imports in the cycle check, prints raw numbers with `--json` and
-  measures another checkout with `METRICS_ROOT`. docs/code-metrics.md compares v0.4.5 with v0.5.1.
+  measures another checkout with `METRICS_ROOT`. docs/static-analysis.md compares v0.4.5 with v0.5.1.
 
 **Deviations from the plan**
 - Context assembly (`context.ts`) stays in the backend: it needs settings, projects, project

@@ -1,5 +1,6 @@
 # myllama: tasks around the code. Node tasks stay pnpm scripts (pnpm dev, test, typecheck, metrics);
 # recipes here call them, and add what pnpm doesn't cover: instances, services, documents, releases.
+#   just setup           a fresh clone: check tools, install, list optional tools
 #   just check           typecheck + tests + code metrics (before a commit)
 #   just instance NAME   a separate myllama with its own data folder and ports (test, demo, …)
 #   just worker [EXTRA]  install the Python worker's packages (ner: GLiNER, tts: Kokoro)
@@ -12,6 +13,31 @@ default:
     @just --list
 
 # --- Code ------------------------------------------------------------------------------------------
+
+# Prepare a fresh clone: check the required tools, install packages, report the optional ones
+setup:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    fail=0
+    major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
+    if [ "$major" -ge 24 ]; then echo "ok    node $(node -v)"; else echo "MISSING node 24 or newer (brew install node)"; fail=1; fi
+    if command -v pnpm >/dev/null; then echo "ok    pnpm $(pnpm -v)"; else echo "MISSING pnpm (corepack enable pnpm, or brew install pnpm)"; fail=1; fi
+    [ "$fail" = 0 ] || exit 1
+    pnpm install
+    echo
+    echo "Models (at least one is needed):"
+    for t in ollama claude codex vibe; do
+      if command -v $t >/dev/null; then echo "  ok    $t"; else echo "  -     $t"; fi
+    done
+    echo "  API keys are added in Settings → Providers."
+    echo "Optional:"
+    for t in uv whisper-cli ffmpeg docker pandoc; do
+      if command -v $t >/dev/null; then echo "  ok    $t"; else echo "  -     $t"; fi
+    done
+    echo "  uv: just worker (PDF tables, Office, OCR); whisper-cli + ffmpeg: dictation;"
+    echo "  docker: just searxng-up (web search); pandoc: just pdfs and DOCX export."
+    echo
+    echo "Next: just check, then just dev (http://127.0.0.1:5173)."
 
 # Install the workspace's packages
 install:
@@ -33,9 +59,9 @@ test *ARGS:
 typecheck:
     pnpm -s typecheck
 
-# Static code metrics (docs/code-metrics.md)
-metrics:
-    pnpm -s metrics
+# Static code metrics (docs/static-analysis.md)
+metrics *ARGS:
+    pnpm -s metrics {{ARGS}}
 
 # Everything to run before a commit: types, tests (including the metrics limits), the docs' wording
 check: typecheck test unslop

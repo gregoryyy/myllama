@@ -70,7 +70,7 @@ for less human input, and at what cost.
 
 myllama has picked up parts of that structure along the way, where the vibe-coding process needed
 them: [GAPS.md](GAPS.md) for design questions, [RELEASE.md](RELEASE.md) for deviations and insights,
-and [code-metrics.md](code-metrics.md) for the code's measurable state.
+and [static-analysis.md](static-analysis.md) for the code's measurable state.
 
 ### 3. Feed OrgFab Gist and Gate
 
