@@ -260,3 +260,14 @@ The process these answers belong to is described in [SDLC.md](SDLC.md).
 - **Assumptions:** the logs are still on this machine; reading time without messages counts as idle;
   work outside Claude Code isn't in them.
 - **Comments:** report how much the total changes between a 5- and a 15-minute threshold.
+
+### G29 Packages that are bundles
+- **Question:** `agents` (5 parts), `research`, `stats` and `kernel` (3 each) are packages whose files
+  don't import each other. Split them up by feature, regroup them, or keep them?
+- **Status:** decided
+- **Answer:** keep them as themed bundles.
+- **Assumptions:** each part is used from the backend only, through its own entry file, so a bundle
+  costs nothing at runtime and keeps related code findable in one place. Regrouping for modularity Q
+  would gain at most +0.015 (docs/static-analysis.md).
+- **Comments:** revisit if a part grows its own dependencies or a second user, or if `just metrics`
+  shows parts of a bundle starting to import each other in both directions.

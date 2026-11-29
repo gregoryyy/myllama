@@ -117,7 +117,7 @@ one thing (parts), and how wide is its surface (entry files).
 - **The real finding is bundles.** `agents` (guardrails, rules, workflows, workspace, APIs) has five
   parts, all used from outside: it groups five features by theme, not one module. `research`, `stats`
   and `kernel` have three parts each. A bundle isn't wrong, but it isn't a module either: each part
-  could change on its own.
+  could change on its own. They stay as themed bundles (GAPS.md G29).
 
 The internal ratio and H stay in the report, but they say little about a 3-file package; parts says
 it directly.
@@ -196,18 +196,15 @@ rendering rather than logic.
 
 ## Where to improve next
 
-1. **Decide on the bundles** (`agents` 5 parts, `research`, `stats`, `kernel` 3 each): keep them as
-   themed bundles, or move each part to the feature that uses it. Regrouping packages for Q is not
-   worth it (+0.015 at best).
-2. **Split the tool contract from the built-in tools** (`tools`, D 0.48), so packages depend on types.
-3. **The remaining hotspots at 40–49**, starting with `runToolCall` (deepest nesting) and
+1. **Split the tool contract from the built-in tools** (`tools`, D 0.48), so packages depend on types.
+2. **The remaining hotspots at 40–49**, starting with `runToolCall` (deepest nesting) and
    `assembleContext`, then the large components (`DocPane`, `App`, `ChatView`).
-4. **`context.ts` (784 lines)**, the largest file: split assembly, the meter and calibration; it stays
+3. **`context.ts` (784 lines)**, the largest file: split assembly, the meter and calibration; it stays
    in the backend because it needs settings, projects, project documents, skills and providers
    (GAPS.md G19).
-5. **`core/src/chat.ts` (781 lines)**: models, the conversation tree and the HTTP API reference each
+4. **`core/src/chat.ts` (781 lines)**: models, the conversation tree and the HTTP API reference each
    other; separating them needs a few shared types moved first.
-6. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
+5. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
    tests, so changes there are checked by hand.
 
 Update this page with each release that changes the structure (`just metrics`).
