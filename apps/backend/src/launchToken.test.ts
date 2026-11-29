@@ -1,0 +1,66 @@
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import { LaunchToken, launchTokenGuard, mountSessionRoutes } from "./launchToken.ts";
+
+function setup(enabled = true) {
+  const file = join(mkdtempSync(join(tmpdir(), "myllama-token-")), "data", "launch-token");
+  const t = new LaunchToken(file, 7331);
+  const app = new Hono();
+  app.use("*", launchTokenGuard(t, () => enabled));
+  mountSessionRoutes(app, t, () => enabled);
+  app.get("/api/info", (c) => c.json({ ok: true }));
+  app.get("/index.html", (c) => c.text("page"));
+  app.get("/v1/models", (c) => c.json({ data: [] }));
+  return { t, app, file };
+}
+
+describe("launch token (M26)", () => {
+  it("keeps one token in a file only you can read, until it's rotated", () => {
+    const { t, file } = setup();
+    const a = t.get();
+    expect(a).toMatch(/^[a-f0-9]{48}$/);
+    expect(readFileSync(file, "utf8").trim()).toBe(a);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(new LaunchToken(file, 7331).get()).toBe(a);
+    const b = t.rotate();
+    expect(b).not.toBe(a);
+    expect(t.matches(a)).toBe(false);
+    expect(t.matches(b)).toBe(true);
+    expect(t.link(5173)).toBe(`http://localhost:5173/?token=${b}`);
+  });
+
+  it("lets /api answer only a signed-in browser; the page, /v1 and signing in stay open", async () => {
+    const { t, app } = setup();
+    const res = await app.request("/api/info");
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: "launch_token" });
+    expect((await app.request("/index.html")).status).toBe(200);
+    expect((await app.request("/v1/models")).status).toBe(200);
+    // a wrong token doesn't sign in
+    const bad = await app.request("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "nope" }) });
+    expect(bad.status).toBe(401);
+    // the right one sets a cookie for this server's port
+    const ok = await app.request("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: t.get() }) });
+    expect(ok.status).toBe(200);
+    const cookie = ok.headers.get("set-cookie")!;
+    expect(cookie).toMatch(/^myllama_7331=[a-f0-9]{48};/);
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Strict/);
+    const pair = cookie.split(";")[0]!;
+    expect((await app.request("/api/info", { headers: { cookie: pair } })).status).toBe(200);
+    expect((await app.request("/api/info", { headers: { "x-myllama-token": t.get() } })).status).toBe(200);
+    // renewing signs every other browser out; the one that renewed gets the new cookie
+    const rotated = await app.request("/api/session/rotate", { method: "POST", headers: { cookie: pair } });
+    expect(rotated.headers.get("set-cookie")).not.toContain(pair);
+    expect((await app.request("/api/info", { headers: { cookie: pair } })).status).toBe(401);
+  });
+
+  it("does nothing when it's turned off", async () => {
+    const { app } = setup(false);
+    expect((await app.request("/api/info")).status).toBe(200);
+    expect(await (await app.request("/api/session")).json()).toEqual({ signedIn: true, tokenRequired: false });
+  });
+});

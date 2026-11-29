@@ -81,6 +81,7 @@ const KIND_LABEL: Record<string, string> = {
   research: "Deep research",
   compaction: "Compaction",
   citation_check: "Citation checks",
+  api: "Other apps (OpenAI API)",
   title: "Titles",
   editor: "Editor commands",
   embedding: "Embeddings",

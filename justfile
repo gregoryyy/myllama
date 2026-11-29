@@ -70,6 +70,21 @@ install:
 dev:
     pnpm dev
 
+# Open myllama in the browser with its link (the launch token), e.g. `just open` or `just open 5203`
+open port="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    file="${MYLLAMA_HOME:-$HOME/.myllama}/data/launch-token"
+    [[ -f "$file" ]] || { echo "no launch token yet: start myllama first (just dev or just start)" >&2; exit 1; }
+    port="{{port}}"
+    if [[ -z "$port" ]]; then
+      # the dev UI if it runs, else the server that serves the built UI
+      if nc -z 127.0.0.1 "${MYLLAMA_WEB_PORT:-5173}" 2>/dev/null; then port="${MYLLAMA_WEB_PORT:-5173}"; else port="${MYLLAMA_PORT:-7331}"; fi
+    fi
+    url="http://localhost:$port/?token=$(cat "$file")"
+    echo "$url"
+    open "$url" 2>/dev/null || xdg-open "$url" 2>/dev/null || true
+
 # Build the UI and serve it from the server on http://127.0.0.1:7331
 start:
     pnpm start

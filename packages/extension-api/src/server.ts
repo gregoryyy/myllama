@@ -29,6 +29,12 @@ export interface ServerExtension {
   providers?(ctx: ExtensionContext): ProviderType[];
   /** its endpoints; `app` is mounted at /api/ext/<id> once every extension started */
   routes?(app: Hono, ctx: ExtensionContext): void;
+  /**
+   * endpoints other programs call with their own credentials (the OpenAI-compatible API, M26), mounted
+   * at `publicPath` ("/v1") outside the launch token that guards /api. The extension checks access itself.
+   */
+  publicPath?: `/${string}`;
+  publicRoutes?(app: Hono, ctx: ExtensionContext): void;
   stop?(ctx: ExtensionContext): void | Promise<void>;
 }
 
@@ -49,6 +55,8 @@ export interface HostConfig {
   voice: { model: string | null; language: string };
   /** how each tool runs: on its own, after asking, or never (config.yaml tools:) */
   toolPolicies: Record<string, "auto" | "ask" | "deny">;
+  /** the server's port (other apps reach it at http://localhost:<port>) */
+  port: number;
 }
 
 /** Chats, as far as extensions may read and change them. */
@@ -110,6 +118,8 @@ export interface ExtensionContext {
   documentChanged(id: string, versionId: string, content: string): void;
   worker: WorkerAccess;
   models: {
+    /** every model the providers offer now (refresh: ask them again) */
+    list(refresh?: boolean): Promise<ModelInfo[]>;
     resolve(ref: string): Promise<ResolvedModel>;
     billing(providerId: string): "local" | "api" | "subscription";
     /** the model's options from models.yaml, and the provider's output limit */
@@ -126,6 +136,12 @@ export interface ExtensionContext {
   privacy: {
     /** the name map that hides what `parts` lists (masking), or null */
     namesFor(parts: PrivacyParts, conversationId: string | null): NameMap | null;
+    /** the name map for a request outside a chat: the project's masking (or the default) for this provider, or null */
+    forRequest(projectId: string | null, providerId: string): NameMap | null;
+  };
+  prompts: {
+    /** the system prompt a chat in this project starts from (AGENTS.md, the project's prompt), without the canvas and skills instructions */
+    system(projectId: string | null, modelRef: string): string | null;
   };
   /** offer one of the contracts the core uses (below) */
   provide<K extends keyof Provided>(name: K, impl: Provided[K]): void;

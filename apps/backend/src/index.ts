@@ -1,7 +1,7 @@
 // The server (ARCH.md §1, §10.2): the kernel everything shares, then the features in order
 // (features/index.ts), each adding its routes, tools, hooks and services.
 import { existsSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -19,6 +19,7 @@ import { Projects, PROJECTS_DIR } from "./projects.ts";
 import { Providers } from "./providers.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly } from "./security.ts";
+import { LaunchToken, launchTokenGuard, mountSessionRoutes } from "./launchToken.ts";
 import { Stats } from "@myllama/stats/stats";
 import { Scratch } from "@myllama/retrieval/scratch";
 import { Workflows } from "@myllama/agents/workflows";
@@ -67,6 +68,11 @@ const kernel = {
 
 const app = new Hono();
 app.use("*", loopbackOnly);
+// the launch token (M26): /api answers only browsers that opened myllama from its link
+const launchToken = new LaunchToken(join(DATA_DIR, "launch-token"), settings.config.port);
+const tokenOn = () => settings.config.launchToken;
+app.use("*", launchTokenGuard(launchToken, tokenOn));
+mountSessionRoutes(app, launchToken, tokenOn);
 const features = await loadFeatures(kernel, app, await allFeatures(), settings.config.disabledFeatures);
 // turning a feature off in config.yaml takes effect at once (turning one on that didn't start needs a restart)
 settings.on("change", () => features.setDisabled(settings.config.disabledFeatures));
@@ -98,4 +104,9 @@ if (process.env.NODE_ENV === "production" && existsSync(webDist)) {
 const { host, port } = settings.config;
 serve({ fetch: app.fetch, hostname: host, port }, (addr) => {
   console.log(`myllama ${VERSION} listening on http://${host}:${addr.port}  (home: ${HOME}, secrets: ${secrets.backend})`);
+  if (tokenOn()) {
+    // in development the UI is Vite's port; `just open` opens the right one
+    const ui = process.env.NODE_ENV === "production" ? addr.port : Number(process.env.MYLLAMA_WEB_PORT) || 5173;
+    console.log(`open myllama: ${launchToken.link(ui)}`);
+  }
 });

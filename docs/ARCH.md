@@ -200,7 +200,9 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
   `broadcast`, `secrets`, `chats` (the store methods extensions may use), `db` (for its own tables),
   `projects`, `documents`, `worker`, `models`, `search`, `budgets`, `privacy`, and `provide()` for the
   contracts the core uses (`research`: deep research jobs the chat starts, steers and follows). Its routes
-  are mounted at `/api/ext/<id>` and answer 404 once it's turned off. `kernel/extensions.ts` finds the
+  are mounted at `/api/ext/<id>` and answer 404 once it's turned off. Endpoints other programs call with
+  their own credentials go at a path the extension names (`publicPath: "/v1"`, `publicRoutes`), outside
+  the launch token (M26). `kernel/extensions.ts` finds the
   packages, builds the context and wraps each as a feature; a broken one is listed with its error and
   doesn't stop myllama.
 - **Browser part** (`export default defineWebExtension({...})`): the app imports the parts of the
@@ -225,6 +227,7 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | memory | `context` and `offer_tools` hooks, `remember` tool | Settings → Memory, a project's memory, `/remember` |
 | notes | highlights, tags, Markdown export | highlighting in answers, the tags menu, the colour dot, the Notes page |
 | research | background jobs (`provide("research")`) | the Research switch, the run's card, following a run, Stop |
+| openai | the OpenAI-compatible `/v1` (`publicPath`, `publicRoutes`), apps and their keys (its own table), usage per app | Settings → Other apps |
 | notebook | outputs per version (`notebook_outputs`), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view: cells run with Pyodide in a sandboxed iframe |
 | stars | starring answers | the star button, the Starred page |
 | voice | whisper.cpp, Kokoro (services), the `text_to_speech` tool (M25) | dictation, Talk, read aloud, Settings → Voice; tool files play in the answer |
@@ -303,6 +306,7 @@ workflows           GET /workflows?projectId=
 workspace           GET /conversations/:id/workspace/files · …/file?path= · POST …/run {command}  
 features            GET /features   (each feature and extension: on/off, running, its hooks, tools and services)
                     POST /tool-approvals/:id · POST /context (meter and "View context")
+session             POST /session {token} (sets the cookie; no token needed) · GET /session · POST /session/rotate   (M26)
 agent               POST /agent/folder · /agent/choose (macOS dialog) · GET /agent/recent
 
 extensions (M34), under /ext/<id>; 404 while the extension is turned off:
@@ -313,6 +317,11 @@ extensions (M34), under /ext/<id>; 404 while the extension is turned off:
   voice             GET / (dictation, Silero VAD, Kokoro and its voices) · POST /transcribe (multipart audio → {text, model, ms}) · POST /speak {text, voice, speed} → audio/wav
   apis              GET / · POST / · PUT /:name/operations · PUT /:name/enabled · POST /:name/reload · DELETE /:name
   research          GET /:nodeId · POST /:nodeId/stop · /:nodeId/resume (SSE) · /:nodeId/watch (SSE)
+  openai            GET /info · GET /clients · POST /clients {name, projectId?} → {client, key} · PATCH/DELETE /clients/:id
+  notebook          GET /outputs/:documentId · PUT /outputs/:documentId/:versionId
+
+outside /api (other apps, their own key; M26):
+  /v1               GET /models · POST /chat/completions (OpenAI's format; SSE with stream: true)
 
 projects            GET/POST · GET/PATCH/DELETE :id · POST :id/modules · DELETE :id/modules/:file
 project docs        GET/POST /projects/:id/docs · PATCH/DELETE /projects/:id/docs/:file
@@ -335,5 +344,11 @@ stats               GET overview · conversations/:id · export?format=csv|json 
 ```
 
 Security: the server listens on `127.0.0.1` only and rejects any request whose `Host` or `Origin`
-isn't loopback (DNS rebinding, other sites' pages). There is no per-launch token, since there is no
-CLI that opens the browser; keys never reach the browser after being saved.
+isn't loopback (DNS rebinding, other sites' pages). `/api` also needs the **launch token** (M26,
+`launchToken.ts`): a token kept in `~/.myllama/data/launch-token` (mode 600) until renewed; opening
+`http://localhost:<port>/?token=…` (printed at start, and by `just open`) makes the page call
+`POST /api/session`, which sets an HttpOnly, SameSite=Strict cookie named after the server's port for a
+year. Without it `/api` answers 401 (`code: launch_token`) and the page says how to open myllama.
+`config.yaml security.launchToken: false` (or `MYLLAMA_LAUNCH_TOKEN=off`) turns it off. The
+OpenAI-compatible `/v1` sits outside it and checks its own per-app keys. Keys never reach the browser
+after being saved.

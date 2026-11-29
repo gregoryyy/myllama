@@ -299,5 +299,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE conversations ADD COLUMN tags TEXT;
   ALTER TABLE conversations ADD COLUMN color TEXT;
   `,
+  // v24 (M26): requests from other apps through the OpenAI-compatible endpoint are counted per app
+  `
+  ALTER TABLE usage_events ADD COLUMN client TEXT;
+  `,
 ];
 

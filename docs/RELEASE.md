@@ -11,6 +11,33 @@ their own changes.
 
 ---
 
+## v0.6.5 — An OpenAI-compatible API for other apps; the launch token (M26)
+
+**Timestamp** 20261129 19:10 on Day 3
+
+**New**
+- Other apps on this computer (editors, scripts) can use myllama's models at
+  `http://localhost:7331/v1` (`/models`, `/chat/completions`, streamed or not), each with its own key
+  from **Settings → Other apps**. A request gets its project's prompt and masking and the budgets;
+  usage is recorded with the app's name (kind `api`) and shown per app.
+- **myllama now has to be opened from its link** once per browser: the server prints it when it
+  starts, and `just open` opens it. After that the browser stays signed in for a year and bookmarks
+  work; Settings → Services → *Sign other browsers out* makes a new link. Other programs can't use
+  myllama's own API (`/api`) without it. `security.launchToken: false` turns it off.
+- Extensions can serve endpoints for other programs at a path of their own (`publicPath`,
+  `publicRoutes`), and read a project's system prompt and its masking for a request outside a chat.
+- Phase 1 of the roadmap is done (M34, M35, M14, M19 v1, M25 without images, M26).
+
+**Deviations from the plan**
+- myllama's own tools (skills, the library, web search) aren't offered to requests from other apps;
+  their own tools pass through.
+
+**Insights**
+- The first public mount, `app.route("/", …)`, would have put the extension's on/off check in front of
+  every path on the server; mounting at the path the extension names keeps it to `/v1`.
+- Spelling a listed name backwards is a simple test of masking: the model can only reverse what it
+  was sent, and myllama can't restore a reversed placeholder.
+
 ## v0.6.4 — GGUF models from Hugging Face; speech as audio files (M25, without images)
 
 **Timestamp** 20261129 17:50 on Day 3

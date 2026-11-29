@@ -66,6 +66,10 @@ live.
 
 ## 2. A tour of the window
 
+**Opening myllama.** Open it from its link: the server prints it when it starts, and `just open` opens
+it in your browser. The link is needed once per browser; after that, bookmarks work. Without it the
+page says "Open myllama from its link". This keeps other programs on your computer off myllama.
+
 ![A chat in the Lisbon trip project: the sidebar with projects and chats, the chat's header controls, an answer with numbered source chips, and the composer](images/chat.png)
 
 *A chat inside a project. Left: projects, chats and the app's pages. Top: the chat's own settings. Bottom: the composer.*
@@ -722,7 +726,11 @@ Everything is in `~/.myllama/`:
 | `workflows/` | workflows (`/workflow name`) |
 
 **Settings** has tabs for General, Prompt, Memory, Voice, Providers, Models, Local models, Search,
-MCP, APIs, Privacy, Rules, Services and Files. **Services** shows the programs myllama works with (the Python
+MCP, APIs, Other apps, Privacy, Rules, Services and Files. **Other apps** lets an editor or a script use
+myllama's models through an OpenAI-compatible API (`http://localhost:7331/v1`): add the app, copy its
+key (shown once) and give the app that address and key; its requests get its project's prompt and
+masking, and what it used shows there. **Services** also has *Sign other browsers out*, which makes a
+new link. **Services** shows the programs myllama works with (the Python
 worker, MCP servers, whisper.cpp, Ollama, the Claude, Codex and Vibe apps) and whether each is
 running, with a Restart button for the ones myllama starts; below them, the features myllama is made
 of and its extensions (memory, voice, highlights and notes, starred answers, deep research, API

@@ -56,7 +56,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
     id,
     home: HOME,
     dataDir: DATA_DIR,
-    config: () => ({ memoryEnabled: settings.config.memoryEnabled, voice: settings.config.voice, toolPolicies: settings.config.toolPolicies }),
+    config: () => ({ memoryEnabled: settings.config.memoryEnabled, voice: settings.config.voice, toolPolicies: settings.config.toolPolicies, port: settings.config.port }),
     broadcast,
     secrets: { resolve: (ref) => secrets.resolve(ref).value, set: (name, value) => secrets.set(name, value) },
     chats: k.store,
@@ -72,6 +72,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
     documentChanged: (docId, versionId, content) => documentChanged({ documents: k.documents, projectDocs: k.projectDocs }, docId, versionId, content),
     worker: k.worker,
     models: {
+      list: (refresh) => providers.models(refresh),
       resolve: (ref) => resolveModel(providers, ref),
       billing: (pid) => providers.billingOf(pid),
       options: (ref) => {
@@ -101,7 +102,18 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
         return `the ${hit.period === "day" ? "daily" : "monthly"} ${which}budget ($${hit.limitUsd}) is used up`;
       },
     },
-    privacy: { namesFor: (parts, conversationId) => k.hooks.first("privacy_parts", { parts, conversationId }) },
+    privacy: {
+      namesFor: (parts, conversationId) => k.hooks.first("privacy_parts", { parts, conversationId }),
+      // no chat: the project's switches, else the defaults (masking decides per provider: local ones get real text)
+      forRequest: (projectId, providerId) => k.hooks.first("privacy", { conv: { projectId }, providerId }),
+    },
+    prompts: {
+      system: (projectId, modelRef) => {
+        const p = k.context.promptParts(null, projectId, modelRef);
+        const project = p.project ? [p.project.agents, ...p.project.modules.map((m) => m.text)].filter(Boolean).join("\n\n") : null;
+        return [p.global, project].filter((x): x is string => !!x?.trim()).join("\n\n") || null;
+      },
+    },
     provide: (name, impl) => {
       k.provided[name] = impl;
     },
@@ -149,6 +161,8 @@ export async function extensionFeatures(found: FoundExtension[] = findExtensions
       tools: ext.tools ? (k) => ext.tools!(c(k)) : undefined,
       services: ext.services ? (k) => ext.services!(c(k)) : undefined,
       routes: ext.routes ? (app, k) => ext.routes!(app, c(k)) : undefined,
+      publicPath: ext.publicPath,
+      publicRoutes: ext.publicRoutes ? (app, k) => ext.publicRoutes!(app, c(k)) : undefined,
       stop: ext.stop ? (k) => ext.stop!(c(k)) : undefined,
     });
   }

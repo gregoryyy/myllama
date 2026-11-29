@@ -78,6 +78,25 @@ describe("extensions", () => {
     await loaded.stop();
   });
 
+  it("serve public endpoints only at the path they name, and stop them when turned off (M26)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "myllama-ext-"));
+    pkg(
+      dir,
+      "pub",
+      { id: "pub", title: "Pub", api: 1, server: "./server/index.ts" },
+      `export default { publicPath: "/v9", publicRoutes(app) { app.get("/ping", (c) => c.json({ pong: true })); } };`,
+    );
+    const k = { hooks: new HookBus(), services: new ServiceRegistry(), provided: {} } as unknown as Kernel;
+    const app = new Hono();
+    const loaded = await loadFeatures(k, app, await extensionFeatures(findExtensions(dir), (_k, id) => ({ id }) as ExtensionContext), []);
+    app.get("/other", (c) => c.text("other"));
+    expect(await (await app.request("/v9/ping")).json()).toEqual({ pong: true });
+    loaded.setDisabled(["pub"]);
+    expect((await app.request("/v9/ping")).status).toBe(404);
+    // the check covers its own path only
+    expect(await (await app.request("/other")).text()).toBe("other");
+  });
+
   it("aren't started when they're off at start, and say a restart is needed to turn them on", async () => {
     const dir = mkdtempSync(join(tmpdir(), "myllama-ext-"));
     pkg(dir, "later", { id: "later", title: "Later", api: 1, server: "./server/index.ts" }, `export default { init() { throw new Error("should not start"); } };`);
@@ -109,6 +128,6 @@ describe("extensions", () => {
   });
 
   it("are the six features M34 moved out and the notebook (M19)", () => {
-    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["apis", "memory", "notebook", "notes", "research", "stars", "voice"]);
+    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["apis", "memory", "notebook", "notes", "openai", "research", "stars", "voice"]);
   });
 });

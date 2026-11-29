@@ -72,6 +72,9 @@ export interface Feature {
   services?(k: Kernel): Service[];
   /** mount its endpoints (after every feature started) */
   routes?(app: Hono, k: Kernel): void;
+  /** an extension's endpoints at `publicPath` ("/v1"), which other programs call with their own credentials (M26) */
+  publicPath?: string;
+  publicRoutes?(app: Hono, k: Kernel): void;
   stop?(k: Kernel): void | Promise<void>;
 }
 
@@ -140,6 +143,17 @@ export async function loadFeatures(k: Kernel, app: Hono, features: Feature[], di
       console.warn(`[extensions] ${f.id}: routes: ${(err as Error).message}`);
     }
     app.route(`/api/ext/${f.id}`, sub);
+    if (f.publicRoutes && f.publicPath && /^\/[\w-]+$/.test(f.publicPath) && f.publicPath !== "/api") {
+      // public endpoints (the OpenAI-compatible /v1): at their own path, answering 404 once the extension is off
+      const pub = new HonoApp();
+      pub.use("*", async (c, next) => (off.has(f.id) ? c.json({ error: { message: `${f.title} is turned off`, type: "not_found" } }, 404) : next()));
+      try {
+        f.publicRoutes(pub, k);
+      } catch (err) {
+        console.warn(`[extensions] ${f.id}: public routes: ${(err as Error).message}`);
+      }
+      app.route(f.publicPath, pub);
+    }
   }
   const setDisabled = (next: string[]) => {
     disabled = next;
