@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contextPrompt, questionPrompt, sample, type Question } from "./dataset.ts";
 import { report } from "./report.ts";
-import { judgePrompt, metrics, parseConfidence, parseVerdict, type Row } from "./score.ts";
+import { isRunaway, judgePrompt, MAX_ANSWER, metrics, parseConfidence, parseVerdict, type Row } from "./score.ts";
 
 const q = (id: string, type: string): Question => ({
   question_id: id,
@@ -41,6 +41,9 @@ describe("scoring", () => {
     expect(judgePrompt(q("a", "knowledge-update"), "x")).toContain("updated answer is the required answer");
     expect(judgePrompt(q("a", "temporal-reasoning"), "x")).toContain("off-by-one errors");
     expect(judgePrompt(q("a_abs", "temporal-reasoning"), "x")).toContain("correctly identifies the question as unanswerable");
+    const loop = "Same paragraph again.\n\n".repeat(2000);
+    expect(isRunaway({ answer: loop })).toBe(true);
+    expect(judgePrompt(q("a", "knowledge-update"), loop).length).toBeLessThan(MAX_ANSWER + 2000);
     expect([parseVerdict("Yes."), parseVerdict(" no"), parseVerdict("**Yes**"), parseVerdict("maybe")]).toEqual([true, false, true, null]);
   });
 

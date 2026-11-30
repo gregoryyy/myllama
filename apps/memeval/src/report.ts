@@ -1,5 +1,5 @@
 // The report (M38): accuracy and calibration per model and condition, by question type.
-import { metrics, type Condition, type Row } from "./score.ts";
+import { isRunaway, MAX_ANSWER, metrics, type Condition, type Row } from "./score.ts";
 
 const pct = (x: number | null) => (x === null ? "–" : `${Math.round(x * 100)}%`);
 const num = (x: number | null) => (x === null ? "–" : x.toFixed(2));
@@ -34,6 +34,9 @@ export function report(rows: Row[], meta: { title: string; lines: string[] }): s
     const m = metrics(rs);
     if (m.bins.length) out.push(`- **${key.replace("|", ", ")}:** ${m.bins.map((b) => `${b.from}–${b.to}: ${pct(b.accuracy)} of ${b.n}`).join("; ")}`);
   }
+  const runaways = rows.filter(isRunaway);
+  if (runaways.length)
+    out.push("", "## Runaway answers", "", `Answers that kept going past ${MAX_ANSWER} characters, usually one paragraph repeated; the judge saw only the start.`, "", ...runaways.map((r) => `- ${r.model}, ${r.condition}, ${r.questionId}: ${r.answer.length} characters, ${r.seconds}s`));
   const errors = rows.filter((r) => r.error);
   if (errors.length) out.push("", "## Errors", "", ...errors.map((r) => `- ${r.model}, ${r.condition}, ${r.questionId}: ${r.error}`));
   return `${out.join("\n")}\n`;

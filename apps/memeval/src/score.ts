@@ -38,8 +38,13 @@ export function parseConfidence(text: string): { answer: string; confidence: num
 
 const ASK = "Is the model response correct? Answer yes or no only.";
 
+/** Answers longer than this are runaways (a model repeating itself); the judge sees only their start. */
+export const MAX_ANSWER = 8000;
+export const isRunaway = (r: Pick<Row, "answer">) => r.answer.length > MAX_ANSWER;
+
 /** LongMemEval's judge prompt for this question type. */
-export function judgePrompt(q: Pick<Question, "question_id" | "question_type" | "question" | "answer">, response: string): string {
+export function judgePrompt(q: Pick<Question, "question_id" | "question_type" | "question" | "answer">, full: string): string {
+  const response = full.slice(0, MAX_ANSWER);
   if (isAbstention(q))
     return `I will give you an unanswerable question, an explanation, and a response from a model. Please answer yes if the model correctly identifies the question as unanswerable. The model could say that the information is incomplete, or some other information is given but the asked information is not.\n\nQuestion: ${q.question}\n\nExplanation: ${q.answer}\n\nModel Response: ${response}\n\nDoes the model correctly identify the question as unanswerable? Answer yes or no only.`;
   const base =
