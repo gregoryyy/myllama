@@ -38,6 +38,13 @@ export const ConfigSchema = z.looseObject({
         .max(128_000)
         .default(64_000)
         .meta({ title: "Max output tokens", description: "Upper limit per answer for API models (capped at each model's own limit)." }),
+      maxReplyChars: z
+        .number()
+        .int()
+        .min(1000)
+        .max(10_000_000)
+        .default(250_000)
+        .meta({ title: "Max reply length", description: "Characters of text and thinking one answer may stream before it is cut off (any model; a reply that only repeats itself is cut off sooner)." }),
     })
     .prefault({})
     .meta({ title: "Defaults" }),
@@ -287,6 +294,8 @@ export interface AppConfig {
   defaultModel: string | null;
   defaultEffort: Effort;
   maxOutputTokens: number;
+  /** characters one answer may stream before it is cut off */
+  maxReplyChars: number;
   userName: string | null;
   compaction: CompactionConfig;
   /** models write deliverables as canvas documents */
@@ -370,6 +379,7 @@ function derive(
     defaultModel: cfg.defaults.model ?? null,
     defaultEffort: cfg.defaults.effort,
     maxOutputTokens: cfg.defaults.maxOutputTokens,
+    maxReplyChars: cfg.defaults.maxReplyChars,
     userName: cfg.user.name ?? null,
     canvasAuto: cfg.canvas.auto === "auto",
     memoryEnabled: cfg.memory.enabled !== false,

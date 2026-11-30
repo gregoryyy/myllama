@@ -57,6 +57,7 @@ reference, `${keychain:name}` or `${env:NAME}`, and keys never reach the browser
 | `server.openBrowser` | true | open myllama, signed in, when the server starts |
 | `security.launchToken` | true | `/api` answers only signed-in browsers |
 | `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens` | | what new chats start with |
+| `defaults.maxReplyChars` | 250000 | characters of text and thinking one answer may stream before it's cut off; a reply that keeps repeating itself is cut off sooner |
 | `user.name` | | `{{user.name}}` in prompts |
 | `compaction.model` | the chat's model | the model that writes summaries |
 | `canvas.auto` | `auto` | `off` keeps deliverables in the chat |

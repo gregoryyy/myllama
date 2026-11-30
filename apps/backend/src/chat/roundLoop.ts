@@ -26,6 +26,7 @@ import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent, type UsageBase } from "@myllama/stats/usage";
 import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, type ChatCtx, type ResolvedModel } from "./models.ts";
 import type { SourcesPart } from "./presearch.ts";
+import { cutNote, ReplyGuard, ThinkTagFilter, type CutReason } from "./replyGuard.ts";
 import { answerSkillRequest } from "./skillRequests.ts";
 import { steerNote, type SteerInbox } from "./steering.ts";
 import { runSubchat } from "./subchat.ts";
@@ -81,6 +82,8 @@ interface Round {
   text: string;
   /** the round's text is held back while it may still be a LOAD_SKILL request */
   held: boolean;
+  /** literal <think>/</think> taken out of the text */
+  tags: ThinkTagFilter;
   usage: Usage | undefined;
   stop: StopReason;
   error: string | undefined;
@@ -107,6 +110,9 @@ export class RoundLoop {
   private readonly skillByText: boolean;
   private readonly answeredSkills = new Set<string>();
   private readonly fired = new Set<string>();
+  private readonly replyGuard: ReplyGuard;
+  /** the answer was cut off: it kept repeating itself or ran too long */
+  private cut: CutReason | null = null;
 
   private messages: ChatMessage[];
   private finalRound = false;
@@ -173,6 +179,7 @@ export class RoundLoop {
     this.tools.delegate = (task, sig) => this.delegate(task, sig);
     // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §6.4)
     this.skillByText = !turn.skillsByTool && ctx.skills.enabled(conversation.projectId).length > 0;
+    this.replyGuard = new ReplyGuard(providers.config.maxReplyChars);
   }
 
   /**
@@ -255,11 +262,11 @@ export class RoundLoop {
         await this.recordUsage(round, r.usage);
         this.stopReason = r.stop;
         this.error = r.error;
-        if (r.held && (await this.answerSkill(round, r))) continue;
+        if (r.held && !this.cut && (await this.answerSkill(round, r))) continue;
         if (r.held) await this.relay(await this.writer.feed(r.text));
         const wantsTools = r.stop === "tool_use" && r.calls.length > 0 && !signal.aborted && !this.finalRound;
         if (!wantsTools) {
-          if (this.lateSteer(round, r)) continue;
+          if (!this.cut && this.lateSteer(round, r)) continue;
           if (r.stop === "tool_use") this.stopReason = "end"; // calls in the final round are ignored
           await this.relay(await this.writer.finish());
           await this.turn.send({ type: "done", stopReason: this.stopReason, ...(this.error ? { error: this.error } : {}) });
@@ -285,9 +292,12 @@ export class RoundLoop {
     return { parts: this.writer.parts, sources: this.sources, thinking: this.thinking, usage: this.usage, stopReason: this.stopReason, error: this.error, providerState: this.providerState };
   }
 
-  /** One model call: its stream relayed (text to the chat or the canvas, thinking, searches, agent rows). */
+  /**
+   * One model call: its stream relayed (text to the chat or the canvas, thinking, searches, agent rows).
+   * A reply that keeps repeating itself or runs past the length cap is cut off here, with a note.
+   */
   private async callModel(round: number): Promise<Round> {
-    const r: Round = { calls: [], raw: undefined, text: "", held: this.skillByText && !this.finalRound, usage: undefined, stop: "error", error: undefined };
+    const r: Round = { calls: [], raw: undefined, text: "", held: this.skillByText && !this.finalRound, tags: new ThinkTagFilter(), usage: undefined, stop: "error", error: undefined };
     const req: ChatRequest = {
       ...this.request,
       messages: this.messages,
@@ -300,8 +310,25 @@ export class RoundLoop {
       steer: this.steer,
     };
     this.continueFrom = undefined;
-    for await (const ev of this.modelChat(req, this.turn.signal)) await this.onEvent(ev, r);
+    // its own signal, so a cut-off stops the model too (Ollama keeps generating until the request ends)
+    const call = new AbortController();
+    for await (const ev of this.modelChat(req, AbortSignal.any([this.turn.signal, call.signal]))) {
+      await this.onEvent(ev, r);
+      if (this.cut) {
+        call.abort();
+        break;
+      }
+    }
+    if (this.cut) return this.cutOff(r);
+    await this.visibleText(r.tags.flush(), r);
     return r;
+  }
+
+  /** The round ends where it was cut off: no tool calls, a note on the answer. */
+  private cutOff(r: Round): Round {
+    const firing = { rule: "Runaway reply", source: "myllama", event: "after_answer", action: "block", detail: cutNote(this.cut!, this.turn.ctx.providers.config.maxReplyChars), conversationId: this.turn.conversation.id, at: new Date().toISOString() } as const;
+    this.writer.parts.push({ type: "rule", firing });
+    return { ...r, calls: [], stop: this.cut === "length" ? "max_tokens" : "end", error: undefined };
   }
 
   private async onEvent(ev: ChatEvent, r: Round): Promise<void> {
@@ -323,6 +350,7 @@ export class RoundLoop {
         return this.onText(ev.text, r);
       case "thinking_delta":
         this.thinking += ev.text;
+        this.cut ??= this.replyGuard.add(ev.text, "thinking");
         return this.turn.send(ev);
       case "usage":
         r.usage = ev.usage;
@@ -343,8 +371,15 @@ export class RoundLoop {
     await this.turn.send({ type: "search", status: ev.status, query: ev.query ?? sources.query, provider: label, ...(ev.status === "done" ? { results: sources.results } : {}) });
   }
 
-  private async onText(text: string, r: Round): Promise<void> {
-    if (this.breakBeforeText && text) {
+  private onText(text: string, r: Round): Promise<void> {
+    return this.visibleText(r.tags.feed(text), r);
+  }
+
+  /** Text without <think> tags: counted by the guard, then relayed (or held back). */
+  private async visibleText(text: string, r: Round): Promise<void> {
+    if (!text) return;
+    this.cut ??= this.replyGuard.add(text, "text");
+    if (this.breakBeforeText) {
       // what follows a steering message or a tool round starts a new paragraph
       this.breakBeforeText = false;
       text = `\n\n${text}`;
