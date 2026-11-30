@@ -853,6 +853,12 @@ An extension, `agent-memory`, on top of memory.md. The plan and its reasons are 
 [research/agent-memory.md](research/agent-memory.md). M37 is built (PR #3). Vectors and hybrid
 recall for memory are part of M31.
 
+M38 is built: `apps/memeval` (`just memeval`) runs LongMemEval questions through the API with memory,
+with the history in context and without it, and reports accuracy and calibration. The first run is
+in [research/memeval.md](research/memeval.md): qwen3.8:27b gets 93% with the history in context and
+30% with memory, because the model saves facts in too few chats. That makes extraction by the system
+(M39) and a date on every saved fact the next steps.
+
 ---
 
 ## 5. Order (2026-11-29)
@@ -866,7 +872,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation, M15 semantic extraction with M39 memory extraction, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction with M39 memory extraction, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 

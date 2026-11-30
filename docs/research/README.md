@@ -18,6 +18,7 @@ worked on:
 | [memory-model.md](memory-model.md) | How agent memory should work, after Du 2026 and Oracle Agent Memory | Q1, Q2 |
 | [methods-survey.md](methods-survey.md) | Methods, systems and papers 2023–2026 for memory, knowledge graphs, ontologies, annotation and retrieval, ranked by fit | Q1–Q3 |
 | [agent-memory.md](agent-memory.md) | Plan and milestones of the agent-memory extension | Q1, Q2 |
+| [memeval.md](memeval.md) | First memory evaluation (M38): memory against long context on LongMemEval, with calibration | Q1, Q2 |
 | [literature.md](literature.md) | The papers, how they relate, and where each is used | Q1–Q3 |
 | [pdf-extraction.md](pdf-extraction.md) | PDF text extraction engines | Q3 (input) |
 | [open-source-licensing.md](open-source-licensing.md) | Licensing of the core and the extensions | — |

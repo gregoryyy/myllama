@@ -11,6 +11,28 @@ their own changes.
 
 ---
 
+## Unreleased — Memory evaluation (M38)
+
+**New**
+- **`just memeval`** measures agent memory: LongMemEval questions run against fresh myllama instances
+  with memory on, with the history pasted into the question (the control) and with no history. Each
+  answer states its confidence; a local judge model scores it with LongMemEval's prompts, and the
+  report gives accuracy, calibration error and Brier score per model, condition and question type.
+  Runs continue where they stopped. Results of the first run: [research/memeval.md](research/memeval.md).
+
+**Deviations from the plan**
+- The pilot showed llama3.1 putting short replies into the canvas, which left the chat answer empty;
+  the evaluation turns the canvas off.
+- One qwen3.8 answer repeated itself for 2.2 hours (1 MB) and overflowed the judge; the judge now
+  sees the first 8,000 characters and the report lists such runaway answers.
+
+**Learned**
+- Memory as built recovers a fifth of what long context gives (qwen3.8: 30% against 93%), and the
+  loss is in saving: the model saves in too few chats. Extraction by the system comes next (M39).
+- A reply that only repeats itself isn't stopped by anything in the round loop.
+
+---
+
 ## v0.6.6 — myllama signs the browser in by itself
 
 **Timestamp** 20261130 00:02 on Day 4
