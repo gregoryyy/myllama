@@ -86,6 +86,8 @@ myllama/
                          # kernel/extensions.ts)
     frontend/            # React UI: components/{chat,canvas,settings,pages,ui}, hooks/ (the chat view's
                          # state), extensions.ts (loads the extensions' browser parts), api.ts, router.ts
+    memeval/             # memory evaluation (M38): LongMemEval questions through /api against fresh
+                         # instances, judged and reported (`just memeval`)
   extensions/            # features as packages (M34), each with server/, web/ and its tests:
     apis/ memory/ notes/ research/ stars/ voice/
   packages/

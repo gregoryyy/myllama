@@ -1,0 +1,19 @@
+{
+  "name": "@myllama/memeval",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Memory evaluation (M38): LongMemEval questions run through myllama's API with memory on, against a long-context control.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "start": "tsx src/run.ts"
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15"
+  }
+}

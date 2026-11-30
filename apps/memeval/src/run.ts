@@ -1,0 +1,113 @@
+// M38: LongMemEval questions through myllama's API, with memory on against a long-context control
+// and no history, then judged and reported. Resumable: answers.jsonl and judged.jsonl grow as it goes.
+//   pnpm --filter @myllama/memeval start -- --models ollama:qwen3.8:27b-mlx,ollama:llama3.1:8b
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { contextPrompt, DEFAULT_TYPES, isAbstention, load, questionPrompt, sample, sessionNote, type Question } from "./dataset.ts";
+import { send } from "./client.ts";
+import { withInstance } from "./instance.ts";
+import { CONDITIONS, report } from "./report.ts";
+import { judgePrompt, parseConfidence, parseVerdict, rowKey, type Condition, type Row } from "./score.ts";
+
+const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../..");
+const { values: a } = parseArgs({
+  options: {
+    models: { type: "string" },
+    data: { type: "string", default: join(homedir(), ".cache/longmemeval/longmemeval_oracle.json") },
+    types: { type: "string", default: DEFAULT_TYPES.join(",") },
+    "per-type": { type: "string", default: "15" },
+    seed: { type: "string", default: "m38" },
+    conditions: { type: "string", default: "memory,context,none" },
+    judge: { type: "string", default: "gemma4:31b-mlx" },
+    out: { type: "string", default: join(ROOT, ".instances/memeval/run") },
+    port: { type: "string", default: "7431" },
+    "num-ctx": { type: "string", default: "32768" },
+  },
+});
+if (!a.models) throw new Error("--models is required, e.g. --models ollama:llama3.1:8b");
+const OLLAMA = process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434";
+const models = a.models.split(",");
+const conditions = a.conditions!.split(",") as Condition[];
+const questions = sample(load(a.data!), a.types!.split(","), Number(a["per-type"]), a.seed!);
+mkdirSync(a.out!, { recursive: true });
+const answersFile = join(a.out!, "answers.jsonl");
+const judgedFile = join(a.out!, "judged.jsonl");
+const readRows = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Row) : []);
+
+/** Replay the history as chats (one per session), then ask in a new chat. */
+async function withMemory(base: string, model: string, q: Question): Promise<{ text: string; memorized: number }> {
+  let memorized = 0;
+  for (const [i, session] of q.haystack_sessions.entries()) {
+    let conversationId: string | undefined;
+    for (const [j, turn] of session.filter((t) => t.role === "user").entries()) {
+      const text = j === 0 ? `${sessionNote(q.haystack_dates[i] ?? "an unknown date")}\n\n${turn.content}` : turn.content;
+      const r = await send(base, { conversationId, text, modelRef: model, effort: "off", tools: [] });
+      if (r.error && !r.text) throw new Error(`replay: ${r.error}`);
+      conversationId = r.conversationId;
+      memorized += r.tools.filter((t) => t === "memorize" || t === "remember").length;
+    }
+  }
+  const r = await send(base, { text: questionPrompt(q), modelRef: model, effort: "off", tools: [] });
+  if (r.error && !r.text) throw new Error(r.error);
+  return { text: r.text, memorized };
+}
+
+async function answer(model: string, q: Question, condition: Condition): Promise<Row> {
+  const started = Date.now();
+  const row = { model, condition, questionId: q.question_id, type: q.question_type, abstention: isAbstention(q) };
+  try {
+    const opts = { home: join(a.out!, "home"), port: Number(a.port), model, memory: condition === "memory", numCtx: Number(a["num-ctx"]) };
+    const got = await withInstance(opts, async (base) => {
+      if (condition === "memory") return withMemory(base, model, q);
+      const r = await send(base, { text: condition === "context" ? contextPrompt(q) : questionPrompt(q), modelRef: model, effort: "off", tools: [] });
+      if (r.error && !r.text) throw new Error(r.error);
+      return { text: r.text, memorized: undefined };
+    });
+    return { ...row, ...parseConfidence(got.text), seconds: Math.round((Date.now() - started) / 1000), ...(got.memorized !== undefined ? { memorized: got.memorized } : {}) };
+  } catch (err) {
+    return { ...row, answer: "", confidence: null, seconds: Math.round((Date.now() - started) / 1000), error: (err as Error).message };
+  }
+}
+
+async function judge(q: Question, r: Row): Promise<boolean | null> {
+  if (r.error) return null;
+  const body = { model: a.judge, stream: false, think: false, options: { temperature: 0, num_predict: 8 }, messages: [{ role: "user", content: judgePrompt(q, r.answer) }] };
+  const res = await fetch(`${OLLAMA}/api/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`judge: HTTP ${res.status} ${await res.text()}`);
+  return parseVerdict(((await res.json()) as { message: { content: string } }).message.content);
+}
+
+const done = new Set(readRows(answersFile).map(rowKey));
+for (const model of models)
+  for (const [i, q] of questions.entries())
+    for (const condition of conditions) {
+      if (done.has(rowKey({ model, condition, questionId: q.question_id }))) continue;
+      const r = await answer(model, q, condition);
+      appendFileSync(answersFile, `${JSON.stringify(r)}\n`);
+      console.log(`${model} ${condition} ${i + 1}/${questions.length} ${q.question_id}: ${r.error ? `error: ${r.error}` : `${r.seconds}s, confidence ${r.confidence ?? "–"}`}`);
+    }
+
+// judging after all answers, so the judge model isn't swapped in and out with the others
+const byId = new Map(questions.map((q) => [q.question_id, q]));
+const judged = new Map(readRows(judgedFile).map((r) => [rowKey(r), r]));
+for (const r of readRows(answersFile)) {
+  if (judged.has(rowKey(r)) || !byId.has(r.questionId)) continue;
+  const j = { ...r, correct: await judge(byId.get(r.questionId)!, r) };
+  judged.set(rowKey(j), j);
+  appendFileSync(judgedFile, `${JSON.stringify(j)}\n`);
+}
+
+const rows = [...judged.values()].filter((r) => byId.has(r.questionId) && models.includes(r.model) && conditions.includes(r.condition));
+const meta = {
+  title: "Memory evaluation (M38)",
+  lines: [
+    `LongMemEval oracle (${a.types}), ${a["per-type"]} questions per type (seed "${a.seed}"); judged by ${a.judge} with LongMemEval's prompts; ${new Date().toISOString().slice(0, 10)}.`,
+    "",
+    ...Object.entries(CONDITIONS).filter(([c]) => conditions.includes(c as Condition)).map(([c, d]) => `- **${c}:** ${d.split(": ")[1]}`),
+  ],
+};
+writeFileSync(join(a.out!, "report.md"), report(rows, meta));
+console.log(`report: ${join(a.out!, "report.md")}`);

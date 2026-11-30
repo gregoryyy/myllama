@@ -108,6 +108,12 @@ check: typecheck test unslop
 unslop *FILES:
     @cd "{{justfile_directory()}}" && node utils/unslop.mjs {{FILES}}
 
+# Needs ~/.cache/longmemeval/longmemeval_oracle.json; the report goes to .instances/memeval/run/report.md.
+# Example: `just memeval --models ollama:llama3.1:8b --per-type 5`
+# Memory evaluation (M38): LongMemEval questions with memory on, against a long-context control and no history
+memeval *ARGS:
+    @cd "{{justfile_directory()}}/apps/memeval" && ../backend/node_modules/.bin/tsx src/run.ts {{ARGS}}
+
 # --- Instances --------------------------------------------------------------------------------------
 # A separate myllama with its own data folder, so testing never touches ~/.myllama. The server port
 # is 7331 + OFFSET, the UI 5173 + OFFSET. API keys go to a file in the instance's folder, not the

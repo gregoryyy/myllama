@@ -83,6 +83,7 @@ The [justfile](../justfile) runs everything (`just` lists it); each Node task is
 | `just open [PORT]` | print and open the sign-in link |
 | `just pdfs [PATHS]` / `just pdf FILE` / `just clean` | a PDF of each Markdown document (pandoc and headless Chrome) / of one / remove them |
 | `just licenses` | the dependencies' licenses |
+| `just memeval --models M,…` | the memory evaluation (M38): LongMemEval questions with memory on, against a long-context control and no history; report in `.instances/memeval/run/report.md` |
 | `just versions` / `just release X.Y.Z "message"` | the version tags / tag main, after checking it's clean, pushed and has its RELEASE.md entry |
 
 ## Documents
