@@ -12,6 +12,7 @@ import type { ResearchBudget } from "@myllama/research/research";
 import type { Store } from "@myllama/store/db";
 import type { BuiltIn } from "@myllama/tools/tools";
 import type { Worker } from "@myllama/retrieval/worker";
+import type { Library } from "@myllama/retrieval/library";
 import type { Hono } from "hono";
 
 export type { BuiltIn, Service, ServerEvent, HookMap, HookName };
@@ -82,6 +83,9 @@ export type ChatStore = Pick<
 >;
 
 /** The Python worker, for extensions that run models in it. */
+/** The document library (DESIGN.md §5.4): its files and their extracted text, read-only. */
+export type LibraryAccess = Pick<Library, "files" | "file" | "fileText" | "status">;
+
 export type WorkerAccess = Pick<Worker, "addExtras" | "addRuntime" | "status" | "ready" | "tts" | "voices" | "speak">;
 
 /** A chat model, resolved from its reference ("anthropic:claude-sonnet-5-5"). */
@@ -117,6 +121,8 @@ export interface ExtensionContext {
   /** a canvas document changed: other windows and its project file follow */
   documentChanged(id: string, versionId: string, content: string): void;
   worker: WorkerAccess;
+  /** the library's indexed files and their text (Markdown with <!-- page N --> markers) */
+  library: LibraryAccess;
   models: {
     /** every model the providers offer now (refresh: ask them again) */
     list(refresh?: boolean): Promise<ModelInfo[]>;

@@ -406,14 +406,15 @@ export class RoundLoop {
     return results;
   }
 
-  /** web_search / library_search results become this answer's sources (for citation chips). */
+  /** web_search / library_search / graph tool results become this answer's sources (for citation chips). */
   private async toolSourcesFound(calls: ToolCall[]): Promise<void> {
     const sources = (this.sources ??= { type: "sources", query: "", provider: "", results: this.toolSources });
     const used = new Set(this.writer.parts.flatMap((p) => (p.type === "tool_call" ? [p.call.name] : [])));
-    const lib = used.has("library_search");
+    // the knowledge graph's tools (M15) cite library files too
+    const lib = used.has("library_search") || used.has("graph_search") || used.has("graph_neighbors");
     const web = used.has("web_search") || used.has("web_fetch");
     sources.provider = lib && web ? "Library + web search" : lib ? "Library" : sources.provider || "web search (tool)";
-    const queries = calls.filter((c) => c.name === "web_search" || c.name === "library_search").map((c) => String(c.arguments.query ?? ""));
+    const queries = calls.filter((c) => c.name === "web_search" || c.name === "library_search" || c.name === "graph_search").map((c) => String(c.arguments.query ?? ""));
     if (queries.length) sources.query = [sources.query, ...queries].filter(Boolean).join("; ");
     await this.turn.send({ type: "search", status: "done", query: sources.query, provider: sources.provider, results: this.toolSources });
   }

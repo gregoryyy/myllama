@@ -382,6 +382,26 @@ chats.
 
 *An answer drawing on the library. Each search shows what it looked for and how many passages it found.*
 
+### The knowledge graph
+
+The **Knowledge graph** page builds a map of what your library talks about: the people, organizations,
+concepts, methods and terms, and how they relate (“hybrid search *uses* BM25”, “vector search *is a*
+retrieval method”). Pick files, pick a model (a local one by default) and **Extract**; it runs in the
+background and can be stopped and continued.
+
+A model reads each file in parts, but only what the text really names is kept: every entity and
+relation links to the file, page and sentence it came from. When the same thing turns up under two
+names (“LLM” and “Large Language Model”), the page asks whether to merge them.
+
+From the graph you can make a **glossary** (terms with definitions and sources), a **taxonomy** (what
+is a kind or a part of what) and an interactive **graph** in the canvas: filter by type, find a name,
+click an entity to see where it was found, and show its relations. Exports in Turtle, JSON-LD, CSV and
+GraphML open it in other tools. A **schema** (types and predicates, one per line) limits what is
+extracted, for a field with its own vocabulary.
+
+With **Library** on, models that call tools can also answer from the graph (`graph_search`,
+`graph_neighbors`), citing the same sources.
+
 ### Files
 
 Attach files with the paperclip, by dropping them, or by pasting (screenshots work). PDFs become

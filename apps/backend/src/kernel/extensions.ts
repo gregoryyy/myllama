@@ -71,6 +71,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
     },
     documentChanged: (docId, versionId, content) => documentChanged({ documents: k.documents, projectDocs: k.projectDocs }, docId, versionId, content),
     worker: k.worker,
+    library: k.library,
     models: {
       list: (refresh) => providers.models(refresh),
       resolve: (ref) => resolveModel(providers, ref),

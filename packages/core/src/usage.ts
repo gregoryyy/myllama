@@ -13,6 +13,8 @@ export type UsageKind =
   | "embedding"
   | "rerank"
   | "citation_check"
+  /** the knowledge graph's extraction from library files (M15) */
+  | "extraction"
   /** a request from another app through the OpenAI-compatible endpoint (M26) */
   | "api";
 

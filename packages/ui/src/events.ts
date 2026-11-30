@@ -19,7 +19,9 @@ export type ServerEvent =
   | { type: "rules_changed" }
   | { type: "apis_changed" }
   /** highlights or notes in a chat changed */
-  | { type: "annotations_changed"; conversationId: string };
+  | { type: "annotations_changed"; conversationId: string }
+  /** the knowledge graph changed, or an extraction run made progress (M15) */
+  | { type: "graph_changed" };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 
