@@ -56,6 +56,10 @@ Ideas collected on 2026-11-28, ordered by value for one daily user and by what e
 ones before it. M13 and M18 are built. One piece runs through them: **finding entities in text**
 (M13) serves masking, the semantic layer (M15–M16) and research (M17), so it comes first.
 
+Sizes here and in the tables below are a developer's working days (8 h). With Claude Code, expect
+about 1/25 of that in session time (≈ 20 min per estimated day), plus machine time for model runs and
+the owner's reviews; the data is in [research/estimates.md](research/estimates.md).
+
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
 | M13 ✓ | Names found by a local NER model and masked, not only listed names (built and tested live with GLiNER and with a local model) | DESIGN.md §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
