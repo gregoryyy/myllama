@@ -2,7 +2,7 @@
 // `defineExtension({...})`; the backend gives it an ExtensionContext: narrow views of what the server
 // shares, never the server's own objects. Its routes are mounted at /api/ext/<id>.
 import type { DatabaseSync } from "node:sqlite";
-import type { AttachmentRef, ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, GraphChoice, ModelInfo, Provider, ServerChatEvent, WebSource } from "@myllama/core";
+import type { AttachmentRef, ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, GraphChoice, GraphSelection, ModelInfo, ResearchLimits, ResearchState, Provider, ServerChatEvent, WebSource } from "@myllama/core";
 import type { Documents } from "@myllama/documents/documents";
 import type { ServerEvent } from "@myllama/kernel/events";
 import type { HookMap, HookName } from "@myllama/kernel/hooks";
@@ -64,6 +64,8 @@ export interface HostConfig {
 export type ChatStore = Pick<
   Store,
   | "getConversation"
+  | "createConversation"
+  | "insertNode"
   | "getNode"
   | "isVisible"
   | "visibleNodes"
@@ -134,6 +136,8 @@ export interface ExtensionContext {
   search: {
     /** the web search set up in Settings → Search */
     web(query: string, signal: AbortSignal): Promise<{ provider: string; results: WebSource[] }>;
+    /** the web search set up now, or null when there is none */
+    provider(): string | null;
   };
   budgets: {
     /** why a request is blocked (a budget covering this provider or project is used up), or null */
@@ -232,10 +236,48 @@ export interface KnowledgeGraphAccess {
   basis(question: string, o: { projectId: string | null; choice?: GraphChoice }): GraphBasis | null;
   /** the entities a text names, in the graph a project's research starts from (its default, else the chats graph) */
   named(text: string, o: { projectId: string | null; max?: number }): string[];
+  /** a project's own graph (M27): reuse or make a graph of this name, import an ontology into it, make it the project's research basis, and extract the files */
+  setup(o: GraphSetup): Promise<{ graphId: string }>;
+  /** how the extraction running now (or last) goes */
+  extraction(): { status: "idle" | "running" | "done" | "stopped" | "error"; graph: string | null; done: number; total: number; errors: string[]; note: string | null };
+  /** the entities of these types (narrower ones included) in a project's research graph, the most mentioned first, with where they were found */
+  entities(projectId: string, o: { types?: string[]; limit?: number }): Array<{ label: string; type: string; description: string | null; places: WebSource[] }>;
+}
+
+/** A project's own graph (M27): its name, an ontology, the research basis, and what to extract. */
+export interface GraphSetup {
+  projectId: string;
+  /** the graph's name; a graph with this name is reused */
+  graph: string;
+  /** an ontology or vocabulary for it (CSV, or RDF with the rdf extension), by file name */
+  ontology?: { name: string; file: string; content: string } | null;
+  /** the project's research basis; its graph is set to this one */
+  basis?: GraphSelection;
+  /** library files to extract */
+  fileIds: number[];
+  /** the model to extract with (default: a local model) */
+  model?: string | null;
+}
+
+/** The research workspace (the research extension, M17), for other extensions (M27). */
+export interface ResearchWorkspace {
+  /** add questions to a project's tree, each with questions under it; one already there (same text, same place) is skipped; returns how many were added */
+  seed(projectId: string, questions: SeedQuestion[]): number;
+  /** research a question now, on the server, in its own chat in the project (added to the tree), without clarifying questions */
+  ask(o: { projectId: string; question: string; modelRef: string; limits?: ResearchLimits; web?: boolean }): Promise<{ questionId: string; nodeId: string }>;
+  /** a run's state, short answer and report with its numbered sources; null when there is no such run */
+  result(nodeId: string): { status: ResearchState["status"]; answer: string | null; documentId: string | null; report: string | null; sources: WebSource[] } | null;
+}
+
+export interface SeedQuestion {
+  question: string;
+  notes?: string;
+  children?: SeedQuestion[];
 }
 
 export interface Provided {
   research: ResearchRunner;
+  researchWorkspace: ResearchWorkspace;
   rdf: RdfParser;
   knowledgeGraph: KnowledgeGraphAccess;
 }

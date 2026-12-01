@@ -24,7 +24,7 @@
 //   POST /vault/read { root }  ·  POST /vault/propose { root, folder, entityIds?, limit? }  ·  POST /vault/write { root, folder, notes }
 import { libraryUrl, type GraphChoice, type GraphSelection, type WebSource } from "@myllama/core";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
-import { defineExtension, type BuiltIn, type ExtensionContext, type GraphBasis } from "@myllama/extension-api/server";
+import { defineExtension, type BuiltIn, type ExtensionContext, type GraphBasis, type GraphSetup } from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
 import { globToRegExp, projectFile, readProjectSelection, selectBasis, Selection, writeProjectSelection } from "./basis.ts";
@@ -32,7 +32,7 @@ import { graphPart, namedIn, otherNames } from "./context.ts";
 import { Graphs, LIBRARY, type GraphInfo, type SnapshotInfo } from "./graphs.ts";
 import { ExtractionRuns, pendingUpdates } from "./job.ts";
 import { applyOntology, formatOf, fromCsv, fromTriples } from "./ontology.ts";
-import { glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle, type FileName } from "./outputs.ts";
+import { glossary, graphDoc, places, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle, type FileName } from "./outputs.ts";
 import { GraphStore, type Mention } from "./store.ts";
 import { proposeNotes, readNotes, vaults, writeNotes } from "./vault.ts";
 
@@ -236,6 +236,33 @@ export function sourceLine(g: GraphInfo, snap: SnapshotInfo | null): string {
   return [`knowledge graph “${g.name}”`, snap ? `snapshot ${snap.label}` : null, onto ? `ontology ${onto.name} v${onto.version}` : null].filter(Boolean).join(", ");
 }
 
+/**
+ * A project's own graph (M27): a graph of this name (reused if it exists) with the ontology imported
+ * and in use, made the project's research basis, and the files extracted into it.
+ */
+async function setupProjectGraph(ctx: ExtensionContext, o: GraphSetup): Promise<{ graphId: string }> {
+  if (runs.running()) throw new Error("an extraction is already running; wait for it or stop it on the Knowledge graph page");
+  const info = graphs.list().find((g) => g.name === o.graph.trim()) ?? graphs.create(o.graph);
+  if (o.ontology) {
+    const format = formatOf(o.ontology.file);
+    if (!format) throw new Error(`${o.ontology.file}: not a format myllama reads`);
+    let parsed;
+    if (format === "csv") parsed = fromCsv(o.ontology.content);
+    else {
+      const rdf = ctx.provided("rdf");
+      if (!rdf) throw new Error("RDF ontologies need the RDF parsers extension; CSV term lists work without it");
+      parsed = fromTriples(await rdf.parse(o.ontology.content, format));
+    }
+    const v = graphs.addOntology(o.ontology.name, format, o.ontology.file, parsed);
+    applyOntology(graphs.store(info.id), parsed);
+    graphs.usesOntology(info.id, { id: v.id, version: v.version });
+  }
+  writeProjectSelection(ctx.home, o.projectId, { ...(o.basis ?? {}), graph: info.id, snapshot: null });
+  if (o.fileIds.length) await runs.start({ fileIds: o.fileIds, model: o.model ?? undefined, graph: info.id });
+  ctx.broadcast({ type: "graph_changed" });
+  return { graphId: info.id };
+}
+
 /** The graph (or snapshot) a project's research uses: its default's, else the one chats use. */
 function projectStore(ctx: ExtensionContext, projectId: string | null): GraphStore | null {
   const sel = projectId ? readProjectSelection(ctx.home, projectId) : {};
@@ -280,6 +307,27 @@ export default defineExtension({
       named: (text, o) => {
         const store = projectStore(ctx, o.projectId);
         return store?.stats().entities ? namedIn(store, text, o.max ?? 8).map((e) => e.label) : [];
+      },
+      setup: (o) => setupProjectGraph(ctx, o),
+      extraction: () => {
+        const r = runs.status();
+        return { status: r.status, graph: r.graph, done: r.done, total: r.total, errors: r.errors, note: r.note };
+      },
+      entities: (projectId, o) => {
+        const store = projectStore(ctx, projectId);
+        if (!store) return [];
+        const name = fileNamer(ctx);
+        const types = o.types?.length ? [...new Set(o.types.flatMap((t) => store.subtypes(t)))] : null;
+        const list = types ? types.flatMap((t) => store.entities({ type: t, limit: o.limit ?? 50 })) : store.entities({ limit: o.limit ?? 50 });
+        return [...new Map(list.map((e) => [e.id, e])).values()]
+          .sort((a, b) => b.mentions - a.mentions)
+          .slice(0, o.limit ?? 50)
+          .map((e) => ({
+            label: e.label,
+            type: e.type,
+            description: e.description,
+            places: places(store, e.id, 2).map((m) => ({ title: `${name(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`, url: libraryUrl(m.fileId, m.page, m.quote), snippet: m.quote })),
+          }));
       },
     });
     runs = new ExtractionRuns(

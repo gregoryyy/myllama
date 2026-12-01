@@ -393,7 +393,7 @@ anywhere. The order since 2026-11-29 is in §5.
 | M24 ✓ | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | DESIGN.md §2.7, DESIGN.md §2.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
 | M25 ✓ (without images) | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, DESIGN.md §1.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
 | M26 ✓ | An OpenAI-compatible endpoint for other apps | DESIGN.md §1, DESIGN.md §3 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
-| M27 | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
+| M27 ✓ | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
 
 ### M20 Modular core
 
@@ -742,6 +742,25 @@ documents (contracts, financials, corporate, HR, IP), extract parties, dates, am
 change-of-control and termination clauses with page citations, fill a risk checklist, keep a Q&A log,
 and write the report into the canvas. Masking (M13) applies throughout when online models are used.
 
+*As built (2026-12-01):* a new `templates` extension.
+- **Templates are files:** `template.yaml` with document types, an ontology file, the research
+  basis, a checklist (items, criteria, escalation), seed questions and a report title. Built-in ones
+  ship with the extension; your own go in `~/.myllama/templates/`. A project gets an editable copy.
+- **Making a project:** the Templates page creates the project, adds the deal-room folder as a
+  library folder, turns on the library for its chats and starts the steps.
+- **Steps** (each can be run again): index, sort the documents (one model call per file), extract
+  the project's own graph with the template's ontology and make it the research basis (a new
+  `knowledgeGraph.setup` contract method), check the risks, seed the Research tab, write the report.
+- **The checklist escalates** per item from the deal-room files to the web to a deep research run
+  (started on the server through a new `researchWorkspace` contract), as far as the item allows,
+  until an answer meets the criteria: a decisive status, enough sources, quotes found in their
+  sources, enough confidence. Every attempt is kept and shown.
+- **The report** is written into a project document: the model writes only the summary; the
+  checklist, documents, parties and obligations are built from what the steps stored, with one
+  numbered source list.
+- **Not built:** sub-agents (M22) in a template, and a separate Q&A log (the project's chats and the
+  Research tab serve as one).
+
 ---
 
 ## 4. Milestones M28–M35 (planned 2026-11-29)
@@ -1013,7 +1032,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki, M40 episodes and M41 forgetting, with M27 the deal-room template ✓ as their test case | v0.7.0–v0.7.8 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them, then M45 the personal assistant | v0.8.0–v0.8.5 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 

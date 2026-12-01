@@ -228,6 +228,7 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | apis | OpenAPI tools (`extra_tools`, `tool_impl` hooks) | Settings → APIs |
 | memory | `context` and `offer_tools` hooks, `remember` tool | Settings → Memory, a project's memory, `/remember` |
 | notes | highlights, tags, Markdown export | highlighting in answers, the tags menu, the colour dot, the Notes page |
+| templates | project templates: the steps of a project made from one, the risk checklist with escalation, the report (`tmpl_*` tables) | the Templates page, a project's Template view |
 | research | background jobs (`provide("research")`); a run with the Library on starts from the `knowledgeGraph` contract's basis (M17) | the Research switch with its graph choice, the run's card, following a run, Stop; a project's Research tab (the question tree, M17) |
 | openai | the OpenAI-compatible `/v1` (`publicPath`, `publicRoutes`), apps and their keys (its own table), usage per app | Settings → Other apps |
 | rdf | the `rdf` contract: Turtle, N-Triples, TriG, N-Quads (n3), RDF/XML, JSON-LD (no remote contexts) | none (Settings → Services) |
@@ -320,6 +321,7 @@ extensions (M34), under /ext/<id>; 404 while the extension is turned off:
   memory            GET /?projectId= · POST / {text, projectId?}
   voice             GET / (dictation, Silero VAD, Kokoro and its voices) · POST /transcribe (multipart audio → {text, model, ms}) · POST /speak {text, voice, speed} → audio/wav
   apis              GET / · POST / · PUT /:name/operations · PUT /:name/enabled · POST /:name/reload · DELETE /:name
+  templates         GET /templates · POST /projects/:pid/apply {templateId, target, folder, modelRef} · GET/PATCH /projects/:pid · POST /projects/:pid/run {from?, only?, items?} · /projects/:pid/stop
   research          GET /:nodeId · POST /:nodeId/stop · /:nodeId/resume (SSE) · /:nodeId/watch (SSE) · GET /projects/:pid/tree · POST /projects/:pid/questions · PATCH/DELETE /questions/:id · POST /questions/:id/move {dir} · /questions/:id/run {conversationId, nodeId} · /questions/:id/suggest {modelRef} · POST /projects/:pid/report {modelRef, title}
   openai            GET /info · GET /clients · POST /clients {name, projectId?} → {client, key} · PATCH/DELETE /clients/:id
   notebook          GET /outputs/:documentId · PUT /outputs/:documentId/:versionId

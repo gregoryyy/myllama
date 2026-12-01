@@ -11,6 +11,24 @@ their own changes.
 
 ---
 
+## Unreleased — Due diligence on a deal room, the first project template (M27)
+
+**New**
+- **Project templates:** research strategies as files. The **Templates** page makes a project from
+  one; the project keeps an editable copy.
+- **Due diligence on a deal room:** index the folder, sort the documents, extract parties, contracts,
+  obligations, amounts and dates into the project's own knowledge graph, check eight risks, seed the
+  Research tab, and write a cited report. A project's **Template** view shows each step and can run
+  any of them again.
+- **A checklist that escalates:** each point is answered from the deal-room files, then the web,
+  then a deep research run, as far as the template allows for it, until the answer is good enough
+  (decisive, cited, quotes found in the sources, confident enough). Every attempt is shown.
+
+**Deviations from the plan**
+- Templates don't run sub-agents (M22), and there is no separate Q&A log.
+
+---
+
 ## v0.7.5 — A question tree for research in a project (M17, second part)
 
 **Timestamp** 20261201 13:23 on Day 5

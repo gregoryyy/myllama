@@ -128,6 +128,6 @@ describe("extensions", () => {
   });
 
   it("are the six features M34 moved out, the notebook (M19), the OpenAI endpoint (M26), agent memory, the knowledge graph (M15) and its RDF parsers (M16)", () => {
-    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["agent-memory", "apis", "knowledge-graph", "memory", "notebook", "notes", "openai", "rdf", "research", "stars", "voice"]);
+    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["agent-memory", "apis", "knowledge-graph", "memory", "notebook", "notes", "openai", "rdf", "research", "stars", "templates", "voice"]);
   });
 });

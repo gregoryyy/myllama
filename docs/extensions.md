@@ -161,6 +161,7 @@ parts only** for now.
 | `rdf` | RDF parsers for ontology import (M16): n3, rdfxml-streaming-parser, jsonld | `provide("rdf")`; nothing fetched from the web | none |
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks | Settings → Memory, a project's memory, `/remember` |
 | `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |
+| `templates` | project templates (M27): due diligence on a deal room | its own tables (`tmpl_*`), template files, the steps in the background; uses `knowledgeGraph`, `researchWorkspace` and the library | the Templates page, a project's Template view |
 | `research` | deep research; the research workspace (M17) | background jobs (`provide("research")`), a project's question tree (`research_questions`, `research_reports`) | the Research switch with its graph choice, the run's card, Stop; a project's Research tab |
 | `openai` | the OpenAI-compatible API for other apps (M26) | `/v1` (`publicPath`, `publicRoutes`), apps and their keys | Settings → Other apps |
 | `notebook` | Python notebooks in the canvas (M19) | outputs per version (its own table), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view; cells run with Pyodide in a sandboxed iframe |
