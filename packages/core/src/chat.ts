@@ -1,4 +1,4 @@
-// Models and providers, the conversation tree and its content parts, chat events, and the HTTP API's request and response shapes (DESIGN.md §1.1, §2.5, §9).
+// Models and providers, the conversation tree and its content parts, chat events, and the HTTP API's request and response shapes (DESIGN.md §1.1, §2.5, §11).
 import type { CitationCheckResult } from "./citations.ts";
 import type { CanvasDocument, DocType, DocumentVersionMeta } from "./documents.ts";
 import type { ToolPolicy } from "./tools.ts";
@@ -73,7 +73,7 @@ export interface ProviderStatus {
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
-  /** assistant: the tools it called in this turn (tool loop, DESIGN.md §8) */
+  /** assistant: the tools it called in this turn (tool loop, DESIGN.md §10) */
   toolCalls?: ToolCall[];
   /** assistant turn exactly as the provider returned it (thinking signatures, reasoning items), replayed in a tool loop */
   raw?: unknown;
@@ -222,19 +222,19 @@ export interface WebSource {
 export type ContentPart =
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
-  /** web search done before answering (DESIGN.md §4) */
+  /** web search done before answering (DESIGN.md §6) */
   | { type: "sources"; query: string; provider?: string; results: WebSource[]; error?: string }
-  /** deep research run that produced this answer (DESIGN.md §5) */
+  /** deep research run that produced this answer (DESIGN.md §8) */
   | { type: "research"; state: ResearchState }
   /** claim check of this answer's citations against its sources (citations.ts) */
   | { type: "citation_check"; result: CitationCheckResult }
-  /** on a summary node: what this compaction covers (DESIGN.md §11.5) */
+  /** on a summary node: what this compaction covers (DESIGN.md §3.5) */
   | { type: "compaction"; info: CompactionInfo }
   /** a canvas document this answer created or changed (DESIGN.md §12.2) */
   | { type: "document"; ref: DocumentRef }
-  /** a file attached to a user message (DESIGN.md §3) */
+  /** a file attached to a user message (DESIGN.md §4) */
   | { type: "attachment"; file: AttachmentRef }
-  /** a tool the model called while answering (DESIGN.md §8) */
+  /** a tool the model called while answering (DESIGN.md §10) */
   | { type: "tool_call"; call: ToolCallRecord }
   /** a message you sent while this answer was being written, which it took into account (steering) */
   | { type: "steer"; text: string }
@@ -659,7 +659,7 @@ export interface Conversation {
   id: string;
   title: string;
   projectId?: string | null;
-  /** chat-level system prompt (DESIGN.md §11.1 item 6) */
+  /** chat-level system prompt (DESIGN.md §3.1 item 6) */
   systemPrompt?: string | null;
   /** canvas documents open in this chat; they go into the context (DESIGN.md §12.2) */
   openDocuments?: string[];

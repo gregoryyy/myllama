@@ -15,7 +15,7 @@ relations from library files and ties each to where it was found.
   (classes and predicates), `kg_merges` (suggested merges and what was decided) and `kg_fts` (FTS5
   over labels, aliases and descriptions, a label counting most).
 - **Extraction** (`server/extract.ts`, `server/job.ts`): a file's cached text (Markdown with page
-  markers, §6) in pieces of about 6,000 characters cut at paragraph breaks; one call per piece to a
+  markers, §5) in pieces of about 6,000 characters cut at paragraph breaks; one call per piece to a
   model (temperature 0, effort off) that returns JSON entities (name, type, description, aliases) and
   relations (source, predicate, target, a verbatim quote). **Grounding:** an entity is kept only where
   its name or an alias occurs in the piece as a whole word, and each occurrence becomes a mention with
@@ -23,7 +23,7 @@ relations from library files and ties each to where it was found.
   half (0.5) when it isn't. With a schema, other types and predicates are dropped; without one, a
   starter set (GAPS.md G10) that the model may extend.
 - **Runs:** one at a time in the background, with progress (`graph_changed` events), Stop, a time
-  budget (120 minutes by default) and, for online models, the budgets of §11 and masking (§9). A
+  budget (120 minutes by default) and, for online models, the budgets of §3 and masking (§11). A
   file's progress is kept per piece, so a stopped run continues; a changed file is extracted again.
   The default model is a local one of 7–15B, as for name detection. Usage is recorded as
   `extraction`.

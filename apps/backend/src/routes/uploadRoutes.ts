@@ -1,4 +1,4 @@
-// Upload endpoints (DESIGN.md §3, §9):
+// Upload endpoints (DESIGN.md §4, §11):
 //   POST /api/uploads            multipart "file" (one or more) → UploadInfo[] (extraction continues in the background)
 //   GET  /api/uploads/:sha       UploadInfo
 //   GET  /api/uploads/:sha/text  extracted markdown

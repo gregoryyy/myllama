@@ -1,5 +1,5 @@
 // Searching before the answer: the library (for models that don't search it themselves, DESIGN.md
-// §5.4) and myllama's web search (DESIGN.md §4). Results become numbered sources the model cites.
+// §5) and myllama's web search (DESIGN.md §6). Results become numbered sources the model cites.
 import type { ContentPart, ServerChatEvent, WebSource } from "@myllama/core";
 import { webSearch, type SearchSettings } from "@myllama/search";
 import { hitSource, libraryBlock, type Library } from "@myllama/retrieval/library";

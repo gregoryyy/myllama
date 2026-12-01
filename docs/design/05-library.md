@@ -1,4 +1,4 @@
-# 6. RAG over a shared library folder
+# 5. RAG over a shared library folder
 
 Part of the [design](../DESIGN.md).
 
@@ -7,7 +7,7 @@ Part of the [design](../DESIGN.md).
 
 - **Library roots** configured in `config.yaml` (e.g. `~/Library/CloudStorage/…/Library`,
   `~/Documents/papers`). Each root has include/exclude globs.
-- **Indexer** (job queue): Node's `fs.watch` (recursive) → hash check → extract (§3, reusing the
+- **Indexer** (job queue): Node's `fs.watch` (recursive) → hash check → extract (§4, reusing the
   upload pipeline; markdown is cached by content hash) → chunk (heading-aware, ~800 tokens, 15%
   overlap; tables kept whole; chunks never span pages unless a page is nearly empty, so citations name
   one page) → embed (Ollama embed model) → store with metadata (path, title, page, heading path,

@@ -1,4 +1,4 @@
-# 4. Web search
+# 6. Web search
 
 Part of the [design](../DESIGN.md).
 

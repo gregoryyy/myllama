@@ -1,4 +1,4 @@
-// Settings → Prompt: the global system prompt ~/.myllama/AGENTS.md (DESIGN.md §11.1 item 1), sent first in
+// Settings → Prompt: the global system prompt ~/.myllama/AGENTS.md (DESIGN.md §3.1 item 1), sent first in
 // every chat, before project instructions.
 import { FileEditor } from "../canvas/FileEditor.tsx";
 

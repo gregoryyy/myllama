@@ -1,6 +1,6 @@
-// Uploads (DESIGN.md §3).
+// Uploads (DESIGN.md §4).
 
-// ---------- uploads (DESIGN.md §3) ----------
+// ---------- uploads (DESIGN.md §4) ----------
 
 export interface UploadInfo {
   sha: string;

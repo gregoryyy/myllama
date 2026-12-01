@@ -1,4 +1,4 @@
-// Context meter and compaction endpoints (DESIGN.md §11.2, §11.5, §9):
+// Context meter and compaction endpoints (DESIGN.md §3.2, §3.5, §11):
 //   POST /api/context                       ContextView for the next send (conversation or new chat)
 //   POST /api/conversations/:id/compact     summarize older turns now ({modelRef?, focus?})
 import type { Context } from "hono";

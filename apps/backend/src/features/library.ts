@@ -1,4 +1,4 @@
-// The library (DESIGN.md §6): folders indexed for search, the library_search tool, the Library page.
+// The library (DESIGN.md §5): folders indexed for search, the library_search tool, the Library page.
 import { estimateTokens } from "@myllama/core";
 import type { Feature } from "../kernel/feature.ts";
 import { hitLabel, hitSource, Library } from "@myllama/retrieval/library";

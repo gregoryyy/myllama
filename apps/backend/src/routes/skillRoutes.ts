@@ -1,4 +1,4 @@
-// Skills page API (DESIGN.md §11.4): list, turn on/off, read, create.
+// Skills page API (DESIGN.md §3.4): list, turn on/off, read, create.
 import { existsSync, mkdirSync } from "node:fs";
 import { CLAUDE_SKILLS_DIR, claudeSkills, importSkill } from "../skills.ts";
 import { join, relative } from "node:path";

@@ -1,4 +1,4 @@
-# 3. File upload and extraction pipeline
+# 4. File upload and extraction pipeline
 
 Part of the [design](../DESIGN.md).
 

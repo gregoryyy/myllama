@@ -1,4 +1,4 @@
-// Deep research (DESIGN.md §5): background jobs that plan, search, read and write a cited report.
+// Deep research (DESIGN.md §8): background jobs that plan, search, read and write a cited report.
 // The chat starts a job through the `research` contract; the routes stop, resume and watch one.
 import { hitSource } from "@myllama/core";
 import { defineExtension } from "@myllama/extension-api/server";

@@ -1,4 +1,4 @@
-// MCP client (DESIGN.md §8): servers from ~/.myllama/mcp.yaml, in the same shape as Claude
+// MCP client (DESIGN.md §10): servers from ~/.myllama/mcp.yaml, in the same shape as Claude
 // Desktop's "mcpServers" (command/args/env for stdio, url/headers for streamable HTTP), so a config
 // can be copied over. Their tools join the tool loop as mcp__<server>__<tool>, asking first unless
 // the server's `policy:` (or a per-tool policy) says otherwise.

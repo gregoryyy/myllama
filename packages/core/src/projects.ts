@@ -1,7 +1,7 @@
-// Projects and their documents (DESIGN.md §11.3, §12.3).
+// Projects and their documents (DESIGN.md §3.3, §12.3).
 import type { Effort, RetrievalMode } from "./chat.ts";
 
-// ---------- projects (DESIGN.md §11.3) ----------
+// ---------- projects (DESIGN.md §3.3) ----------
 
 export interface ProjectSummary {
   /** folder name under ~/.myllama/projects */

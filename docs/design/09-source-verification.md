@@ -1,4 +1,4 @@
-# 10. Source verification
+# 9. Source verification
 
 Part of the [design](../DESIGN.md).
 
@@ -6,7 +6,7 @@ Part of the [design](../DESIGN.md).
 
 
 There is no behavior policy file and no router. The composer's switches decide what an answer may
-draw on (web search, library, tools, research), and each answer records them (§6 "Answer details").
+draw on (web search, library, tools, research), and each answer records them (§5 "Answer details").
 What exists for source verification:
 
 - **Citation integrity** (deterministic, always on): `[n]` must point to a source given that turn;

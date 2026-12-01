@@ -42,7 +42,7 @@ their own changes.
   report had no citations; with qwen3.8:27b it cited its sources. Both repeated details the 8b runs
   had invented, which the claims view makes easy to check against the cited file. 417 tests pass.
 - Main renumbered and split the design docs twice while this was open; the research design text is
-  now in `docs/design/05-research.md`.
+  now in `docs/design/08-research.md`.
 
 ---
 

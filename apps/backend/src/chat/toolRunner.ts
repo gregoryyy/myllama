@@ -1,4 +1,4 @@
-// Tools in a chat turn (DESIGN.md §8): which ones are offered, running a call (policy, approval,
+// Tools in a chat turn (DESIGN.md §10): which ones are offered, running a call (policy, approval,
 // pseudonymization, its row in the answer), and the rows and approvals of an agent's own tools.
 import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatEvent, ToolCall, ToolCallRecord, ToolDef, WebSource } from "@myllama/core";
 import { webSearch } from "@myllama/search";

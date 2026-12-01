@@ -1,4 +1,4 @@
-# 9. Data masking (pseudonymization)
+# 11. Data masking (pseudonymization)
 
 Part of the [design](../DESIGN.md).
 

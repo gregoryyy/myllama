@@ -1,4 +1,4 @@
-// Claim check (DESIGN.md §5 "Review"): does each cited source actually support the sentence citing it?
+// Claim check (DESIGN.md §8 "Review"): does each cited source actually support the sentence citing it?
 //
 // 1. Deterministic: find the sentences that cite sources (citedClaims) and fetch each cited page.
 // 2. One model call per source with every claim that cites it: supported / partial / unsupported / unclear,

@@ -1,4 +1,4 @@
-// Chunking for the library index (DESIGN.md §6): markdown with `<!-- page N -->` markers → chunks
+// Chunking for the library index (DESIGN.md §5): markdown with `<!-- page N -->` markers → chunks
 // of ~800 tokens with ~15% overlap, split at headings and paragraphs, tables kept whole. Each chunk
 // knows its pages and the headings above it, so citations can say "report.pdf, p. 3".
 import { estimateTokens } from "@myllama/core";

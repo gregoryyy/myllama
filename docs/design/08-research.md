@@ -1,4 +1,4 @@
-# 5. Deep research
+# 8. Deep research
 
 Part of the [design](../DESIGN.md).
 

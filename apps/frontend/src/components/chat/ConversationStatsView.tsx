@@ -1,4 +1,4 @@
-// Stats tab of the context panel (DESIGN.md §11.6): this chat's totals (this path, every version,
+// Stats tab of the context panel (DESIGN.md §3.6): this chat's totals (this path, every version,
 // branched chats), cache hit rate, calls by kind, and how the context grew turn by turn.
 import { formatTokens, type ConversationStats, type StatsTotals } from "@myllama/core";
 import { useMemo } from "react";

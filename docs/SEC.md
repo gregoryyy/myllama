@@ -21,9 +21,9 @@ document; the review is still to be done (last section).
 |---|---|
 | API keys and tokens | macOS Keychain (service "myllama"); config files hold references only |
 | Chats, documents, memory, usage | `~/.myllama/data/myllama.db` and files under `~/.myllama/` |
-| Names and identifiers in chats | masked before online calls when a chat masks them (DESIGN.md §9) |
+| Names and identifiers in chats | masked before online calls when a chat masks them (DESIGN.md §11) |
 | Files on the machine | the library folders, agent working folders, uploads |
-| Money | API spending, limited by budgets (DESIGN.md §11.6) |
+| Money | API spending, limited by budgets (DESIGN.md §3.6) |
 | The machine itself | commands run by agents and by rules; local services |
 
 ## Trust boundaries
@@ -49,13 +49,13 @@ document; the review is still to be done (last section).
 | Another program on this computer uses myllama's own API | the launch token (M26): `/api` answers only a browser signed in with it (an HttpOnly, SameSite=Strict cookie per port) or a request with the token; the token file is readable only by its owner and can be renewed. The server opens the sign-in link in the default browser at start and when the Sign in button asks: the caller never receives the token, and the link opens only on myllama's own UI ports | ARCH.md §4 (`launchToken.ts`) |
 | An app given access to `/v1` does more than chat | `/v1` has only models and chat completions, each app needs its own key (kept as a hash, removable at once), requests get the project's masking and the budgets, usage is counted per app | DESIGN.md §1.7 |
 | API keys leak to the browser or into files | keys stay in the Keychain; the browser never receives them after saving; files hold references | ARCH.md §3.2 |
-| Chat content reveals people and identifiers to online providers | masking of listed and detected names, and of identifiers by pattern, with placeholders restored in answers | DESIGN.md §9 |
-| Page fetching reaches internal services (SSRF) | `web_fetch` allows public http(s) addresses only, re-checks redirects, limits size and time | DESIGN.md §4 |
-| Prompt injection in fetched or uploaded text makes a model act | tool calls follow per-tool policies (auto, ask, deny); risky tools ask; rules can block calls; injected text has no authority over approvals | DESIGN.md §8, ROAD.md §2 M18 |
+| Chat content reveals people and identifiers to online providers | masking of listed and detected names, and of identifiers by pattern, with placeholders restored in answers | DESIGN.md §11 |
+| Page fetching reaches internal services (SSRF) | `web_fetch` allows public http(s) addresses only, re-checks redirects, limits size and time | DESIGN.md §6 |
+| Prompt injection in fetched or uploaded text makes a model act | tool calls follow per-tool policies (auto, ask, deny); risky tools ask; rules can block calls; injected text has no authority over approvals | DESIGN.md §10, ROAD.md §2 M18 |
 | An agent writes or runs things outside its folder | workspace tools resolve paths inside the chosen folder; writes and commands ask first; guardrails deny folders, commands and hosts; Codex runs in its sandbox | ROAD.md §3 M22, DESIGN.md §1.5 |
-| An agent or goal runs up costs | per-answer budgets (tokens, time, money) and daily or monthly budgets | ROAD.md §3 M22, DESIGN.md §11.6 |
+| An agent or goal runs up costs | per-answer budgets (tokens, time, money) and daily or monthly budgets | ROAD.md §3 M22, DESIGN.md §3.6 |
 | Rendered model output runs scripts in the UI | Markdown is sanitized; SVG is shown as an image; HTML previews are sandboxed | DESIGN.md §2.6, §12.2 |
-| A malformed upload exploits a parser | extraction runs in the separate Python worker when available | DESIGN.md §3 |
+| A malformed upload exploits a parser | extraction runs in the separate Python worker when available | DESIGN.md §4 |
 | Accidental exposure of secrets in the repository | no secrets in commits; test keys only in test instances | SDLC.md |
 
 ## Known gaps

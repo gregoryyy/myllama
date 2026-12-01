@@ -1,4 +1,4 @@
-// Editable prompt files for the in-app editor (DESIGN.md §12.1, §9 /api/files/raw):
+// Editable prompt files for the in-app editor (DESIGN.md §12.1, §11 /api/files/raw):
 //   GET  /api/files/raw?path=                 read (path relative to ~/.myllama)
 //   PUT  /api/files/raw?path=  {text, baseHash}  atomic write; 409 with the current file if it changed meanwhile
 //   GET  /api/files/versions?path=            saved versions (last 50)

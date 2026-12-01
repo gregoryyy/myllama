@@ -1,4 +1,4 @@
-// Web search providers and selection (DESIGN.md §4). Free, key-less providers are preferred.
+// Web search providers and selection (DESIGN.md §6). Free, key-less providers are preferred.
 import type { SearchResult } from "./types.ts";
 export type { SearchResult };
 import { parseSearxngConfig, searxngSearch, type SearxngConfig } from "./searxng.ts";

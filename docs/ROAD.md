@@ -19,7 +19,7 @@ All built and verified against their "done when" (see each section's *As built* 
 | M3 | Anthropic + OpenAI adapters, effort mapping, keys in Keychain, Settings UI from schema, YAML sync | switch models mid-chat across three providers |
 | M4 | Markdown editor (DESIGN.md §12.1); context assembler, meter, AGENTS.md, projects with modules, manual + auto compaction | prompts editable in-app; meter matches provider-reported usage within 5% |
 | M5 | Canvas (DESIGN.md §12.2): create/update tools, versions, diff, selection actions, export; project documents (DESIGN.md §12.3) with context modes | a report is drafted in the canvas, edited by both sides, saved to a project and used in a new chat |
-| M6 | Token statistics (DESIGN.md §11.6): message footer, conversation Stats tab, Stats page, budgets, export | totals match provider dashboards for a test day |
+| M6 | Token statistics (DESIGN.md §3.6): message footer, conversation Stats tab, Stats page, budgets, export | totals match provider dashboards for a test day |
 | M7 | Ollama model management UI (pull/delete/copy/create/ps/unload) | full lifecycle without the CLI |
 | M8 | Files pipeline + py-worker; tool runtime; web search (native + SearXNG/Brave) | PDF with tables answered correctly; cited web answers |
 | M9 | Library RAG: indexer, hybrid search, citations, Library page | answers cite file + page from the shared folder |
@@ -31,19 +31,19 @@ All built and verified against their "done when" (see each section's *As built* 
 
 | Change | Where |
 |---|---|
-| Skills are myllama's own; Claude Code skills are imported, not used directly | DESIGN.md §11.4 |
-| Context meter: the provider's own prompt and tools shown apart; calibration from the first call's context, agent mode apart | DESIGN.md §11.2 |
+| Skills are myllama's own; Claude Code skills are imported, not used directly | DESIGN.md §3.4 |
+| Context meter: the provider's own prompt and tools shown apart; calibration from the first call's context, agent mode apart | DESIGN.md §3.2 |
 | Agent mode: Claude Code limited to its core tools (35k → 9k tokens per call) | DESIGN.md §1.5 |
 | Codex gets myllama's tools through a loopback MCP endpoint | DESIGN.md §1.5 |
-| Privacy: pseudonymized names and masked identifiers for online models | DESIGN.md §9 |
-| Privacy: separate per-chat switches for names and identifiers (migration v16), project defaults for both | DESIGN.md §9 |
+| Privacy: pseudonymized names and masked identifiers for online models | DESIGN.md §11 |
+| Privacy: separate per-chat switches for names and identifiers (migration v16), project defaults for both | DESIGN.md §11 |
 | Mistral: the API (`mistral`) and the Vibe subscription (`vibe`), with myllama's tools over Vibe's agent socket | DESIGN.md §1.4a, DESIGN.md §1.5 |
 | Refactor: the chat module split into `chat/`, shared helpers, the chat view split into hooks | ARCH.md §1.3 |
-| Projects open on their chats; settings on their own page (`/p/:id/settings`) | DESIGN.md §11.3 |
-| Library on or off per chat and per project; each answer records its model and parameters | DESIGN.md §6 |
+| Projects open on their chats; settings on their own page (`/p/:id/settings`) | DESIGN.md §3.3 |
+| Library on or off per chat and per project; each answer records its model and parameters | DESIGN.md §5 |
 | Starred answers and a Starred page | DESIGN.md §2.4 |
 | Queue and steer messages while an answer runs | DESIGN.md §2.3 |
-| Memory (memory.md, a project's memory.md, the remember tool, /remember) | DESIGN.md §11.4a |
+| Memory (memory.md, a project's memory.md, the remember tool, /remember) | DESIGN.md §3.4a |
 | Compare models side by side (parallel retries of one answer, shown in columns) | DESIGN.md §2.4 |
 | Search across chats: SQLite FTS5 over message text (`nodes_fts`, migration v19), the Search page | DESIGN.md §2.5 |
 | Voice: dictation with whisper.cpp on this machine, answers read aloud with local voices | DESIGN.md §2.7 |
@@ -62,17 +62,17 @@ the owner's reviews; the data is in [research/estimates.md](research/estimates.m
 
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
-| M13 ✓ | Names found by a local NER model and masked, not only listed names (built and tested live with GLiNER and with a local model) | DESIGN.md §9, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
-| M14 ✓ | Deep research asks clarifying questions before it plans | DESIGN.md §5 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
-| M15 ✓ | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §6, DESIGN.md §12.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
+| M13 ✓ | Names found by a local NER model and masked, not only listed names (built and tested live with GLiNER and with a local model) | DESIGN.md §11, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
+| M14 ✓ | Deep research asks clarifying questions before it plans | DESIGN.md §8 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
+| M15 ✓ | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §5, DESIGN.md §12.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 ✓ | Ontologies, Obsidian vaults, named graphs and snapshots (the wiki moved to M44) | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
-| M17 ✓ | Research workspace: a tree of questions you and the model edit, run and answer, starting from a selected part of a knowledge graph | M14, M15, M16, M42, DESIGN.md §5 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
-| M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §8, DESIGN.md §11.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
+| M17 ✓ | Research workspace: a tree of questions you and the model edit, run and answer, starting from a selected part of a knowledge graph | M14, M15, M16, M42, DESIGN.md §8 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
+| M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §10, DESIGN.md §3.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
 | M19 ✓ (v1) | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | DESIGN.md §12.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
 
 ### M13 Named-entity detection for masking
 
-*Built 2026-11-28; see DESIGN.md §9 "Name detection (M13, as built)" for what was built and how it differs.*
+*Built 2026-11-28; see DESIGN.md §11 "Name detection (M13, as built)" for what was built and how it differs.*
 
 Today names are masked only when they're listed in `pseudonyms.yaml`; a local model can suggest
 names (`POST /api/pseudonyms/suggest`), but nothing finds them at send time.
@@ -245,7 +245,7 @@ sub-questions on its entities, and the workers search the library, with the grap
 well as the web (they already search the library when it's on). The report cites graph places and library passages
 next to web pages, and records the graph and snapshot it started from.
 
-*As built, first part (2026-12-01):* the graph as the basis. DESIGN.md §5 has the details.
+*As built, first part (2026-12-01):* the graph as the basis. DESIGN.md §8 has the details.
 - **Contract:** the knowledge-graph extension provides `knowledgeGraph.basis(question, {projectId,
   choice})`; the research extension calls it when a run with the Library on starts and keeps the
   result in the job, so a resumed run starts from the same part.
@@ -387,12 +387,12 @@ anywhere. The order since 2026-11-29 is in §5.
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
 | M20 ✓ | Modular core: feature modules, hook bus, service supervisor (no new behaviour) | ARCH.md §2 | 3–5 days | every feature loads from `features/`; masking, memory and the library run on the hook bus; all tests pass unchanged |
-| M21 ✓ | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, DESIGN.md §11 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
+| M21 ✓ | Context engine: rules kept through compaction, summary preferences, on-demand retrieval with handles, a retrieval trace, per-project retrieval policy, an outside store per chat; sub-chats | M20, DESIGN.md §3 | 2–3 weeks | a chat over a 500-file folder answers with a few pulled sections instead of pinned files, shows what it pulled, and a hard rule survives three compactions |
 | M22 ✓ | Agent workspace and orchestration: file tree and terminal, more tools, goals, sub-agents with their own context, fixed workflows, guardrails | M20, M21, M18, DESIGN.md §1.5 | 2–4 weeks | a "read 50 files and summarize each" sub-agent returns summaries to the main chat; a workflow file runs the same steps twice with the same trace; a guardrail stops a command outside the folder |
 | M23 ✓ | Annotations and marks: highlights and notes on messages, tags and colours on chats | DESIGN.md §2.4 (stars), DESIGN.md §2.5 (search) | 2–3 days | a highlighted passage with a note is found by search and listed per tag |
 | M24 ✓ | Conversation mode: hands-free voice (speech detection, answers read while they stream, talking over an answer steers it); better local voices | DESIGN.md §2.7, DESIGN.md §2.3 | 3–5 days | a spoken back-and-forth of five turns without touching the keyboard, with one interruption that steers |
 | M25 ✓ (without images) | More multimodal: GGUF models from Hugging Face (also with vision), text-to-image and image-to-image, text-to-audio | M20 services, DESIGN.md §1.2 | 1–2 weeks | a vision GGUF pulled from Hugging Face describes an image; an image generated and then edited shows in the chat and the canvas |
-| M26 ✓ | An OpenAI-compatible endpoint for other apps | DESIGN.md §1, DESIGN.md §11 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
+| M26 ✓ | An OpenAI-compatible endpoint for other apps | DESIGN.md §1, DESIGN.md §3 | 3–4 days | an editor using `http://localhost:7331/v1` chats through the Claude subscription with a project's prompt and masking applied |
 | M27 | Project templates for research strategies; first: due diligence on a deal room | M15–M17, M21, M22 | ~1 week | a new project from the template indexes a deal-room folder, classifies its documents, extracts parties, dates and obligations with sources, fills a risk checklist and writes a cited report |
 
 ### M20 Modular core
@@ -754,14 +754,14 @@ the modular monolith (M20) should load non-core features as packages.
 |---|---|---|---|---|
 | M28 | Security review and hardening: the review SEC.md lists, a launch token for the API, dependency audits in the checks | SEC.md | 3–5 days | every area in SEC.md's review order has findings with a severity and a fix or a GAPS.md entry; the API refuses a request without the token; `just check` fails on a dependency with a known vulnerability |
 | M29 | Live provider check: the real Anthropic, OpenAI and Mistral APIs and a signed-in Vibe, costs against the dashboards, earlier thinking replayed to Claude | M3, M6, DESIGN.md §1 | 2–3 days | a test day on each provider totals within 5% of its dashboard; a five-turn Claude chat sends its earlier thinking back |
-| M30 | Privacy coverage: images, street addresses and birth dates, files an agent reads itself | M13, DESIGN.md §9 | 1–2 weeks | a scanned letter reaches a cloud model with its names blacked out; addresses and birth dates are masked; a file read in agent mode reaches the model masked |
-| M31 | Retrieval quality: a reranker, folder scopes, indexed project documents, long attachments indexed, audio attachments transcribed, a retrieval eval | M9, M21, DESIGN.md §6 | ~1 week | on a 30-question eval over the library the reranker puts more right sections in the top five; a chat scoped to one folder cites only that folder; an attached audio file is transcribed |
+| M30 | Privacy coverage: images, street addresses and birth dates, files an agent reads itself | M13, DESIGN.md §11 | 1–2 weeks | a scanned letter reaches a cloud model with its names blacked out; addresses and birth dates are masked; a file read in agent mode reaches the model masked |
+| M31 | Retrieval quality: a reranker, folder scopes, indexed project documents, long attachments indexed, audio attachments transcribed, a retrieval eval | M9, M21, DESIGN.md §5 | ~1 week | on a 30-question eval over the library the reranker puts more right sections in the top five; a chat scoped to one folder cites only that folder; an attached audio file is transcribed |
 | M32 | MCP and skills complete: MCP resources, prompts, sampling and OAuth sign-in; skill switches per project, `@skill`, skill scripts | M10, GAPS.md G13 | ~1 week | an MCP server signed in with OAuth offers its resources and prompts in the composer; a skill turned off in one project stays on in another; `@skill` loads a skill |
 | M33 | Everyday polish: titles written by the model, two answers streaming at once, ⌘K in the editor, pasted images, a YAML mode for config files, the canvas asking before it creates a document | DESIGN.md §2, §12 | 3–5 days | a new chat gets a written title; two chats stream at the same time; ⌘K rewrites a selection; a pasted image becomes an attachment |
 | M34 ✓ | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
 | M35 ✓ | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
 | M36 | Images: text-to-image and image-to-image with Ollama image models (moved out of M25) | M25, Ollama serving image models over its API | 3–5 days | an image generated and then edited shows in the chat and the canvas, with versions |
-| M37 ✓ | Agent memory, store: a memory graph with sources and history, a recall card per turn, memory tools, a `MemoryBackend` interface | DESIGN.md §11.4a, M21 | ~1.5 weeks | a fact stated in one chat is recalled in another, and a corrected fact keeps its history |
+| M37 ✓ | Agent memory, store: a memory graph with sources and history, a recall card per turn, memory tools, a `MemoryBackend` interface | DESIGN.md §3.4a, M21 | ~1.5 weeks | a fact stated in one chat is recalled in another, and a corrected fact keeps its history |
 | M38 ✓ | Memory evaluation: a test set run through the API, a long-context control, a confidence estimate per answer | M37, M26 | ~1 week | the set runs unattended and reports accuracy and calibration per answer, with memory on and off |
 | M39 | Memory extraction: facts proposed after each answer, held for confirmation, contradictions to an inbox | M37, M38, M15 | ~1.5 weeks | a fact stated in passing is proposed, confirmed in the inbox and recalled later, and M38 shows no loss |
 | M40 | Episodes and reflection: summaries of compacted and finished chats, lessons drawn from them | M39 | ~1 week | a new chat in a project is told what was decided last time |

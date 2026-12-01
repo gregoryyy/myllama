@@ -1,4 +1,4 @@
-// Memory (DESIGN.md §11.4a): memory.md and a project's memory.md go into chats (the `context` hook),
+// Memory (DESIGN.md §3.4a): memory.md and a project's memory.md go into chats (the `context` hook),
 // models that call tools can add with `remember`, and Settings → Memory edits them.
 import { defineExtension } from "@myllama/extension-api/server";
 import { Memory, mountMemoryRoutes } from "./memory.ts";

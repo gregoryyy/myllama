@@ -1,4 +1,4 @@
-// Project endpoints (DESIGN.md §11.3, §9).
+// Project endpoints (DESIGN.md §3.3, §11).
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { EFFORTS } from "@myllama/core";

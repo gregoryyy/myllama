@@ -1,18 +1,18 @@
-# 11. Context management
+# 3. Context management
 
 Part of the [design](../DESIGN.md).
 
-## 11.1 Context assembly order
+## 3.1 Context assembly order
 
 Stable parts first so provider prompt caching hits:
 
 1. **Global system prompt** — `~/.myllama/AGENTS.md`.
-2. **Project modules** — enabled prompt modules of the active project, in order (§11.3).
+2. **Project modules** — enabled prompt modules of the active project, in order (§3.3).
 3. **Pinned project documents** (§12.3).
-4. **Skills index** — one line per skill (name + description) (§11.4).
+4. **Skills index** — one line per skill (name + description) (§3.4).
 5. **Tool definitions** (sent in the provider's tools field; counted in the meter).
 6. **Chat-level system prompt** (`/system`), if any.
-7. **Compaction summary** if the history was compacted (§11.5).
+7. **Compaction summary** if the history was compacted (§3.5).
 8. **History** — active path messages after the summary. An earlier answer's tool calls aren't
    repeated: one note in front counts them ("For this reply I used web_search 17 times…"). With a
    line per call (`[Tool: Searched the web for …]`), qwen3.8 sometimes wrote such lines as text
@@ -24,7 +24,7 @@ Stable parts first so provider prompt caching hits:
 
 Each segment is tagged with its source so the meter and "View context" can show it.
 
-## 11.2 Context usage view
+## 3.2 Context usage view
 
 - Composer shows a small ring: `62% of 200k`, turning amber near the auto-compact threshold and red
   when the next send won't fit. Hover shows the top three segments.
@@ -52,7 +52,7 @@ Each segment is tagged with its source so the meter and "View context" can show 
   use it, since `inputTokens` sums every call of an agent run or tool loop; agent mode calibrates
   under `<ref>#agent`. Migration v13 cleared the Claude Code / Codex calibrations learned before.
 
-## 11.3 Projects and modular prompts
+## 3.3 Projects and modular prompts
 
 A project is a folder:
 
@@ -84,7 +84,7 @@ the editor), project documents and **Delete project** (the folder moves to `~/.m
 chats stay, outside the project). A new project and the chat header's project menu open the
 settings; the sidebar opens the chats.
 
-## 11.4 Skills
+## 3.4 Skills
 
 - A skill is a folder with `SKILL.md` (frontmatter `name`, `description`) plus optional resources,
   the same format as Anthropic Agent Skills / Claude Code skills, so existing skills can be reused.
@@ -111,7 +111,7 @@ settings; the sidebar opens the chats.
 - Verified: `spec-gist` from `~/.claude/skills`, unchanged, loaded and followed with its lens files
   by qwen3.6 (tools) and by Haiku on the subscription (`LOAD_SKILL`).
 
-## 11.4a Memory
+## 3.4a Memory
 
 `memory.ts`: `~/.myllama/memory.md` (all chats) and `projects/<id>/memory.md` (that project's chats),
 one memory per line, HTML comments ignored. When `memory.enabled` (default on), `ContextService`
@@ -124,7 +124,7 @@ local `remember` tool (`{fact, scope: all | project}`, policy `auto`, real value
 *Not built:* memory from past chats without being asked (ChatGPT's "reference chat history"), and a
 per-chat switch.
 
-## 11.5 Compaction
+## 3.5 Compaction
 
 - **Auto**: when the assembled context would exceed `compaction.threshold` (default 80% of the
   usable window after output reserve), compact before sending.
@@ -144,7 +144,7 @@ per-chat switch.
 
 *Not built:* provider-native compaction (Anthropic server-side, beta).
 
-## 11.6 Token and usage statistics
+## 3.6 Token and usage statistics
 
 **Recording.** Every provider call writes one `usage_event` row, including the calls you don't see
 directly (compaction, chat titles, research workers, reranking, editor AI commands, embeddings):
@@ -157,7 +157,7 @@ UsageEvent {
   billing: "api" | "subscription" | "local",
   inputTokens, outputTokens, reasoningTokens?, cacheReadTokens?, cacheWriteTokens?,
   contextWindow, contextUsedAtSend,            // how full the window was for this call
-  segments?: Record<SegmentKind, number>,      // context composition at send (§11.1)
+  segments?: Record<SegmentKind, number>,      // context composition at send (§3.1)
   ttftMs, durationMs, outputTokensPerSec,
   costUsd?                                     // computed from models.yaml pricing at the time of the call
 }
@@ -171,7 +171,7 @@ from the provider's reported usage; counts that are estimates are flagged and sh
 1. **Message footer:** tokens in / out / reasoning / cached, tokens per second, time to first token,
    cost. Hover for the full breakdown, including the tool-loop calls behind that answer.
 2. **Conversation stats** (context drawer → Stats tab):
-   - context composition now (stacked bar, §11.2);
+   - context composition now (stacked bar, §3.2);
    - context growth over turns (stacked area by segment, with compaction points and model switches marked);
    - totals: tokens in/out, cost, cache hit rate (`cacheRead / input`), number of calls by kind;
    - per-branch totals, since retries and branches cost tokens too.
@@ -189,7 +189,7 @@ from the provider's reported usage; counts that are estimates are flagged and sh
 **Budgets (optional):** daily or monthly cost limits per provider or project. The composer warns
 before a send that would exceed one (using the pre-send estimate). Budgets live in `config.yaml`
 under `budgets:` and are edited on the Stats page; research runs stop at their own cost budget
-(§5) and at a used-up Stats budget.
+(§8) and at a used-up Stats budget.
 
 Statistics are stored only in the local database and never leave the machine.
 

@@ -27,9 +27,9 @@ When a document is open, the **canvas** (§12.2) takes the right-hand side (the 
 column on the left), can be widened to a full-window overlay, or popped out into its own browser
 window. The context drawer then moves to a tab inside the canvas header.
 
-The sidebar has New chat, Projects (each opens on its chats, §11.3), chats by date, and at the
+The sidebar has New chat, Projects (each opens on its chats, §3.3), chats by date, and at the
 bottom Starred (§2.4), Library, Skills, Stats and Settings. The chat header carries the chat's own
-settings: Canvas documents, **Mask** (names / identifiers, §9), **Agent** (folder, §1.5), System
+settings: Canvas documents, **Mask** (names / identifiers, §11), **Agent** (folder, §1.5), System
 prompt and Project. The context meter is a ring in the composer that opens the context panel.
 
 ## 2.2 User message actions
@@ -46,15 +46,15 @@ prompt and Project. The context meter is a ring in the composer that opens the c
   thinking, context size) and favorites; unavailable providers greyed with reason. `Cmd+K` opens it.
 - **Effort selector** — see §1.6.
 - **Tools** — one menu with switches for Web search (with its "how"), Library (RAG, with folder
-  scopes; the chat's setting with the project's default, §6), Calculator and each MCP server, plus
+  scopes; the chat's setting with the project's default, §5), Calculator and each MCP server, plus
   each tool's run / ask / off policy. The button shows how many are on. Web search, Calculator and
   MCP choices are remembered per browser.
-- **Research** — starts deep research (§3–10).
+- **Research** — starts deep research (§4–10).
 - **Context ring** — opens the context panel.
 - **Project and system prompt** — set in the chat header, not the composer.
-- **Attachments** — drag/drop, paste images, file picker (see §3).
+- **Attachments** — drag/drop, paste images, file picker (see §4).
 - **Slash commands** — `/skill <name>`, `/compact [focus]`, `/system [text]` (edit the chat-level
-  system prompt), `/canvas [title]`, `/remember <text>` (memory, §11.4a), `/workflow <name> key=value`
+  system prompt), `/canvas [title]`, `/remember <text>` (memory, §3.4a), `/workflow <name> key=value`
   and `/goal [--tokens N --minutes M --usd D] <goal>` (agents, ROAD.md §3 M22).
 - **@-mentions** — for project documents (§12.3).
 

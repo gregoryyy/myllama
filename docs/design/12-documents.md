@@ -41,7 +41,7 @@ and every change is a version.
   other value is `off`) the system prompt describes `<document title type>`, `<document id base>`
   (full rewrite) and `<edit document base><find/><replace/></edit>`. A streaming parser
   (`packages/documents/src/docstream.ts`) splits them from the chat text as the answer streams.
-  Deep research reports (§5) always open in the canvas.
+  Deep research reports (§8) always open in the canvas.
 - You click **Open in canvas** on a message or code block, run `/canvas [title]`, or create a new document.
 
 **Types:** markdown, code (any language, Shiki-highlighted), mermaid, HTML (previewed in a sandboxed

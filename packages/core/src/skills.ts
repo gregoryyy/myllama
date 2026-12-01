@@ -1,7 +1,7 @@
-// Skills, and the later features' shared types (DESIGN.md §11.4 and after).
+// Skills, and the later features' shared types (DESIGN.md §3.4 and after).
 import type { ToolPolicy } from "./tools.ts";
 
-// ---------- skills (DESIGN.md §11.4) ----------
+// ---------- skills (DESIGN.md §3.4) ----------
 
 /** Pseudonymization (privacy): a name replaced by a placeholder before text leaves the machine. */
 export type PseudonymKind = "person" | "org" | "place" | "other";
@@ -64,7 +64,7 @@ export interface PseudonymSuggestion {
   known: boolean;
 }
 
-/** One MCP server from ~/.myllama/mcp.yaml (DESIGN.md §8). */
+/** One MCP server from ~/.myllama/mcp.yaml (DESIGN.md §10). */
 export interface McpServerInfo {
   name: string;
   transport: "stdio" | "http";

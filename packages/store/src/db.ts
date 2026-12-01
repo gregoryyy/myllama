@@ -1,4 +1,4 @@
-// SQLite storage via Node's built-in node:sqlite (no native build step). DESIGN.md §2.5, §11.6.
+// SQLite storage via Node's built-in node:sqlite (no native build step). DESIGN.md §2.5, §3.6.
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";

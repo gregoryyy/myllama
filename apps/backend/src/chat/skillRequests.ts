@@ -1,4 +1,4 @@
-// Skills for models without tools (DESIGN.md §11.4): a reply that is just `LOAD_SKILL: name` or
+// Skills for models without tools (DESIGN.md §3.4): a reply that is just `LOAD_SKILL: name` or
 // `READ_SKILL_FILE: name path` gets the skill (or file) as the next user turn, shown like a tool call.
 import type { ToolCallRecord } from "@myllama/core";
 import { skillRequest, type Skills } from "../skills.ts";

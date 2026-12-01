@@ -1,4 +1,4 @@
-// Project pages (DESIGN.md §11.3). "/p/:id" lists the project's chats; "/p/:id/settings" holds the rest:
+// Project pages (DESIGN.md §3.3). "/p/:id" lists the project's chats; "/p/:id/settings" holds the rest:
 // name, defaults for new chats, privacy, prompts (AGENTS.md plus ordered modules, edited in place),
 // project documents, and deleting the project.
 import { EFFORTS, formatTokens, type Conversation, type Effort, type ModelInfo, type ProjectDetail, type ProjectPatch, type RetrievalMode } from "@myllama/core";

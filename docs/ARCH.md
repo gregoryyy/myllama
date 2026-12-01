@@ -61,7 +61,7 @@ flowchart LR
 | UI | React 19, Vite, Tailwind v4 (+ typography), TanStack Query; hand-written components (shadcn/ui and a state library only if needed later) | fast, conventional |
 | Markdown rendering | `react-markdown` + remark-gfm + remark-math/rehype-katex + Shiki + Mermaid, `rehype-sanitize` | code, math, tables, diagrams; safe by default (DESIGN.md §2.6) |
 | Markdown editor | CodeMirror 6 (`@codemirror/lang-markdown`, YAML frontmatter, search, optional vim keys) + live preview with the shared renderer | light, fast, plain-text source of truth (DESIGN.md §12.1) |
-| Charts (stats) | hand-written SVG charts with a validated colour palette (no chart library) | token/cost charts (DESIGN.md §11.6) |
+| Charts (stats) | hand-written SVG charts with a validated colour palette (no chart library) | token/cost charts (DESIGN.md §3.6) |
 | Document export | Pandoc (if installed) for DOCX; PDF by printing the HTML; built-in HTML and Markdown export | DESIGN.md §12.2 |
 | Server | Node 24+ + Hono, run with `tsx`; zod for all I/O | small, typed, SSE-friendly |
 | DB | SQLite via Node's built-in `node:sqlite` (no native build), plain SQL with `PRAGMA user_version` migrations; FTS5 for keyword search; `sqlite-vec` (loaded as an extension) for vectors | one file, no daemon, hybrid search in one query |
@@ -69,7 +69,7 @@ flowchart LR
 | Extraction libs | `pdfplumber` and `pypdfium2` (PDF text, tables, page images; PyMuPDF as an optional extension), `markitdown` (Office), `ocrmac` (Apple Vision OCR for scans); web pages are read by the server's own HTML-to-text | quality first, fast fallback second |
 | Embeddings | Ollama `/api/embed` (e.g. `qwen3-embedding:0.6b`; the first installed embedding model by default) | offline by default |
 | Provider SDKs | `@anthropic-ai/sdk`, `openai`, `@mistralai/mistralai` (APIs); `@anthropic-ai/claude-agent-sdk` (Claude subscription), `@openai/codex-sdk` (Codex); the `vibe` CLI run headless (Mistral subscription) | DESIGN.md §1 |
-| MCP | `@modelcontextprotocol/sdk` (MCP client and the host-tool servers) | DESIGN.md §8 |
+| MCP | `@modelcontextprotocol/sdk` (MCP client and the host-tool servers) | DESIGN.md §10 |
 | Packaging | `pnpm dev` (server + Vite) or `pnpm start` (build, then the server serves the UI); a `myllama` CLI and a Tauri shell are not built | the browser is the app first |
 
 The Python worker is **optional**: without it, extraction falls back to TypeScript (`pdfjs-dist`,
@@ -261,10 +261,10 @@ parts (the host-tools MCP server, transcripts, stream timing) stay in `@myllama/
   providers.yaml       # endpoints and enable flags (no secrets)
   models.yaml          # model aliases, favorites, per-model overrides (num_ctx, pricing, effort levels)
   mcp.yaml             # MCP servers (Claude Desktop-compatible shape)
-  pseudonyms.yaml      # names and masking patterns for online models (DESIGN.md §9)
+  pseudonyms.yaml      # names and masking patterns for online models (DESIGN.md §11)
   secrets.env          # fallback secret store (chmod 600) — only if Keychain unavailable
   AGENTS.md            # global system prompt
-  projects/<slug>/...  # see DESIGN.md §11.3 (project.yaml, AGENTS.md, prompts/, docs/, skills/)
+  projects/<slug>/...  # see DESIGN.md §3.3 (project.yaml, AGENTS.md, prompts/, docs/, skills/)
   skills/<name>/SKILL.md
   claude-code/ codex/ vibe/  # empty working folders for the subscription providers' chat sessions
   data/

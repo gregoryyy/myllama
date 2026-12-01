@@ -1,4 +1,4 @@
-# 8. Tool runtime and MCP
+# 10. Tool runtime and MCP
 
 Part of the [design](../DESIGN.md).
 

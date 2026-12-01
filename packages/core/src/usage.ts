@@ -1,7 +1,7 @@
-// Usage events, context assembly and the meter, and usage statistics (DESIGN.md §11.1, §11.2, §11.6).
+// Usage events, context assembly and the meter, and usage statistics (DESIGN.md §3.1, §3.2, §3.6).
 import type { ChatMessage, CompactionInfo } from "./chat.ts";
 
-// ---------- usage events (DESIGN.md §11.6) ----------
+// ---------- usage events (DESIGN.md §3.6) ----------
 
 export type UsageKind =
   | "chat"
@@ -49,7 +49,7 @@ export interface UsageEvent {
   client?: string | null;
 }
 
-// ---------- context assembly and meter (DESIGN.md §11.1, §11.2) ----------
+// ---------- context assembly and meter (DESIGN.md §3.1, §3.2) ----------
 
 export type ContextSegmentKind =
   | "global"
@@ -116,7 +116,7 @@ export interface ContextView {
   messages?: ChatMessage[];
   /** rough cost of the next send (input at list price + a typical answer); null when not priced */
   estimatedCostUsd?: number | null;
-  /** budgets this send would go over (DESIGN.md §11.6) */
+  /** budgets this send would go over (DESIGN.md §3.6) */
   budgetWarnings?: BudgetStatus[];
 }
 
@@ -141,7 +141,7 @@ export interface ContextRequest {
   library?: boolean | null;
 }
 
-/** A chat's privacy switches (DESIGN.md §9); null: the project's default. */
+/** A chat's privacy switches (DESIGN.md §11); null: the project's default. */
 export interface PrivacySwitches {
   /** names from the list */
   pseudonymize: boolean | null;
@@ -156,7 +156,7 @@ export interface CompactBody {
   focus?: string;
 }
 
-// ---------- usage statistics (DESIGN.md §11.6) ----------
+// ---------- usage statistics (DESIGN.md §3.6) ----------
 
 export interface StatsFilter {
   /** local dates, YYYY-MM-DD, inclusive */

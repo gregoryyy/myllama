@@ -430,7 +430,7 @@ class ReplyTurn {
     return source.list().length || mode !== "eager" ? { mode, source, budget: { used: 0, limit: budget } } : null;
   }
 
-  /** The context (DESIGN.md §11.1), compacting first when it would overflow (§11.5). */
+  /** The context (DESIGN.md §3.1), compacting first when it would overflow (§3.5). */
   private async prepareContext(): Promise<{ assemble: (sourcesBlock?: string, graphOffset?: number) => Assembled; summary: MessageNode | null }> {
     const { context, providers } = this.ctx;
     const { rm } = this.args;
@@ -466,7 +466,7 @@ class ReplyTurn {
     return state;
   }
 
-  /** Save the context estimate (and its parts, for the growth chart, DESIGN.md §11.6) before sending. */
+  /** Save the context estimate (and its parts, for the growth chart, DESIGN.md §3.6) before sending. */
   private async recordEstimate(assembled: Assembled, summary: MessageNode | null) {
     const { store, context, providers } = this.ctx;
     const { rm } = this.args;
@@ -482,7 +482,7 @@ class ReplyTurn {
     return { heuristic, segments, prev: prev && resumed ? { ...prev, heuristic: prev.heuristic - prev.thinking } : prev };
   }
 
-  /** Deep research (DESIGN.md §5) runs as a background job; this stream only shows its progress. */
+  /** Deep research (DESIGN.md §8) runs as a background job; this stream only shows its progress. */
   private async research(assembled: Assembled): Promise<void> {
     const { ctx, args, conversation } = this;
     const { rm } = args;
@@ -543,7 +543,7 @@ class ReplyTurn {
     }
   }
 
-  /** The model's rounds (DESIGN.md §8): it calls tools or asks for skills, we answer, it carries on. */
+  /** The model's rounds (DESIGN.md §10): it calls tools or asks for skills, we answer, it carries on. */
   /** The model's rounds (chat/roundLoop.ts). */
   private rounds(t: RoundsInput): Promise<RoundsResult> {
     return new RoundLoop(

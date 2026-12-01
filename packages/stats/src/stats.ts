@@ -1,4 +1,4 @@
-// Usage statistics over usage_events (DESIGN.md §11.6). Everything is computed from the local database;
+// Usage statistics over usage_events (DESIGN.md §3.6). Everything is computed from the local database;
 // nothing leaves the machine. Days are local-time days.
 import type { DatabaseSync } from "node:sqlite";
 import type {

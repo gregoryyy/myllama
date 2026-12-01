@@ -10,7 +10,7 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: implemented, revised 2026-11-29. Built: M1–M14, M18, M19 (v1), M20–M26 (M25 without images), M34 and M35 (ROAD.md §1), plus privacy
-(pseudonymization and masking, §9), Mistral (API and Vibe subscription, §1.4a, §1.5) and the
+(pseudonymization and masking, §11), Mistral (API and Vibe subscription, §1.4a, §1.5) and the
 later changes listed in ROAD.md §1, such as per-chat library, answer details and starred answers.
 Planned: M15–M17, M19 later steps (ROAD.md §2), M27 (ROAD.md §3) and M28–M33 and M36 (ROAD.md §4),
 in the order of ROAD.md §5. For users: the
@@ -52,32 +52,29 @@ Voice (dictation, read-aloud, conversation mode) is built, see §2.7. *Not built
 One file per topic in [design/](design/), numbered 1–12. Code and other docs cite them as
 "DESIGN.md §N" or "§N.M".
 
-**Basics**
+**Models and conversation**
 
-1. **[Endpoints (providers)](design/01-providers.md)**: 1.1 Unified provider interface; 1.2 Ollama (local); 1.3 Anthropic API; 1.4 OpenAI API; 1.4a Mistral API; 1.5 Claude Code, Codex and Mistral Vibe subscriptions; 1.7 OpenAI-compatible endpoint for other apps (M26); 1.6 Effort / thinking mapping.
-2. **[Chat UX](design/02-chat.md)**: 2.1 Layout; 2.2 User message actions; 2.3 Composer controls; 2.4 Assistant message actions; 2.5 Conversation tree; 2.6 Markdown rendering; 2.7 Voice.
+- **§1 [Endpoints (providers)](design/01-providers.md)**: 1.1 Unified provider interface; 1.2 Ollama (local); 1.3 Anthropic API; 1.4 OpenAI API; 1.4a Mistral API; 1.5 Claude Code, Codex and Mistral Vibe subscriptions; 1.7 OpenAI-compatible endpoint for other apps (M26); 1.6 Effort / thinking mapping.
+- **§2 [Chat UX](design/02-chat.md)**: 2.1 Layout; 2.2 User message actions; 2.3 Composer controls; 2.4 Assistant message actions; 2.5 Conversation tree; 2.6 Markdown rendering; 2.7 Voice.
+- **§3 [Context management](design/03-context.md)**: 3.1 Context assembly order; 3.2 Context usage view; 3.3 Projects and modular prompts; 3.4 Skills; 3.4a Memory; 3.5 Compaction; 3.6 Token and usage statistics.
 
-**Advanced functions: files and content provided**
+**Knowledge and retrieval**
 
-3. **[File upload and extraction pipeline](design/03-files.md)**: Attached files have to reach every model in a form it can read, whatever the file type and whatever the model supports.
-4. **[Web search](design/04-web-search.md)**: Answers about current events need the web, through the model's own search where it has one and a local backend where it hasn't.
-5. **[Deep research](design/05-research.md)**: Some questions need many searches and a written, cited report, which one long completion can't do reliably.
-6. **[RAG over a shared library folder](design/06-library.md)**: Your own papers and notes should be searchable in chats without uploading them each time.
-7. **[Knowledge graph from the library (M15)](design/07-knowledge-graph.md)**: Text search finds passages; a graph of entities and relations lets answers follow connections and name where each fact came from.
+- **§4 [File upload and extraction pipeline](design/04-files.md)**: Attached files have to reach every model in a form it can read, whatever the file type and whatever the model supports.
+- **§5 [RAG over a shared library folder](design/05-library.md)**: Your own papers and notes should be searchable in chats without uploading them each time.
+- **§6 [Web search](design/06-web-search.md)**: Answers about current events need the web, through the model's own search where it has one and a local backend where it hasn't.
+- **§7 [Knowledge graph from the library (M15)](design/07-knowledge-graph.md)**: Text search finds passages; a graph of entities and relations lets answers follow connections and name where each fact came from.
+- **§8 [Deep research](design/08-research.md)**: Some questions need many searches and a written, cited report, which one long completion can't do reliably.
+- **§9 [Source verification](design/09-source-verification.md)**: You should see what an answer drew on and whether its citations hold up.
 
-**Advanced functions: interface**
+**Acting and privacy**
 
-8. **[Tool runtime and MCP](design/08-tools.md)**: Models act through tools; one runtime runs the built-in ones and those from MCP servers under the same rules.
-9. **[Data masking (pseudonymization)](design/09-data-masking.md)**: Names and identifiers shouldn't leave the machine when a chat goes to an online provider.
+- **§10 [Tool runtime and MCP](design/10-tools.md)**: Models act through tools; one runtime runs the built-in ones and those from MCP servers under the same rules.
+- **§11 [Data masking (pseudonymization)](design/11-data-masking.md)**: Names and identifiers shouldn't leave the machine when a chat goes to an online provider.
 
-**Source verification**
+**Output**
 
-10. **[Source verification](design/10-source-verification.md)**: You should see what an answer drew on and whether its citations hold up.
-
-**Context and documents**
-
-11. **[Context management](design/11-context.md)**: 11.1 Context assembly order; 11.2 Context usage view; 11.3 Projects and modular prompts; 11.4 Skills; 11.4a Memory; 11.5 Compaction; 11.6 Token and usage statistics.
-12. **[Documents and editing](design/12-documents.md)**: 12.1 Markdown editor; 12.2 Canvas for generated documents; 12.3 Project documents.
+- **§12 [Documents and editing](design/12-documents.md)**: 12.1 Markdown editor; 12.2 Canvas for generated documents; 12.3 Project documents.
 
 ---
 
