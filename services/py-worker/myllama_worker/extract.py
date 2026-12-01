@@ -1,4 +1,4 @@
-"""Document → markdown with page markers and tables (DESIGN.md §3).
+"""Document → markdown with page markers and tables (DESIGN.md §4).
 
 PDF: pdfplumber (MIT), with pypdfium2 (Apache-2.0/BSD) to render scanned pages. An extension can plug
 in another engine: it names a module file in MYLLAMA_PDF_MODULE whose `extract_pdf(path)` is used
