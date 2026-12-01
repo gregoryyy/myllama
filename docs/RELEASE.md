@@ -24,6 +24,11 @@ their own changes.
   (types and predicates) can limit what is extracted.
 - With the Library switch on, models that call tools can answer from the graph (`graph_search`,
   `graph_neighbors`), citing the same sources.
+- **Update** keeps the graph in step with the library: files that changed or didn't finish are read
+  again, files gone from the library are taken out, new ones are added if you want, and **read all
+  again** starts over after a new schema or model.
+- **Links open at the quote:** a source link from the graph or a library citation opens the file's
+  text at the passage and highlights it, in Markdown files as in PDFs.
 
 **Deviations from the plan**
 - Built as an extension with its own tables, not a core migration.

@@ -15,6 +15,47 @@ export interface RunRequest {
   model?: string;
   /** stop after this many minutes (default 120) */
   maxMinutes?: number;
+  /** read the files again from the start, even unchanged ones (after a new schema or model) */
+  force?: boolean;
+}
+
+/** What an update of the graph would do, by library file id. */
+export interface Updates {
+  /** in the graph, but the file's text changed since */
+  changed: number[];
+  /** in the graph, but a run stopped before its end */
+  unfinished: number[];
+  /** in the graph, but no longer in the library */
+  removed: number[];
+  /** indexed in the library, not in the graph */
+  fresh: number[];
+  /** in the graph and up to date */
+  current: number[];
+}
+
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/** Compares the graph's files with the library: what changed, what a run left unfinished, what's gone and what's new. */
+export function pendingUpdates(store: GraphStore, library: ExtensionContext["library"]): Updates {
+  const out: Updates = { changed: [], unfinished: [], removed: [], fresh: [], current: [] };
+  const known = new Set<number>();
+  for (const st of store.files()) {
+    known.add(st.fileId);
+    const f = library.file(st.fileId);
+    if (!f) {
+      out.removed.push(st.fileId);
+      continue;
+    }
+    // a file being indexed again is left alone until it is
+    if (f.status !== "indexed") continue;
+    const text = library.fileText(st.fileId);
+    if (text === null) continue;
+    if (sha(text) !== st.sha || pieces(text).length !== st.pieces) out.changed.push(st.fileId);
+    else if (st.done < st.pieces) out.unfinished.push(st.fileId);
+    else out.current.push(st.fileId);
+  }
+  for (const f of library.files({ status: "indexed", limit: 5000 })) if (!known.has(f.id)) out.fresh.push(f.id);
+  return out;
 }
 
 export interface RunState {
@@ -160,15 +201,18 @@ export class ExtractionRuns {
     const rm = await this.ctx.models.resolve(ref);
     const files = req.fileIds.map((id) => this.ctx.library.file(id)).filter((f) => f && f.status === "indexed");
     if (!files.length) throw new Error("none of these files is indexed");
-    const texts = new Map<number, { text: string; pieces: Piece[]; from: number }>();
+    const texts = new Map<number, { text: string; pieces: Piece[]; from: number; sha: string; again: boolean }>();
     let total = 0;
     for (const f of files) {
       const text = this.ctx.library.fileText(f!.id);
       if (!text) continue;
       const ps = pieces(text);
-      const st = this.store.beginFile(f!.id, createHash("sha256").update(text).digest("hex"), ps.length);
-      texts.set(f!.id, { text, pieces: ps, from: st.done });
-      total += ps.length - st.done;
+      const h = sha(text);
+      // read again from the start: what the file gave before is dropped when its turn comes, not now,
+      // so a stopped run leaves the files it didn't reach as they were
+      const from = req.force ? 0 : this.store.beginFile(f!.id, h, ps.length).done;
+      texts.set(f!.id, { text, pieces: ps, from, sha: h, again: !!req.force });
+      total += ps.length - from;
     }
     this.abort = new AbortController();
     const signal = this.abort.signal;
@@ -199,6 +243,10 @@ export class ExtractionRuns {
         if (!t) {
           this.state.errors.push(`${f!.rel}: no text`);
           continue;
+        }
+        if (t.again) {
+          this.store.forgetFile(f!.id);
+          this.store.beginFile(f!.id, t.sha, t.pieces.length);
         }
         Object.assign(this.state, {
           fileIndex: i + 1,

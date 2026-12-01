@@ -322,7 +322,7 @@ extensions (M34), under /ext/<id>; 404 while the extension is turned off:
   research          GET /:nodeId · POST /:nodeId/stop · /:nodeId/resume (SSE) · /:nodeId/watch (SSE)
   openai            GET /info · GET /clients · POST /clients {name, projectId?} → {client, key} · PATCH/DELETE /clients/:id
   notebook          GET /outputs/:documentId · PUT /outputs/:documentId/:versionId
-  knowledge-graph   GET / · GET /files · GET /models · POST /run {fileIds, model?, maxMinutes?} · POST /stop · DELETE /files/:id · POST /clear
+  knowledge-graph   GET / · GET /files · GET /models · POST /run {fileIds, model?, maxMinutes?} · GET /updates · POST /update {model?, includeNew?, all?} · POST /stop · DELETE /files/:id · POST /clear
                     GET /entities?q=&type= · GET /entities/:id · GET /merges · POST /merges/:id {decision} · GET/PUT /schema
                     POST /documents {kind: glossary|taxonomy|graph, types?, around?} · GET /export?format=ttl|jsonld|csv|graphml
 

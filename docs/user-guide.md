@@ -421,7 +421,8 @@ nothing is copied. Each file is split into passages and indexed twice, by keywor
 would get.
 
 With **Library** on in a chat, models that call tools search it themselves; others get the best
-passages with your message. Citations name the **file and page**, and open the text at that page.
+passages with your message. Citations name the **file and page**, and open the file's text at the
+passage, highlighted (or at the page, if the passage can't be found in it).
 The Library switch belongs to the chat and is remembered; a project can turn it on for all its new
 chats.
 
@@ -461,13 +462,24 @@ a field, a glossary of its terms, or to let a chat follow connections across fil
 2. **Pick a model.** A local model of about 7–15B is the default. An online model gets the text
    masked as your masking settings say, and counts toward your budgets.
 3. **Extract.** A model reads each file in parts of about 6,000 characters and names what it finds.
-   It runs in the background with a progress line; **Stop** ends it, and the next run continues
-   each file where it stopped. A changed file is read again; **remove** takes a file out of the graph
-   with everything only it mentioned.
+   It runs in the background with a progress line under the button; **Stop** ends it, and the next
+   run continues each file where it stopped. **remove** takes a file out of the graph with everything
+   only it mentioned.
+
+### Keeping it up to date
+
+Extracting into an existing graph adds to it: files already read are skipped, and the same thing found
+again joins the entity it already has. Above the file list, the page compares the graph with the
+library and says what changed since the last run: files whose text changed, runs that didn't finish,
+files no longer in the library, and new library files. **Update** takes out what's gone, reads the
+changed and unfinished files again (what a changed file gave before is dropped first) and, if ticked,
+the new ones. After changing the schema or the model, tick **read all again**: every file is read
+from the start, one after the other, so a run you stop leaves the files it didn't reach as they
+were.
 
 Only what the text really names is kept. An entity stays only where its name occurs in the text, so
 names the model makes up are dropped. Every entity and relation links to the **file, page and
-sentence** it came from. A relation whose supporting sentence the model quoted wrongly is kept at
+sentence** it came from; the link opens the file at that sentence, highlighted. A relation whose supporting sentence the model quoted wrongly is kept at
 half confidence and drawn dashed.
 
 ### Merging names

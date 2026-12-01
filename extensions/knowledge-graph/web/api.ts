@@ -88,6 +88,15 @@ export interface SchemaTerm {
   description: string | null;
 }
 
+/** What an update would do, by library file id (server/job.ts). */
+export interface Updates {
+  changed: number[];
+  unfinished: number[];
+  removed: number[];
+  fresh: number[];
+  current: number[];
+}
+
 export const api = {
   overview: () => request<Overview>(BASE),
   files: () => request<{ files: LibFile[] }>(`${BASE}/files`),
@@ -97,6 +106,8 @@ export const api = {
       models: Array<{ ref: string; name: string; local: boolean }>;
     }>(`${BASE}/models`),
   run: (body: { fileIds: number[]; model?: string; maxMinutes?: number }) => request<RunState>(`${BASE}/run`, json("POST", body)),
+  updates: () => request<Updates>(`${BASE}/updates`),
+  update: (body: { model?: string; includeNew?: boolean; all?: boolean }) => request<{ removed: number; run: RunState | null }>(`${BASE}/update`, json("POST", body)),
   stop: () => request<{ ok: boolean }>(`${BASE}/stop`, json("POST", {})),
   forgetFile: (id: number) => request<{ ok: boolean }>(`${BASE}/files/${id}`, { method: "DELETE" }),
   clear: () => request<{ ok: boolean }>(`${BASE}/clear`, json("POST", {})),

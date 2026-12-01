@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { onServerEvent } from "@myllama/ui/events";
 import { IconDownload, IconSearch } from "@myllama/ui/icons";
 import { navigate } from "@myllama/ui/router";
-import { api, type SchemaTerm } from "./api.ts";
+import { api, type SchemaTerm, type Updates } from "./api.ts";
 import { byPlace } from "./GraphView.tsx";
 
 const box = "rounded-xl border border-neutral-200 dark:border-neutral-800";
@@ -54,6 +54,47 @@ export function GraphPage() {
   );
 }
 
+/** "2 changed, 1 no longer in the library" and the Update button. */
+function UpdateRow(p: {
+  u: Updates;
+  withNew: boolean;
+  setWithNew: (v: boolean) => void;
+  all: boolean;
+  setAll: (v: boolean) => void;
+  busy: boolean;
+  onUpdate: () => void;
+}) {
+  const { u } = p;
+  const inGraph = u.current.length + u.changed.length + u.unfinished.length + u.removed.length;
+  const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+  const parts = [
+    u.changed.length && `${n(u.changed.length, "file")} changed`,
+    u.unfinished.length && `${n(u.unfinished.length, "file")} not finished`,
+    u.removed.length && `${n(u.removed.length, "file")} no longer in the library`,
+  ].filter(Boolean);
+  const todo = parts.length || (p.withNew && u.fresh.length) || (p.all && inGraph);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+      <span className="flex-1">{p.busy ? "Extracting; checked against the library again when it ends." : inGraph ? (parts.length ? `Since the last run: ${parts.join(", ")}.` : "The graph is up to date with its files.") : "The graph is empty."}</span>
+      {!!u.fresh.length && (
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={p.withNew} onChange={(e) => p.setWithNew(e.target.checked)} />
+          and {n(u.fresh.length, "new library file")}
+        </label>
+      )}
+      {!!inGraph && (
+        <label className="flex items-center gap-1.5" title="After changing the schema or the model: every file in the graph is read again from the start">
+          <input type="checkbox" checked={p.all} onChange={(e) => p.setAll(e.target.checked)} />
+          read all again
+        </label>
+      )}
+      <button type="button" className={primary} disabled={p.busy || !todo} onClick={p.onUpdate}>
+        Update
+      </button>
+    </div>
+  );
+}
+
 function Extract() {
   const qc = useQueryClient();
   const files = useQuery({ queryKey: ["kg-files"], queryFn: api.files });
@@ -83,6 +124,29 @@ function Extract() {
       setStarting(false);
     }
   };
+  const updates = useQuery({ queryKey: ["kg-updates"], queryFn: api.updates, enabled: !running });
+  // compared again when a run ends or files change, not while a run reports progress
+  useEffect(() => {
+    if (!running) void qc.invalidateQueries({ queryKey: ["kg-updates"] });
+  }, [qc, running, r?.finishedAt, files.dataUpdatedAt]);
+  const [withNew, setWithNew] = useState(true);
+  const [all, setAll] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const update = async () => {
+    setError(null);
+    setNote(null);
+    setStarting(true);
+    try {
+      const res = await api.update({ model: model || undefined, includeNew: withNew, all });
+      if (!res.run) setNote(res.removed ? `Took ${res.removed} file${res.removed === 1 ? "" : "s"} out that are no longer in the library; nothing to read.` : "Nothing to read: the graph is up to date.");
+      await qc.refetchQueries({ queryKey: ["kg"] });
+      setAll(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setStarting(false);
+    }
+  };
   const toggle = (id: number) => setPicked((p) => (p.has(id) ? new Set([...p].filter((x) => x !== id)) : new Set([...p, id])));
   return (
     <section className={`${box} flex flex-col gap-3 p-4`}>
@@ -90,6 +154,22 @@ function Extract() {
       {files.data && !files.data.files.length && <p className="text-sm text-neutral-500">Nothing indexed yet: add folders on the Library page first.</p>}
       {!!files.data?.files.length && (
         <>
+          <div className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2">
+              Model
+              <select value={model} onChange={(e) => setModel(e.target.value)} className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 dark:border-neutral-700">
+                <option value="">{models.data?.default ? `${models.data.default} (default)` : "default"}</option>
+                {models.data?.models.map((m) => (
+                  <option key={m.ref} value={m.ref}>
+                    {m.ref}
+                    {m.local ? "" : " (online, names masked)"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {updates.data && <UpdateRow u={updates.data} withNew={withNew} setWithNew={setWithNew} all={all} setAll={setAll} busy={running || starting} onUpdate={() => void update()} />}
+          <h3 className="mt-1 text-sm font-medium text-neutral-500">Or pick files</h3>
           <div className="flex items-center gap-2">
             <label className="flex flex-1 items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1 text-sm dark:border-neutral-700">
               <IconSearch size={14} className="text-neutral-400" />
@@ -129,24 +209,13 @@ function Extract() {
             ))}
           </ul>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <label className="flex items-center gap-2">
-              Model
-              <select value={model} onChange={(e) => setModel(e.target.value)} className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 dark:border-neutral-700">
-                <option value="">{models.data?.default ? `${models.data.default} (default)` : "default"}</option>
-                {models.data?.models.map((m) => (
-                  <option key={m.ref} value={m.ref}>
-                    {m.ref}
-                    {m.local ? "" : " (online, names masked)"}
-                  </option>
-                ))}
-              </select>
-            </label>
             <button type="button" className={`${primary} flex items-center gap-2`} disabled={!picked.size || running || starting} onClick={() => void start()}>
               {starting && <Spinner />}
               {starting ? "Starting…" : running ? "Extracting…" : `Extract from ${picked.size} file${picked.size === 1 ? "" : "s"}`}
             </button>
           </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
+          {note && !running && <p className="text-sm text-neutral-500">{note}</p>}
         </>
       )}
       {/* under the button, where the eye is after a click */}

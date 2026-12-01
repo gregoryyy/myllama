@@ -608,6 +608,11 @@ relations from library files and ties each to where it was found.
   file's progress is kept per piece, so a stopped run continues; a changed file is extracted again.
   The default model is a local one of 7–15B, as for name detection. Usage is recorded as
   `extraction`.
+- **Updates:** `GET /updates` compares the graph's files with the library (`pendingUpdates`): changed
+  (another text hash or piece count), unfinished, removed from the library, new in the library.
+  `POST /update` takes removed files out and reads changed and unfinished ones, and the new ones when
+  asked. With `all`, every file is read again from the start (after a new schema or model); a file's
+  old mentions go only when its turn comes, so a stopped run leaves the others as they were.
 - **Entity resolution:** names with the same key (case, accents, punctuation, a leading article and a
   plural s ignored) are one entity, and the names the text gives are its aliases. After a run, pairs
   that may be one thing (an abbreviation and its long form; names of one type at least 85% alike)
@@ -621,7 +626,12 @@ relations from library files and ties each to where it was found.
 - **In chats:** `graph_search` (entities by name or description, optionally of one type) and
   `graph_neighbors` (an entity's relations with their quotes), offered when the chat's Library switch
   is on and the graph isn't empty. Their mentions become the answer's numbered sources, like
-  `library_search`.
+  `library_search`, one per file and page.
+- **Links to the text:** every source link carries the start of its quote (`libraryUrl(file, page,
+  quote)` → `/library/f/12?page=3&q=…`, ≤ 100 characters without Markdown signs). The library's file
+  viewer finds it in the rendered text, comparing without spaces, Markdown signs or case and preferring
+  the occurrence after the page's heading, then highlights it (CSS Custom Highlight API) and scrolls
+  to it. Library passages link the same way.
 
 *Not built:* extraction from attachments, canvas documents or chats (library files only); M13's
 detector finding spans first (the model names them, and grounding checks them); embedding

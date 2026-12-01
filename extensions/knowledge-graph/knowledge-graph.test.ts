@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { findQuote, occurrences, pageAt, parseExtraction, pieces } from "./server/extract.ts";
 import { graphTools } from "./server/index.ts";
-import { ingest } from "./server/job.ts";
+import { ingest, pendingUpdates } from "./server/job.ts";
 import { glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle } from "./server/outputs.ts";
 import { GraphStore, nameKey } from "./server/store.ts";
 
@@ -125,13 +126,32 @@ describe("store", () => {
   });
 });
 
+describe("updates", () => {
+  it("find changed, unfinished, removed and new library files", () => {
+    const s = filled();
+    const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+    s.beginFile(7, sha(TEXT), pieces(TEXT).length);
+    s.pieceDone(7, 1);
+    s.beginFile(8, sha("old text"), 1);
+    s.pieceDone(8, 1);
+    s.beginFile(9, sha("gone"), 1);
+    s.beginFile(10, sha(TEXT), pieces(TEXT).length);
+    const lib = {
+      file: (id: number) => (id === 9 ? null : { id, status: "indexed" }),
+      fileText: (id: number) => (id === 8 ? "new text" : TEXT),
+      files: () => [7, 8, 10, 11].map((id) => ({ id })),
+    } as never;
+    expect(pendingUpdates(s, lib)).toEqual({ changed: [8], unfinished: [10], removed: [9], fresh: [11], current: [7] });
+  });
+});
+
 describe("outputs", () => {
   const name = () => "notes.md";
   it("writes a glossary and a taxonomy with sources", () => {
     const s = filled();
     const g = glossary(s, name);
     expect(g).toContain("**Reciprocal Rank Fusion** *(method)*, also RRF: Merges ranked lists.");
-    expect(g).toContain("[notes.md, p. 1](/library/f/7?page=1)");
+    expect(g).toMatch(/\[notes\.md, p\. 1\]\(\/library\/f\/7\?page=1&q=[^)\s]+\)/);
     const t = taxonomy(s, name);
     expect(t).toMatch(/- \*\*retrieval method\*\*[^\n]*\n {2}- \*\*vector search\*\*/);
     expect(t).toMatch(/- part: \*\*Reciprocal Rank Fusion\*\*/);
