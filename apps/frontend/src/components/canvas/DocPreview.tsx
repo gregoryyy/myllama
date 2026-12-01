@@ -56,6 +56,9 @@ export function DocPreview({ type, language, content, streaming }: { type: DocTy
     // a notebook without its extension: its Markdown, with the cells as code blocks
     case "notebook":
       return <Markdown text={content} streaming={streaming} className="answer" />;
+    // a graph without its extension: the JSON it holds
+    case "graph":
+      return <CodeBlock code={content} lang="json" complete={!streaming} />;
     case "mermaid":
       return <Markdown text={`\`\`\`mermaid\n${content}\n\`\`\``} streaming={streaming} className="answer" />;
     case "code":

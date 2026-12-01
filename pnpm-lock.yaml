@@ -224,6 +224,49 @@ importers:
         specifier: ^19.3.3
         version: 19.3.3
 
+  extensions/knowledge-graph:
+    dependencies:
+      '@myllama/common':
+        specifier: workspace:*
+        version: link:../../packages/common
+      '@myllama/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@myllama/extension-api':
+        specifier: workspace:*
+        version: link:../../packages/extension-api
+      '@myllama/privacy':
+        specifier: workspace:*
+        version: link:../../packages/privacy
+      '@myllama/stats':
+        specifier: workspace:*
+        version: link:../../packages/stats
+      '@myllama/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@tanstack/react-query':
+        specifier: ^5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      cytoscape:
+        specifier: 3.35.0
+        version: 3.35.0
+      hono:
+        specifier: ^4.13.22
+        version: 4.13.22
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+
   extensions/memory:
     dependencies:
       '@myllama/core':

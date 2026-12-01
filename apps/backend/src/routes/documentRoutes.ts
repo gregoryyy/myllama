@@ -40,6 +40,8 @@ export function fileExtension(doc: Pick<CanvasDocument, "type" | "language">): s
       return "mmd";
     case "notebook":
       return "md";
+    case "graph":
+      return "json";
     default:
       return EXT[(doc.language ?? "").toLowerCase()] ?? (doc.language && /^[a-z0-9]{1,6}$/i.test(doc.language) ? doc.language.toLowerCase() : "txt");
   }

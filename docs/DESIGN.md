@@ -584,6 +584,60 @@ answer's stats line shows them with its usage.
 
 *Not built:* a reranker (local cross-encoder or LLM rerank), chokidar as the watcher.
 
+### 5.4a Knowledge graph from the library (M15)
+
+The `knowledge-graph` extension (`extensions/knowledge-graph`) builds a graph of entities and
+relations from library files and ties each to where it was found.
+
+- **Store:** its own tables (M34): `kg_entities` (label, a normalized key, type, description),
+  `kg_aliases`, `kg_relations` (source, predicate, target, confidence; one row per triple),
+  `kg_mentions` (entity or relation → library file, character range in the file's extracted text,
+  page, quote), `kg_files` (how far extraction got in each file, by content hash), `kg_schemas`
+  (classes and predicates), `kg_merges` (suggested merges and what was decided) and `kg_fts` (FTS5
+  over labels, aliases and descriptions, a label counting most).
+- **Extraction** (`server/extract.ts`, `server/job.ts`): a file's cached text (Markdown with page
+  markers, §5.4) in pieces of about 6,000 characters cut at paragraph breaks; one call per piece to a
+  model (temperature 0, effort off) that returns JSON entities (name, type, description, aliases) and
+  relations (source, predicate, target, a verbatim quote). **Grounding:** an entity is kept only where
+  its name or an alias occurs in the piece as a whole word, and each occurrence becomes a mention with
+  its page; a relation needs both ends found, and counts as sure (1) when its quote is in the text,
+  half (0.5) when it isn't. With a schema, other types and predicates are dropped; without one, a
+  starter set (GAPS.md G10) that the model may extend.
+- **Runs:** one at a time in the background, with progress (`graph_changed` events), Stop, a time
+  budget (120 minutes by default) and, for online models, the budgets of §11 and masking (§5.5a). A
+  file's progress is kept per piece, so a stopped run continues; a changed file is extracted again.
+  The default model is a local one of 7–15B, as for name detection. Usage is recorded as
+  `extraction`.
+- **Updates:** `GET /updates` compares the graph's files with the library (`pendingUpdates`): changed
+  (another text hash or piece count), unfinished, removed from the library, new in the library.
+  `POST /update` takes removed files out and reads changed and unfinished ones, and the new ones when
+  asked. With `all`, every file is read again from the start (after a new schema or model); a file's
+  old mentions go only when its turn comes, so a stopped run leaves the others as they were.
+- **Entity resolution:** names with the same key (case, accents, punctuation, a leading article and a
+  plural s ignored) are one entity, and the names the text gives are its aliases. After a run, pairs
+  that may be one thing (an abbreviation and its long form; names of one type at least 85% alike)
+  wait as suggestions on the page; merging moves names, mentions and relations.
+- **Outputs** (`server/outputs.ts`): a **glossary** (Markdown: terms with type, other names,
+  description and up to three library links with page), a **taxonomy** (a nested list from `is_a`
+  and `part_of`, SKOS broader, one parent each, grouped by the root's type), a **graph** canvas
+  document (type `graph`: JSON nodes and edges, the 150 most mentioned entities, one type, or one
+  entity's neighbourhood) shown with Cytoscape.js, and exports: Turtle and JSON-LD (SKOS labels and
+  definitions, `skos:broader`, other predicates under `urn:myllama:kg:p:`), CSV and GraphML.
+- **In chats:** `graph_search` (entities by name or description, optionally of one type) and
+  `graph_neighbors` (an entity's relations with their quotes), offered when the chat's Library switch
+  is on and the graph isn't empty. Their mentions become the answer's numbered sources, like
+  `library_search`, one per file and page.
+- **Links to the text:** every source link carries the start of its quote (`libraryUrl(file, page,
+  quote)` → `/library/f/12?page=3&q=…`, ≤ 100 characters without Markdown signs). The library's file
+  viewer finds it in the rendered text, comparing without spaces, Markdown signs or case and preferring
+  the occurrence after the page's heading, then highlights it (CSS Custom Highlight API) and scrolls
+  to it. Library passages link the same way.
+
+*Not built:* extraction from attachments, canvas documents or chats (library files only); M13's
+detector finding spans first (the model names them, and grounding checks them); embedding
+similarity in entity resolution (with M31's vectors); a graph per project (one graph for the
+library, GAPS.md G9).
+
 ### 5.5 Tool runtime and MCP
 
 - Built-in tools: `web_search`, `web_fetch`, `read_attachment`, `calculator` (a parser, not eval),

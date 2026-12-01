@@ -33,7 +33,9 @@ export type ServerEvent =
   /** highlights or notes in a chat changed */
   | { type: "annotations_changed"; conversationId: string }
   /** a memory was saved (memory.md, a project's memory.md) */
-  | { type: "memory_changed" };
+  | { type: "memory_changed" }
+  /** the knowledge graph changed, or an extraction run made progress (M15) */
+  | { type: "graph_changed" };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

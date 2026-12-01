@@ -155,6 +155,7 @@ parts only** for now.
 |---|---|---|---|
 | `apis` | OpenAPI tools (M18) | `extra_tools`, `tool_impl` hooks | Settings → APIs |
 | `agent-memory` | long-term memory as a graph (things, relations, typed values, facts, with history and sources), a budgeted "Recalled memory" card per turn; a `MemoryBackend` interface for other stores (docs/research/agent-memory.md) | its own tables, `context` hook (`recalled`), tools `memorize`, `recall`, `relate`, `set_attr`, `query_memory`, `forget` | the Memory graph page |
+| `knowledge-graph` | a knowledge graph from library files (M15): entities and relations with the file, page and quote they came from, merge suggestions, a glossary, a taxonomy, a `graph` canvas type, exports (Turtle, JSON-LD, CSV, GraphML) | its own tables, extraction runs in the background, tools `graph_search` and `graph_neighbors` (`offer_tools` with the library) | the Knowledge graph page, the graph view in the canvas |
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks | Settings → Memory, a project's memory, `/remember` |
 | `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |
 | `research` | deep research | background jobs (`provide("research")`) | the Research switch, the run's card, Stop |

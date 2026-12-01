@@ -549,7 +549,7 @@ export function libraryBlock(hits: LibraryHit[], offset = 0): string {
 
 /** A passage as an answer source (title "report.pdf, p. 3", link to the in-app viewer). */
 export function hitSource(h: LibraryHit): WebSource {
-  return { title: hitLabel(h), url: libraryUrl(h.fileId, h.pageFrom), snippet: (h.heading ? `${h.heading}: ` : "") + h.text.replace(/\s+/g, " ").slice(0, 240) };
+  return { title: hitLabel(h), url: libraryUrl(h.fileId, h.pageFrom, h.text), snippet: (h.heading ? `${h.heading}: ` : "") + h.text.replace(/\s+/g, " ").slice(0, 240) };
 }
 
 /** "report.pdf, p. 3" / "notes.md" */

@@ -11,6 +11,38 @@ their own changes.
 
 ---
 
+## Unreleased — Knowledge graph from the library (M15)
+
+**New**
+- **Knowledge graph** (sidebar): pick library files and a model, and myllama extracts the entities
+  and relations they talk about, each linked to the file, page and sentence it came from. It runs in
+  the background, can be stopped and continues where it stopped.
+- From the graph: a **glossary** and a **taxonomy** as canvas documents with file-and-page links, an
+  interactive **graph** in the canvas (filter by type, find, click for sources, show relations), and
+  exports in Turtle, JSON-LD, CSV and GraphML.
+- Names that may be one thing ("KG" and "Knowledge graph") are suggested for merging; a **schema**
+  (types and predicates) can limit what is extracted.
+- With the Library switch on, models that call tools can answer from the graph (`graph_search`,
+  `graph_neighbors`), citing the same sources.
+- **Update** keeps the graph in step with the library: files that changed or didn't finish are read
+  again, files gone from the library are taken out, new ones are added if you want, and **read all
+  again** starts over after a new schema or model.
+- **Links open at the quote:** a source link from the graph or a library citation opens the file's
+  text at the passage and highlights it, in Markdown files as in PDFs.
+
+**Deviations from the plan**
+- Built as an extension with its own tables, not a core migration.
+- Library files only (not attachments, canvas documents or chats), and one graph for the library, not
+  one per project.
+- The model names the entities and grounding checks them against the text, instead of M13's
+  detector finding spans first; merges are suggested from names, not embeddings (those come with M31).
+
+**Learned**
+- Grounding does the work a span detector would: the model's names are kept only where the text has
+  them, which drops what it made up. Ten documents took 20 minutes with qwen3.8:27b.
+
+---
+
 ## Unreleased — Memory evaluation (M38)
 
 **New**

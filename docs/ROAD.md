@@ -60,7 +60,7 @@ ones before it. M13 and M18 are built. One piece runs through them: **finding en
 |---|---|---|---|---|
 | M13 ✓ | Names found by a local NER model and masked, not only listed names (built and tested live with GLiNER and with a local model) | DESIGN.md §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
 | M14 ✓ | Deep research asks clarifying questions before it plans | DESIGN.md §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
-| M15 | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §5.4, DESIGN.md §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
+| M15 ✓ | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §5.4, DESIGN.md §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
 | M17 | Research workspace: a tree of questions you and the model edit, run and answer | M14, M15, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
 | M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §5.5, DESIGN.md §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
@@ -156,6 +156,31 @@ to where it was found.
 - **In chats:** built-in tools `graph_search` (entities by name or type) and `graph_neighbors`
   (relations around one, with sources) let a model answer from the graph, the way `library_search`
   answers from text.
+
+*As built (2026-12-01).* An extension, `knowledge-graph`; DESIGN.md §5.4a has the details.
+
+- **Store:** its own tables (`kg_entities`, `kg_aliases`, `kg_relations`, `kg_mentions`, `kg_files`,
+  `kg_schemas`, `kg_merges`, `kg_fts`), created by the extension, not a core migration (M34's rule).
+  A mention is a character range in the file's extracted text, with its page.
+- **Extraction:** one model call per ~6,000-character piece, JSON out. What the model names is kept
+  only where the text names it (grounding), so made-up entities are dropped; a relation without its
+  quote in the text counts half. Background runs with progress, Stop, a time budget, and resume per
+  piece. The extension context gained read access to the library for this.
+- **Entity resolution:** one entity per normalized name, aliases from the text; abbreviations and
+  near-identical names wait as merge suggestions.
+- **Outputs:** glossary and taxonomy as Markdown canvas documents with links to file and page; a
+  `graph` document type drawn with Cytoscape.js (filter by type, find, click for sources, add an
+  entity's relations); exports in Turtle and JSON-LD (SKOS), CSV and GraphML.
+- **Chats:** `graph_search` and `graph_neighbors`, offered with the Library switch once the graph has
+  entities; their sources show as Library sources.
+- **Tested** on a test instance with ten of myllama's own docs (three as PDFs) and qwen3.8:27b: 21
+  pieces in 20 minutes, 274 entities, 230 relations, 980 mentions (424 with a page), no errors, one
+  merge suggestion (KG / Knowledge graph, correct). The glossary has 273 terms with file-and-page
+  links, the taxonomy comes from 26 `part_of` and 3 `is_a` relations, and a chat with the library on
+  answered "which libraries does the Python worker use" from the graph, citing ARCH.md.pdf pages.
+- **Not built:** extraction from attachments, canvas documents and chats; spans from M13's detector
+  first (grounding checks the model's names instead); embedding similarity for merges (comes with
+  M31); a graph per project (one library graph, GAPS.md G9).
 
 ### M16 Ontologies, Obsidian and a model-kept wiki
 
@@ -872,7 +897,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction with M39 memory extraction, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓ with M39 memory extraction, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 

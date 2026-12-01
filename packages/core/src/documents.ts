@@ -2,9 +2,12 @@
 
 // ---------- canvas documents (DESIGN.md §7.2) ----------
 
-/** notebook: Markdown with ```python cells that run in the canvas (the notebook extension, M19) */
-export type DocType = "markdown" | "code" | "html" | "csv" | "svg" | "mermaid" | "notebook";
-export const DOC_TYPES: readonly DocType[] = ["markdown", "code", "html", "csv", "svg", "mermaid", "notebook"];
+/**
+ * notebook: Markdown with ```python cells that run in the canvas (the notebook extension, M19).
+ * graph: a JSON snapshot of part of the knowledge graph, shown as an interactive graph (M15).
+ */
+export type DocType = "markdown" | "code" | "html" | "csv" | "svg" | "mermaid" | "notebook" | "graph";
+export const DOC_TYPES: readonly DocType[] = ["markdown", "code", "html", "csv", "svg", "mermaid", "notebook", "graph"];
 
 export interface CanvasDocument {
   id: string;
