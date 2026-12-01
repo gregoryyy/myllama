@@ -93,7 +93,7 @@ export function graphTools(ctx: Pick<ExtensionContext, "library">, get: () => Gr
             query: { type: "string", description: "a name or a few words" },
             type: {
               type: "string",
-              description: "only entities of this type (optional)",
+              description: "only entities of this type or a narrower one under it (optional)",
             },
           },
           required: ["query"],
@@ -198,6 +198,7 @@ const Schema = z.object({
         name: z.string().min(1).max(60),
         label: z.string().max(200).nullable().optional(),
         description: z.string().max(500).nullable().optional(),
+        parent: z.string().max(60).nullable().optional(),
       }),
     )
     .max(2000),
@@ -595,6 +596,7 @@ export default defineExtension({
             name: t.name,
             label: t.label ?? null,
             description: t.description ?? null,
+            parent: t.parent ?? null,
           })),
         );
         // edited by hand: no longer a version of an imported ontology

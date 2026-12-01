@@ -74,10 +74,20 @@ export interface Extracted {
 export function extractionPrompt(piece: string, schema: SchemaTerm[], title: string | null, known: Array<{ label: string; type: string; aliases: string[] }> = []): string {
   const classes = schema.filter((t) => t.kind === "class");
   const predicates = schema.filter((t) => t.kind === "predicate");
-  const list = (ts: SchemaTerm[]) => ts.map((t) => `${t.name}${t.description ? ` (${t.description})` : ""}`).join(", ");
-  const types = classes.length ? `Use only these types: ${list(classes)}.` : `Types, for example: ${STARTER_TYPES.join(", ")}. Use another single word if none fits.`;
+  const list = (ts: SchemaTerm[]) =>
+    ts
+      .map((t) => {
+        const notes = [t.parent ? `a kind of ${t.parent}` : "", t.description ?? ""].filter(Boolean);
+        return `${t.name}${notes.length ? ` (${notes.join("; ")})` : ""}`;
+      })
+      .join(", ");
+  // with a hierarchy (M16): the narrowest type or predicate that fits
+  const specific = (ts: SchemaTerm[]) => (ts.some((t) => t.parent) ? " Pick the most specific one that fits." : "");
+  const types = classes.length
+    ? `Use only these types: ${list(classes)}.${specific(classes)}`
+    : `Types, for example: ${STARTER_TYPES.join(", ")}. Use another single word if none fits.`;
   const preds = predicates.length
-    ? `Use only these predicates: ${list(predicates)}.`
+    ? `Use only these predicates: ${list(predicates)}.${specific(predicates)}`
     : `Predicates in snake_case, for example: ${STARTER_PREDICATES.join(", ")}. Use is_a for "X is a kind of Y" and part_of for "X is part of Y".`;
   const vocab = known.length
     ? `\nTerms from the user's vocabulary that this text names. When the text means one of them, use its name and type exactly as given here:\n${known

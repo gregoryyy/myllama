@@ -496,14 +496,22 @@ A **schema** (types and predicates, one per line) limits extraction to your own 
 field that has one: only those types of entity and those relations are kept. Without one, a starter
 set is suggested to the model and anything it finds is kept.
 
+A type can sit under a broader one: write `researcher < person`. The model is asked for the most
+specific type that fits; an entity found once as a person and once as a researcher becomes a
+researcher; and picking *person* in the type filter (or in the `graph_search` tool) shows researchers
+too. The taxonomy document lists the types as a tree, and the RDF exports include them. Predicates
+work the same way.
+
 ### Your own ontology or vocabulary
 
 Under **Ontology**, import a file that describes your field: an OWL ontology, a SKOS vocabulary or
 other RDF (Turtle, N-Triples, TriG, N-Quads, RDF/XML or JSON-LD), or a CSV term list with a `name`
-column (and optionally `kind`, `type`, `description`, `aliases` separated by `|`, and `broader`).
+column (and optionally `kind`, `type`, `description`, `aliases` separated by `|`, and `broader`,
+a term's broader term or a class's broader class).
 Then press **Use in this graph**:
 
-- Its **classes and properties** become the graph's schema, so extraction keeps to them.
+- Its **classes and properties** become the graph's schema, so extraction keeps to them, with their
+  hierarchy (subclass of, subproperty of).
 - Its **terms** (SKOS concepts, instances of its classes, the rows of a CSV) become entities the graph
   keeps even before any file mentions them, with their labels, other names and definitions; SKOS
   broader terms build the taxonomy.
@@ -588,7 +596,9 @@ With **Library** on, the graph takes part in every chat, whatever the model:
 
 - It reads library files only, not attachments, canvas documents or chats. A project can't yet pick
   its own graph; chats use the one marked **Used in chats**.
-- An ontology's class hierarchy (subclass of) isn't used, and neither are its datatype properties.
+- An ontology's datatype properties aren't used, and there is no reasoning beyond the hierarchy (no
+  domain and range checks, equivalent classes or restrictions). A class with several broader classes
+  keeps one.
 - The model-kept wiki (a page per entity that the model keeps up to date) isn't built yet.
 - Merges are suggested from names; two names that mean the same but look different aren't found.
 - The taxonomy is only as good as the text: documents that rarely say "X is a kind of Y" give a flat

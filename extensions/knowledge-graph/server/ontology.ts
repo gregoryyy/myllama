@@ -69,7 +69,10 @@ function words(s: string): string {
     .trim();
 }
 
-/** The ontology in a list of triples: OWL and RDFS classes and properties, SKOS concepts and instances of the classes. */
+/**
+ * The ontology in a list of triples: OWL and RDFS classes and properties (with their broader ones,
+ * rdfs:subClassOf and subPropertyOf), SKOS concepts and instances of the classes.
+ */
 export function fromTriples(triples: RdfTriple[], lang = "en"): Ontology {
   const by = new Map<string, RdfTriple[]>();
   for (const t of triples) if (t.s.type !== "literal") by.set(t.s.value, [...(by.get(t.s.value) ?? []), t]);
@@ -86,8 +89,20 @@ export function fromTriples(triples: RdfTriple[], lang = "en"): Ontology {
 
   const classIris = new Set([...by.keys()].filter((s) => types(s).some((t) => CLASS.includes(t)) && s !== `${OWL}Thing`));
   const propIris = new Set([...by.keys()].filter((s) => types(s).some((t) => PROPERTY.includes(t))));
-  const classes: SchemaTerm[] = [...classIris].map((c) => ({ kind: "class", name: normType(label(c)), label: label(c), description: describe(c) }));
-  const predicates: SchemaTerm[] = [...propIris].map((p) => ({ kind: "predicate", name: normPredicate(label(p)), label: label(p), description: describe(p) }));
+  // the broader class or property, when it is in the file too (the first by name, when there are several)
+  const parentOf = (s: string, p: string, among: Set<string>) =>
+    (by.get(s) ?? [])
+      .filter((t) => t.p === p && t.o.type === "iri" && among.has(t.o.value) && t.o.value !== s)
+      .map((t) => t.o.value)
+      .sort()[0];
+  const classes: SchemaTerm[] = [...classIris].map((c) => {
+    const p = parentOf(c, `${RDFS}subClassOf`, classIris);
+    return { kind: "class", name: normType(label(c)), label: label(c), description: describe(c), parent: p ? normType(label(p)) : null };
+  });
+  const predicates: SchemaTerm[] = [...propIris].map((x) => {
+    const p = parentOf(x, `${RDFS}subPropertyOf`, propIris);
+    return { kind: "predicate", name: normPredicate(label(x)), label: label(x), description: describe(x), parent: p ? normPredicate(label(p)) : null };
+  });
   const predName = new Map([...propIris].map((p) => [p, normPredicate(label(p))]));
 
   // terms: SKOS concepts and instances of the imported classes
@@ -146,7 +161,7 @@ function cells(line: string): string[] {
 /**
  * A CSV term list. Columns by header: `name` (required), `kind` (class, predicate or term; default
  * term), `type` (a term's class), `description`, `aliases` (separated by |), `broader` (a term's
- * broader term, by name).
+ * broader term, or a class's or predicate's broader one, by name).
  */
 export function fromCsv(text: string): Ontology {
   const lines = text.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
@@ -163,8 +178,9 @@ export function fromCsv(text: string): Ontology {
     if (!name) continue;
     const kind = col(row, "kind").toLowerCase() || "term";
     const description = col(row, "description") || null;
-    if (kind === "class") o.classes.push({ kind: "class", name: normType(name), label: name, description });
-    else if (kind === "predicate") o.predicates.push({ kind: "predicate", name: normPredicate(name), label: name, description });
+    const broader = col(row, "broader");
+    if (kind === "class") o.classes.push({ kind: "class", name: normType(name), label: name, description, parent: broader ? normType(broader) : null });
+    else if (kind === "predicate") o.predicates.push({ kind: "predicate", name: normPredicate(name), label: name, description, parent: broader ? normPredicate(broader) : null });
     else {
       o.terms.push({
         id: name,
@@ -176,8 +192,7 @@ export function fromCsv(text: string): Ontology {
         type: normType(col(row, "type") || "concept"),
         description,
       });
-      const b = col(row, "broader");
-      if (b) o.links.push({ s: name, p: "broader", o: b });
+      if (broader) o.links.push({ s: name, p: "broader", o: broader });
     }
   }
   const ids = new Set(o.terms.map((t) => t.id));

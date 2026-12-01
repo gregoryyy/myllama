@@ -503,8 +503,8 @@ function EntityDetail({ id }: { id: string }) {
   );
 }
 
-/** Lines "name: description" ⇄ schema terms. */
-const toLines = (ts: SchemaTerm[]) => ts.map((t) => `${t.name}${t.description ? `: ${t.description}` : ""}`).join("\n");
+/** Lines "name < broader: description" ⇄ schema terms. */
+const toLines = (ts: SchemaTerm[]) => ts.map((t) => `${t.name}${t.parent ? ` < ${t.parent}` : ""}${t.description ? `: ${t.description}` : ""}`).join("\n");
 const fromLines = (kind: SchemaTerm["kind"], text: string): SchemaTerm[] =>
   text
     .split("\n")
@@ -512,11 +512,13 @@ const fromLines = (kind: SchemaTerm["kind"], text: string): SchemaTerm[] =>
     .filter(Boolean)
     .map((l) => {
       const i = l.indexOf(":");
+      const [name, parent] = (i > 0 ? l.slice(0, i) : l).split("<").map((x) => x.trim());
       return {
         kind,
-        name: (i > 0 ? l.slice(0, i) : l).trim(),
+        name: name!,
         label: null,
         description: i > 0 ? l.slice(i + 1).trim() || null : null,
+        parent: parent || null,
       };
     });
 
@@ -546,13 +548,13 @@ function Schema({ terms }: { terms: SchemaTerm[] }) {
     <details className={`${box} p-4`}>
       <summary className="cursor-pointer font-medium">Schema {terms.length ? `(${terms.length} terms)` : "(none: the model picks types and predicates)"}</summary>
       <p className="mt-2 text-sm text-neutral-500">
-        Limit extraction to these entity types and predicates, one per line as “name: what it means”. Empty: a starter set the model may extend. “is_a” and “part_of” build the
-        taxonomy.
+        Limit extraction to these entity types and predicates, one per line as “name: what it means”, or “name &lt; broader: what it means” for a narrower one (filtering by
+        the broader type shows it too). Empty: a starter set the model may extend. “is_a” and “part_of” build the taxonomy.
       </p>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <label className="text-sm">
           Types
-          <textarea value={classes} onChange={(e) => setClasses(e.target.value)} className={area} placeholder={"person\norganization\nmethod: a way of doing something"} />
+          <textarea value={classes} onChange={(e) => setClasses(e.target.value)} className={area} placeholder={"person\nresearcher < person\norganization\nmethod: a way of doing something"} />
         </label>
         <label className="text-sm">
           Predicates

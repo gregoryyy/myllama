@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { extractionPrompt } from "./server/extract.ts";
 import { Graphs, LIBRARY } from "./server/graphs.ts";
 import { applyOntology, formatOf, fromCsv, fromTriples } from "./server/ontology.ts";
-import { taxonomy } from "./server/outputs.ts";
+import { taxonomy, toTurtle } from "./server/outputs.ts";
 import { GraphStore } from "./server/store.ts";
 import { frontMatter, MANAGED, proposeNotes, readNotes, vaultFolder, writeNotes } from "./server/vault.ts";
 
@@ -45,7 +45,7 @@ describe("ontologies (M16)", () => {
   it("read classes, predicates, SKOS concepts and instances from triples", () => {
     const o = fromTriples(TRIPLES);
     expect(o.classes.map((c) => c.name)).toEqual(["method"]);
-    expect(o.predicates).toEqual([{ kind: "predicate", name: "uses_method", label: "uses Method", description: "One thing uses another." }]);
+    expect(o.predicates).toEqual([{ kind: "predicate", name: "uses_method", label: "uses Method", description: "One thing uses another.", parent: null }]);
     const rrf = o.terms.find((x) => x.id === `${EX}rrf`)!;
     // the user's language first; the other labels become aliases
     expect(rrf).toMatchObject({ label: "Reciprocal Rank Fusion", type: "concept", description: "Merges ranked lists by summing reciprocal ranks." });
@@ -86,6 +86,60 @@ describe("ontologies (M16)", () => {
     // the extraction prompt names the vocabulary's terms a piece mentions
     const p = extractionPrompt("Okapi BM25 ranks documents.", [], null, [{ label: "BM25", type: "method", aliases: ["Okapi BM25"] }]);
     expect(p).toContain("- BM25 (method), also Okapi BM25");
+  });
+
+  it("keep class and property hierarchies: types give way to narrower ones, filters include them", () => {
+    const o = fromTriples([
+      ...TRIPLES,
+      t(`${EX}Ranking`, `${RDF}type`, iri(`${OWL}Class`)),
+      t(`${EX}Ranking`, `${RDFS}subClassOf`, iri(`${EX}Method`)),
+      t(`${EX}Method`, `${RDFS}subClassOf`, iri(`${OWL}Thing`)),
+      t(`${EX}ranks`, `${RDF}type`, iri(`${OWL}ObjectProperty`)),
+      t(`${EX}ranks`, `${RDFS}subPropertyOf`, iri(`${EX}usesMethod`)),
+      t(`${EX}okapi`, `${RDF}type`, iri(`${EX}Ranking`)),
+      t(`${EX}okapi`, `${RDFS}label`, lit("Okapi")),
+    ]);
+    expect(o.classes.find((c) => c.name === "ranking")).toMatchObject({ parent: "method" });
+    expect(o.classes.find((c) => c.name === "method")).toMatchObject({ parent: null }); // owl:Thing isn't a class of the file
+    expect(o.predicates.find((c) => c.name === "ranks")).toMatchObject({ parent: "uses_method" });
+    expect(fromCsv("name,kind,broader\nmethod,class,\nranking,class,method\n").classes[1]).toMatchObject({ name: "ranking", parent: "method" });
+
+    const s = new GraphStore(new DatabaseSync(":memory:"));
+    applyOntology(s, o);
+    expect(s.ancestors("ranking")).toEqual(["method"]);
+    expect(s.subtypes("method").sort()).toEqual(["method", "ranking"]);
+    // a type gives way to a narrower one, never to a broader or unrelated one
+    s.resolve("BM25", { type: "ranking" });
+    expect(s.findByName("BM25")!.type).toBe("ranking");
+    s.resolve("BM25", { type: "method" });
+    s.resolve("BM25", { type: "person" });
+    expect(s.findByName("BM25")!.type).toBe("ranking");
+    // filtering by the broader type shows the narrower ones
+    expect(s.entities({ type: "method" }).map((e) => e.label).sort()).toEqual(["BM25", "Okapi", "hybrid search"]);
+    expect(s.search("okapi", { type: "method" }).map((e) => e.label)).toEqual(["Okapi"]);
+    expect(s.entities({ type: "ranking" }).map((e) => e.label).sort()).toEqual(["BM25", "Okapi"]);
+    // merging keeps the narrower type
+    const hy = s.findByName("hybrid search")!;
+    expect(s.merge(hy.id, s.findByName("Okapi")!.id).type).toBe("ranking");
+
+    // the prompt, the taxonomy and the export show the hierarchy
+    const p = extractionPrompt("x", s.schema(), null);
+    expect(p).toContain("ranking (a kind of method)");
+    expect(p).toContain("ranks (a kind of uses_method)");
+    expect(p).toContain("Pick the most specific one that fits.");
+    expect(taxonomy(s, () => "x")).toMatch(/## Types[\s\S]*- \*\*Method\*\*[\s\S]*\n {2}- \*\*Ranking\*\*/);
+    const ttl = toTurtle(s);
+    expect(ttl).toContain("rdfs:subClassOf kgt:method");
+    expect(ttl).toContain("rdfs:subPropertyOf kgp:uses_method");
+
+    // a hand-made schema: a broader term must exist, and cycles don't loop
+    s.setSchema([
+      { kind: "class", name: "a", label: null, description: null, parent: "b" },
+      { kind: "class", name: "b", label: null, description: null, parent: "a" },
+      { kind: "class", name: "c", label: null, description: null, parent: "nowhere" },
+    ]);
+    expect(s.ancestors("a")).toEqual(["b"]);
+    expect(s.schema().find((x) => x.name === "c")!.parent).toBeNull();
   });
 });
 

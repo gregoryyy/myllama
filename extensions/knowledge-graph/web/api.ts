@@ -166,6 +166,8 @@ export interface SchemaTerm {
   name: string;
   label: string | null;
   description: string | null;
+  /** the broader class or predicate, by name (M16) */
+  parent?: string | null;
 }
 
 /** What an update would do, by library file id (server/job.ts). */

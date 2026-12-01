@@ -654,13 +654,19 @@ relations from library files and ties each to where it was found.
 - **Ontologies** (M16, `server/ontology.ts`): RDF is parsed by the `rdf` contract, which the `rdf`
   extension provides (n3, rdfxml-streaming-parser, jsonld with a document loader that refuses remote
   contexts), so neither the core nor this extension depends on the parsers; CSV term lists are read
-  here. OWL and RDFS classes become schema classes, object properties schema predicates, SKOS
+  here. OWL and RDFS classes become schema classes, object properties schema predicates (each with
+  its broader one from `rdfs:subClassOf`/`subPropertyOf` as `kg_schemas.parent`, the first by name
+  when there are several; a CSV's `broader` column for classes), SKOS
   concepts and instances of the classes entities marked `imported` (kept by `prune` without
   mentions), `skos:broader`/`narrower`/`related` and the ontology's own properties their relations
   (`broader` counts as a taxonomy link). Labels prefer the user's language. Each import of a name is a
   new version; applying one replaces what the previous one imported (in one savepoint). During
   extraction, the imported terms a piece names (`namedIn`) are listed in the prompt with their names
-  and types, and grounding joins the model's names to them through their aliases.
+  and types, and grounding joins the model's names to them through their aliases. The hierarchy
+  steers: the prompt lists types as "x (a kind of y)" and asks for the most specific; `resolve` and
+  `merge` let a type give way to a narrower one under it; type filters (page, `graph_search`)
+  include the narrower types; the taxonomy document has a type tree and the RDF exports the schema
+  with `rdfs:subClassOf`/`subPropertyOf`. Cycles stop the walk; a parent not in the schema is dropped.
 - **Obsidian vaults** (M16, `server/vault.ts`): a library root with an `.obsidian` folder. Reading a
   vault resolves each note to an entity (type, aliases and description from its front matter; a
   generic type "note" gives way to the note's own), and its `[[links]]` (`links_to`), tags (`tagged`
@@ -674,7 +680,8 @@ relations from library files and ties each to where it was found.
 *Not built:* extraction from attachments, canvas documents or chats (library files only); M13's
 detector finding spans first (the model names them, and grounding checks them); embedding
 similarity in entity resolution (with M31's vectors); a project's own graph (one graph is used in
-chats); ontology class hierarchies and datatype properties; the model-kept wiki (ROAD.md M44).
+chats); ontology datatype properties and reasoning beyond the hierarchy (domain and range, equivalent
+classes, restrictions); the model-kept wiki (ROAD.md M44).
 
 ### 5.5 Tool runtime and MCP
 

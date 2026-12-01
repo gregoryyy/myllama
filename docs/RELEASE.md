@@ -18,6 +18,10 @@ their own changes.
   N-Triples, TriG, N-Quads, RDF/XML, JSON-LD) or a CSV term list. Its classes and properties become
   the graph's schema, its terms entities the graph keeps, and extraction uses their names and types
   where a passage names them. Each import of a name is a version; a graph uses one.
+- **Type hierarchies:** an ontology's subclasses and subproperties (or `researcher < person` in the
+  schema) ask the model for the most specific type, keep the narrower type when an entity has two,
+  include narrower types when filtering by a broader one, and show as a type tree in the taxonomy
+  and as `rdfs:subClassOf` in the exports.
 - **Several graphs** with their own files, ontology and model; one is used in chats. **Snapshots**
   freeze a graph read-only with its ontology version and model; documents and exports say which
   graph, snapshot and ontology they came from.
@@ -30,7 +34,7 @@ their own changes.
 **Deviations from the plan**
 - The model-kept wiki moved to its own milestone, M44.
 - A vault is recognised by its `.obsidian` folder, not by a root type in config.yaml.
-- Not used from ontologies: class hierarchies and datatype properties. A project can't pick its own
+- Not used from ontologies: datatype properties and OWL reasoning beyond the hierarchy. A project can't pick its own
   graph yet; one graph is used in chats.
 
 ---

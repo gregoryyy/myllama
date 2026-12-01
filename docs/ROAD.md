@@ -211,8 +211,10 @@ to where it was found.
 - **Ontologies:** OWL/RDFS classes and object properties become the schema; SKOS concepts and
   instances of the classes become entities kept without mentions; `skos:broader` builds the taxonomy.
   Each import of a name is a version; a graph uses one. Extraction lists the vocabulary terms a piece
-  names, with their names and types, and joins what the model finds to them. Not used: class
-  hierarchies (`rdfs:subClassOf`) and datatype properties.
+  names, with their names and types, and joins what the model finds to them. Class and property
+  hierarchies (`rdfs:subClassOf`/`subPropertyOf`, or `a < b` in the schema) steer the prompt, the
+  type a merged entity keeps, type filters, the taxonomy and the exports. Not used: datatype
+  properties and other OWL reasoning.
 - **Named graphs and snapshots:** the library's graph stays in myllama's database; other graphs are
   their own database files; a snapshot is a read-only copy with its ontology version and model. One
   graph is marked for chats. Documents and exports say where they came from.
