@@ -27,6 +27,7 @@ export function GraphPage() {
   useLive(KEYS);
   const overview = useQuery({ queryKey: ["kg"], queryFn: api.overview });
   const o = overview.data;
+  const [inGraph, setInGraph] = useState(false);
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-6">
@@ -38,12 +39,23 @@ export function GraphPage() {
           </p>
           {o && (
             <p className="mt-2 text-sm">
-              {o.entities} entities · {o.relations} relations · {o.mentions} mentions · {o.files} files
+              {o.entities} entities · {o.relations} relations · {o.mentions} mentions ·{" "}
+              <button
+                type="button"
+                className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-600 dark:decoration-neutral-600"
+                title="Show the files in the graph"
+                onClick={() => {
+                  setInGraph(true);
+                  document.getElementById("kg-files")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                }}
+              >
+                {o.files} {o.files === 1 ? "file" : "files"}
+              </button>
             </p>
           )}
         </header>
         {overview.error && <p className="text-sm text-red-600">{(overview.error as Error).message}</p>}
-        <Extract />
+        <Extract inGraph={inGraph} setInGraph={setInGraph} />
         {!!o?.entities && <Outputs types={o.types} />}
         {!!o?.pendingMerges && <Merges />}
         {!!o?.entities && <Entities types={o.types} />}
@@ -95,7 +107,7 @@ function UpdateRow(p: {
   );
 }
 
-function Extract() {
+function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: boolean) => void }) {
   const qc = useQueryClient();
   const files = useQuery({ queryKey: ["kg-files"], queryFn: api.files });
   const models = useQuery({ queryKey: ["kg-models"], queryFn: api.models });
@@ -111,7 +123,10 @@ function Extract() {
   const [starting, setStarting] = useState(false);
   const r = run.data;
   const running = r?.status === "running";
-  const shown = (files.data?.files ?? []).filter((f) => !filter.trim() || `${f.rel} ${f.title ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()));
+  const graphFiles = (files.data?.files ?? []).filter((f) => f.pieces !== null).length;
+  const shown = (files.data?.files ?? [])
+    .filter((f) => !inGraph || f.pieces !== null)
+    .filter((f) => !filter.trim() || `${f.rel} ${f.title ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()));
   const start = async () => {
     setError(null);
     setStarting(true);
@@ -181,6 +196,15 @@ function Extract() {
                 className="flex-1 bg-transparent outline-none"
               />
             </label>
+            <button
+              type="button"
+              aria-pressed={inGraph}
+              title="Show only the files in the graph"
+              className={`${btn} ${inGraph ? "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-700 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900" : ""}`}
+              onClick={() => setInGraph(!inGraph)}
+            >
+              In the graph ({graphFiles})
+            </button>
             <button type="button" className={btn} onClick={() => setPicked(new Set(shown.map((f) => f.id)))}>
               Select shown
             </button>
@@ -188,7 +212,8 @@ function Extract() {
               None
             </button>
           </div>
-          <ul className="max-h-64 overflow-y-auto rounded-lg border border-neutral-200 text-sm dark:border-neutral-800">
+          <ul id="kg-files" className="max-h-64 overflow-y-auto rounded-lg border border-neutral-200 text-sm dark:border-neutral-800">
+            {!shown.length && <li className="px-3 py-2 text-neutral-500">{inGraph && !graphFiles ? "No file is in the graph yet." : "No file matches."}</li>}
             {shown.map((f) => (
               <li key={f.id} className="flex items-center gap-2 border-b border-neutral-100 px-3 py-1 last:border-0 dark:border-neutral-900">
                 <input type="checkbox" checked={picked.has(f.id)} onChange={() => toggle(f.id)} aria-label={f.rel} />

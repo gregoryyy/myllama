@@ -11,6 +11,14 @@ their own changes.
 
 ---
 
+## Unreleased
+
+**New**
+- Knowledge graph: **In the graph** next to the file filter, and the file count at the top of the
+  page, show only the files the graph was built from.
+
+---
+
 ## v0.7.0 — Agent memory, its evaluation, and a knowledge graph from the library (M37, M38, M15)
 
 **Timestamp** 20261201 08:30 on Day 5

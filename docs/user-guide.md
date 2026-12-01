@@ -458,7 +458,8 @@ a field, a glossary of its terms, or to let a chat follow connections across fil
 ### Building it
 
 1. **Pick files.** The page lists your library files; filter them and tick the ones to read, or
-   **Select shown**. Each says whether it's already in the graph.
+   **Select shown**. Each says whether it's already in the graph; **In the graph** (or the file count
+   at the top of the page) shows only those.
 2. **Pick a model.** A local model of about 7–15B is the default. An online model gets the text
    masked as your masking settings say, and counts toward your budgets.
 3. **Extract.** A model reads each file in parts of about 6,000 characters and names what it finds.
