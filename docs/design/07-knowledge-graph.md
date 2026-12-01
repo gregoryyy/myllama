@@ -50,7 +50,33 @@ relations from library files and ties each to where it was found.
   name first; description, relations and where found; ≤ 800 tokens, placed with the sources; its
   places are numbered sources after the ones searched first, cited like library passages), and
   `expand_query` gives library searches the other names of what they ask about (keyword phrases, and
-  next to the query for the meaning search). ROAD.md M42.
+  next to the query for the meaning search). ROAD.md M42. A project chat's part comes from its
+  project's graph (the research basis), others from the default one (M43).
+- **Entities in answers** (M43): `POST /marks {projectId, texts}` returns, per answer, the entities
+  it names (`marksIn`: `namedIn` over up to 20,000 characters, at most 12) with type, description,
+  names to look for, up to three places and five relations. The extension's `useChat` asks once per
+  chat after an answer is written, and its message slot returns them as marks. The Markdown renderer
+  (`packages/markdown/src/marks.tsx`) assigns each mark to the first block whose source names it; a
+  rehype step wraps the first whole-word match outside code, links and math in a `#mark-n` link
+  that renders as a dotted underline with the card on hover. A click makes a `graph` document around
+  the entity (`POST /documents` with `around` and the chat) and opens it beside the chat.
+- **Sources besides library files** (M43, `server/sources.ts`): `kg_sources` (in myllama's
+  database, shared by all graphs) gives a chat, an attachment or a canvas document a negative id.
+  Mentions keep it as their file id, so places, citations and outputs work unchanged:
+  `sourceUrl` links library files as before and other sources to the chat (`/c/<id>?node=…`) or
+  the document (`/d/<id>`); the file namer uses their titles. `pendingUpdates` skips them.
+- **Fed from chats** (M43, `server/feed.ts`), into the chat's graph (its project's, never a
+  snapshot; else the default one):
+  - `fromChat`, a `knowledgeGraph` contract method: agent-memory calls it when a suggestion is
+    accepted (M39). An item's `about` names become entities; a relation suggestion becomes a
+    relation; a value's entity an entity. Each gets one mention citing the chat, its quote the
+    fact (a hash of it is the position, so the same fact twice is one mention). No second
+    extractor reads the chat.
+  - `after_answer`: the documents attached to the message and the canvas documents (markdown, html,
+    csv) whose newest version the answer wrote go to the graph's own extraction (`RunRequest.texts`)
+    as sources of their own. Only for a graph that has entities already, texts of 200 characters or
+    more, and a text not read before as it is (its hash is kept on the source). They queue until no
+    extraction runs.
 - **Links to the text:** every source link carries the start of its quote (`libraryUrl(file, page,
   quote)` → `/library/f/12?page=3&q=…`, ≤ 100 characters without Markdown signs). The library's file
   viewer finds it in the rendered text, comparing without spaces, Markdown signs or case and preferring

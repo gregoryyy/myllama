@@ -214,7 +214,7 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
   sidebar, a section in a project's settings, a view for a document type in the canvas
   (`documentViews`, M19), and `useChat`, a hook called in every chat that returns
   what it adds there: composer items, something above the composer, header actions, an overlay over the
-  messages, buttons and a block per message, slash commands, fields for the message being sent and its
+  messages, buttons, a block and marks (names underlined in an answer, M43) per message, slash commands, fields for the message being sent and its
   own Stop. Pieces of the app an extension uses but that stay in the app (the file editor) are provided
   through `@myllama/ui/host`.
 - **Versions:** the manifest names the API version it was written for (`API_VERSION` in
