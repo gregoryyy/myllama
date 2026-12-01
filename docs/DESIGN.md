@@ -530,6 +530,24 @@ A background job, not one long completion.
 4. **Synthesize**: the lead model writes a report with inline citations from the notes, not the raw
    pages.
 
+**The graph as the basis** (M17). With the Library on, a run starts from a part of a knowledge graph,
+chosen once when the job starts and stored in its input (`graphBasis`), so a resumed run keeps it. The
+research extension asks the knowledge-graph extension through the `knowledgeGraph` contract
+(`basis(question, {projectId, choice})`); without that extension a run is as before. The choice is
+the run's (`researchGraph` in the send body: `"none"` or a selection, picked next to the Research
+switch), else the project's default (`research:` in `projects/<id>/knowledge-graph.yaml`: graph,
+snapshot, types, predicates, files as globs, hops 0–2, limit), else the graph chats use.
+`selectBasis` starts from the entities the question names (`namedIn`) that fit the types (with the
+narrower ones from the schema's hierarchy) and are mentioned in the selected files; when it names none
+and the selection narrows the graph, the most mentioned entities that fit. It then adds neighbours
+by the selected predicates, `hops` steps out, up to `limit`, and writes one line per entity (type,
+other names, description, relations to other chosen entities, places) within 2,500 tokens, citing
+places as `[[gN]]`. The planner gets the entity lines without the numbers and is asked to anchor
+sub-questions on them and look for what the graph doesn't say; each worker gets the lines whose
+entity (or another name of it) its sub-question names, as background to check, not to cite; the
+report's notes start with a "From the knowledge graph" section whose places are the first sources.
+The state records `graph: {from, entities, relations}` for the card.
+
 Jobs: the research extension (`extensions/research/server/researchJobs.ts`) runs each run as a job keyed by its answer node, apart from
 the request that started it. The SSE stream (and `POST /api/ext/research/:id/watch`) only follows it, and
 `/stop` stops it. `research_jobs` (migration v12) stores the input and the runner's last checkpoint
@@ -552,8 +570,8 @@ filtered.
 
 Each run's notes and sources are also saved as `~/.myllama/data/research/<answer-id>.md`.
 
-*Not built:* the library as a research source, a separate (cheaper or local) worker model, the automatic review
-pass.
+*Not built:* the research workspace's question tree (ROAD.md M17, second part), a separate (cheaper or
+local) worker model, the automatic review pass.
 
 ### 5.4 RAG over a shared library folder
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatEvent, ChatMessage, WebSource } from "@myllama/core";
 import { checkUrl, htmlToText, isPrivateAddress, fetchPageText } from "./pages.ts";
-import { answersNote, DEFAULT_BUDGET, parseClarify, parsePlan, renumber, researchBudgetFrom, runResearch, type ResearchDeps, type ResearchOut } from "./research.ts";
+import { answersNote, DEFAULT_BUDGET, graphLinesFor, parseClarify, parsePlan, renumber, researchBudgetFrom, runResearch, type ResearchDeps, type ResearchOut } from "./research.ts";
 
 async function* reply(text: string, extra: ChatEvent[] = []): AsyncGenerator<ChatEvent> {
   for (const e of extra) yield e;
@@ -458,5 +458,63 @@ describe("steering a research run", () => {
     await run(deps);
     expect(prompts.filter((p) => p.includes("Focus on costs in euros."))).toHaveLength(2); // the step's notes and the report
     expect(prompts.find((p) => p.includes("Reply with JSON only"))).not.toContain("Focus on costs");
+  });
+});
+
+describe("a knowledge graph as the basis (M17)", () => {
+  const graph = {
+    text: [
+      "# From the knowledge graph",
+      "",
+      "What the knowledge graph “Deals” says…",
+      "",
+      "- **Acme Corp** (party), also Acme: A supplier. Relations: party to Supply Agreement [[g2]]. Found in deal.md [[g1]].",
+      "- **Supply Agreement** (contract): Signed in 2025. Found in contract.pdf, p. 3 [[g2]].",
+    ].join("\n"),
+    sources: [
+      { title: "deal.md", url: "/library/f/1?q=acme", snippet: "Acme" },
+      { title: "contract.pdf, p. 3", url: "/library/f/2?p=3", snippet: "agreement" },
+    ],
+    entities: ["Acme Corp", "Supply Agreement"],
+    relations: 1,
+    from: "knowledge graph “Deals”",
+  };
+
+  it("picks the lines a sub-question names, by name or other name, whole words only", () => {
+    expect(graphLinesFor(graph.text, "What does acme owe?")).toEqual(["- **Acme Corp** (party), also Acme: A supplier. Relations: party to Supply Agreement. Found in deal.md."]);
+    expect(graphLinesFor(graph.text, "Acmexyz news")).toEqual([]);
+  });
+
+  it("plans from the graph, gives workers what their part names, and cites its places first in the report", async () => {
+    const seen: ChatMessage[][] = [];
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        seen.push(req.messages);
+        if (isPlan(req.messages)) return reply('{"subquestions":[{"question":"What does Acme Corp owe under it?","query":"acme obligations"}]}');
+        if (isReport(req.messages)) return reply("Acme owes deliveries [1][3].");
+        return reply("- Deliveries are due monthly [1].");
+      },
+      search: async () => ({ provider: "test", results: [{ title: "news", url: "https://news", snippet: "acme" }] }),
+      fetchPage: async (url) => ({ url, title: "news", text: "Acme delivers monthly." }),
+    };
+    const outs: ResearchOut[] = [];
+    for await (const o of runResearch({ question: "What are Acme's obligations?", context: [], system: null, mode: "myllama", budget: DEFAULT_BUDGET, graph }, deps, new AbortController().signal))
+      outs.push(o);
+    const plan = seen.find(isPlan)!.at(-1)!.content;
+    expect(plan).toContain("already says about it:\n- **Acme Corp** (party)");
+    expect(plan).not.toContain("[[g");
+    const worker = seen.find((m) => !isPlan(m) && !isReport(m))!;
+    expect(worker[0]!.content).toContain("background to check");
+    expect(worker[0]!.content).toContain("**Acme Corp**");
+    expect(worker[0]!.content).not.toContain("Supply Agreement** (contract)");
+    const report = seen.find(isReport)!.at(-1)!.content;
+    // the graph's places are [1] and [2]; the web page found by the step comes after them
+    expect(report).toContain("## From the knowledge graph (knowledge graph “Deals”)\n- **Acme Corp** (party), also Acme: A supplier. Relations: party to Supply Agreement [2]. Found in deal.md [1].");
+    expect(report).toContain("[1] deal.md — /library/f/1?q=acme\n[2] contract.pdf, p. 3 — /library/f/2?p=3\n[3] news — https://news");
+    expect(report).toContain("Deliveries are due monthly [3]");
+    const last = outs.filter((o): o is Extract<ResearchOut, { type: "state" }> => o.type === "state").at(-1)!.state;
+    expect(last.graph).toEqual({ from: "knowledge graph “Deals”", entities: 2, relations: 1 });
+    const done = outs.at(-1) as Extract<ResearchOut, { type: "done" }>;
+    expect(done.notes).toContain("from the knowledge graph “Deals” (2 entities)");
   });
 });

@@ -450,7 +450,33 @@ export interface ResearchState {
   /** clarifying questions asked before planning (M14), each with the answer the model would assume; then what was answered
    *  ([] when the questions were skipped) */
   clarify?: { questions: Clarification[]; answers?: ClarifyAnswer[] };
+  /** the part of a knowledge graph the run started from (M17) */
+  graph?: { from: string; entities: number; relations: number };
 }
+
+/**
+ * A part of a knowledge graph that deep research starts from (ROAD.md M17): a project's default, kept
+ * in its knowledge-graph.yaml, or a run's own choice.
+ */
+export interface GraphSelection {
+  /** a graph's id; absent: the graph chats use */
+  graph?: string | null;
+  /** a snapshot of it; absent: its current state */
+  snapshot?: string | null;
+  /** entity types (narrower ones included); empty: all */
+  types?: string[];
+  /** predicates of the relations kept; empty: all */
+  predicates?: string[];
+  /** library paths (globs like "deals/acme/**") the entities must be found in; empty: all */
+  files?: string[];
+  /** steps around the entities the question names (0–2; default 1) */
+  hops?: number;
+  /** at most this many entities (default 30) */
+  limit?: number;
+}
+
+/** A run's graph basis: the project's default, none, or a selection of its own. */
+export type GraphChoice = "default" | "none" | GraphSelection;
 
 /** A clarifying question for deep research, with the answer the model would assume if you don't say. */
 export interface Clarification {
@@ -688,6 +714,8 @@ export interface SendMessageBody {
   webSearch?: WebSearchMode;
   /** run deep research instead of a single answer; searches with the webSearch engine choice */
   research?: boolean;
+  /** deep research: the part of a knowledge graph it starts from (M17; default: the project's) */
+  researchGraph?: GraphChoice;
   /** built-in tools the model may call (models with tool support) */
   tools?: string[];
   /** project for a new conversation */

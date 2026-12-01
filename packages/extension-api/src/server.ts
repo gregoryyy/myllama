@@ -2,7 +2,7 @@
 // `defineExtension({...})`; the backend gives it an ExtensionContext: narrow views of what the server
 // shares, never the server's own objects. Its routes are mounted at /api/ext/<id>.
 import type { DatabaseSync } from "node:sqlite";
-import type { AttachmentRef, ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, ModelInfo, Provider, ServerChatEvent, WebSource } from "@myllama/core";
+import type { AttachmentRef, ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, GraphChoice, ModelInfo, Provider, ServerChatEvent, WebSource } from "@myllama/core";
 import type { Documents } from "@myllama/documents/documents";
 import type { ServerEvent } from "@myllama/kernel/events";
 import type { HookMap, HookName } from "@myllama/kernel/hooks";
@@ -182,6 +182,10 @@ export interface ResearchJobInput {
   pseudonymize?: boolean;
   /** what the user added while it ran (steering), kept so a resumed run still knows */
   added?: string[];
+  /** the part of a knowledge graph it starts from (M17): the run's choice (default: the project's) */
+  graph?: GraphChoice;
+  /** …and what that gave when the run started, kept so a resumed run uses the same */
+  graphBasis?: GraphBasis | null;
 }
 
 /** Deep research (the research extension): the chat starts a job for an answer and shows its progress. */
@@ -211,7 +215,25 @@ export interface RdfParser {
   parse(text: string, format: RdfFormat, baseIri?: string): Promise<RdfTriple[]>;
 }
 
+/** What deep research starts from (M17): a part of a knowledge graph, as text for the planner and the report. */
+export interface GraphBasis {
+  /** one line per entity with its relations; places cited as [[g1]], [[g2]]… into `sources` */
+  text: string;
+  sources: WebSource[];
+  entities: string[];
+  relations: number;
+  /** where it came from, for the report: the graph, its snapshot and ontology */
+  from: string;
+}
+
+/** The knowledge graph (the knowledge-graph extension), for other extensions. */
+export interface KnowledgeGraphAccess {
+  /** the part of a graph a research question starts from; null when the choice is "none" or nothing fits */
+  basis(question: string, o: { projectId: string | null; choice?: GraphChoice }): GraphBasis | null;
+}
+
 export interface Provided {
   research: ResearchRunner;
   rdf: RdfParser;
+  knowledgeGraph: KnowledgeGraphAccess;
 }

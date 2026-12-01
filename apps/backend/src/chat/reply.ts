@@ -12,6 +12,7 @@ import {
   type ContentPart,
   type Conversation,
   type Effort,
+  type GraphChoice,
   type MessageNode,
   type ReplyParams,
   type ServerChatEvent,
@@ -64,6 +65,8 @@ export interface ReplyArgs {
   effort?: Effort;
   webSearch: WebSearchMode;
   research?: boolean;
+  /** deep research: the part of a knowledge graph it starts from (M17) */
+  researchGraph?: GraphChoice;
   /** send the user node first (a new message, not a retry) */
   emitUser: boolean;
   tools?: string[];
@@ -525,6 +528,7 @@ class ReplyTurn {
         library,
         web,
         privacy: this.pseudo?.parts,
+        ...(args.researchGraph ? { graph: args.researchGraph } : {}),
       },
     });
     const sub = runner.subscribe(this.assistantNode.id, (e) => void this.send(e));

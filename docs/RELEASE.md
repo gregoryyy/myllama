@@ -11,6 +11,24 @@ their own changes.
 
 ---
 
+## Unreleased — Deep research starts from the knowledge graph (M17, first part)
+
+**New**
+- **Deep research starts from the knowledge graph:** with the Library on, the planner gets a part of
+  a knowledge graph (entities, relations, where each was found) and builds sub-questions around its
+  entities; each researcher gets what the graph says about its part, to check; the report's first
+  section is the graph part, citing its files and pages. The run's card says where it started from.
+- **A project's research basis:** on the project page, which graph and state, entity types,
+  relations, library folders, steps around the named entities and how many entities a project's
+  research starts from, with a preview for a question. Kept in the project's `knowledge-graph.yaml`.
+- **For one run:** next to Research, another graph or no graph. Outside projects, a run starts from
+  what the question names in the graph chats use.
+
+**Deviations from the plan**
+- M17 is built in two parts: this one, the graph as the basis; the question tree comes next.
+
+---
+
 ## v0.7.3 — Ontologies, Obsidian vaults, named graphs and snapshots (M16)
 
 **Timestamp** 20261201 12:13 on Day 5
