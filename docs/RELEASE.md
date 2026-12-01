@@ -11,7 +11,13 @@ their own changes.
 
 ---
 
-## Unreleased
+## v0.7.1 — The knowledge graph in chats, first part (M42)
+
+**Timestamp** 20261201 10:02 on Day 5
+
+The first part of bringing the knowledge graph into the rest of myllama: chats use it with the
+Library on. ROAD.md M43 (entities in answers), M16 (named graphs and snapshots) and M17 (deep
+research from a selected part of a graph) follow.
 
 **New**
 - Knowledge graph: **In the graph** next to the file filter, and the file count at the top of the
