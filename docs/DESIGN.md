@@ -521,6 +521,12 @@ A background job, not one long completion.
    `research.reviewPlan` the run pauses in `awaiting_plan` so the plan can be edited.
 3. **Gather**: for each sub-question, a worker runs a search → fetch → extract-notes loop with a
    per-worker budget (queries, pages, tokens). Workers run in parallel (configurable concurrency).
+   With the chat's Library switch on, each worker also searches the library (`ResearchDeps.library`,
+   the best four passages, with the knowledge graph's other names); the passages come first among
+   its sources, with their text, and the report cites them like web pages. In native mode they go
+   to the model next to its own search. Without any web search, a run with the library on reads only
+   the library (`web: false`). A masked model's queries get their real names back before the
+   library is searched, since it's on this machine.
 4. **Synthesize**: the lead model writes a report with inline citations from the notes, not the raw
    pages.
 

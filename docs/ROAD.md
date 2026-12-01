@@ -215,7 +215,7 @@ around the entities a question names. A deal room, say, starts from the parties,
 obligations of its deal-room graph; a literature review from methods and papers. One run can change
 the default. The planner gets the selection (entities, relations, where each was found), anchors
 sub-questions on its entities, and the workers search the library, with the graph's other names, as
-well as the web (today they search only the web). The report cites graph places and library passages
+well as the web (they already search the library when it's on). The report cites graph places and library passages
 next to web pages, and records the graph and snapshot it started from.
 
 ### M18 Hooks, hard rules and tools from APIs

@@ -84,7 +84,7 @@ export type ChatStore = Pick<
 
 /** The Python worker, for extensions that run models in it. */
 /** The document library (DESIGN.md §5.4): its files and their extracted text, read-only. */
-export type LibraryAccess = Pick<Library, "files" | "file" | "fileText" | "status">;
+export type LibraryAccess = Pick<Library, "files" | "file" | "fileText" | "status" | "search">;
 
 export type WorkerAccess = Pick<Worker, "addExtras" | "addRuntime" | "status" | "ready" | "tts" | "voices" | "speak">;
 
@@ -170,6 +170,10 @@ export interface ResearchJobInput {
   questions?: Clarification[];
   answers?: ClarifyAnswer[];
   sourcesLabel: string;
+  /** the chat uses the library: each sub-question searches it too */
+  library?: boolean;
+  /** false: no web search is set up, so only the library is searched */
+  web?: boolean;
   /** what the chat hides from this (non-local) model */
   privacy?: PrivacyParts;
   /** jobs saved before masking had its own switch: names and identifiers */

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
-import { libraryUrl, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type ModelInfo, type WebSource } from "@myllama/core";
+import { hitLabel, hitSource, libraryUrl, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type ModelInfo, type WebSource } from "@myllama/core";
 import { chunkMarkdown } from "@myllama/retrieval/chunk";
 import type { Store } from "@myllama/store/db";
 import { broadcast } from "@myllama/kernel/events";
@@ -554,13 +554,5 @@ export function libraryBlock(hits: LibraryHit[], offset = 0): string {
 }
 
 /** A passage as an answer source (title "report.pdf, p. 3", link to the in-app viewer). */
-export function hitSource(h: LibraryHit): WebSource {
-  return { title: hitLabel(h), url: libraryUrl(h.fileId, h.pageFrom, h.text), snippet: (h.heading ? `${h.heading}: ` : "") + h.text.replace(/\s+/g, " ").slice(0, 240) };
-}
-
-/** "report.pdf, p. 3" / "notes.md" */
-export function hitLabel(h: Pick<LibraryHit, "rel" | "pageFrom" | "pageTo">): string {
-  const name = h.rel.split("/").pop() ?? h.rel;
-  if (!h.pageFrom) return name;
-  return h.pageTo && h.pageTo !== h.pageFrom ? `${name}, pp. ${h.pageFrom}–${h.pageTo}` : `${name}, p. ${h.pageFrom}`;
-}
+// in @myllama/core so extensions can make the same sources
+export { hitLabel, hitSource };

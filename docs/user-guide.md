@@ -551,7 +551,9 @@ vague ("Research electric cars."), it first asks two to four questions: which re
 deep, what the report is for. Each comes with the answer it would go with, filled in; change what you
 like and press **Start research**, or **Skip the questions**. Then the model plans a few
 sub-questions, researches them in parallel, takes notes from the pages it reads, and writes a report
-with numbered citations. The report opens in the canvas; the chat gets a short direct answer. A card
+with numbered citations. With **Library** on, each sub-question is also looked up in your library,
+and the report cites your files next to web pages; without web search set up, it researches your
+library alone. The report opens in the canvas; the chat gets a short direct answer. A card
 shows each step, the cost so far, and **Stop**.
 
 A research run is a background job: it keeps going if you close the tab, saves its progress after

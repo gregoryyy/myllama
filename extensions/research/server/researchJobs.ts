@@ -40,6 +40,8 @@ export interface ResearchJobsDeps {
   billing(providerId: string): "local" | "api" | "subscription";
   options(ref: string): { keepAlive?: string; numCtx?: number; temperature?: number; maxOutputTokens?: number };
   search: ResearchDeps["search"];
+  /** the library's best passages for a query (runs whose chat uses the library) */
+  library?: NonNullable<ResearchDeps["library"]>;
   fetchPage: ResearchDeps["fetchPage"];
   /** a Stats budget that covers this provider/project is used up */
   budgetBlock(providerId: string, projectId: string | null): string | null;
@@ -285,6 +287,7 @@ export class ResearchJobs implements ResearchRunner {
         budget: input.budget,
         checkpoint: row.checkpoint,
         reviewPlan: input.reviewPlan,
+        web: input.web,
         clarify: input.clarify,
         questions: input.questions,
         answers: input.answers,
@@ -318,6 +321,8 @@ export class ResearchJobs implements ResearchRunner {
         ),
       // no names to the search provider
       search: pseudo ? (q, s) => this.d.search(stripPlaceholders(pseudo.pseudonymize(q)), s) : this.d.search,
+      // the library is on this machine: a masked model's query gets its real names back
+      ...(input.library && this.d.library ? { library: (q: string, s: AbortSignal) => this.d.library!(pseudo ? pseudo.restore(q) : q, s) } : {}),
       fetchPage: this.d.fetchPage,
       cost: (u) =>
         billing === "api"

@@ -1,4 +1,5 @@
 // The library: RAG over folders (DESIGN.md §5.4).
+import type { WebSource } from "./chat.ts";
 
 // ---------- library (RAG over folders, DESIGN.md §5.4) ----------
 
@@ -84,4 +85,16 @@ export function libraryUrl(fileId: number, page?: number | null, quote?: string 
   if (key) q.set("q", key);
   const s = q.toString();
   return `/library/f/${fileId}${s ? `?${s}` : ""}`;
+}
+
+/** A library passage as an answer's source: its label, a link that opens the file at it, and its start. */
+export function hitSource(h: LibraryHit): WebSource {
+  return { title: hitLabel(h), url: libraryUrl(h.fileId, h.pageFrom, h.text), snippet: (h.heading ? `${h.heading}: ` : "") + h.text.replace(/\s+/g, " ").slice(0, 240) };
+}
+
+/** "report.pdf, p. 3" / "notes.md" */
+export function hitLabel(h: Pick<LibraryHit, "rel" | "pageFrom" | "pageTo">): string {
+  const name = h.rel.split("/").pop() ?? h.rel;
+  if (!h.pageFrom) return name;
+  return h.pageTo && h.pageTo !== h.pageFrom ? `${name}, pp. ${h.pageFrom}–${h.pageTo}` : `${name}, p. ${h.pageFrom}`;
 }

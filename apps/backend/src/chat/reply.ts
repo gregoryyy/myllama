@@ -488,9 +488,12 @@ class ReplyTurn {
     }
     const modelNative = !!rm.model.capabilities.nativeWebSearch;
     const ourSearch = activeSearchProvider(ctx.search());
-    const mode = args.webSearch === "native" && modelNative ? "native" : ourSearch ? "myllama" : modelNative ? "native" : null;
+    // with the library on, research works without web search too: it then reads only the library
+    const library = !!args.library;
+    const mode = args.webSearch === "native" && modelNative ? "native" : ourSearch ? "myllama" : modelNative ? "native" : library ? "myllama" : null;
+    const web = mode === "native" || !!ourSearch;
     if (!mode) {
-      const error = "Deep research needs web search: set up a provider in Settings → Search, or pick a model with its own search.";
+      const error = "Deep research needs web search or the library: set up a provider in Settings → Search, pick a model with its own search, or turn on Library.";
       await this.send({ type: "done", stopReason: "error", error });
       const finished = ctx.store.finishNode(this.assistantNode.id, { content: [], stopReason: "error", error });
       await this.send({ type: "final", node: finished, conversation: ctx.store.getConversation(conversation.id) ?? conversation });
@@ -515,7 +518,12 @@ class ReplyTurn {
         budget: ctx.researchBudget(),
         reviewPlan: ctx.researchReviewPlan(),
         clarify: ctx.researchClarify(),
-        sourcesLabel: mode === "native" ? (NATIVE_SEARCH_LABEL[this.providerType ?? ""] ?? "web search") : `research via ${ourSearch}`,
+        sourcesLabel:
+          [library ? "Library" : null, !web ? null : mode === "native" ? (NATIVE_SEARCH_LABEL[this.providerType ?? ""] ?? "web search") : `research via ${ourSearch}`]
+            .filter(Boolean)
+            .join(" + "),
+        library,
+        web,
         privacy: this.pseudo?.parts,
       },
     });
