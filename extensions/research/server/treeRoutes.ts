@@ -7,7 +7,7 @@ import type { ChatEvent, ChatMessage, ContentPart, ResearchState, WebSource } fr
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import type { ExtensionContext } from "@myllama/extension-api/server";
 import { privacyChat } from "@myllama/privacy/pseudonyms";
-import { combineFindings, parseSuggestions, reportBody, suggestPrompt, synthesisPrompt, type Finding } from "@myllama/research/workspace";
+import { claimsOf, combineFindings, parseSuggestions, reportBody, suggestPrompt, synthesisPrompt, type Finding } from "@myllama/research/workspace";
 import { QuestionTree, type Question } from "./tree.ts";
 
 const MAX_SUGGESTIONS = 5;
@@ -42,6 +42,14 @@ export interface QuestionView extends Question {
   } | null;
   /** what the knowledge graph knows that the question or its answer names */
   entities: string[];
+  /** the answered run's findings, one cited statement each, with the graph entities it names */
+  claims: ClaimView[];
+}
+
+export interface ClaimView {
+  text: string;
+  sources: Array<{ title: string; url: string }>;
+  entities: string[];
 }
 
 /** A question's run, from its chat's answer. */
@@ -62,14 +70,24 @@ function runOf(ctx: ExtensionContext, q: Question): QuestionView["run"] {
   };
 }
 
-/** The report a run wrote, as text and its numbered sources (from the Sources list it appended). */
-function findingOf(ctx: ExtensionContext, q: QuestionView): Finding | null {
-  if (q.run?.status !== "done" || !q.run.documentId) return null;
-  const doc = ctx.documents.resolve(q.run.documentId);
+/** A run's report: its version, text and numbered sources (from the Sources list it appended). */
+function reportOf(ctx: ExtensionContext, documentId: string): { versionId: string; text: string; sources: WebSource[] } | null {
+  const doc = ctx.documents.resolve(documentId);
   if (!doc?.content.trim()) return null;
   const sources: WebSource[] = [];
   for (const m of doc.content.matchAll(/^(\d+)\. \[([^\]]*)\]\(([^)\s]+)\)\s*$/gm)) sources[Number(m[1]) - 1] = { title: m[2]!, url: m[3]!, snippet: "" };
-  return { question: q.question, depth: q.depth, text: reportBody(doc.content), sources: [...sources].map((s, i) => s ?? { title: `source ${i + 1}`, url: `#${i + 1}`, snippet: "" }) };
+  return {
+    versionId: doc.version.id,
+    text: reportBody(doc.content),
+    sources: [...sources].map((s, i) => s ?? { title: `source ${i + 1}`, url: `#${i + 1}`, snippet: "" }),
+  };
+}
+
+/** The report a finished run wrote, as a finding for the tree's report. */
+function findingOf(ctx: ExtensionContext, q: QuestionView): Finding | null {
+  if (q.run?.status !== "done" || !q.run.documentId) return null;
+  const r = reportOf(ctx, q.run.documentId);
+  return r ? { question: q.question, depth: q.depth, text: r.text, sources: r.sources } : null;
 }
 
 export function mountTreeRoutes(app: Hono, ctx: ExtensionContext) {
@@ -87,7 +105,32 @@ export function mountTreeRoutes(app: Hono, ctx: ExtensionContext) {
     return q;
   };
 
-  /** The tree with each question's depth, run and the entities it names. */
+  /** A finished run's claims with the entities each names, kept per report version (they don't change). */
+  const claimCache = new Map<string, ClaimView[]>();
+  const claims = (projectId: string, run: QuestionView["run"]): ClaimView[] => {
+    if (run?.status !== "done" || !run.documentId) return [];
+    const r = reportOf(ctx, run.documentId);
+    if (!r) return [];
+    const key = `${projectId}:${r.versionId}`;
+    let out = claimCache.get(key);
+    if (!out) {
+      const kg = ctx.provided("knowledgeGraph");
+      out = claimsOf(r.text, r.sources).map((c) => {
+        let entities: string[] = [];
+        try {
+          entities = kg?.named(c.text, { projectId, max: 6 }) ?? [];
+        } catch {
+          // without a readable graph, no entities
+        }
+        return { text: c.text, sources: c.sources.map((s) => ({ title: s.title, url: s.url })), entities };
+      });
+      if (claimCache.size > 500) claimCache.clear();
+      claimCache.set(key, out);
+    }
+    return out;
+  };
+
+  /** The tree with each question's depth, run, claims and the entities it names. */
   const views = (projectId: string): QuestionView[] => {
     const all = tree.list(projectId);
     const depth = new Map<string, number>();
@@ -102,7 +145,7 @@ export function mountTreeRoutes(app: Hono, ctx: ExtensionContext) {
       } catch {
         // without a readable graph, no entities
       }
-      return { ...q, depth: d, run, entities };
+      return { ...q, depth: d, run, entities, claims: claims(projectId, run) };
     });
   };
 

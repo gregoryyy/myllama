@@ -271,9 +271,12 @@ next to web pages, and records the graph and snapshot it started from.
   answered one (from its short answer), shown as suggestions to accept or dismiss.
 - **One report from the tree:** the answered questions' reports, merged under their questions with
   one numbered source list, become a cited report in a project document (a new version each time).
-- **Entities:** each question shows the graph entities it and its answer name.
-- **Not built:** findings as separate claims linked to entities (a question links to its report and
-  the entities it names instead), and running a whole branch at once.
+- **Claims and entities:** an answered question's report is split into claims, its cited
+  sentences, each with its sources and the graph entities it names; the tab lists the entities
+  across all findings, and picking one shows every claim about it, by question.
+- **Run branch:** starts every question under one that has no finished run, without clarifying
+  questions. At most two research runs go at once anywhere in myllama; the others wait as "queued"
+  and start when one ends (a waiting run can be stopped).
 
 ### M18 Hooks, hard rules and tools from APIs
 

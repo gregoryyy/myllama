@@ -424,9 +424,10 @@ export interface ResearchStep {
 }
 
 export interface ResearchState {
-  /** awaiting_answers: paused for the user to answer clarifying questions (M14); awaiting_plan: paused for the user to
-   *  edit and approve the plan; interrupted: the server stopped mid-run */
-  status: "planning" | "awaiting_answers" | "awaiting_plan" | "researching" | "writing" | "done" | "error" | "stopped" | "interrupted";
+  /** queued: waiting for other research runs to finish (at most two run at once); awaiting_answers: paused for the user
+   *  to answer clarifying questions (M14); awaiting_plan: paused for the user to edit and approve the plan; interrupted:
+   *  the server stopped mid-run */
+  status: "queued" | "planning" | "awaiting_answers" | "awaiting_plan" | "researching" | "writing" | "done" | "error" | "stopped" | "interrupted";
   /** "native": the model searches with its provider's tool; "myllama": myllama searches and reads pages */
   mode: "native" | "myllama";
   steps: ResearchStep[];
@@ -725,6 +726,8 @@ export interface SendMessageBody {
   researchGraph?: GraphChoice;
   /** deep research: limits for this run instead of config.yaml's (a question of the research workspace, M17) */
   researchBudget?: ResearchLimits;
+  /** deep research: ask clarifying questions first (default: config.yaml's research.clarify); false for a branch run */
+  researchClarify?: boolean;
   /** built-in tools the model may call (models with tool support) */
   tools?: string[];
   /** project for a new conversation */

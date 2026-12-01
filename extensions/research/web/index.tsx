@@ -12,7 +12,7 @@ import { ResearchCard } from "./ResearchCard.tsx";
 import { Workspace } from "./Workspace.tsx";
 
 const KEY = "myllama.research";
-const RUNNING: ResearchState["status"][] = ["planning", "researching", "writing"];
+const RUNNING: ResearchState["status"][] = ["queued", "planning", "researching", "writing"];
 const base = "/api/ext/research";
 
 const stateOf = (m: { node: MessageSlotProps["node"]; live: MessageSlotProps["live"] }): ResearchState | undefined =>

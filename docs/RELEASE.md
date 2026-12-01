@@ -22,10 +22,11 @@ their own changes.
   skip its clarifying questions.
 - **One report from the answered tree:** their findings merged under the questions, with one
   numbered source list, in a project document.
-
-**Deviations from the plan**
-- Findings aren't split into claims linked to entities; a question links to its run's report and
-  shows the entities it and its answer name.
+- **Claims linked to entities:** each answered question's cited sentences, with their sources and the
+  graph entities they name; an index of the entities across all findings shows what the research
+  says about each.
+- **Run branch:** every question in a branch without a finished run, at once, without clarifying
+  questions. Research runs now go two at a time across myllama; the others wait as "queued".
 
 ---
 

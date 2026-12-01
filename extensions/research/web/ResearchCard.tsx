@@ -16,7 +16,7 @@ const STEP_LABEL: Record<ResearchStepStatus, string> = {
   skipped: "Skipped",
 };
 
-const RUNNING: ResearchState["status"][] = ["planning", "researching", "writing"];
+const RUNNING: ResearchState["status"][] = ["queued", "planning", "researching", "writing"];
 
 export interface ResearchActions {
   /** this tab is following the run */
@@ -147,7 +147,9 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
 
   const done = state.steps.filter((s) => s.status === "done").length;
   const headline =
-    state.status === "planning"
+    state.status === "queued"
+      ? "Waiting for other research runs to finish"
+      : state.status === "planning"
       ? "Planning the research…"
       : state.status === "awaiting_answers"
         ? `${state.clarify?.questions.length ?? 0} question${state.clarify?.questions.length === 1 ? "" : "s"} before the research starts`

@@ -87,5 +87,12 @@ its `## Sources` list for the numbers), merges them under their questions with o
 document, a new version each time (`research_reports` keeps which). Model calls outside a chat are
 masked like the project's chats (`privacy.forRequest`).
 
-*Not built:* findings as claims linked to entities (a question shows the entities it and its answer
-name), a separate (cheaper or local) worker model, the automatic review pass.
+**Claims** (`claimsOf`): an answered run's report split into its cited sentences, each with the
+sources its `[n]` point to (from the report's Sources list) and the graph entities it names
+(`knowledgeGraph.named`), computed once per report version. The tab indexes the claims by entity.
+**Run branch** posts every question of a subtree without a finished run, with `researchClarify:
+false`. `ResearchJobs` runs at most two jobs at once (`MAX_RUNNING`); a job started beyond that shows
+as `queued` in its chat and the tree and runs when one ends, and stopping it while it waits leaves it
+stopped and resumable.
+
+*Not built:* a separate (cheaper or local) worker model, the automatic review pass.

@@ -34,6 +34,12 @@ interface QuestionView {
     error: string | null;
   } | null;
   entities: string[];
+  claims: Claim[];
+}
+interface Claim {
+  text: string;
+  sources: Array<{ title: string; url: string }>;
+  entities: string[];
 }
 interface Report {
   documentId: string | null;
@@ -42,8 +48,9 @@ interface Report {
   updatedAt: string;
 }
 
-const RUNNING = ["planning", "researching", "writing"];
+const RUNNING = ["queued", "planning", "researching", "writing"];
 const STATUS: Record<string, string> = {
+  queued: "waiting for other runs",
   planning: "planning…",
   researching: "researching…",
   writing: "writing…",
@@ -72,7 +79,7 @@ const api = {
  * Start a question's research chat through the normal send endpoint and keep which answer runs it.
  * The stream is let go once the run has started; the run goes on as a background job.
  */
-async function startRun(q: QuestionView, o: { projectId: string; modelRef: string; path: string[] }): Promise<void> {
+async function startRun(q: QuestionView, o: { projectId: string; modelRef: string; path: string[]; clarify?: boolean }): Promise<void> {
   const text = [
     q.question,
     o.path.length ? `This is part of the research question: ${o.path.join(" → ")}` : "",
@@ -84,7 +91,14 @@ async function startRun(q: QuestionView, o: { projectId: string; modelRef: strin
   const res = await fetch("/api/messages", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text, modelRef: q.modelRef ?? o.modelRef, projectId: o.projectId, research: true, ...(q.budget ? { researchBudget: q.budget } : {}) }),
+    body: JSON.stringify({
+      text,
+      modelRef: q.modelRef ?? o.modelRef,
+      projectId: o.projectId,
+      research: true,
+      ...(q.budget ? { researchBudget: q.budget } : {}),
+      ...(o.clarify === false ? { researchClarify: false } : {}),
+    }),
     signal: ac.signal,
   });
   if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
@@ -133,6 +147,46 @@ async function skipQuestions(nodeId: string): Promise<void> {
   ac.abort();
 }
 
+/** A source of a claim: library places open in the app, web pages in a new tab. */
+function openSource(url: string) {
+  if (url.startsWith("/")) navigate(url);
+  else window.open(url, "_blank", "noopener");
+}
+
+/** A question and everything under it, in tree order. */
+function subtree(all: QuestionView[], id: string): QuestionView[] {
+  const i = all.findIndex((q) => q.id === id);
+  if (i < 0) return [];
+  const out = [all[i]!];
+  for (let k = i + 1; k < all.length && all[k]!.depth > all[i]!.depth; k++) out.push(all[k]!);
+  return out;
+}
+
+/** A run that a branch run starts again: none yet, or one that didn't finish. */
+const needsRun = (q: QuestionView) => !q.suggested && (!q.run || ["error", "stopped", "missing", "interrupted"].includes(q.run.status));
+
+function Claims({ claims, onEntity }: { claims: Claim[]; onEntity: (e: string) => void }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {claims.map((c, i) => (
+        <li key={i} className="text-xs text-neutral-700 dark:text-neutral-300">
+          {c.text}{" "}
+          {c.sources.map((s, k) => (
+            <button key={k} type="button" className="mr-1 text-violet-700 hover:underline dark:text-violet-400" title={s.url} onClick={() => openSource(s.url)}>
+              [{s.title}]
+            </button>
+          ))}
+          {c.entities.map((e) => (
+            <button key={e} type="button" className="mr-1 rounded bg-neutral-100 px-1 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400" onClick={() => onEntity(e)}>
+              {e}
+            </button>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function useTree(projectId: string) {
   const qc = useQueryClient();
   useEffect(
@@ -158,6 +212,7 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
   const models = useQuery({ queryKey: ["models"], queryFn: () => request<ModelInfo[]>("/api/models"), select: (ms) => ms.filter((m) => m.capabilities.chat) });
   const [model, setModel] = useState<string | null>(null);
   const [newQ, setNewQ] = useState("");
+  const [entity, setEntity] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const defaultModel = model ?? project.data?.defaults.model ?? info.data?.defaultModel ?? null;
   const refresh = () => void tree.refetch();
@@ -174,6 +229,15 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
     return out;
   };
   const answered = questions.filter((q) => q.run?.status === "done" && !q.suggested).length;
+  // the entities the findings name, the most claimed first, and the claims about the one picked
+  const byEntity = new Map<string, Array<{ q: QuestionView; c: Claim }>>();
+  for (const q of questions) for (const c of q.claims) for (const e of c.entities) byEntity.set(e, [...(byEntity.get(e) ?? []), { q, c }]);
+  const index = [...byEntity].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const runBranch = async (q: QuestionView) => {
+    if (!defaultModel) return setError("Pick a model first.");
+    // without clarifying questions, so the branch runs through; more than two runs wait for their turn
+    for (const x of subtree(questions, q.id).filter(needsRun)) await startRun(x, { projectId, modelRef: defaultModel, path: pathOf(x), clarify: false });
+  };
   const report = tree.data?.report ?? null;
 
   return (
@@ -226,6 +290,36 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
           </button>
         </form>
 
+        {index.length > 0 && (
+          <section className="flex flex-col gap-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs text-neutral-500">Entities in the findings</span>
+              {index.map(([e, list]) => (
+                <button
+                  key={e}
+                  type="button"
+                  aria-pressed={entity === e}
+                  onClick={() => setEntity(entity === e ? null : e)}
+                  className={`rounded px-1.5 py-0.5 text-xs ${entity === e ? "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400"}`}
+                >
+                  {e} <span className="text-neutral-400">{list.length}</span>
+                </button>
+              ))}
+            </div>
+            {entity && (
+              <div className="flex flex-col gap-2">
+                <div className="text-xs font-medium">What the findings say about {entity}</div>
+                {[...new Set((byEntity.get(entity) ?? []).map((x) => x.q))].map((q) => (
+                  <div key={q.id}>
+                    <div className="text-xs text-neutral-500">{q.question}</div>
+                    <Claims claims={(byEntity.get(entity) ?? []).filter((x) => x.q === q).map((x) => x.c)} onEntity={setEntity} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         <div className="flex flex-col gap-1.5">
           {questions.map((q) => (
             <QuestionRow
@@ -239,6 +333,9 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
                 void act(startRun(q, { projectId, modelRef: defaultModel, path: pathOf(q) }));
               }}
               onSuggest={() => (defaultModel ? act(api.suggest(q.id, defaultModel)) : Promise.resolve(setError("Pick a model first.")))}
+              branch={subtree(questions, q.id).length > 1 ? subtree(questions, q.id).filter(needsRun).length : null}
+              onRunBranch={() => act(runBranch(q))}
+              onEntity={setEntity}
             />
           ))}
           {!questions.length && tree.isSuccess && <div className="text-sm text-neutral-500">No questions yet: add the one this project is about, then let the model suggest sub-questions.</div>}
@@ -279,6 +376,9 @@ function QuestionRow({
   act,
   onRun,
   onSuggest,
+  branch,
+  onRunBranch,
+  onEntity,
 }: {
   q: QuestionView;
   projectId: string;
@@ -286,7 +386,12 @@ function QuestionRow({
   act: (p: Promise<unknown>) => Promise<unknown>;
   onRun: () => void;
   onSuggest: () => Promise<unknown>;
+  /** questions under it (and itself) a branch run would start; null without questions under it */
+  branch: number | null;
+  onRunBranch: () => Promise<unknown>;
+  onEntity: (e: string) => void;
 }) {
+  const [showClaims, setShowClaims] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(q.question);
@@ -366,12 +471,35 @@ function QuestionRow({
             // its [n] point into the run's own sources (in its chat and report), not anywhere here
             <p className="mt-1 text-neutral-700 dark:text-neutral-300">{q.run.answer.replace(/ ?\[\d+\](?:\[\d+\])*/g, "")}</p>
           )}
+          {q.claims.length > 0 && (
+            <div className="mt-1">
+              <button type="button" className="text-xs text-neutral-500 hover:underline" onClick={() => setShowClaims((v) => !v)} aria-expanded={showClaims}>
+                {showClaims ? "▾" : "▸"} {q.claims.length} {q.claims.length === 1 ? "claim" : "claims"} with sources
+              </button>
+              {showClaims && (
+                <div className="mt-1">
+                  <Claims claims={q.claims} onEntity={onEntity} />
+                </div>
+              )}
+            </div>
+          )}
           {q.run?.error && q.run.status !== "done" && <p className="mt-1 text-xs text-red-600">{q.run.error}</p>}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1">
           <button type="button" className={btn} disabled={running || !!busy} onClick={onRun} title="Research this question in its own chat in the project">
             {q.run ? "Run again" : "Run"}
           </button>
+          {branch !== null && (
+            <button
+              type="button"
+              className={btn}
+              disabled={!branch || !!busy}
+              onClick={() => doing("branch", onRunBranch())}
+              title="Research every question in this branch that has no finished run, without clarifying questions; two run at a time, the rest wait"
+            >
+              {busy === "branch" ? "Starting…" : `Run branch (${branch})`}
+            </button>
+          )}
           {q.run?.status === "awaiting_answers" && q.nodeId && (
             <button type="button" className={btn} disabled={!!busy} onClick={() => doing("skip", act(skipQuestions(q.nodeId!)))} title="Go on without answering; or answer them in the chat">
               Skip questions

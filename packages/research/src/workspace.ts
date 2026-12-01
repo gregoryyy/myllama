@@ -119,3 +119,35 @@ export function synthesisPrompt(o: { title: string; notes: string; sources: WebS
     },
   ];
 }
+
+/** A finding as one statement: a cited sentence of a report, with the sources it cites. */
+export interface Claim {
+  text: string;
+  sources: WebSource[];
+}
+
+/**
+ * The claims in a report: each sentence that cites a source, without its citation markers, with the
+ * sources it cites (from the report's numbered list). Headings and uncited sentences are left out.
+ */
+export function claimsOf(text: string, sources: WebSource[]): Claim[] {
+  const out: Claim[] = [];
+  const seen = new Set<string>();
+  for (const line of text.split("\n")) {
+    const l = line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "");
+    if (!l || l.startsWith("#") || l.startsWith("|")) continue;
+    // sentences end at . ! ? (and the citations right after), before the next one starts
+    for (const sentence of l.split(/(?<=[.!?](?:\s*\[\d+\])*)\s+(?=["“(]?\p{Lu})/u)) {
+      const nums = [...sentence.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+      const cited = [...new Set(nums)].map((n) => sources[n - 1]).filter((s): s is WebSource => !!s);
+      const plain = sentence
+        .replace(/\s*\[\d+\]/g, "")
+        .replace(/\*\*/g, "")
+        .trim();
+      if (!cited.length || plain.length < 20 || seen.has(plain)) continue;
+      seen.add(plain);
+      out.push({ text: plain, sources: cited });
+    }
+  }
+  return out;
+}

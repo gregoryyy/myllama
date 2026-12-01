@@ -40,3 +40,24 @@ describe("the research workspace (M17)", () => {
     expect(m[1]!.content).toContain("no findings yet:\n- Is the deal safe?");
   });
 });
+
+describe("claims (M17)", () => {
+  it("splits a report into cited sentences with their sources", async () => {
+    const { claimsOf } = await import("./workspace.ts");
+    const a = { title: "contract.pdf", url: "/library/f/2", snippet: "" };
+    const b = { title: "news", url: "https://news", snippet: "" };
+    const text = [
+      "Northwind may end the agreement within 90 days [1]. The sale is a change of control [1][2]. Nobody knows more.",
+      "",
+      "## Details",
+      "- **Acme Corp** must deliver 4,000 units a month [2].",
+      "- A cited sentence with a source that isn't listed [9].",
+      "Short [1].",
+    ].join("\n");
+    expect(claimsOf(text, [a, b])).toEqual([
+      { text: "Northwind may end the agreement within 90 days.", sources: [a] },
+      { text: "The sale is a change of control.", sources: [a, b] },
+      { text: "Acme Corp must deliver 4,000 units a month.", sources: [b] },
+    ]);
+  });
+});
