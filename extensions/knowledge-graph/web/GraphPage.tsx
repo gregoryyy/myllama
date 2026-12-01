@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { onServerEvent } from "@myllama/ui/events";
 import { IconDownload, IconSearch } from "@myllama/ui/icons";
 import { navigate } from "@myllama/ui/router";
-import { api, select, sk, type SchemaTerm, type Updates } from "./api.ts";
+import { api, select, sk, type SchemaTerm, type TypeCount, type Updates } from "./api.ts";
 import { GraphBar, Ontologies, Vaults } from "./GraphSections.tsx";
 import { byPlace } from "./GraphView.tsx";
 
@@ -294,7 +294,7 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
   );
 }
 
-function Outputs({ types }: { types: Array<{ type: string; n: number }> }) {
+function Outputs({ types }: { types: TypeCount[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [only, setOnly] = useState<string>("");
@@ -338,11 +338,7 @@ function Outputs({ types }: { types: Array<{ type: string; n: number }> }) {
           className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 dark:border-neutral-700"
         >
           <option value="">all types (150 most mentioned)</option>
-          {types.map((t) => (
-            <option key={t.type} value={t.type}>
-              {t.type.replace(/_/g, " ")} ({t.n})
-            </option>
-          ))}
+          <TypeOptions types={types} />
         </select>
         <span className="ml-auto flex items-center gap-2 text-neutral-500">
           <IconDownload size={14} />
@@ -387,7 +383,17 @@ function Merges() {
   );
 }
 
-function Entities({ types }: { types: Array<{ type: string; n: number }> }) {
+/** A type filter's options: narrower types indented under their broader one, counted in. */
+function TypeOptions({ types }: { types: TypeCount[] }) {
+  return types.map((t) => (
+    <option key={t.type} value={t.type}>
+      {"\u00a0\u00a0".repeat(t.depth)}
+      {t.type.replace(/_/g, " ")} ({t.all})
+    </option>
+  ));
+}
+
+function Entities({ types }: { types: TypeCount[] }) {
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -406,11 +412,7 @@ function Entities({ types }: { types: Array<{ type: string; n: number }> }) {
           className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700"
         >
           <option value="">all types</option>
-          {types.map((t) => (
-            <option key={t.type} value={t.type}>
-              {t.type.replace(/_/g, " ")} ({t.n})
-            </option>
-          ))}
+          <TypeOptions types={types} />
         </select>
         <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1 text-sm dark:border-neutral-700">
           <IconSearch size={14} className="text-neutral-400" />

@@ -410,6 +410,34 @@ export class GraphStore {
     return rows.map(({ imported, ...r }) => ({ ...r, aliases: aliases.get(r.id) ?? [], ...(imported ? { imported: true } : {}) }));
   }
 
+  /**
+   * The types for a filter: each with its own count (`n`), its count with the narrower types under it
+   * (`all`) and its depth in the schema's hierarchy, the narrower ones right after their broader one.
+   * Schema types without entities show only when something is under them.
+   */
+  typeTree(): Array<{ type: string; n: number; all: number; depth: number }> {
+    const own = new Map(this.types().map((t) => [t.type, t.n]));
+    const parents = this.classParents();
+    const all = new Map<string, number>();
+    for (const [t, n] of own) for (const x of [t, ...this.ancestors(t)]) all.set(x, (all.get(x) ?? 0) + n);
+    const kids = new Map<string, string[]>();
+    const roots: string[] = [];
+    for (const t of all.keys()) {
+      const p = parents.get(t);
+      if (p && all.has(p) && p !== t && !this.ancestors(p).includes(t)) kids.set(p, [...(kids.get(p) ?? []), t]);
+      else roots.push(t);
+    }
+    const out: Array<{ type: string; n: number; all: number; depth: number }> = [];
+    const byAll = (a: string, b: string) => all.get(b)! - all.get(a)! || a.localeCompare(b);
+    const walk = (t: string, depth: number) => {
+      if (out.some((o) => o.type === t) || depth > 12) return;
+      out.push({ type: t, n: own.get(t) ?? 0, all: all.get(t)!, depth });
+      for (const k of (kids.get(t) ?? []).sort(byAll)) walk(k, depth + 1);
+    };
+    for (const r of roots.sort(byAll)) walk(r, 0);
+    return out;
+  }
+
   types(): Array<{ type: string; n: number }> {
     return this.db.prepare("SELECT type, COUNT(*) AS n FROM kg_entities GROUP BY type ORDER BY n DESC").all() as Array<{ type: string; n: number }>;
   }

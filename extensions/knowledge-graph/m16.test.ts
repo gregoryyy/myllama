@@ -118,6 +118,11 @@ describe("ontologies (M16)", () => {
     expect(s.entities({ type: "method" }).map((e) => e.label).sort()).toEqual(["BM25", "Okapi", "hybrid search"]);
     expect(s.search("okapi", { type: "method" }).map((e) => e.label)).toEqual(["Okapi"]);
     expect(s.entities({ type: "ranking" }).map((e) => e.label).sort()).toEqual(["BM25", "Okapi"]);
+    // the filter's list: narrower types after their broader one, counted in
+    expect(s.typeTree().filter((x) => ["method", "ranking"].includes(x.type))).toEqual([
+      { type: "method", n: 1, all: 3, depth: 0 },
+      { type: "ranking", n: 2, all: 2, depth: 1 },
+    ]);
     // merging keeps the narrower type
     const hy = s.findByName("hybrid search")!;
     expect(s.merge(hy.id, s.findByName("Okapi")!.id).type).toBe("ranking");

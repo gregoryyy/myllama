@@ -101,22 +101,15 @@ export function taxonomy(store: GraphStore, fileName: FileName, title = "Taxonom
   return out.join("\n");
 }
 
-/** The schema's class hierarchy (M16), with how many entities each type has; empty without one. */
+/** The schema's class hierarchy (M16), with how many entities each type has, the narrower ones counted in; empty without one. */
 function typeTree(store: GraphStore): string[] {
-  const classes = store.schema().filter((t) => t.kind === "class");
-  if (!classes.some((c) => c.parent)) return [];
-  const n = new Map(store.types().map((t) => [t.type, t.n]));
-  const names = new Set(classes.map((c) => c.name));
-  const out = ["", "## Types", "", "The types of the schema, the narrower ones under the broader ones, with how many entities each has.", ""];
-  const line = (c: (typeof classes)[number], depth: number, seen: Set<string>) => {
-    if (seen.has(c.name) || depth > 12) return;
-    seen.add(c.name);
-    const k = n.get(c.name) ?? 0;
-    out.push(`${"  ".repeat(depth)}- **${c.label ?? c.name.replace(/_/g, " ")}**${c.description ? ` — ${c.description}` : ""}${k ? ` (${k})` : ""}`);
-    for (const d of classes.filter((x) => x.parent === c.name).sort((a, b) => a.name.localeCompare(b.name))) line(d, depth + 1, seen);
-  };
-  const seen = new Set<string>();
-  for (const c of classes.filter((x) => !x.parent || !names.has(x.parent)).sort((a, b) => a.name.localeCompare(b.name))) line(c, 0, seen);
+  const classes = new Map(store.schema().flatMap((t) => (t.kind === "class" ? [[t.name, t] as const] : [])));
+  if (![...classes.values()].some((c) => c.parent)) return [];
+  const out = ["", "## Types", "", "The types of the schema, the narrower ones under the broader ones, with how many entities each has (the narrower ones counted in).", ""];
+  for (const t of store.typeTree()) {
+    const c = classes.get(t.type);
+    out.push(`${"  ".repeat(t.depth)}- **${c?.label ?? t.type.replace(/_/g, " ")}**${c?.description ? ` — ${c.description}` : ""} (${t.all})`);
+  }
   return out;
 }
 

@@ -60,13 +60,21 @@ export interface Overview {
   mentions: number;
   files: number;
   pendingMerges: number;
-  types: Array<{ type: string; n: number }>;
+  /** with the narrower types after their broader one: `all` counts them in, `depth` indents */
+  types: TypeCount[];
   run: RunState;
   schema: SchemaTerm[];
   imported: { entities: number; relations: number };
   graph: GraphInfo;
   snapshot: SnapshotInfo | null;
   readOnly: boolean;
+}
+
+export interface TypeCount {
+  type: string;
+  n: number;
+  all: number;
+  depth: number;
 }
 
 export interface OntologyRef {

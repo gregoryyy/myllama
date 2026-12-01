@@ -664,8 +664,8 @@ relations from library files and ties each to where it was found.
   extraction, the imported terms a piece names (`namedIn`) are listed in the prompt with their names
   and types, and grounding joins the model's names to them through their aliases. The hierarchy
   steers: the prompt lists types as "x (a kind of y)" and asks for the most specific; `resolve` and
-  `merge` let a type give way to a narrower one under it; type filters (page, `graph_search`)
-  include the narrower types; the taxonomy document has a type tree and the RDF exports the schema
+  `merge` let a type give way to a narrower one under it; type filters (page, graph documents,
+  `graph_search`) include the narrower types, and the page lists them as a tree (`typeTree`); the taxonomy document has a type tree and the RDF exports the schema
   with `rdfs:subClassOf`/`subPropertyOf`. Cycles stop the walk; a parent not in the schema is dropped.
 - **Obsidian vaults** (M16, `server/vault.ts`): a library root with an `.obsidian` folder. Reading a
   vault resolves each note to an entity (type, aliases and description from its front matter; a

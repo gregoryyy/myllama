@@ -498,8 +498,8 @@ set is suggested to the model and anything it finds is kept.
 
 A type can sit under a broader one: write `researcher < person`. The model is asked for the most
 specific type that fits; an entity found once as a person and once as a researcher becomes a
-researcher; and picking *person* in the type filter (or in the `graph_search` tool) shows researchers
-too. The taxonomy document lists the types as a tree, and the RDF exports include them. Predicates
+researcher; and picking *person* in the type filters (or in the `graph_search` tool) shows researchers
+too: the filters list narrower types indented under their broader one, counted in. The taxonomy document lists the types as a tree, and the RDF exports include them. Predicates
 work the same way.
 
 ### Your own ontology or vocabulary

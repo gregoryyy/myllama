@@ -294,7 +294,7 @@ export default defineExtension({
         const { info, snap, store } = pick(c);
         return {
           ...store.stats(),
-          types: store.types(),
+          types: store.typeTree(),
           run: runs.status(),
           schema: store.schema(),
           imported: store.importedCounts(),
@@ -624,7 +624,8 @@ export default defineExtension({
                   {
                     ...graphDoc(store, {
                       title,
-                      types: o.types,
+                      // a type includes the narrower ones under it (M16)
+                      types: o.types?.flatMap((t) => store.subtypes(t)),
                       around: o.around,
                       limit: o.limit,
                     }),
