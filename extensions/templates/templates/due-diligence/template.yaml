@@ -1,0 +1,91 @@
+# A research strategy for a project (ROAD.md M27). A project made from it gets a copy of this file
+# (projects/<id>/template.yaml), which you can edit; the steps read the copy.
+name: Due diligence on a deal room
+description: >-
+  Index a deal-room folder, sort its documents, extract parties, dates, amounts and obligations with
+  their sources, check a list of risks, and write a cited report.
+
+# what the documents are sorted into
+documentTypes:
+  - id: contract
+    label: Contract
+    description: an agreement between parties (supply, licence, loan, lease, NDA, distribution)
+  - id: financial
+    label: Financial
+    description: accounts, budgets, forecasts, tax filings, bank statements, valuations
+  - id: corporate
+    label: Corporate
+    description: articles, share register, board or shareholder minutes, group structure
+  - id: hr
+    label: HR
+    description: employment contracts, pay, pensions, key people, works council
+  - id: ip
+    label: IP
+    description: patents, trademarks, licences of IP, software and data ownership
+  - id: other
+    label: Other
+    description: anything else (correspondence, presentations, notes)
+
+# the vocabulary the knowledge graph is extracted with, and what the research starts from
+ontology: ontology.csv
+basis:
+  types: [party, contract, obligation, clause, amount, date]
+  hops: 1
+  limit: 40
+
+# each item is answered with sources; a weak answer escalates to the next way of looking, in this
+# order, as far as `escalate` allows: library (the deal-room files), web (the web search, with
+# {target} as the company's name), research (a deep research run in the project)
+checklist:
+  criteria:
+    # a good answer: fine or risk (not unclear or not found), this many sources, each citation with
+    # a quote found in its source, and at least this confidence
+    minSources: 1
+    quotes: true
+    minConfidence: medium
+  items:
+    - id: change-of-control
+      question: Does any agreement let a counterparty end or change it if the target changes owner (change of control)?
+      risk: a counterparty can end or renegotiate an important agreement because of the deal
+      escalate: [library]
+    - id: termination
+      question: Which agreements can a counterparty end early, with what notice, and on what grounds?
+      risk: important revenue or supply can end at short notice
+      escalate: [library]
+    - id: exclusivity
+      question: Is the target bound by exclusivity, non-compete or most-favoured terms?
+      risk: the target's business is restricted after the deal
+      escalate: [library]
+    - id: liability
+      question: Are the target's liabilities under its agreements capped, and are there penalties or guarantees?
+      risk: uncapped liability, penalties or guarantees the buyer takes over
+      escalate: [library]
+    - id: ip
+      question: Does the target own the IP it uses, or does it depend on licences that can end?
+      risk: key IP belongs to others or can be taken away
+      escalate: [library]
+    - id: key-people
+      question: Does the business depend on key people, and are they bound by contracts that survive the deal?
+      risk: key people can leave because of the deal
+      escalate: [library]
+    - id: litigation
+      question: Is the target involved in litigation, disputes or regulatory proceedings?
+      web: "{target} lawsuit OR dispute OR fine"
+      risk: claims or fines the buyer inherits
+      escalate: [library, web, research]
+    - id: insolvency
+      question: Is the target or one of its main counterparties in financial distress, insolvency or under sanctions?
+      web: "{target} insolvency OR sanctions OR bankruptcy"
+      risk: a counterparty may fail, or dealing with it is restricted
+      escalate: [library, web]
+
+# added to the project's Research tab, for you to run when you want
+questions:
+  - question: What does the deal room show about the target's business and its main risks?
+    children:
+      - question: Who are the target's most important customers and suppliers, and on what terms?
+      - question: How much of the target's revenue depends on agreements that the deal can end?
+      - question: What would the buyer have to renegotiate after closing?
+
+report:
+  title: Due diligence report

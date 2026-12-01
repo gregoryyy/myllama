@@ -11,7 +11,7 @@ import { webSearch } from "@myllama/search";
 import { resolveModel } from "../chat/models.ts";
 import { DATA_DIR, HOME } from "../config.ts";
 import { documentChanged } from "../routes/documentRoutes.ts";
-import { searchSettings } from "../search.ts";
+import { activeSearchProvider, searchSettings } from "../search.ts";
 import type { Feature, Kernel } from "./feature.ts";
 
 /** The repository's extensions folder (or $MYLLAMA_EXTENSIONS_DIR). */
@@ -92,6 +92,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
         const r = await webSearch(q, searchSettings(settings, secrets), { limit: 8, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
         return { provider: r.provider, results: r.results };
       },
+      provider: () => activeSearchProvider(searchSettings(settings, secrets)),
     },
     budgets: {
       blocked: (providerId, projectId) => {

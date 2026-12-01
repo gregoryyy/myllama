@@ -753,6 +753,42 @@ notes for you and aren't sent. Each part shows how many tokens it costs per mess
 **off**. The page warns when pinned documents take a large share of the model's window. For many or
 large documents, send them [in parts](#reading-documents-in-parts) instead.
 
+### Projects from templates
+
+A **template** is a research strategy for a project. The **Templates** page (in the sidebar) lists
+them. The first one, **Due diligence on a deal room**, asks for a project name, the company it is
+about, the deal-room folder and a model. **Create the project and start** makes the project, adds
+the folder to the library if it isn't there, and runs the template's steps. The project's
+**Template** view (next to **Research** and **Settings**) shows each step:
+
+1. **Index** the deal-room folder.
+2. **Sort the documents** into contracts, financial, corporate, HR, IP and other, with a one-line
+   summary of each.
+3. **Extract** parties, contracts, clauses, obligations, amounts and dates into the project's own
+   knowledge graph, with the template's vocabulary, and make it the project's research basis.
+4. **Check the risks**: change of control, early termination, exclusivity, liability caps, IP
+   ownership, key people, litigation, insolvency or sanctions. Each point gets a status (**risk**,
+   **fine**, **unclear**, **not found**) and a finding citing the files, with links that open them
+   at the passage.
+5. **Add questions** to the project's [Research tab](#research-questions-as-a-tree), for you to run.
+6. **Write the report**: a summary, the checklist, the open points, the documents by type, and the
+   parties and obligations the graph found, with one numbered source list. Writing it again adds a
+   version.
+
+Each point of the checklist is answered by the cheapest way that gives a **good enough** answer: a
+decisive status, at least one source, every citation backed by a quote that is really in that
+source, and at least medium confidence. If the deal-room files don't give one, the point goes on to
+a **web search** and then a **deep research** run in the project, but only as far as the template
+allows for that point: contract terms stay in the deal room, while litigation and insolvency may be
+looked up on the web. **why** under a point shows each attempt and what was missing. A point that no
+allowed way settles keeps its most decisive answer, marked **not settled**, and is listed as open
+in the report. **Check again** answers one point anew; **From here** runs a step and the ones after
+it.
+
+The project keeps its own copy of the template, `template.yaml` (and its vocabulary) in the
+project's folder: edit it to add points, allow the web for one, or change what counts as good
+enough. Your own templates go in `~/.myllama/templates/<name>/template.yaml`.
+
 ---
 
 ## 12. Finding and marking things

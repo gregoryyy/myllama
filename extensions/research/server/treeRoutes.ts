@@ -53,7 +53,7 @@ export interface ClaimView {
 }
 
 /** A question's run, from its chat's answer. */
-function runOf(ctx: ExtensionContext, q: Question): QuestionView["run"] {
+export function runOf(ctx: ExtensionContext, q: Question): QuestionView["run"] {
   if (!q.nodeId) return null;
   const node = ctx.chats.getNode(q.nodeId);
   if (!node) return { status: "missing", steps: 0, sources: 0, documentId: null, answer: null, graph: null, error: "the chat was deleted" };
@@ -71,7 +71,7 @@ function runOf(ctx: ExtensionContext, q: Question): QuestionView["run"] {
 }
 
 /** A run's report: its version, text and numbered sources (from the Sources list it appended). */
-function reportOf(ctx: ExtensionContext, documentId: string): { versionId: string; text: string; sources: WebSource[] } | null {
+export function reportOf(ctx: ExtensionContext, documentId: string): { versionId: string; text: string; sources: WebSource[] } | null {
   const doc = ctx.documents.resolve(documentId);
   if (!doc?.content.trim()) return null;
   const sources: WebSource[] = [];
@@ -90,8 +90,7 @@ function findingOf(ctx: ExtensionContext, q: QuestionView): Finding | null {
   return r ? { question: q.question, depth: q.depth, text: r.text, sources: r.sources } : null;
 }
 
-export function mountTreeRoutes(app: Hono, ctx: ExtensionContext) {
-  const tree = new QuestionTree(ctx.db);
+export function mountTreeRoutes(app: Hono, ctx: ExtensionContext, tree: QuestionTree) {
   const changed = (projectId: string) => ctx.broadcast({ type: "research_tree_changed", projectId });
   const route = (fn: (c: Context) => Promise<unknown>) => (c: Context) => withErrors<null>(async (c) => c.json(await fn(c)))(c, null);
   const project = (c: Context) => {

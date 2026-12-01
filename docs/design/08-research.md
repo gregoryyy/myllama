@@ -95,4 +95,42 @@ false`. `ResearchJobs` runs at most two jobs at once (`MAX_RUNNING`); a job star
 as `queued` in its chat and the tree and runs when one ends, and stopping it while it waits leaves it
 stopped and resumable.
 
-*Not built:* a separate (cheaper or local) worker model, the automatic review pass.
+**Project templates** (M27, the `templates` extension). A template is a folder with `template.yaml`
+(checked with zod: document types, an ontology file, the research basis, a checklist of items with
+criteria and an escalation list, seed questions, a report title). Built-in templates ship in
+`extensions/templates/templates/`; `~/.myllama/templates/<id>/` adds or replaces them. Applying one
+copies it into `projects/<id>/` and stores the setup (`tmpl_projects`: template, target company,
+deal-room folder, model, each step's state). The browser makes the project, adds the folder as a
+library root and turns the library on before applying, since those are core routes. `Pipelines`
+runs the steps in the background, one pipeline per project; each can be run again from itself or
+alone:
+
+1. **index** waits until every file under the root is indexed.
+2. **classify** asks the model once per file (title and the first 4,000 characters) for a type and a
+   one-line summary (`tmpl_documents`).
+3. **graph** calls `knowledgeGraph.setup`, which reuses or makes a graph named after the deal, imports
+   and applies the ontology, writes the project's research basis with that graph, and starts the
+   extraction, then follows `knowledgeGraph.extraction()`.
+4. **checklist** answers each item level by level (`nextLevel`):
+   - **library:** six passages from `library.search(…, {roots: [folder]})`.
+   - **web:** those plus four results of the configured search, two of them fetched. The query is the
+     item's `web` with `{target}`, masked when the project masks names for an online model.
+   - **research:** a deep research run started on the server through `researchWorkspace.ask`, whose
+     report's claims become the sources' text.
+
+   The model answers from numbered sources with a status, a finding citing `[n]`, a confidence and a
+   quote per citation. `judge` checks the criteria: decisive status, distinct valid sources, quotes
+   found in their sources (compared without spaces, punctuation or case), and confidence. The first
+   good attempt ends the item; otherwise `settle` keeps the most decisive one. All attempts are
+   stored (`tmpl_checklist`).
+5. **questions** seeds the Research tab (`researchWorkspace.seed`, skipping questions already there).
+6. **report** builds the checklist, documents and the graph's parties and obligations
+   (`knowledgeGraph.entities`) with one `SourceList`, has the model write only the summary from the
+   checklist, and writes a project document (a new version each time).
+
+`researchWorkspace.ask` makes the project chat (user and assistant nodes) itself and starts the job
+with `clarify: false`, the project's system prompt, the library on, and the web when a search is set
+up (`search.provider()`). An online model always gets names and identifiers masked.
+
+*Not built:* a separate (cheaper or local) worker model, the automatic review pass, sub-agents in
+templates.

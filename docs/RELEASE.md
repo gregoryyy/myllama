@@ -11,6 +11,40 @@ their own changes.
 
 ---
 
+## v0.7.6 — Due diligence on a deal room, the first project template (M27)
+
+**Timestamp** 20261201 14:14 on Day 5
+
+**New**
+- **Project templates:** research strategies as files. The **Templates** page makes a project from
+  one; the project keeps an editable copy.
+- **Due diligence on a deal room:** index the folder, sort the documents, extract parties, contracts,
+  obligations, amounts and dates into the project's own knowledge graph, check eight risks, seed the
+  Research tab, and write a cited report. A project's **Template** view shows each step and can run
+  any of them again.
+- **A checklist that escalates:** each point is answered from the deal-room files, then the web,
+  then a deep research run, as far as the template allows for it, until the answer is good enough
+  (decisive, cited, quotes found in the sources, confident enough). Every attempt is shown.
+
+**Deviations from the plan**
+- Templates don't run sub-agents (M22), and there is no separate Q&A log.
+
+**Insights**
+- The template runs on what M15–M17 built: the knowledge graph with an ontology and a project's
+  research basis, and research runs in the project. It needed three contract additions to reach them
+  from another extension (graph setup, research runs started on the server, the search provider).
+- The criteria for a good checklist answer are mechanical (a decisive status, sources, quotes found
+  in them, confidence). They catch invented quotes, not misreadings: llama3.1:8b called the
+  exclusivity clause "fine", while qwen3.8:27b got all seven risks right from the deal room.
+- The first live run escalated two points to the web because of a made-up quote and an unreadable
+  reply, so answers that fail only on form are now asked for again at the same level before
+  escalating.
+- Checked live with an invented six-document deal room through the Templates page. A web search
+  for a made-up company returned pages on unrelated real ones, which the model left uncited.
+  422 tests pass.
+
+---
+
 ## v0.7.5 — A question tree for research in a project (M17, second part)
 
 **Timestamp** 20261201 13:23 on Day 5

@@ -1,0 +1,17 @@
+name,kind,type,description,aliases,broader
+party,class,,a company or person that is a party to the deal or an agreement,,
+company,class,,a company or other organization,,party
+person,class,,a natural person,,party
+contract,class,,an agreement between parties,agreement,
+clause,class,,a provision of a contract (change of control, termination, exclusivity, liability…),,
+obligation,class,,something a party must do or must not do,,
+amount,class,,a sum of money or a quantity,,
+date,class,,a date or period that matters (signing, term, notice),,
+party_to,predicate,,a party is a party to a contract,,
+obliges,predicate,,a contract or clause obliges a party,,
+owes,predicate,,a party owes an amount or an obligation to another,,
+has_clause,predicate,,a contract has a clause,,
+allows,predicate,,a clause allows a party to do something,,
+signed_on,predicate,,a contract was signed on a date,,
+advises,predicate,,an adviser advises a party,,
+owns,predicate,,a party owns another party or an asset,,

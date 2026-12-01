@@ -5,9 +5,12 @@ import { defineExtension } from "@myllama/extension-api/server";
 import { fetchPageText } from "@myllama/research/pages";
 import { ResearchJobs } from "./researchJobs.ts";
 import { mountResearchRoutes } from "./researchRoutes.ts";
+import { QuestionTree } from "./tree.ts";
 import { mountTreeRoutes } from "./treeRoutes.ts";
+import { researchWorkspace } from "./workspaceApi.ts";
 
 let jobs: ResearchJobs;
+let tree: QuestionTree;
 
 export default defineExtension({
   init(ctx) {
@@ -32,11 +35,14 @@ export default defineExtension({
       names: (parts, conversationId) => ctx.privacy.namesFor(parts, conversationId ?? null),
     });
     ctx.provide("research", jobs);
+    // the question tree (M17), and for other extensions (M27)
+    tree = new QuestionTree(ctx.db);
+    ctx.provide("researchWorkspace", researchWorkspace(ctx, jobs, tree));
     void jobs.resumeInterrupted();
   },
   routes: (app, ctx) => {
     // the research workspace's question tree (M17) first: its paths would otherwise match /:nodeId/…
-    mountTreeRoutes(app, ctx);
+    mountTreeRoutes(app, ctx, tree);
     mountResearchRoutes(app, { jobs, store: ctx.chats });
   },
 });

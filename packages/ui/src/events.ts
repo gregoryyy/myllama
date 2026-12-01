@@ -23,7 +23,9 @@ export type ServerEvent =
   /** the knowledge graph changed, or an extraction run made progress (M15) */
   | { type: "graph_changed" }
   /** a project's research question tree or its report changed (M17) */
-  | { type: "research_tree_changed"; projectId: string };
+  | { type: "research_tree_changed"; projectId: string }
+  /** a project made from a template: its steps, documents or checklist changed (M27) */
+  | { type: "template_changed"; projectId: string };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 
