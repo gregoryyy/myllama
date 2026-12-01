@@ -1,5 +1,5 @@
 // Tiny history-API router: "/" (new chat), "/c/:id" (?node= jumps to an answer), "/<page>" an extension adds, "/p/:project" (the project's chats), "/p/:project/settings",
-// "/p/:project/new", "/settings/:tab".
+// "/p/:project/new", "/p/:project/<view>" an extension adds, "/settings/:tab".
 import { navigate, useLocation } from "@myllama/ui/router";
 import { extensions } from "./extensions.ts";
 
@@ -8,7 +8,8 @@ export { navigate };
 export type Route =
   | { page: "chat"; conversationId: string | null; /** new chat in this project */ projectId?: string }
   | { page: "settings"; tab: string | null }
-  | { page: "project"; projectId: string; view: "chats" | "settings" }
+  /** view: "chats", "settings" or a view an extension adds */
+  | { page: "project"; projectId: string; view: string }
   /** a canvas document in its own window */
   | { page: "document"; documentId: string }
   | { page: "stats" }
@@ -38,10 +39,11 @@ export function useRoute(): Route {
   }
   const doc = /^\/d\/([\w-]+)\/?$/.exec(path);
   if (doc) return { page: "document", documentId: doc[1]! };
-  const project = /^\/p\/([a-z0-9][a-z0-9-]*)(?:\/(new|settings))?\/?$/.exec(path);
+  const project = /^\/p\/([a-z0-9][a-z0-9-]*)(?:\/([a-z][a-z0-9-]*))?\/?$/.exec(path);
   if (project) {
     if (project[2] === "new") return { page: "chat", conversationId: null, projectId: project[1]! };
-    return { page: "project", projectId: project[1]!, view: project[2] === "settings" ? "settings" : "chats" };
+    const views = ["settings", ...extensions().flatMap((x) => x.web.projectViews?.map((v) => v.id) ?? [])];
+    return { page: "project", projectId: project[1]!, view: project[2] && views.includes(project[2]) ? project[2] : "chats" };
   }
   return { page: "chat", conversationId: /^\/c\/([\w-]+)/.exec(path)?.[1] ?? null };
 }

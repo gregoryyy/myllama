@@ -125,6 +125,8 @@ export interface WebExtension {
   documentViews?: Record<string, ComponentType<DocumentViewProps>>;
   /** a section in a project's settings */
   projectSection?: ComponentType<{ projectId: string; path: string }>;
+  /** a view of a project at /p/<project>/<id>, with a button next to Settings (the research workspace, M17) */
+  projectViews?: Array<{ id: string; label: string; icon?: ComponentType<{ size?: number }>; Component: ComponentType<{ projectId: string; path: string }> }>;
   /** what it adds to a chat (a React hook: it may use state and effects) */
   useChat?: (p: ChatSlotProps) => ChatContribution;
 }

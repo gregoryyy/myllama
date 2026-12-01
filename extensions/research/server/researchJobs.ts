@@ -53,6 +53,9 @@ export interface ResearchJobsDeps {
   documentChanged(id: string, versionId: string, content: string): void;
 }
 
+/** At most this many research runs go at once; the others wait (a local model answers one request at a time anyway). */
+const MAX_RUNNING = 2;
+
 interface Live {
   abort: AbortController;
   listeners: Set<(e: ServerChatEvent) => void>;
@@ -262,12 +265,68 @@ export class ResearchJobs implements ResearchRunner {
 
   // ----- the run
 
+  /** Runs going now; the rest wait for a turn (M17: a branch of questions starts many at once). */
+  private running = 0;
+  private waiting: Array<() => void> = [];
+
+  /** A turn to run: at once while fewer than MAX_RUNNING run, else when one ends; false when stopped while waiting. */
+  private turn(signal: AbortSignal): Promise<boolean> {
+    if (this.running < MAX_RUNNING) {
+      this.running++;
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      const go = () => {
+        signal.removeEventListener("abort", stop);
+        this.running++;
+        resolve(true);
+      };
+      const stop = () => {
+        this.waiting = this.waiting.filter((w) => w !== go);
+        resolve(false);
+      };
+      this.waiting.push(go);
+      signal.addEventListener("abort", stop, { once: true });
+    });
+  }
+
+  private release(): void {
+    this.running--;
+    this.waiting.shift()?.();
+  }
+
+  /** Show a job as waiting for its turn (or, stopped while waiting, as stopped). */
+  private showWaiting(nodeId: string, live: Live, status: "queued" | "stopped"): void {
+    const row = this.row(nodeId);
+    const node = this.d.store.getNode(nodeId);
+    if (!row || !node) return;
+    const prev = node.content.find((p): p is Extract<ContentPart, { type: "research" }> => p.type === "research")?.state;
+    const state: ResearchState = { ...(prev ?? { mode: row.input.mode, steps: [], startedAt: new Date().toISOString(), sources: 0 }), status };
+    live.state = state;
+    const content: ContentPart[] = [...node.content.filter((p) => p.type !== "research"), { type: "research", state }];
+    if (status === "stopped") {
+      this.save({ nodeId, status: "paused" });
+      this.d.store.finishNode(nodeId, { content, stopReason: "aborted" });
+    } else this.d.store.setNodeContent(nodeId, content);
+    for (const fn of live.listeners) fn({ type: "research", state });
+    const conversation = this.d.store.getConversation(row.conversationId);
+    if (conversation) this.d.broadcast({ type: "research_changed", conversationId: conversation.id, nodeId });
+  }
+
   private launch(nodeId: string, m: JobModel): void {
     const abort = new AbortController();
     let resolveDone!: () => void;
     const live: Live = { abort, listeners: new Set(), state: null, sources: null, text: "", done: new Promise((r) => (resolveDone = r)) };
     this.live.set(nodeId, live);
-    void this.run(nodeId, m, live)
+    void (async () => {
+      if (this.running >= MAX_RUNNING) this.showWaiting(nodeId, live, "queued");
+      if (!(await this.turn(abort.signal))) return this.showWaiting(nodeId, live, "stopped");
+      try {
+        await this.run(nodeId, m, live);
+      } finally {
+        this.release();
+      }
+    })()
       .catch((err: unknown) => {
         console.error(`research job ${nodeId} failed:`, err);
       })

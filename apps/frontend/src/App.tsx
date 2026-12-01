@@ -119,7 +119,7 @@ export function App() {
         : route.page === "skills"
           ? route.name ?? "Skills"
       : route.page === "project"
-        ? [projects?.find((p) => p.id === route.projectId)?.name, route.view === "settings" ? "settings" : null].filter(Boolean).join(" · ")
+        ? [projects?.find((p) => p.id === route.projectId)?.name, route.view !== "chats" ? route.view : null].filter(Boolean).join(" · ")
         : conversations?.find((c) => c.id === conversationId)?.title;
   useEffect(() => {
     document.title = title ? `${title} · myllama` : "myllama";

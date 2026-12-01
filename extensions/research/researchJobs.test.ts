@@ -92,6 +92,31 @@ async function finish(jobs: ResearchJobs, nodeId: string, events: ServerChatEven
 }
 
 describe("ResearchJobs", () => {
+  it("runs two at a time: a third waits its turn, and a waiting one can be stopped (M17)", async () => {
+    const p = fakeProvider({ slowSteps: true });
+    const t = setup(p);
+    const more = (text: string) => {
+      const user = t.store.insertNode({ conversationId: t.conversation.id, parentId: null, role: "user", content: [{ type: "text", text }] });
+      return t.store.insertNode({ conversationId: t.conversation.id, parentId: user.id, role: "assistant", content: [] });
+    };
+    const [b, c, d] = [more("B?"), more("C?"), more("D?")];
+    for (const n of [t.node, b, c, d]) t.jobs.start({ conversation: t.conversation, nodeId: n.id, model: model(p), input: t.input });
+    expect(researchOf(t.store.getNode(c.id)!.content).status).toBe("queued");
+    expect(researchOf(t.store.getNode(d.id)!.content).status).toBe("queued");
+    expect(researchOf(t.store.getNode(t.node.id)!.content)?.status).not.toBe("queued");
+    // a waiting run stopped: it never starts, and can be resumed later
+    t.jobs.stop(d.id);
+    await finish(t.jobs, d.id);
+    expect(researchOf(t.store.getNode(d.id)!.content).status).toBe("stopped");
+    expect(t.store.getNode(d.id)!.stopReason).toBe("aborted");
+    // the third gets its turn when one of the first two ends
+    await finish(t.jobs, t.node.id);
+    await finish(t.jobs, b.id);
+    await finish(t.jobs, c.id);
+    expect(researchOf(t.store.getNode(c.id)!.content).status).toBe("done");
+    expect((t.store.db.prepare("SELECT status FROM research_jobs WHERE node_id = ?").get(d.id) as { status: string }).status).toBe("paused");
+  });
+
   it("runs in the background, writes the report into a canvas document and answers briefly in the chat", async () => {
     const t = setup(fakeProvider());
     t.jobs.start({ conversation: t.conversation, nodeId: t.node.id, model: model(fakeProvider()), input: t.input });

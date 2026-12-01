@@ -67,5 +67,32 @@ filtered.
 
 Each run's notes and sources are also saved as `~/.myllama/data/research/<answer-id>.md`.
 
-*Not built:* the research workspace's question tree (ROAD.md M17, second part), a separate (cheaper or
-local) worker model, the automatic review pass.
+**The research workspace** (M17). A project's Research tab (`projectViews`, at `/p/<id>/research`)
+holds a tree of questions in the research extension's `research_questions` table (project, parent,
+position, question, notes, model, limits, suggested, and the conversation and answer node of its
+latest run). A run is an ordinary research chat in the project: the tab posts the question (with its
+parent questions and notes) to `/api/messages` with `research: true` and `researchBudget` (the
+question's limits over config.yaml's), records the answer node from the stream
+(`POST /questions/:id/run`) and lets go once the job has sent its first state, since the job runs on
+its own. So clarifying questions, plan review, steering, resume and the project's graph basis need
+nothing new; the tree reads each run's state, short answer and report from its node. A waiting run's
+questions can be skipped from the tab (`/:nodeId/resume {skip}`). **Suggest**
+(`@myllama/research/workspace`: `suggestPrompt`, `parseSuggestions`) asks the model for
+sub-questions of an open question or follow-ups of an answered one, with its path, notes, short
+answer and the graph entities it names (`knowledgeGraph.named`), and adds them with `suggested = 1`
+until accepted. **Write report** reads each answered question's report document (`reportBody`, and
+its `## Sources` list for the numbers), merges them under their questions with one source list
+(`combineFindings`, which renumbers each report's citations), and has the model write one report
+(`synthesisPrompt`, with the project's system prompt and the questions still open) into a project
+document, a new version each time (`research_reports` keeps which). Model calls outside a chat are
+masked like the project's chats (`privacy.forRequest`).
+
+**Claims** (`claimsOf`): an answered run's report split into its cited sentences, each with the
+sources its `[n]` point to (from the report's Sources list) and the graph entities it names
+(`knowledgeGraph.named`), computed once per report version. The tab indexes the claims by entity.
+**Run branch** posts every question of a subtree without a finished run, with `researchClarify:
+false`. `ResearchJobs` runs at most two jobs at once (`MAX_RUNNING`); a job started beyond that shows
+as `queued` in its chat and the tree and runs when one ends, and stopping it while it waits leaves it
+stopped and resumable.
+
+*Not built:* a separate (cheaper or local) worker model, the automatic review pass.

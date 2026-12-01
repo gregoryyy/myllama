@@ -21,7 +21,9 @@ export type ServerEvent =
   /** highlights or notes in a chat changed */
   | { type: "annotations_changed"; conversationId: string }
   /** the knowledge graph changed, or an extraction run made progress (M15) */
-  | { type: "graph_changed" };
+  | { type: "graph_changed" }
+  /** a project's research question tree or its report changed (M17) */
+  | { type: "research_tree_changed"; projectId: string };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

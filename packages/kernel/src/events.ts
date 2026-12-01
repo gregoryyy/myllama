@@ -35,7 +35,9 @@ export type ServerEvent =
   /** a memory was saved (memory.md, a project's memory.md) */
   | { type: "memory_changed" }
   /** the knowledge graph changed, or an extraction run made progress (M15) */
-  | { type: "graph_changed" };
+  | { type: "graph_changed" }
+  /** a project's research question tree or its report changed (M17) */
+  | { type: "research_tree_changed"; projectId: string };
 
 const clients = new Set<(e: ServerEvent) => void>();
 

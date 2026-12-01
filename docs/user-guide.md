@@ -650,6 +650,32 @@ Which part depends on what the research is for:
 
 A resumed run keeps the part it started with.
 
+### Research questions as a tree
+
+For research that is more than one question, a project's **Research** tab (next to **Settings**)
+holds a tree of questions:
+
+- **Add** the question the project is about, then **Suggest**: the model proposes sub-questions that
+  together answer it. They show as suggestions; **Accept** or **Dismiss** each, or add your own.
+  After a question is answered, **Suggest** proposes follow-ups from what it found.
+- **Run** researches a question in its own chat in the project, with its parent questions and your
+  notes, starting from the project's research basis. If it asks clarifying questions, answer them in
+  the chat or **Skip questions** in the tab. The tab shows each run's progress, its short answer, and
+  the graph entities the question and answer name; **Chat** and **Report** open them.
+- **Run branch** researches every question under one (and itself) that has no finished run, without
+  clarifying questions. Two research runs go at a time; the others show as waiting and start when
+  one ends.
+- An answered question lists its **claims**: each sentence of its report that cites a source, with
+  that source (click it to open the file at the passage, or the web page) and the graph entities it
+  names. **Entities in the findings**, above the tree, lists every entity the claims name; pick one
+  to see everything the research found about it, question by question.
+- Each question can have notes (sent with the run), its own model, and limits: minutes, cost and
+  how many sub-questions. Edit a question by clicking it; move it up, down, under the one above or
+  out a level.
+- **Write report** turns the answered questions into one report in a project document: their
+  findings merged under the questions, with one numbered source list, and the questions still open.
+  Writing it again adds a version.
+
 ### Limits
 
 - Research runs on the chat's model and doesn't check every claim by itself (use **Check

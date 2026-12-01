@@ -14,7 +14,7 @@ import { extensions } from "../../extensions.ts";
 
 const AGENTS = "AGENTS.md";
 
-export function ProjectPage({ projectId, view, models, defaultModel }: { projectId: string; view: "chats" | "settings"; models: ModelInfo[]; defaultModel?: string | null }) {
+export function ProjectPage({ projectId, view, models, defaultModel }: { projectId: string; view: string; models: ModelInfo[]; defaultModel?: string | null }) {
   const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
   if (project.isError) {
     return (
@@ -28,6 +28,11 @@ export function ProjectPage({ projectId, view, models, defaultModel }: { project
   }
   const p = project.data;
   if (!p) return <div className="p-8 text-sm text-neutral-500">Loading…</div>;
+  // a view an extension adds (the research workspace)
+  const ext = extensions()
+    .flatMap((x) => x.web.projectViews ?? [])
+    .find((v) => v.id === view);
+  if (ext) return <ext.Component projectId={projectId} path={p.path} />;
   return view === "settings" ? (
     <ProjectSettings p={p} projectId={projectId} models={models} defaultModel={defaultModel} />
   ) : (
@@ -54,6 +59,18 @@ function ProjectChats({ p, projectId, models, defaultModel }: { p: ProjectDetail
             <h1 className="truncate text-2xl font-semibold">{p.name}</h1>
             {p.description && <p className="mt-1 text-sm text-neutral-500">{p.description}</p>}
           </div>
+          {extensions()
+            .flatMap((x) => x.web.projectViews ?? [])
+            .map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => navigate(`/p/${projectId}/${v.id}`)}
+                className="flex items-center gap-1.5 rounded-full border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              >
+                {v.icon && <v.icon size={15} />} {v.label}
+              </button>
+            ))}
           <button
             type="button"
             onClick={toSettings}

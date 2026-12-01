@@ -13,6 +13,7 @@ import {
   type Conversation,
   type Effort,
   type GraphChoice,
+  type ResearchLimits,
   type MessageNode,
   type ReplyParams,
   type ServerChatEvent,
@@ -67,6 +68,10 @@ export interface ReplyArgs {
   research?: boolean;
   /** deep research: the part of a knowledge graph it starts from (M17) */
   researchGraph?: GraphChoice;
+  /** deep research: this run's limits over config.yaml's */
+  researchBudget?: ResearchLimits;
+  /** deep research: clarifying questions first (default: config.yaml's) */
+  researchClarify?: boolean;
   /** send the user node first (a new message, not a retry) */
   emitUser: boolean;
   tools?: string[];
@@ -518,9 +523,9 @@ class ReplyTurn {
         system,
         mode,
         effort: args.effort,
-        budget: ctx.researchBudget(),
+        budget: { ...ctx.researchBudget(), ...args.researchBudget },
         reviewPlan: ctx.researchReviewPlan(),
-        clarify: ctx.researchClarify(),
+        clarify: args.researchClarify ?? ctx.researchClarify(),
         sourcesLabel:
           [library ? "Library" : null, !web ? null : mode === "native" ? (NATIVE_SEARCH_LABEL[this.providerType ?? ""] ?? "web search") : `research via ${ourSearch}`]
             .filter(Boolean)

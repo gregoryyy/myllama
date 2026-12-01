@@ -66,7 +66,7 @@ the owner's reviews; the data is in [research/estimates.md](research/estimates.m
 | M14 ✓ | Deep research asks clarifying questions before it plans | DESIGN.md §5 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
 | M15 ✓ | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §6, DESIGN.md §12.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 ✓ | Ontologies, Obsidian vaults, named graphs and snapshots (the wiki moved to M44) | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
-| M17 | Research workspace: a tree of questions you and the model edit, run and answer, starting from a selected part of a knowledge graph | M14, M15, M16, M42, DESIGN.md §5 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
+| M17 ✓ | Research workspace: a tree of questions you and the model edit, run and answer, starting from a selected part of a knowledge graph | M14, M15, M16, M42, DESIGN.md §5 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
 | M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §8, DESIGN.md §11.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
 | M19 ✓ (v1) | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | DESIGN.md §12.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
 
@@ -258,8 +258,25 @@ next to web pages, and records the graph and snapshot it started from.
 - **In the run:** the planner gets the part and anchors sub-questions on its entities; each worker
   gets the lines about what its sub-question names, to check; the report's first section is the
   graph part, its places numbered first among the sources; the card says where it started from.
-- **Not yet:** the question tree (the second part), linking findings to entities, and clarifying
-  questions per question.
+
+*As built, second part (2026-12-01):* the question tree.
+- **A Research tab per project** (an extension view next to Settings): questions with notes, a model
+  and limits (minutes, cost, sub-questions), nested and ordered (up, down, in, out), kept by the
+  research extension (`research_questions`).
+- **Each question runs as a research chat in the project**, started through the normal send
+  endpoint with its parent questions and notes; so clarifying questions (answered in the chat or
+  skipped from the tab), plan review, steering, resume and the project's graph basis work as in any
+  run. The tree reads each run's state from its chat.
+- **Suggestions:** the model proposes sub-questions for an open question and follow-ups for an
+  answered one (from its short answer), shown as suggestions to accept or dismiss.
+- **One report from the tree:** the answered questions' reports, merged under their questions with
+  one numbered source list, become a cited report in a project document (a new version each time).
+- **Claims and entities:** an answered question's report is split into claims, its cited
+  sentences, each with its sources and the graph entities it names; the tab lists the entities
+  across all findings, and picking one shows every claim about it, by question.
+- **Run branch:** starts every question under one that has no finished run, without clarifying
+  questions. At most two research runs go at once anywhere in myllama; the others wait as "queued"
+  and start when one ends (a waiting run can be stopped).
 
 ### M18 Hooks, hard rules and tools from APIs
 
@@ -996,7 +1013,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies ✓, M17 the research workspace, M44 the wiki, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them, then M45 the personal assistant | v0.8.0–v0.8.5 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 

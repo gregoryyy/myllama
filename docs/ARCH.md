@@ -228,7 +228,7 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | apis | OpenAPI tools (`extra_tools`, `tool_impl` hooks) | Settings → APIs |
 | memory | `context` and `offer_tools` hooks, `remember` tool | Settings → Memory, a project's memory, `/remember` |
 | notes | highlights, tags, Markdown export | highlighting in answers, the tags menu, the colour dot, the Notes page |
-| research | background jobs (`provide("research")`); a run with the Library on starts from the `knowledgeGraph` contract's basis (M17) | the Research switch with its graph choice, the run's card, following a run, Stop |
+| research | background jobs (`provide("research")`); a run with the Library on starts from the `knowledgeGraph` contract's basis (M17) | the Research switch with its graph choice, the run's card, following a run, Stop; a project's Research tab (the question tree, M17) |
 | openai | the OpenAI-compatible `/v1` (`publicPath`, `publicRoutes`), apps and their keys (its own table), usage per app | Settings → Other apps |
 | rdf | the `rdf` contract: Turtle, N-Triples, TriG, N-Quads (n3), RDF/XML, JSON-LD (no remote contexts) | none (Settings → Services) |
 | knowledge-graph | named graphs (one in myllama's database, the rest in `knowledge-graphs/*.db`), snapshots, imported ontologies, Obsidian vaults; entities, relations and their mentions in library files (`kg_*` tables), extraction runs, the `graph_search` and `graph_neighbors` tools (`offer_tools` with the library), a Knowledge graph part per turn (`context`), other names for library searches (`expand_query`), exports ; the `knowledgeGraph` contract (a research run's basis, M17) | the Knowledge graph page; the `graph` canvas view (Cytoscape.js); a project's Research basis section |
@@ -320,7 +320,7 @@ extensions (M34), under /ext/<id>; 404 while the extension is turned off:
   memory            GET /?projectId= · POST / {text, projectId?}
   voice             GET / (dictation, Silero VAD, Kokoro and its voices) · POST /transcribe (multipart audio → {text, model, ms}) · POST /speak {text, voice, speed} → audio/wav
   apis              GET / · POST / · PUT /:name/operations · PUT /:name/enabled · POST /:name/reload · DELETE /:name
-  research          GET /:nodeId · POST /:nodeId/stop · /:nodeId/resume (SSE) · /:nodeId/watch (SSE)
+  research          GET /:nodeId · POST /:nodeId/stop · /:nodeId/resume (SSE) · /:nodeId/watch (SSE) · GET /projects/:pid/tree · POST /projects/:pid/questions · PATCH/DELETE /questions/:id · POST /questions/:id/move {dir} · /questions/:id/run {conversationId, nodeId} · /questions/:id/suggest {modelRef} · POST /projects/:pid/report {modelRef, title}
   openai            GET /info · GET /clients · POST /clients {name, projectId?} → {client, key} · PATCH/DELETE /clients/:id
   notebook          GET /outputs/:documentId · PUT /outputs/:documentId/:versionId
   knowledge-graph   GET / · GET /files · GET /models · POST /run {fileIds, model?, maxMinutes?} · GET /updates · POST /update {model?, includeNew?, all?} · POST /stop · DELETE /files/:id · POST /clear · GET/POST /graphs, PATCH/DELETE /graphs/:id, POST /graphs/:id/snapshots · POST /ontologies, POST /ontology · POST /vault/read, /vault/propose, /vault/write (all with ?graph=&snapshot=) · GET/PUT /projects/:pid/basis · POST /basis/preview {question, projectId?, selection?}

@@ -11,6 +11,41 @@ their own changes.
 
 ---
 
+## v0.7.5 — A question tree for research in a project (M17, second part)
+
+**Timestamp** 20261201 13:23 on Day 5
+
+**New**
+- **A Research tab in each project:** a tree of research questions with notes, a model and limits
+  per question. The model suggests sub-questions for an open question and follow-ups for an answered
+  one; you accept, dismiss, edit, nest and reorder them.
+- **Each question runs as its own research chat** in the project, starting from the project's
+  research basis; the tab shows its progress, short answer and the graph entities it names, and can
+  skip its clarifying questions.
+- **One report from the answered tree:** their findings merged under the questions, with one
+  numbered source list, in a project document.
+- **Claims linked to entities:** each answered question's cited sentences, with their sources and the
+  graph entities they name; an index of the entities across all findings shows what the research
+  says about each.
+- **Run branch:** every question in a branch without a finished run, at once, without clarifying
+  questions. Research runs now go two at a time across myllama; the others wait as "queued".
+
+**Insights**
+- A question runs through the normal send endpoint rather than a new server path, so clarifying
+  questions, plan review, steering, resume, masking and the graph basis came for free. The tab only
+  had to keep which answer runs a question and let go of the stream once the job had started.
+- Branch runs made the number of research jobs open-ended, so jobs now queue beyond two at a time
+  across myllama, not only for the tree.
+- Checked live with llama3.1:8b on a test instance with an invented deal room: suggestions,
+  accepted sub-questions run as project chats, Skip questions, a branch of three runs with one
+  waiting its turn, 31 claims indexed by entity, and the tree's report. With llama3.1:8b the tree's
+  report had no citations; with qwen3.8:27b it cited its sources. Both repeated details the 8b runs
+  had invented, which the claims view makes easy to check against the cited file. 417 tests pass.
+- Main renumbered and split the design docs twice while this was open; the research design text is
+  now in `docs/design/05-research.md`.
+
+---
+
 ## v0.7.4 — Deep research starts from the knowledge graph (M17, first part)
 
 **Timestamp** 20261201 12:56 on Day 5
