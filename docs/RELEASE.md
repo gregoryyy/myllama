@@ -11,7 +11,9 @@ their own changes.
 
 ---
 
-## Unreleased — Ontologies, Obsidian vaults, named graphs and snapshots (M16)
+## v0.7.3 — Ontologies, Obsidian vaults, named graphs and snapshots (M16)
+
+**Timestamp** 20261201 12:13 on Day 5
 
 **New**
 - **Import an ontology or vocabulary** on the Knowledge graph page: OWL, SKOS or other RDF (Turtle,
@@ -34,8 +36,17 @@ their own changes.
 **Deviations from the plan**
 - The model-kept wiki moved to its own milestone, M44.
 - A vault is recognised by its `.obsidian` folder, not by a root type in config.yaml.
-- Not used from ontologies: datatype properties and OWL reasoning beyond the hierarchy. A project can't pick its own
-  graph yet; one graph is used in chats.
+- Not used from ontologies: datatype properties and OWL reasoning beyond the hierarchy. A project
+  can't pick its own graph yet; one graph is used in chats.
+
+**Insights**
+- Keeping the RDF parsers in their own extension needed one small kernel addition, `provided(name)`,
+  so an extension can use another's contract. The knowledge graph imports CSV without it.
+- Checked live on a test instance with llama3.1:8b: a SKOS vocabulary joined the mentions extraction
+  found to its terms, a three-note vault gave five entities and seven links, a snapshot opened
+  read-only, and one note was written back after review. Trying the `a < b` schema syntax in the
+  browser showed the type filter's counts left out narrower types; fixed before the merge. 405 tests
+  pass.
 
 ---
 
