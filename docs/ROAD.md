@@ -789,6 +789,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M43 | Entities in answers and one extraction: names the graph knows are marked in answers (description and sources on hover, the graph around it on click); chats, attachments and canvas documents feed the graph through the extraction M39 builds | M42, M39 | ~1 week | an answer naming two entities shows both with their sources; a fact stated in a chat shows in the graph after confirmation, without a second extractor |
 | M44 | Model-kept wiki (moved out of M16): one Markdown page per important entity, updated from new sources with citations, versioned like canvas documents | M16, M42 | ~1 week | a project's wiki page for an entity gains a cited paragraph after a new file mentions it, and an edit of yours survives the next update |
 | M45 | Personal assistant: privacy kept under close control, answers it can explain, strict answers from a domain knowledge graph and ontology; integrations as extensions | M16, M17, M42, M30, M34 | 2–3 weeks | an assistant answers a domain question only from the graph and ontology, says which entities, relations and sources it used and what it didn't send online, and refuses what the graph can't support; one integration is added as an extension without core changes |
+| M46 | API integrations learned once: the first time a service is needed, the model researches its API documentation, writes the integration, tests it and keeps it as a profile in structured memory; later chats use the profile | M37, M39, M32, M22 | ~1.5 weeks | asked for something a new service offers, the model reads its docs, builds and tests the calls (with your approval for anything that writes), saves the profile, and a later chat uses it without reading the docs again |
 
 ### M28 Security review and hardening
 
@@ -1021,6 +1022,24 @@ their data and can explain itself.
 - **Integrations as extensions:** mail, calendar, notes or a domain system are added as extensions
   (M34) with their own data access and privacy rules, not built into the core.
 
+### M46 API integrations learned once
+
+Today a service reaches a chat through an OpenAPI spec added by hand (the `apis` extension) or an MCP
+server. M46 lets the model integrate a service ad hoc, and keeps what it learned:
+- **The first time:** the model finds the service's API documentation (web search, a spec URL, the
+  docs site), works out the calls the task needs, writes the integration (requests, auth, parameters,
+  how to read the answers) and tests it against the live API. Calls that read run on their own; calls
+  that write, delete or cost money ask first (M22's guardrails and tool policies), and keys go to the
+  secrets store, never into the profile.
+- **The profile:** what worked is kept in structured memory (M37) as an entity of type `api` with its
+  base URL, auth method (a secret reference), operations with parameters and an example, limits, the
+  date it was tested and the docs it came from. M39's inbox confirms it like any other memory.
+- **Later chats:** a message that names the service recalls the profile, and its operations are
+  offered as tools (as `apis` does with a spec), so the docs aren't read again. A call that fails
+  against a stored profile (the API changed) marks it stale and starts the research again for that
+  operation; the new version supersedes the old one, which stays in the history.
+- **Not in scope:** sharing profiles between users, and services that need a browser login.
+
 ## 5. Order (2026-11-29)
 
 The milestones in four phases. Each is released as its own version when it is done; a phase is one
@@ -1033,7 +1052,7 @@ is the documents and code analysis since v0.5.1).
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
 | 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki, M40 episodes and M41 forgetting, with M27 the deal-room template ✓ as their test case | v0.7.0–v0.7.8 |
-| 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them, then M45 the personal assistant | v0.8.0–v0.8.5 |
+| 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them, M46 API integrations, then M45 the personal assistant | v0.8.0–v0.8.6 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
 M34 comes first so that M19, M25 and M26 are built as extensions. M35 follows it because it is the step that lets the core be published under a permissive license. M16 is in phase 2 because M27
