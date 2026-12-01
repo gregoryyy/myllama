@@ -18,8 +18,13 @@ const MAX_CHARS = 2000;
  * library mentions most; at most `max`.
  */
 export function namedIn(store: GraphStore, text: string, max = 8, maxChars = MAX_CHARS): Entity[] {
+  return named(store, text, max, maxChars).map((x) => x.e);
+}
+
+/** namedIn, with the words of the text each entity was found as ("Zürich" for Zurich). */
+function named(store: GraphStore, text: string, max: number, maxChars: number): Array<{ e: Entity; as: Set<string> }> {
   const words = [...text.slice(0, maxChars).matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.+&-]*/gu)].map((m) => m[0].replace(/[.'’+&-]+$/, ""));
-  const found = new Map<string, { e: Entity; words: number; at: number }>();
+  const found = new Map<string, { e: Entity; words: number; at: number; as: Set<string> }>();
   let i = 0;
   while (i < words.length) {
     let len = 0;
@@ -29,7 +34,8 @@ export function namedIn(store: GraphStore, text: string, max = 8, maxChars = MAX
       const e = store.findByName(phrase);
       if (!e) continue;
       const had = found.get(e.id);
-      if (!had || had.words < n) found.set(e.id, { e, words: n, at: had?.at ?? i });
+      if (!had || had.words < n) found.set(e.id, { e, words: n, at: had?.at ?? i, as: had?.as ?? new Set() });
+      found.get(e.id)!.as.add(phrase);
       len = n;
       break;
     }
@@ -38,7 +44,7 @@ export function namedIn(store: GraphStore, text: string, max = 8, maxChars = MAX
   return [...found.values()]
     .sort((a, b) => b.words - a.words || b.e.mentions - a.e.mentions || a.at - b.at)
     .slice(0, max)
-    .map((x) => x.e);
+    .map((x) => ({ e: x.e, as: x.as }));
 }
 
 /** What an answer's marks show for an entity it names (M43): enough for the card on hover. */
@@ -56,12 +62,13 @@ export interface Mark {
 
 /** The entities an answer names, for marking them in it: whole answers, at most `max`. */
 export function marksIn(store: GraphStore, text: string, fileName: (id: number) => string, max = 12): Mark[] {
-  return namedIn(store, text, max, 20_000).map((e) => ({
+  return named(store, text, max, 20_000).map(({ e, as }) => ({
     id: e.id,
     label: e.label,
     type: e.type,
     description: e.description,
-    names: [e.label, ...e.aliases].filter((n, i, all) => n.length >= 2 && all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i),
+    // as the text writes it first (another spelling, no accents), then its name and other names
+    names: [...as, e.label, ...e.aliases].filter((n, i, all) => n.length >= 2 && all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i),
     places: places(store, e.id, 3).map((m) => ({ title: `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`, url: sourceUrl(m.fileId, m.page, m.quote), snippet: m.quote })),
     related: store.neighbors(e.id, 5).map((r) => ({ predicate: r.predicate, direction: r.direction, other: r.other.label })),
   }));

@@ -51,11 +51,11 @@ describe("chat facts (M43)", () => {
     useSources(sources);
     const chat = sources.get("chat:c1", "chat", "chat “Moving”", "/c/c1?node=n1");
     addFacts(store, chat.id, { entities: [{ name: "Zurich" }], relations: [{ src: "Lena", rel: "visits", dst: "Zurich" }], quote: "Lena visits Zurich in May." });
-    const marks = marksIn(store, "Lena will like Zurich in spring. zurich is small.", (id) => sourceTitle(id) ?? `file ${id}`);
+    const marks = marksIn(store, "Lena will like Zürich in spring. zurich is small.", (id) => sourceTitle(id) ?? `file ${id}`);
     expect(marks.map((m) => m.label).sort()).toEqual(["Lena", "Zurich"]);
     const z = marks.find((m) => m.label === "Zurich")!;
     expect(z.places).toEqual([{ title: "chat “Moving”", url: "/c/c1?node=n1", snippet: "Lena visits Zurich in May." }]);
     expect(z.related).toEqual([{ predicate: "visits", direction: "in", other: "Lena" }]);
-    expect(z.names).toContain("Zurich");
+    expect(z.names).toEqual(["Zürich", "zurich", "Zurich"].filter((n, i, a) => a.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i));
   });
 });
