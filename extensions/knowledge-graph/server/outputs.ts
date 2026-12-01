@@ -15,7 +15,7 @@ export function sourceLink(m: Pick<Mention, "fileId" | "page" | "quote">, fileNa
 }
 
 /** The distinct places (file and page) an entity or relation was found, at most `max`. */
-function places(store: GraphStore, id: string, max = 3): Mention[] {
+export function places(store: GraphStore, id: string, max = 3): Mention[] {
   const seen = new Set<string>();
   return store
     .mentionsOf(id, 50)

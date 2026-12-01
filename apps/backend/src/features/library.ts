@@ -14,7 +14,14 @@ export function libraryFeature(): Feature {
     id: "library",
     title: "Library",
     init(k) {
-      library = new Library({ store: k.store, worker: k.worker, providers: k.providers, config: () => k.settings.config, cacheDir: join(DATA_DIR, "files") });
+      library = new Library({
+        store: k.store,
+        worker: k.worker,
+        providers: k.providers,
+        config: () => k.settings.config,
+        cacheDir: join(DATA_DIR, "files"),
+        expand: (q) => k.hooks.expandQuery(q),
+      });
       k.library = library;
       library.start();
       // folders or the embedding model edited in config.yaml: rescan

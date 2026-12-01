@@ -52,6 +52,8 @@ export interface PromptParts {
   memory?: { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null;
   /** documents to read by handle instead of whole (retrieval lazy or hybrid, M21) */
   handles?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
+  /** what the knowledge graph knows about the things this turn names (the `context` hook's `graph`) */
+  graph?: ContextContribution["graph"];
   /** memory recalled for this turn (the `context` hook's `recalled`), after the stable prefix */
   recalled?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
 }
@@ -80,6 +82,8 @@ export interface AssembleArgs {
   modelRef: string;
   /** web search results block for this turn */
   sourcesBlock?: string | null;
+  /** how many sources this turn found before the knowledge graph part (its [[gN]] marks are numbered after them) */
+  graphOffset?: number;
   /** composer text not sent yet (meter only) */
   draft?: string | null;
   /** documents for this turn, put in front of the current message */
@@ -288,6 +292,11 @@ function preview(text: string, max = 60): string {
 
 export const SUMMARY_HEADING = "# Summary of the earlier conversation";
 
+/** The graph part's own citation marks ([[g1]]…) as the answer's numbers: after the `offset` sources found before it. */
+export function numberGraph(text: string, offset: number): string {
+  return text.replace(/\[\[g(\d+)\]\]/g, (_m, n: string) => `[${offset + Number(n)}]`);
+}
+
 export function assembleContext(a: AssembleArgs): Assembled {
   const segments: ContextSegment[] = [];
   const system: string[] = [];
@@ -339,6 +348,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
     );
   }
   if (a.sourcesBlock) add("sources", "Web sources", a.sourcesBlock);
+  if (a.prompts.graph) add("sources", "Knowledge graph", numberGraph(a.prompts.graph.text, a.graphOffset ?? 0), a.prompts.graph.items);
   if (a.prompts.recalled) add("memory", "Recalled memory", a.prompts.recalled.text, a.prompts.recalled.items);
 
   const messages: ChatMessage[] = [];
@@ -616,7 +626,7 @@ export class ContextService {
     conv: (Pick<Conversation, "projectId" | "systemPrompt"> & { retrieval?: RetrievalMode | null }) | null,
     projectId: string | null | undefined,
     modelRef: string,
-    opts: { skillsByTool?: boolean; query?: string | null; preview?: boolean } = {},
+    opts: { skillsByTool?: boolean; query?: string | null; preview?: boolean; library?: boolean } = {},
   ): PromptParts {
     const cfg = this.deps.config();
     const pid = conv?.projectId ?? projectId ?? null;
@@ -640,7 +650,14 @@ export class ContextService {
       const block = handlesBlock(byHandle.map((d) => ({ id: `doc:${d.name}`, title: d.title, where: "project documents", tokens: estimateTokens(d.text) })));
       if (block) handles = { text: block, items: byHandle.map((d) => ({ label: d.title, tokens: estimateTokens(d.text), file: d.file })) };
     }
-    const contributed = this.deps.contribute?.({ projectId: pid, conversationId: (conv as { id?: string } | null)?.id ?? null, query: opts.query ?? null, preview: opts.preview }) ?? {};
+    const contributed =
+      this.deps.contribute?.({
+        projectId: pid,
+        conversationId: (conv as { id?: string } | null)?.id ?? null,
+        query: opts.query ?? null,
+        preview: opts.preview,
+        library: opts.library,
+      }) ?? {};
     return {
       global: this.deps.globalPrompt(),
       project,
@@ -650,9 +667,21 @@ export class ContextService {
       skills: this.deps.skills?.indexBlock(opts.skillsByTool ?? true, conv?.projectId ?? projectId) ?? null,
       handles,
       memory: contributed?.memory ?? null,
+      graph: contributed?.graph ?? null,
       recalled: contributed?.recalled ?? null,
       chatSystem: conv?.systemPrompt ?? null,
     };
+  }
+
+  /** Whether a chat uses the library (its own switch, else its project's), for the meter's preview. */
+  private libraryOn(conv: Pick<Conversation, "library" | "projectId"> | null, projectId?: string | null): boolean {
+    if (typeof conv?.library === "boolean") return conv.library;
+    const pid = conv?.projectId ?? projectId ?? null;
+    try {
+      return !!pid && this.deps.projects.exists(pid) && this.deps.projects.get(pid).library === true;
+    } catch {
+      return false;
+    }
   }
 
   /** Compaction in effect for a path of this conversation. */
@@ -749,6 +778,8 @@ export class ContextService {
     /** a chat not created yet: its privacy switches */
     pseudonymize?: boolean | null;
     mask?: boolean | null;
+    /** the composer's Library switch; else the chat's or its project's */
+    library?: boolean | null;
   }): Promise<ContextView> {
     const { conv, path, model } = args;
     const provider = this.deps.providers.get(model.provider);
@@ -761,6 +792,7 @@ export class ContextService {
         skillsByTool: this.skillsByTool(model.ref, model.capabilities.tools),
         query: args.draft?.trim() || lastUserText(path),
         preview: true,
+        library: typeof args.library === "boolean" ? args.library : this.libraryOn(conv, args.projectId),
       }),
       path,
       summary,

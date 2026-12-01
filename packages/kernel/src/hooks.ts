@@ -2,7 +2,7 @@
 // Masking answers `privacy`, memory adds to `context` and `offer_tools`; rules and guardrails (M18,
 // M22) will use `before_tool` and the others. Hooks run in priority order (lower first), then in the
 // order features registered them.
-import type { ChatMessage, Conversation, RuleFiring, ToolCall, ToolDef } from "@myllama/core";
+import type { ChatMessage, Conversation, RuleFiring, ToolCall, ToolDef, WebSource } from "@myllama/core";
 import type { BuiltIn } from "@myllama/tools/tools";
 import type { NameMap, PrivacyConv, PrivacyParts } from "@myllama/privacy/pseudonyms";
 
@@ -13,6 +13,8 @@ export interface ContextScope {
   query?: string | null;
   /** the meter's preview of the next send, not a send: nothing should count as read */
   preview?: boolean;
+  /** the chat's Library switch is on (it searches the library this turn) */
+  library?: boolean;
 }
 
 /** What a feature adds to the prompt (the context service places each part where it belongs). */
@@ -22,6 +24,15 @@ export interface ContextContribution {
   recalled?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
   /** document types a feature adds to the canvas, described for the model (appended to the canvas instructions) */
   canvasTypes?: string | null;
+  /** what the knowledge graph knows about the things this turn's message names; placed with the sources */
+  graph?: {
+    text: string;
+    items: Array<{ label: string; tokens: number; file?: string }>;
+    /** where the entities were found, cited in the text as [[g1]], [[g2]]… (numbered after the turn's other sources) */
+    sources?: WebSource[];
+    /** the entities, for the answer's details */
+    entities?: string[];
+  } | null;
 }
 
 export interface HookMap {
@@ -31,6 +42,8 @@ export interface HookMap {
   privacy_parts: (s: { parts: PrivacyParts; conversationId: string | null }) => NameMap | null;
   /** while the context is assembled: parts of the prompt */
   context: (s: ContextScope) => ContextContribution | null;
+  /** other names for what a library search asks about (the knowledge graph's aliases): added to the search */
+  expand_query: (s: { query: string }) => string[];
   /** which built-in tools a turn offers (add or remove names) */
   offer_tools: (s: { projectId: string | null; want: Set<string> }) => void;
   /** before a request goes to the model: block it, or change its messages */
@@ -121,6 +134,19 @@ export class HookBus {
       Object.assign(out, r, { canvasTypes: types });
     }
     return out;
+  }
+
+  /** Other names for a library search, from every feature that knows some, without repeats. */
+  expandQuery(query: string): string[] {
+    const out = new Set<string>();
+    for (const e of this.list("expand_query")) {
+      try {
+        for (const t of e.fn({ query }) ?? []) if (t.trim()) out.add(t.trim());
+      } catch {
+        /* a broken expander leaves the search as it was */
+      }
+    }
+    return [...out].slice(0, 12);
   }
 
   /** Tool definitions features add for this selection. */

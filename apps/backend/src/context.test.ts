@@ -62,6 +62,15 @@ describe("assembleContext", () => {
     expect(a.messages.slice(1).map((m) => m.content)).toEqual(["question 1", "answer 1", "question 2", "answer 2"]);
   });
 
+  it("numbers the knowledge graph part's citations after the sources searched first (M42)", () => {
+    const graph = { text: "# From the knowledge graph\n\n- **BM25** (method). Found in notes.md [[g1]]; report.pdf, p. 2 [[g2]].", items: [{ label: "BM25", tokens: 20 }] };
+    const base = { prompts: { global: null, project: null, chatSystem: null, graph }, path: chain(1, "ollama:m"), summary: null, modelRef: "ollama:m" };
+    expect(assembleContext(base).messages[0]!.content).toContain("Found in notes.md [1]; report.pdf, p. 2 [2].");
+    const after = assembleContext({ ...base, sourcesBlock: "# Library\n[1] a\n[2] b\n[3] c", graphOffset: 3 });
+    expect(after.messages[0]!.content).toContain("Found in notes.md [4]; report.pdf, p. 2 [5].");
+    expect(after.segments.filter((x) => x.kind === "sources").map((x) => x.label)).toEqual(["Web sources", "Knowledge graph"]);
+  });
+
   it("adds the model-switch note only for the verbatim history", () => {
     const path = chain(2, "ollama:other");
     const a = assembleContext({ prompts: { global: null, project: null, chatSystem: null }, path, summary: null, modelRef: "ollama:m" });

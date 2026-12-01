@@ -13,6 +13,8 @@ export function useContextMeter(o: {
   newChatProject: string | undefined;
   pendingSystem: string;
   pendingPrivacy: PrivacySwitches;
+  /** the composer's Library switch, as it stands */
+  library: boolean;
   modelRef: string | null;
   draft: string;
   attachments: Array<{ sha: string; name: string }>;
@@ -37,6 +39,7 @@ export function useContextMeter(o: {
         systemPrompt: conversationId ? undefined : o.pendingSystem || null,
         ...(conversationId ? {} : pendingPrivacy),
         modelRef,
+        library: o.library,
         draft: meterDraft.startsWith("/") ? "" : meterDraft,
         attachments: o.attachments.length ? o.attachments : undefined,
       }
@@ -55,6 +58,7 @@ export function useContextMeter(o: {
       pendingPrivacy.mask,
       conversation?.pseudonymize,
       conversation?.mask,
+      o.library,
       modelRef,
       request?.draft,
       o.attachments.map((f) => f.sha).join(","),

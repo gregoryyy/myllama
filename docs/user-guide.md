@@ -517,11 +517,22 @@ In the graph view, the chips at the top switch types on and off, **Find** highli
 name, and **Fit** shows everything. Click an entity to see its description, other names and where it
 was found (each place opens the file at its page), and **Show its relations** to add its neighbours.
 
-### Asking the graph in a chat
+### The graph in your chats
 
-With **Library** on, models that call tools can also answer from the graph: `graph_search` finds
-entities by name or description, `graph_neighbors` lists what one is connected to. Both cite the
-file and page, like library passages, so the answer's citations work the same way.
+With **Library** on, the graph takes part in every chat, whatever the model:
+
+- **What your message names comes with what the graph knows.** The things your message names, by
+  name or other name, are looked up in the graph. What it knows about them goes along as a short
+  **Knowledge graph** part of the context: type, other names, description, main relations and where
+  each was found. The places are numbered sources like library passages, so the answer cites them
+  as chips that open the file at the quote; the answer's sources say "knowledge graph", and its
+  details list the entities. It shows in the context meter, and online models get it masked like
+  the rest.
+- **Library searches use the graph's other names.** A search for "RRF" also finds passages that only
+  say "Reciprocal Rank Fusion", and the other way round.
+- **Models that call tools can ask the graph themselves:** `graph_search` finds entities by name or
+  description, `graph_neighbors` lists what one is connected to. Both cite the file and page, like
+  library passages, so the answer's citations work the same way.
 
 ### Limits
 
@@ -687,7 +698,8 @@ Every request is built in the same order, stable parts first:
 3. the skills index, then your memory (and the project's);
 4. the chat's system prompt;
 5. a summary of compacted history, if any;
-6. sources (library passages, then web results), recalled memory, then the history;
+6. sources (library passages, then web results), what the knowledge graph knows about what the
+   message names, recalled memory, then the history;
 7. your message, with open canvas documents and the documents it mentions in front of it (so they
    always show their current text and don't pile up in the history).
 

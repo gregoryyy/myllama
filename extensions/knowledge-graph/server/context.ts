@@ -1,0 +1,109 @@
+// The knowledge graph in a chat turn (ROAD.md M42). With the chat's Library switch on, the things a
+// message names (found by name or alias) come with what the graph knows about them: a short part of
+// the context with descriptions, main relations and where each was found. Library searches also look
+// for their other names, so "RRF" finds passages that only say "Reciprocal Rank Fusion".
+import { estimateTokens, libraryUrl, type WebSource } from "@myllama/core";
+import { places, type FileName } from "./outputs.ts";
+import type { Entity, GraphStore } from "./store.ts";
+
+/** Longest name looked up, in words. */
+const MAX_WORDS = 5;
+/** How much of a message is looked through. */
+const MAX_CHARS = 2000;
+
+/**
+ * The entities a text names: each run of up to five words is looked up by name and alias, longest
+ * first, so "hybrid search" wins over "search". Names of several words come first, then the ones the
+ * library mentions most; at most `max`.
+ */
+export function namedIn(store: GraphStore, text: string, max = 8): Entity[] {
+  const words = [...text.slice(0, MAX_CHARS).matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.+&-]*/gu)].map((m) => m[0].replace(/[.'’+&-]+$/, ""));
+  const found = new Map<string, { e: Entity; words: number; at: number }>();
+  let i = 0;
+  while (i < words.length) {
+    let len = 0;
+    for (let n = Math.min(MAX_WORDS, words.length - i); n >= 1; n--) {
+      const phrase = words.slice(i, i + n).join(" ");
+      if (phrase.length < 2) continue;
+      const e = store.findByName(phrase);
+      if (!e) continue;
+      const had = found.get(e.id);
+      if (!had || had.words < n) found.set(e.id, { e, words: n, at: had?.at ?? i });
+      len = n;
+      break;
+    }
+    i += len || 1;
+  }
+  return [...found.values()]
+    .sort((a, b) => b.words - a.words || b.e.mentions - a.e.mentions || a.at - b.at)
+    .slice(0, max)
+    .map((x) => x.e);
+}
+
+/** Other names of what a search query names, that the query doesn't use already. */
+export function otherNames(store: GraphStore, query: string): string[] {
+  const q = query.toLowerCase();
+  const out = new Set<string>();
+  for (const e of namedIn(store, query, 5)) for (const n of [e.label, ...e.aliases]) if (n.length >= 2 && !q.includes(n.toLowerCase())) out.add(n);
+  return [...out].slice(0, 8);
+}
+
+export interface GraphPart {
+  text: string;
+  items: Array<{ label: string; tokens: number }>;
+  /** where the entities were found, cited in the text as [[g1]], [[g2]]… (the chat numbers them after its other sources) */
+  sources: WebSource[];
+  entities: string[];
+}
+
+/** The context part: one line per entity, within `budget` tokens. Null when the message names nothing the graph knows. */
+export function graphPart(store: GraphStore, entities: Entity[], fileName: FileName, budget = 800): GraphPart | null {
+  if (!entities.length) return null;
+  const head = [
+    "# From the knowledge graph",
+    "",
+    "What the knowledge graph built from the user's library says about things this message names. Use it where it helps, and cite the places with their numbers, like other sources ([1]). For details and quotes, search the library.",
+    "",
+    "",
+  ].join("\n");
+  const lines: string[] = [];
+  const items: Array<{ label: string; tokens: number }> = [];
+  const sources: WebSource[] = [];
+  // one source per file and page; its link opens at the first quote found there
+  const cite = (title: string, url: string, quote: string): number => {
+    let n = sources.findIndex((x) => x.title === title) + 1;
+    if (!n) n = sources.push({ title, url, snippet: quote });
+    return n;
+  };
+  let used = estimateTokens(head);
+  for (const e of entities) {
+    const also = e.aliases.filter((a) => a.toLowerCase() !== e.label.toLowerCase());
+    const rels = store
+      .neighbors(e.id, 8)
+      .sort((a, b) => b.confidence - a.confidence)
+      .slice(0, 4)
+      .map((r) => {
+        const p = r.predicate.replace(/_/g, " ");
+        return r.direction === "out" ? `${p} ${r.other.label}` : `${r.other.label} ${p} ${e.label}`;
+      });
+    const before = sources.length;
+    const src = places(store, e.id, 2).map((m) => {
+      const title = `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`;
+      return `${title} [[g${cite(title, libraryUrl(m.fileId, m.page, m.quote), m.quote)}]]`;
+    });
+    const line =
+      `- **${e.label}** (${e.type.replace(/_/g, " ")})${also.length ? `, also ${also.slice(0, 3).join(", ")}` : ""}` +
+      `${e.description ? `: ${e.description.trim()}${/[.!?]$/.test(e.description.trim()) ? "" : "."}` : "."}` +
+      `${rels.length ? ` Relations: ${rels.join("; ")}.` : ""}` +
+      `${src.length ? ` Found in ${src.join("; ")}.` : ""}`;
+    const t = estimateTokens(line);
+    if (used + t > budget) {
+      sources.length = before; // its places go with it
+      break;
+    }
+    used += t;
+    lines.push(line);
+    items.push({ label: e.label, tokens: t });
+  }
+  return lines.length ? { text: `${head}${lines.join("\n")}`, items, sources, entities: items.map((i) => i.label) } : null;
+}

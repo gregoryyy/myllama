@@ -271,6 +271,8 @@ function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; 
     );
   }
   const n = sources.results.length;
+  // the library, its knowledge graph (M42), or both
+  const fromLibrary = /^library|knowledge graph/i.test(sources.provider ?? "");
   const worst = worstBySource(check);
   return (
     <div className="mb-3">
@@ -281,13 +283,13 @@ function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; 
         className="flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
       >
         <IconChevronRight size={14} className={`transition-transform ${open ? "rotate-90" : ""}`} />
-        {sources.provider?.startsWith("Library") ? <IconBooks size={14} /> : <IconGlobe size={14} />}
+        {fromLibrary ? <IconBooks size={14} /> : <IconGlobe size={14} />}
         {sources.provider === "Library"
           ? n
             ? `${n} passage${n === 1 ? "" : "s"} from your library`
             : "Nothing found in the library"
           : n
-            ? `${n} ${sources.provider?.startsWith("Library") ? "" : "web "}source${n === 1 ? "" : "s"}`
+            ? `${n} ${fromLibrary ? "" : "web "}source${n === 1 ? "" : "s"}`
             : "No web results"}
         {sources.provider && <span className="text-neutral-400">· {sources.provider}</span>}
       </button>
@@ -506,6 +508,7 @@ export function paramRows(modelRef: string | undefined, params: ReplyParams | un
   if (params.maxOutputTokens) rows.push(["Max output", `${formatTokens(params.maxOutputTokens)} tokens`]);
   rows.push(["Web search", WEB_LABEL(params.webSearch, params.providerType)]);
   rows.push(["Library", params.library ? "on" : "off"]);
+  if (params.graph?.length) rows.push(["Knowledge graph", params.graph.join(", ")]);
   if (params.research) rows.push(["Deep research", "on"]);
   const tools = (params.tools ?? []).filter((t) => t !== "library_search");
   if (params.tools) rows.push(["Tools", tools.length ? tools.map((t) => (t.startsWith("mcp__") ? t.replace(/^mcp__/, "MCP ") : t)).join(", ") : "none"]);

@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { findQuote, occurrences, pageAt, parseExtraction, pieces } from "./server/extract.ts";
 import { graphTools } from "./server/index.ts";
+import { graphPart, namedIn, otherNames } from "./server/context.ts";
 import { ingest, pendingUpdates } from "./server/job.ts";
 import { glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle } from "./server/outputs.ts";
 import { GraphStore, nameKey } from "./server/store.ts";
@@ -123,6 +124,36 @@ describe("store", () => {
     expect(s.search("search engines")[0]!.label).toBe("BM25");
     expect(s.search("ranking").map((e) => e.label)).toContain("BM25");
     expect(s.search("RRF")[0]!.label).toBe("Reciprocal Rank Fusion");
+  });
+});
+
+describe("in a chat turn", () => {
+  it("finds what a message names, longest name first, and says what the graph knows", () => {
+    const s = filled();
+    const found = namedIn(s, "How does RRF relate to hybrid search, and is BM25 part of it?");
+    expect(found.map((e) => e.label)).toEqual(["hybrid search", "Reciprocal Rank Fusion", "BM25"]);
+    expect(namedIn(s, "Nothing the graph knows about.")).toEqual([]);
+    const part = graphPart(s, found, () => "notes.md")!;
+    expect(part.text).toContain("# From the knowledge graph");
+    expect(part.text).toContain("- **Reciprocal Rank Fusion** (method), also RRF: Merges ranked lists.");
+    expect(part.text).toContain("Relations: uses BM25");
+    // places are cited [[g1]]… and come back as sources, one per file and page, opening at the quote
+    expect(part.text).toMatch(/Found in notes\.md, p\. [12] \[\[g1\]\]/);
+    const marks = [...part.text.matchAll(/\[\[g(\d+)\]\]/g)].map((m) => Number(m[1]));
+    expect(Math.max(...marks)).toBe(part.sources.length);
+    expect(new Set(part.sources.map((x) => x.title)).size).toBe(part.sources.length);
+    expect(part.sources[0]!.url).toMatch(/^\/library\/f\/7\?page=\d&q=/);
+    expect(part.entities).toEqual(["hybrid search", "Reciprocal Rank Fusion", "BM25"]);
+    expect(part.items.map((i) => i.label)).toEqual(["hybrid search", "Reciprocal Rank Fusion", "BM25"]);
+    // a small budget keeps what fits
+    expect(graphPart(s, found, () => "notes.md", 120)!.items.length).toBeLessThan(3);
+  });
+
+  it("gives a search the other names of what it asks about", () => {
+    const s = filled();
+    expect(otherNames(s, "how is RRF computed")).toEqual(["Reciprocal Rank Fusion"]);
+    expect(otherNames(s, "Reciprocal Rank Fusion")).toEqual(["RRF"]);
+    expect(otherNames(s, "the weather")).toEqual([]);
   });
 });
 

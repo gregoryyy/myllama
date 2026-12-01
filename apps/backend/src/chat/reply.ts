@@ -139,7 +139,7 @@ class ReplyTurn {
     this.conversation = store.updateConversation(args.conversation.id, { activeLeafId: this.assistantNode.id })!;
     this.path = activePath(store.visibleNodes(this.conversation), userNode.id);
     this.skillsByTool = context.skillsByTool(rm.ref, rm.model.capabilities.tools);
-    const parts = context.promptParts(this.conversation, null, rm.ref, { skillsByTool: this.skillsByTool, query: nodeText(userNode) });
+    const parts = context.promptParts(this.conversation, null, rm.ref, { skillsByTool: this.skillsByTool, query: nodeText(userNode), library: !!this.args.library });
     // conversation mode: the answer is heard, so it stays in the chat (no canvas) and reads well aloud (M24)
     const prompts = this.args.spoken ? { ...parts, canvas: null, spoken: SPOKEN_NOTE } : parts;
     const turnDocs = context.turnDocs(this.conversation, this.path, nodeText(userNode));
@@ -166,6 +166,7 @@ class ReplyTurn {
       webSearch: args.webSearch ? (native ? "native" : true) : false,
       research: !!args.research,
       library: !!args.library,
+      ...(this.contextArgs?.prompts.graph?.entities?.length ? { graph: this.contextArgs.prompts.graph.entities } : {}),
       ...(tools ? { tools } : {}),
       ...(this.agentMode ? { agent: args.conversation.agent } : {}),
       ...(this.pseudo ? { privacy: this.pseudo.parts } : {}),
@@ -232,13 +233,27 @@ class ReplyTurn {
       send,
       signal,
     });
-    const assembled = assemble(pre.blocks.length ? pre.blocks.join("\n\n") : undefined);
+    // the knowledge graph part's places (M42) become numbered sources after the ones searched first
+    const sources = await this.graphSources(pre.sources, send);
+    const assembled = assemble(pre.blocks.length ? pre.blocks.join("\n\n") : undefined, pre.sources?.results.length ?? 0);
     const sent = await this.recordEstimate(assembled, summary);
     // the model has now seen these versions of the open documents
     for (const d of this.contextArgs.turnDocs ?? []) if (d.kind === "open" && d.id && d.versionId) this.ctx.documents.setModelSeen(d.id, d.versionId);
 
-    const answer = await this.rounds({ messages: assembled.messages, toolDefs, attachments, native, sources: pre.sources, sent, resume: this.resumeState(summary) });
+    const answer = await this.rounds({ messages: assembled.messages, toolDefs, attachments, native, sources, sent, resume: this.resumeState(summary) });
     await this.finish(answer, toolDefs);
+  }
+
+  /** The answer's sources with the knowledge graph part's places added after the searched ones, shown as found. */
+  private async graphSources(pre: SourcesPart | null, send: (e: ServerChatEvent) => Promise<void>): Promise<SourcesPart | null> {
+    const g = this.contextArgs.prompts.graph;
+    if (!g?.sources?.length) return pre;
+    const sources: SourcesPart = pre ?? { type: "sources", query: "", provider: "", results: [] };
+    sources.results.push(...g.sources);
+    sources.provider = sources.provider ? `${sources.provider} + knowledge graph` : "Knowledge graph";
+    sources.query = [sources.query, g.entities?.join(", ")].filter(Boolean).join("; ");
+    await send({ type: "search", status: "done", query: sources.query, provider: sources.provider, results: sources.results });
+    return sources;
   }
 
   /** Save the answer (with the notes of rules on it) and send it. */
@@ -408,14 +423,14 @@ class ReplyTurn {
   }
 
   /** The context (DESIGN.md §6.1), compacting first when it would overflow (§6.5). */
-  private async prepareContext(): Promise<{ assemble: (sourcesBlock?: string) => Assembled; summary: MessageNode | null }> {
+  private async prepareContext(): Promise<{ assemble: (sourcesBlock?: string, graphOffset?: number) => Assembled; summary: MessageNode | null }> {
     const { context, providers } = this.ctx;
     const { rm } = this.args;
     let summary = context.summaryOn(this.conversation, this.path);
     const provider = providers.get(rm.providerId);
     const win = await context.windowInfo(rm.model, provider);
     const fileOpts = context.fileOptions(rm.model, win.window, this.conversation.projectId, context.retrieval(this.conversation).mode);
-    const assemble = (sourcesBlock?: string) => assembleContext({ ...fileOpts, ...this.contextArgs, summary, sourcesBlock });
+    const assemble = (sourcesBlock?: string, graphOffset?: number) => assembleContext({ ...fileOpts, ...this.contextArgs, summary, sourcesBlock, graphOffset });
     const pre = assemble();
     const m = await context.measure(pre, rm.model, provider, { signal: this.signal, agent: this.agentMode });
     if (win.autoCompactAt && m.total > win.autoCompactAt && compactablePrefix(pre.history, providers.config.compaction.keepTurns).length) {

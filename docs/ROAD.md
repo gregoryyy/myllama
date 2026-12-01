@@ -62,7 +62,7 @@ ones before it. M13 and M18 are built. One piece runs through them: **finding en
 | M14 ✓ | Deep research asks clarifying questions before it plans | DESIGN.md §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
 | M15 ✓ | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §5.4, DESIGN.md §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
-| M17 | Research workspace: a tree of questions you and the model edit, run and answer | M14, M15, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
+| M17 | Research workspace: a tree of questions you and the model edit, run and answer, starting from a selected part of a knowledge graph | M14, M15, M16, M42, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
 | M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §5.5, DESIGN.md §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
 | M19 ✓ (v1) | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | DESIGN.md §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
 
@@ -190,6 +190,12 @@ to where it was found.
 - **Obsidian:** a vault added as a library root of type `obsidian`. Front matter, `[[links]]`, tags
   and aliases become entities and relations without a model. Write-back creates or updates notes in a
   folder you choose, always as a diff you approve, never touching notes you didn't allow.
+- **Graphs and versions** (GAPS.md G9): more than one knowledge graph. A **named graph** has its
+  files, its ontology (imported or edited, itself versioned) and the model that extracted it; M15's
+  library graph becomes the first one. A graph can be frozen as a **snapshot**: a dated, read-only
+  copy of its entities, relations and mentions, with the ontology version it used, while the current
+  state goes on changing with updates. Research, documents and exports record the graph and snapshot
+  they came from, so a result can be traced and redone.
 - **Wiki:** a project option where the model keeps one Markdown page per important entity, updated
   from new sources with citations. Pages are versioned like canvas documents; the model edits against
   the version you last saw (as canvas edits do), so your own changes are never overwritten.
@@ -201,6 +207,16 @@ budget. The model suggests sub-questions and follow-ups (from the plan or from f
 edit, reorder or add your own. Each question runs as its own research job; its findings are cited
 claims attached to the question and, after M15, linked to entities. A synthesis job writes the report
 into the canvas from the answered tree. Clarifying questions (M14) apply per question.
+
+**The graph as the basis.** Deep research starts from a selected part of a knowledge graph, not from
+nothing. Which part depends on what the research is for, so a project sets a default: the graph and
+snapshot (or its current state), the entity types and predicates, the files, and how many steps
+around the entities a question names. A deal room, say, starts from the parties, contracts and
+obligations of its deal-room graph; a literature review from methods and papers. One run can change
+the default. The planner gets the selection (entities, relations, where each was found), anchors
+sub-questions on its entities, and the workers search the library, with the graph's other names, as
+well as the web (today they search only the web). The report cites graph places and library passages
+next to web pages, and records the graph and snapshot it started from.
 
 ### M18 Hooks, hard rules and tools from APIs
 
@@ -686,10 +702,12 @@ the modular monolith (M20) should load non-core features as packages.
 | M35 ✓ | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
 | M36 | Images: text-to-image and image-to-image with Ollama image models (moved out of M25) | M25, Ollama serving image models over its API | 3–5 days | an image generated and then edited shows in the chat and the canvas, with versions |
 | M37 ✓ | Agent memory, store: a memory graph with sources and history, a recall card per turn, memory tools, a `MemoryBackend` interface | DESIGN.md §6.4a, M21 | ~1.5 weeks | a fact stated in one chat is recalled in another, and a corrected fact keeps its history |
-| M38 | Memory evaluation: a test set run through the API, a long-context control, a confidence estimate per answer | M37, M26 | ~1 week | the set runs unattended and reports accuracy and calibration per answer, with memory on and off |
+| M38 ✓ | Memory evaluation: a test set run through the API, a long-context control, a confidence estimate per answer | M37, M26 | ~1 week | the set runs unattended and reports accuracy and calibration per answer, with memory on and off |
 | M39 | Memory extraction: facts proposed after each answer, held for confirmation, contradictions to an inbox | M37, M38, M15 | ~1.5 weeks | a fact stated in passing is proposed, confirmed in the inbox and recalled later, and M38 shows no loss |
 | M40 | Episodes and reflection: summaries of compacted and finished chats, lessons drawn from them | M39 | ~1 week | a new chat in a project is told what was decided last time |
 | M41 | Forgetting and export: decay, forgetting that follows sources, export of the store | M39 | ~4 days | deleting a chat removes what only it supported; the store exports as JSON-LD |
+| M42 ✓ | Knowledge graph in chats: what a message names comes with what the graph knows; library searches use the graph's other names | M15, M37 | ~1 day | with the Library on, a model that calls no tools answers from the graph part, and a search for an abbreviation finds passages that only use the long form |
+| M43 | Entities in answers and one extraction: names the graph knows are marked in answers (description and sources on hover, the graph around it on click); chats, attachments and canvas documents feed the graph through the extraction M39 builds | M42, M39 | ~1 week | an answer naming two entities shows both with their sources; a fact stated in a chat shows in the graph after confirmation, without a second extractor |
 
 ### M28 Security review and hardening
 
@@ -886,6 +904,28 @@ in [research/memeval.md](research/memeval.md): qwen3.8:27b gets 93% with the his
 
 ---
 
+### M42–M43 The knowledge graph in chats
+
+Until M42 the graph reached a chat only through `graph_search` and `graph_neighbors`, which a model
+had to call itself; models without tools never saw it, and library search didn't know that "RRF" and
+"Reciprocal Rank Fusion" are one thing.
+
+*As built (M42, 2026-12-01).* In the `knowledge-graph` extension, on two kernel hooks:
+- `context` (with the chat's Library switch on; `ContextScope.library` is new): the runs of up to five
+  words in the message are looked up by name and alias, longest first; the entities found (names of
+  several words first, then the most mentioned, at most eight) become a **Knowledge graph** part
+  placed with the sources: type, other names, description, up to four relations and where it was
+  found, within 800 tokens. It shows in the meter and is masked with the rest of the request. Its
+  places are cited `[[g1]]`… and become numbered sources after the ones the turn searched first
+  (`numberGraph`), so answers cite them as chips; the answer's details list the entities
+  (`ReplyParams.graph`).
+- `expand_query` (new): the library's search asks every feature for other names of what the query
+  names; they go into the keyword search as phrases and next to the query for the meaning search.
+- Not built: neighbours as search terms (only names of the same thing, to keep searches precise).
+  The rest that's left is in RELEASE.md under technical debt.
+
+M43 follows M39, so the graph and memory share one extraction from conversations instead of two.
+
 ## 5. Order (2026-11-29)
 
 The milestones in four phases. Each is released as its own version when it is done; a phase is one
@@ -897,7 +937,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓ with M39 memory extraction, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
