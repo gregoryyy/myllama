@@ -18,7 +18,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 | G6 | WYSIWYG editing | open |
 | G7 | Canvas default | answered |
 | G8 | Project documents' default mode | answered |
-| G9 | Knowledge graph scope | proposed |
+| G9 | Knowledge graph scope | decided |
 | G10 | Entity types | open |
 | G11 | What "perform graph" means | open |
 | G12 | LLMWiki as a tool or a pattern | proposed |
@@ -98,10 +98,13 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 
 ### G9 Knowledge graph scope
 - **Question:** One knowledge graph per project, a global one, or both?
-- **Status:** proposed
-- **Answer proposed:** per project, with the library's graph global, and project graphs able to link
-  into it.
-- **Assumptions:** projects are the unit of work (a deal room, a trip).
+- **Status:** decided (2026-12-01)
+- **Answer:** named graphs, each with its files, its ontology version and its model, and frozen
+  snapshots of each (ROAD.md M16). A project sets which graph, snapshot and part of it its deep
+  research starts from, by what the research is for (ROAD.md M17). The library's graph from M15 is
+  the first named graph and the default where a project sets nothing.
+- **Assumptions:** projects are the unit of work (a deal room, a trip); the same files can be read
+  into different graphs with different ontologies or models, and results must say which they used.
 
 ### G10 Entity types
 - **Question:** A fixed starter set of entity types, or only what each project defines?

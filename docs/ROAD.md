@@ -62,7 +62,7 @@ ones before it. M13 and M18 are built. One piece runs through them: **finding en
 | M14 ✓ | Deep research asks clarifying questions before it plans | DESIGN.md §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
 | M15 ✓ | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §5.4, DESIGN.md §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
 | M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
-| M17 | Research workspace: a tree of questions you and the model edit, run and answer | M14, M15, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
+| M17 | Research workspace: a tree of questions you and the model edit, run and answer, starting from a selected part of a knowledge graph | M14, M15, M16, M42, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
 | M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §5.5, DESIGN.md §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
 | M19 ✓ (v1) | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | DESIGN.md §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
 
@@ -190,6 +190,12 @@ to where it was found.
 - **Obsidian:** a vault added as a library root of type `obsidian`. Front matter, `[[links]]`, tags
   and aliases become entities and relations without a model. Write-back creates or updates notes in a
   folder you choose, always as a diff you approve, never touching notes you didn't allow.
+- **Graphs and versions** (GAPS.md G9): more than one knowledge graph. A **named graph** has its
+  files, its ontology (imported or edited, itself versioned) and the model that extracted it; M15's
+  library graph becomes the first one. A graph can be frozen as a **snapshot**: a dated, read-only
+  copy of its entities, relations and mentions, with the ontology version it used, while the current
+  state goes on changing with updates. Research, documents and exports record the graph and snapshot
+  they came from, so a result can be traced and redone.
 - **Wiki:** a project option where the model keeps one Markdown page per important entity, updated
   from new sources with citations. Pages are versioned like canvas documents; the model edits against
   the version you last saw (as canvas edits do), so your own changes are never overwritten.
@@ -201,6 +207,16 @@ budget. The model suggests sub-questions and follow-ups (from the plan or from f
 edit, reorder or add your own. Each question runs as its own research job; its findings are cited
 claims attached to the question and, after M15, linked to entities. A synthesis job writes the report
 into the canvas from the answered tree. Clarifying questions (M14) apply per question.
+
+**The graph as the basis.** Deep research starts from a selected part of a knowledge graph, not from
+nothing. Which part depends on what the research is for, so a project sets a default: the graph and
+snapshot (or its current state), the entity types and predicates, the files, and how many steps
+around the entities a question names. A deal room, say, starts from the parties, contracts and
+obligations of its deal-room graph; a literature review from methods and papers. One run can change
+the default. The planner gets the selection (entities, relations, where each was found), anchors
+sub-questions on its entities, and the workers search the library, with the graph's other names, as
+well as the web (today they search only the web). The report cites graph places and library passages
+next to web pages, and records the graph and snapshot it started from.
 
 ### M18 Hooks, hard rules and tools from APIs
 

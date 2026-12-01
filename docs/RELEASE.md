@@ -33,7 +33,8 @@ their own changes.
 - **Search expansion isn't shown:** the search row names the query, not the other names searched too.
 - **Not measured:** checked by hand on one question; no evaluation shows better answers or retrieval
   (fits M31's retrieval eval or the M38 harness).
-- **Not covered:** deep research builds its own prompts and doesn't get the part; Claude Code and
+- **Not covered:** deep research builds its own prompts and doesn't get the part, and it searches only
+  the web, never the library (ROAD.md M17 makes a selected part of a graph its basis); Claude Code and
   Codex should get it through the same assembly but weren't tested; models that call tools get the
   part and the graph tools, partly the same information twice.
 - **Fixed in code:** eight entities and 800 tokens, with no setting.
