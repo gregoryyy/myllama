@@ -44,6 +44,9 @@ const ReplyOptions = {
   webSearch: WebSearchField,
   research: z.boolean().optional(),
   researchGraph: GraphChoiceField,
+  researchBudget: z
+    .object({ maxMinutes: z.number().int().min(1).max(60).optional(), maxCostUsd: z.number().min(0).max(100).optional(), maxSubquestions: z.number().int().min(1).max(8).optional() })
+    .optional(),
   library: z.boolean().optional(),
   tools: ToolsField,
 };
@@ -138,6 +141,7 @@ async function userTurn(
     webSearch: args.webSearch ?? false,
     research: !!args.research,
     researchGraph: args.researchGraph,
+    researchBudget: args.researchBudget,
     emitUser: true,
     tools: args.tools,
     library: chatLibrary(ctx, conversation, args.library),
@@ -186,6 +190,7 @@ export const handleRetry = withErrors<ChatCtx>(async (c, ctx) => {
     webSearch: body.webSearch ?? priorSearch,
     research: body.research ?? node.content.some((p) => p.type === "research"),
     researchGraph: body.researchGraph,
+    researchBudget: body.researchBudget,
     emitUser: false,
     tools: body.tools ?? usedTools,
     library: chatLibrary(ctx, conversation, body.library),

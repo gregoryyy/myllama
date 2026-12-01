@@ -9,6 +9,7 @@ import { storage } from "@myllama/ui/util";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ResearchCard } from "./ResearchCard.tsx";
+import { Workspace } from "./Workspace.tsx";
 
 const KEY = "myllama.research";
 const RUNNING: ResearchState["status"][] = ["planning", "researching", "writing"];
@@ -148,4 +149,6 @@ function useResearchChat(p: ChatSlotProps) {
 export default defineWebExtension({
   App: Live,
   useChat: useResearchChat,
+  // the research workspace: a project's question tree (M17)
+  projectViews: [{ id: "research", label: "Research", icon: IconFlask, Component: Workspace }],
 });

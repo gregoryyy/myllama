@@ -11,6 +11,24 @@ their own changes.
 
 ---
 
+## Unreleased — A question tree for research in a project (M17, second part)
+
+**New**
+- **A Research tab in each project:** a tree of research questions with notes, a model and limits
+  per question. The model suggests sub-questions for an open question and follow-ups for an answered
+  one; you accept, dismiss, edit, nest and reorder them.
+- **Each question runs as its own research chat** in the project, starting from the project's
+  research basis; the tab shows its progress, short answer and the graph entities it names, and can
+  skip its clarifying questions.
+- **One report from the answered tree:** their findings merged under the questions, with one
+  numbered source list, in a project document.
+
+**Deviations from the plan**
+- Findings aren't split into claims linked to entities; a question links to its run's report and
+  shows the entities it and its answer name.
+
+---
+
 ## v0.7.4 — Deep research starts from the knowledge graph (M17, first part)
 
 **Timestamp** 20261201 12:56 on Day 5

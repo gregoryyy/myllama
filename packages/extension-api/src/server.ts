@@ -230,6 +230,8 @@ export interface GraphBasis {
 export interface KnowledgeGraphAccess {
   /** the part of a graph a research question starts from; null when the choice is "none" or nothing fits */
   basis(question: string, o: { projectId: string | null; choice?: GraphChoice }): GraphBasis | null;
+  /** the entities a text names, in the graph a project's research starts from (its default, else the chats graph) */
+  named(text: string, o: { projectId: string | null; max?: number }): string[];
 }
 
 export interface Provided {

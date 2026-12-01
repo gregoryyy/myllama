@@ -475,6 +475,13 @@ export interface GraphSelection {
   limit?: number;
 }
 
+/** Limits for one research run (the rest of config.yaml's research budget applies). */
+export interface ResearchLimits {
+  maxMinutes?: number;
+  maxCostUsd?: number;
+  maxSubquestions?: number;
+}
+
 /** A run's graph basis: the project's default, none, or a selection of its own. */
 export type GraphChoice = "default" | "none" | GraphSelection;
 
@@ -716,6 +723,8 @@ export interface SendMessageBody {
   research?: boolean;
   /** deep research: the part of a knowledge graph it starts from (M17; default: the project's) */
   researchGraph?: GraphChoice;
+  /** deep research: limits for this run instead of config.yaml's (a question of the research workspace, M17) */
+  researchBudget?: ResearchLimits;
   /** built-in tools the model may call (models with tool support) */
   tools?: string[];
   /** project for a new conversation */

@@ -5,6 +5,7 @@ import { defineExtension } from "@myllama/extension-api/server";
 import { fetchPageText } from "@myllama/research/pages";
 import { ResearchJobs } from "./researchJobs.ts";
 import { mountResearchRoutes } from "./researchRoutes.ts";
+import { mountTreeRoutes } from "./treeRoutes.ts";
 
 let jobs: ResearchJobs;
 
@@ -33,5 +34,9 @@ export default defineExtension({
     ctx.provide("research", jobs);
     void jobs.resumeInterrupted();
   },
-  routes: (app, ctx) => mountResearchRoutes(app, { jobs, store: ctx.chats }),
+  routes: (app, ctx) => {
+    // the research workspace's question tree (M17) first: its paths would otherwise match /:nodeId/…
+    mountTreeRoutes(app, ctx);
+    mountResearchRoutes(app, { jobs, store: ctx.chats });
+  },
 });

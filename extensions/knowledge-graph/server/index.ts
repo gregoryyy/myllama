@@ -236,6 +236,15 @@ export function sourceLine(g: GraphInfo, snap: SnapshotInfo | null): string {
   return [`knowledge graph “${g.name}”`, snap ? `snapshot ${snap.label}` : null, onto ? `ontology ${onto.name} v${onto.version}` : null].filter(Boolean).join(", ");
 }
 
+/** The graph (or snapshot) a project's research uses: its default's, else the one chats use. */
+function projectStore(ctx: ExtensionContext, projectId: string | null): GraphStore | null {
+  const sel = projectId ? readProjectSelection(ctx.home, projectId) : {};
+  const info = (sel.graph ? graphs.get(sel.graph) : null) ?? graphs.get(graphs.defaultId());
+  if (!info) return null;
+  const snap = sel.snapshot ? (info.snapshots.find((x) => x.id === sel.snapshot) ?? null) : null;
+  return graphs.store(info.id, snap?.id ?? null);
+}
+
 /**
  * The graph part a research question starts from: the run's choice, else the project's default, else
  * (outside projects) what the question names in the graph chats use.
@@ -266,7 +275,13 @@ export default defineExtension({
   init(ctx) {
     graphs = new Graphs(ctx.db, ctx.dataDir, new GraphStore(ctx.db));
     // deep research starts from a part of a graph (M17)
-    ctx.provide("knowledgeGraph", { basis: (question, o) => basisFor(ctx, question, o.projectId, o.choice ?? "default") });
+    ctx.provide("knowledgeGraph", {
+      basis: (question, o) => basisFor(ctx, question, o.projectId, o.choice ?? "default"),
+      named: (text, o) => {
+        const store = projectStore(ctx, o.projectId);
+        return store?.stats().entities ? namedIn(store, text, o.max ?? 8).map((e) => e.label) : [];
+      },
+    });
     runs = new ExtractionRuns(
       ctx,
       (id) => graphs.store(id),

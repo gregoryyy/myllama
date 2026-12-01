@@ -110,7 +110,8 @@ export default defineWebExtension({
   pages: [],             // { path, title, Component, nav?: { label, icon } }
   App: undefined,        // mounted once for the app (live events)
   chatBadge: undefined,  // next to a chat's title in the sidebar
-  projectSection: undefined,
+  projectSection: undefined, // a section in a project's settings
+  projectViews: [],      // { id, label, icon?, Component }: a view at /p/<project>/<id>, with a button next to Settings
   documentViews: {},     // { [docType]: Component }: how the canvas shows a type it adds (M19)
   useChat: (p) => ({}),  // a hook called in every chat
 });
@@ -160,7 +161,7 @@ parts only** for now.
 | `rdf` | RDF parsers for ontology import (M16): n3, rdfxml-streaming-parser, jsonld | `provide("rdf")`; nothing fetched from the web | none |
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks | Settings → Memory, a project's memory, `/remember` |
 | `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |
-| `research` | deep research | background jobs (`provide("research")`) | the Research switch, the run's card, Stop |
+| `research` | deep research; the research workspace (M17) | background jobs (`provide("research")`), a project's question tree (`research_questions`, `research_reports`) | the Research switch with its graph choice, the run's card, Stop; a project's Research tab |
 | `openai` | the OpenAI-compatible API for other apps (M26) | `/v1` (`publicPath`, `publicRoutes`), apps and their keys | Settings → Other apps |
 | `notebook` | Python notebooks in the canvas (M19) | outputs per version (its own table), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view; cells run with Pyodide in a sandboxed iframe |
 | `stars` | starred answers | routes | the star button, the Starred page |
