@@ -203,6 +203,12 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
           {spend.length > 0 && <span className="text-xs text-neutral-500">{spend.join(" · ")}</span>}
         </div>
       )}
+      {state.graph && (
+        <div className="mt-1 ml-6 text-xs text-neutral-500" title="The planner got this part of the graph, and the report cites its places (M17)">
+          Started from the {state.graph.from}: {state.graph.entities} {state.graph.entities === 1 ? "entity" : "entities"}, {state.graph.relations}{" "}
+          {state.graph.relations === 1 ? "relation" : "relations"}
+        </div>
+      )}
       {state.clarify?.answers
         ?.filter((a) => a.answer.trim())
         .map((a, i) => (

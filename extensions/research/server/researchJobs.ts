@@ -5,10 +5,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clampEffort } from "@myllama/core";
-import type { ChatMessage, ClarifyAnswer, ContentPart, Conversation, Effort, ModelInfo, Provider, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
+import type { ChatMessage, ClarifyAnswer, ContentPart, Conversation, Effort, GraphChoice, ModelInfo, Provider, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import type { DatabaseSync } from "node:sqlite";
-import type { ChatStore, ResearchJobInput, ResearchRunner, ResolvedModel, ServerEvent } from "@myllama/extension-api/server";
+import type { ChatStore, GraphBasis, ResearchJobInput, ResearchRunner, ResolvedModel, ServerEvent } from "@myllama/extension-api/server";
 import type { Documents } from "@myllama/documents/documents";
 import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "@myllama/stats/usage";
@@ -43,6 +43,8 @@ export interface ResearchJobsDeps {
   /** the library's best passages for a query (runs whose chat uses the library) */
   library?: NonNullable<ResearchDeps["library"]>;
   fetchPage: ResearchDeps["fetchPage"];
+  /** the part of a knowledge graph a run starts from (M17; the knowledge-graph extension), or null */
+  graphBasis?(question: string, projectId: string | null, choice: GraphChoice | undefined): GraphBasis | null;
   /** a Stats budget that covers this provider/project is used up */
   budgetBlock(providerId: string, projectId: string | null): string | null;
   /** the current name map (pseudonymization); null when no names are listed */
@@ -147,7 +149,18 @@ export class ResearchJobs implements ResearchRunner {
 
   /** Start a job for a new assistant answer. */
   start(args: { conversation: Conversation; nodeId: string; model: JobModel; input: JobInput }): void {
-    this.save({ nodeId: args.nodeId, conversationId: args.conversation.id, modelRef: args.model.ref, input: args.input, checkpoint: null, status: "running" });
+    let input = args.input;
+    // a run with the library on starts from a part of the knowledge graph (M17), chosen once and kept for resuming
+    if (input.library && input.graphBasis === undefined) {
+      let basis: GraphBasis | null = null;
+      try {
+        basis = this.d.graphBasis?.(input.question, args.conversation.projectId ?? null, input.graph) ?? null;
+      } catch {
+        // a graph that can't be read leaves the run as it was before M17
+      }
+      input = { ...input, graphBasis: basis, ...(basis ? { sourcesLabel: `Knowledge graph + ${input.sourcesLabel}` } : {}) };
+    }
+    this.save({ nodeId: args.nodeId, conversationId: args.conversation.id, modelRef: args.model.ref, input, checkpoint: null, status: "running" });
     this.launch(args.nodeId, args.model);
   }
 
@@ -291,6 +304,7 @@ export class ResearchJobs implements ResearchRunner {
         clarify: input.clarify,
         questions: input.questions,
         answers: input.answers,
+        graph: input.graphBasis ?? null,
       },
       this.researchDeps(nodeId, conversation, m, input),
       live.abort.signal,

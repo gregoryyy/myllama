@@ -245,6 +245,22 @@ sub-questions on its entities, and the workers search the library, with the grap
 well as the web (they already search the library when it's on). The report cites graph places and library passages
 next to web pages, and records the graph and snapshot it started from.
 
+*As built, first part (2026-12-01):* the graph as the basis. DESIGN.md §5.3 has the details.
+- **Contract:** the knowledge-graph extension provides `knowledgeGraph.basis(question, {projectId,
+  choice})`; the research extension calls it when a run with the Library on starts and keeps the
+  result in the job, so a resumed run starts from the same part.
+- **Project default:** the project page's Research basis section (from the knowledge-graph extension)
+  sets the graph and snapshot, entity types (narrower ones included), predicates, library files as
+  folders or globs, steps around (0–2) and at most how many entities, with a preview for a question.
+  It is kept in the project's `knowledge-graph.yaml`, next to its other files.
+- **One run:** a choice next to the Research switch: the project's (or, outside projects, what the
+  question names in the chats graph), another graph, or no graph.
+- **In the run:** the planner gets the part and anchors sub-questions on its entities; each worker
+  gets the lines about what its sub-question names, to check; the report's first section is the
+  graph part, its places numbered first among the sources; the card says where it started from.
+- **Not yet:** the question tree (the second part), linking findings to entities, and clarifying
+  questions per question.
+
 ### M18 Hooks, hard rules and tools from APIs
 
 *As built (2026-11-28).*

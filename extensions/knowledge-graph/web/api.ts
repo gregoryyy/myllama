@@ -1,4 +1,5 @@
 // The knowledge-graph extension's endpoints (/api/ext/knowledge-graph).
+import type { GraphSelection } from "@myllama/core";
 import { json, request } from "@myllama/ui/request";
 
 const BASE = "/api/ext/knowledge-graph";
@@ -228,6 +229,17 @@ export const api = {
   readVault: (root: string) => request<{ notes: number; links: number }>(`${BASE}/vault/read${qs()}`, json("POST", { root })),
   proposeNotes: (body: { root: string; folder: string; entityIds?: string[]; limit?: number }) =>
     request<{ proposals: NoteProposal[] }>(`${BASE}/vault/propose${qs()}`, json("POST", body)),
+  // what deep research in a project starts from (M17)
+  projectBasis: (pid: string) => request<{ selection: GraphSelection; file: string }>(`${BASE}/projects/${encodeURIComponent(pid)}/basis`),
+  saveProjectBasis: (pid: string, selection: GraphSelection) =>
+    request<{ selection: GraphSelection; file: string }>(`${BASE}/projects/${encodeURIComponent(pid)}/basis`, json("PUT", { selection })),
+  previewBasis: (body: { question: string; projectId?: string | null; selection?: GraphSelection }) =>
+    request<{ basis: { text: string; entities: string[]; relations: number; from: string; sources: Array<{ title: string; url: string }> } | null }>(
+      `${BASE}/basis/preview`,
+      json("POST", body),
+    ),
+  /** a graph's (or snapshot's) overview, apart from the page's selection */
+  overviewOf: (s: Sel) => request<Overview>(`${BASE}${qs({}, s)}`),
   writeNotes: (body: { root: string; folder: string; notes: Array<{ path: string; before: string | null; after: string }> }) =>
     request<{ written: string[]; skipped: Array<{ path: string; why: string }> }>(`${BASE}/vault/write`, json("POST", body)),
 };

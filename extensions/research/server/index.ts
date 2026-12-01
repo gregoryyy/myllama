@@ -23,6 +23,8 @@ export default defineExtension({
       library: async (q, signal) =>
         (await ctx.library.search(q, { k: 4, signal })).map((h) => ({ source: hitSource(h), text: `${h.heading ? `${h.heading}\n` : ""}${h.text}` })),
       fetchPage: (url, signal) => fetchPageText(url, { signal }),
+      // the knowledge graph, when its extension is on (M17)
+      graphBasis: (question, projectId, choice) => ctx.provided("knowledgeGraph")?.basis(question, { projectId, choice }) ?? null,
       budgetBlock: (providerId, projectId) => ctx.budgets.blocked(providerId, projectId),
       documentChanged: (id, versionId, content) => ctx.documentChanged(id, versionId, content),
       // masking for a job comes from the privacy feature (the parts the job stored)

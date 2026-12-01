@@ -21,6 +21,21 @@ const EffortField = z.enum(EFFORTS).optional();
 const WebSearchField = z.union([z.boolean(), z.literal("native")]).optional();
 const ToolsField = z.array(z.string().max(80)).max(300).optional();
 const AttachmentsField = z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional();
+/** a research run's graph basis (M17): the project's default, none, or a selection */
+const GraphChoiceField = z
+  .union([
+    z.enum(["default", "none"]),
+    z.object({
+      graph: z.string().max(80).nullable().optional(),
+      snapshot: z.string().max(80).nullable().optional(),
+      types: z.array(z.string().max(60)).max(50).optional(),
+      predicates: z.array(z.string().max(60)).max(50).optional(),
+      files: z.array(z.string().max(300)).max(50).optional(),
+      hops: z.number().int().min(0).max(2).optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    }),
+  ])
+  .optional();
 const AgentField = z.object({ cwd: z.string().min(1).max(1000), approvals: z.enum(["ask", "edits"]) }).nullable().optional();
 
 /** What every request that makes a reply can say about it. */
@@ -28,6 +43,7 @@ const ReplyOptions = {
   effort: EffortField,
   webSearch: WebSearchField,
   research: z.boolean().optional(),
+  researchGraph: GraphChoiceField,
   library: z.boolean().optional(),
   tools: ToolsField,
 };
@@ -121,6 +137,7 @@ async function userTurn(
     effort: effortFor(providers, rm.model, args.effort),
     webSearch: args.webSearch ?? false,
     research: !!args.research,
+    researchGraph: args.researchGraph,
     emitUser: true,
     tools: args.tools,
     library: chatLibrary(ctx, conversation, args.library),
@@ -168,6 +185,7 @@ export const handleRetry = withErrors<ChatCtx>(async (c, ctx) => {
     effort: effortFor(ctx.providers, rm.model, effort),
     webSearch: body.webSearch ?? priorSearch,
     research: body.research ?? node.content.some((p) => p.type === "research"),
+    researchGraph: body.researchGraph,
     emitUser: false,
     tools: body.tools ?? usedTools,
     library: chatLibrary(ctx, conversation, body.library),

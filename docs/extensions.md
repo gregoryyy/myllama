@@ -90,7 +90,7 @@ objects.
 | `search.web()` | the web search set up in Settings → Search |
 | `budgets.blocked()` | whether a budget stops a request |
 | `privacy.namesFor()`, `privacy.forRequest()` | the name map that masks a chat, or a request outside a chat (a project's switches, M26) |
-| `provide(name, impl)` | offer a contract the core or another extension uses (`research`, the deep research runner; `rdf`, the RDF parsers) |
+| `provide(name, impl)` | offer a contract the core or another extension uses (`research`, the deep research runner; `rdf`, the RDF parsers; `knowledgeGraph`, the part of a graph a research run starts from) |
 | `provided(name)` | the contract another extension provides, or undefined (ask at call time: it may load later) |
 
 Helpers for routes are in `@myllama/extension-api/http`: `parse(c, schema)` reads a JSON body with a
@@ -156,7 +156,7 @@ parts only** for now.
 |---|---|---|---|
 | `apis` | OpenAPI tools (M18) | `extra_tools`, `tool_impl` hooks | Settings → APIs |
 | `agent-memory` | long-term memory as a graph (things, relations, typed values, facts, with history and sources), a budgeted "Recalled memory" card per turn; a `MemoryBackend` interface for other stores (docs/research/agent-memory.md) | its own tables, `context` hook (`recalled`), tools `memorize`, `recall`, `relate`, `set_attr`, `query_memory`, `forget` | the Memory graph page |
-| `knowledge-graph` | a knowledge graph from library files (M15): entities and relations with the file, page and quote they came from, merge suggestions, a glossary, a taxonomy, a `graph` canvas type, exports (Turtle, JSON-LD, CSV, GraphML); named graphs, snapshots, imported ontologies and Obsidian vaults (M16) | its own tables and graph files, extraction runs in the background, tools `graph_search` and `graph_neighbors` (`offer_tools` with the library), `context` and `expand_query` hooks, the `rdf` contract when it's there | the Knowledge graph page, the graph view in the canvas |
+| `knowledge-graph` | a knowledge graph from library files (M15): entities and relations with the file, page and quote they came from, merge suggestions, a glossary, a taxonomy, a `graph` canvas type, exports (Turtle, JSON-LD, CSV, GraphML); named graphs, snapshots, imported ontologies and Obsidian vaults (M16) | its own tables and graph files, extraction runs in the background, tools `graph_search` and `graph_neighbors` (`offer_tools` with the library), `context` and `expand_query` hooks, the `rdf` contract when it's there, `provide("knowledgeGraph")` for research (M17), a project's `knowledge-graph.yaml` | the Knowledge graph page, the graph view in the canvas, a project's Research basis section |
 | `rdf` | RDF parsers for ontology import (M16): n3, rdfxml-streaming-parser, jsonld | `provide("rdf")`; nothing fetched from the web | none |
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks | Settings → Memory, a project's memory, `/remember` |
 | `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |

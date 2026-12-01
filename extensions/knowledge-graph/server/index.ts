@@ -22,11 +22,12 @@
 //   POST /ontologies { name, file, content }  import (a new version of that name)  ·  DELETE /ontologies/:id/:version
 //   POST /ontology { id, version } | { id: null }  use an ontology version in the graph (or none)
 //   POST /vault/read { root }  ·  POST /vault/propose { root, folder, entityIds?, limit? }  ·  POST /vault/write { root, folder, notes }
-import { libraryUrl, type WebSource } from "@myllama/core";
+import { libraryUrl, type GraphChoice, type GraphSelection, type WebSource } from "@myllama/core";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
-import { defineExtension, type BuiltIn, type ExtensionContext } from "@myllama/extension-api/server";
+import { defineExtension, type BuiltIn, type ExtensionContext, type GraphBasis } from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
+import { globToRegExp, projectFile, readProjectSelection, selectBasis, Selection, writeProjectSelection } from "./basis.ts";
 import { graphPart, namedIn, otherNames } from "./context.ts";
 import { Graphs, LIBRARY, type GraphInfo, type SnapshotInfo } from "./graphs.ts";
 import { ExtractionRuns, pendingUpdates } from "./job.ts";
@@ -235,9 +236,37 @@ export function sourceLine(g: GraphInfo, snap: SnapshotInfo | null): string {
   return [`knowledge graph “${g.name}”`, snap ? `snapshot ${snap.label}` : null, onto ? `ontology ${onto.name} v${onto.version}` : null].filter(Boolean).join(", ");
 }
 
+/**
+ * The graph part a research question starts from: the run's choice, else the project's default, else
+ * (outside projects) what the question names in the graph chats use.
+ */
+function basisFor(ctx: ExtensionContext, question: string, projectId: string | null, choice: GraphChoice): GraphBasis | null {
+  if (choice === "none") return null;
+  const sel: GraphSelection = choice === "default" ? (projectId ? readProjectSelection(ctx.home, projectId) : {}) : choice;
+  const info = (sel.graph ? graphs.get(sel.graph) : null) ?? graphs.get(graphs.defaultId());
+  if (!info) return null;
+  const snap = sel.snapshot ? (info.snapshots.find((x) => x.id === sel.snapshot) ?? null) : null;
+  const store = graphs.store(info.id, snap?.id ?? null);
+  if (!store.stats().entities) return null;
+  const globs = (sel.files ?? []).map(globToRegExp);
+  const files = globs.length
+    ? new Set(
+        ctx.library
+          .files({ status: "indexed", limit: 20_000 })
+          .filter((f) => globs.some((g) => g.test(f.rel)))
+          .map((f) => f.id),
+      )
+    : null;
+  const from = sourceLine(info, snap);
+  const b = selectBasis(store, question, sel, { fileName: fileNamer(ctx), files, from });
+  return b ? { ...b, from } : null;
+}
+
 export default defineExtension({
   init(ctx) {
     graphs = new Graphs(ctx.db, ctx.dataDir, new GraphStore(ctx.db));
+    // deep research starts from a part of a graph (M17)
+    ctx.provide("knowledgeGraph", { basis: (question, o) => basisFor(ctx, question, o.projectId, o.choice ?? "default") });
     runs = new ExtractionRuns(
       ctx,
       (id) => graphs.store(id),
@@ -529,6 +558,38 @@ export default defineExtension({
         graphs.usesOntology(id, null);
         changed();
         return { ok: true };
+      }),
+    );
+
+    // ---------- what deep research in a project starts from (M17)
+    const project = (c: Context) => {
+      const pid = c.req.param("pid")!;
+      if (!ctx.projects.exists(pid)) throw new HttpError(404, "no such project");
+      return pid;
+    };
+    app.get(
+      "/projects/:pid/basis",
+      route(async (c) => {
+        const pid = project(c);
+        return { selection: readProjectSelection(ctx.home, pid), file: projectFile(pid) };
+      }),
+    );
+    app.put(
+      "/projects/:pid/basis",
+      route(async (c) => {
+        const pid = project(c);
+        const { selection } = await parse(c, z.object({ selection: Selection }));
+        if (selection.graph && !graphs.get(selection.graph)) throw new HttpError(400, `no graph "${selection.graph}"`);
+        return { selection: writeProjectSelection(ctx.home, pid, selection), file: projectFile(pid) };
+      }),
+    );
+    // what a question would start from, with a project's default or a selection being edited
+    app.post(
+      "/basis/preview",
+      route(async (c) => {
+        const b = await parse(c, z.object({ question: z.string().min(1).max(4000), projectId: z.string().max(80).nullable().optional(), selection: Selection.optional() }));
+        if (b.projectId && !ctx.projects.exists(b.projectId)) throw new HttpError(404, "no such project");
+        return { basis: basisFor(ctx, b.question, b.projectId ?? null, b.selection ?? "default") };
       }),
     );
 

@@ -1,12 +1,12 @@
 // Deep research in the browser: the Research switch in the composer, the run's card above its answer
 // (with Stop, Resume and the plan to review), and following a run that is still going after a reload.
-import type { ResearchState } from "@myllama/core";
+import type { GraphChoice, ResearchState } from "@myllama/core";
 import { defineWebExtension, type ChatSlotProps, type ComposerSlotProps, type MessageSlotProps } from "@myllama/extension-api/web";
 import { onServerEvent } from "@myllama/ui/events";
 import { IconFlask } from "@myllama/ui/icons";
 import { request } from "@myllama/ui/request";
 import { storage } from "@myllama/ui/util";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ResearchCard } from "./ResearchCard.tsx";
 
@@ -49,7 +49,43 @@ function ResearchSwitch({ on, setOn, p }: { on: boolean; setOn: (v: boolean) => 
   );
 }
 
+/** The knowledge graphs, when that extension is on (M17); null when it isn't. */
+function useGraphs(): Array<{ id: string; name: string }> | null {
+  const q = useQuery({
+    queryKey: ["research-graphs"],
+    queryFn: () => request<{ graphs: Array<{ id: string; name: string }> }>("/api/ext/knowledge-graph/graphs"),
+    retry: false,
+    staleTime: 60_000,
+  });
+  return q.data?.graphs ?? null;
+}
+
+/** Which part of a knowledge graph a run starts from: the project's default, none, or another graph. */
+function GraphPick({ choice, setChoice, inProject, graphs }: { choice: string; setChoice: (v: string) => void; inProject: boolean; graphs: Array<{ id: string; name: string }> }) {
+  return (
+    <select
+      value={choice}
+      onChange={(e) => setChoice(e.target.value)}
+      aria-label="Knowledge graph for deep research"
+      title="With the Library on, deep research starts from a part of a knowledge graph: the planner gets it and the report cites it"
+      className="max-w-40 rounded-full bg-transparent px-2 py-1.5 text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+    >
+      <option value="default">{inProject ? "Graph: project's choice" : "Graph: what it names"}</option>
+      <option value="none">No graph</option>
+      {graphs.map((g) => (
+        <option key={g.id} value={`graph:${g.id}`}>
+          Graph: {g.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+const toChoice = (v: string): GraphChoice | null => (v === "none" ? "none" : v.startsWith("graph:") ? { graph: v.slice(6) } : null);
+
 function useResearchChat(p: ChatSlotProps) {
+  const graphs = useGraphs();
+  const [graphChoice, setGraphChoice] = useState("default");
   const [on, setOnState] = useState(() => storage.get(KEY) === "on");
   const setOn = (v: boolean) => {
     setOnState(v);
@@ -68,8 +104,19 @@ function useResearchChat(p: ChatSlotProps) {
   const liveRun = p.live?.research && RUNNING.includes(p.live.research.status) ? p.live : null;
   const stop = (nodeId: string) => void request(`${base}/${nodeId}/stop`, { method: "POST" }).catch((err: Error) => p.notify(`Couldn't stop: ${err.message}`, "error"));
   return {
-    composer: (c: ComposerSlotProps) => ({ tools: <ResearchSwitch on={on} setOn={setOn} p={c} /> }),
-    sendExtra: () => (on ? { research: true } : {}),
+    composer: (c: ComposerSlotProps) => ({
+      tools: (
+        <>
+          <ResearchSwitch on={on} setOn={setOn} p={c} />
+          {on && graphs?.length ? <GraphPick choice={graphChoice} setChoice={setGraphChoice} inProject={!!p.projectId} graphs={graphs} /> : null}
+        </>
+      ),
+    }),
+    sendExtra: () => {
+      if (!on) return {};
+      const g = toChoice(graphChoice);
+      return g ? { research: true, researchGraph: g } : { research: true };
+    },
     // a run goes on on the server: Stop asks it to stop, and the stream brings the result
     stop: () => {
       if (!liveRun) return false;

@@ -627,6 +627,29 @@ while it runs. Budgets limit time, sources and cost.
 
 *Deep research: the run's card and short answer in the chat, the report in the canvas.*
 
+### Starting from the knowledge graph
+
+With **Library** on and a [knowledge graph](#8-the-knowledge-graph) built, a run starts from what the
+graph already knows. The planner gets a part of the graph (entities, how they relate, and where each
+was found) and builds sub-questions around its entities, looking for what the graph doesn't say. Each
+researcher gets the graph's lines about the things its sub-question names, to check against what it
+reads. The report has the graph part as its first section and cites the files and pages it came from
+like library passages. The card says which graph it started from and how much of it.
+
+Which part depends on what the research is for:
+
+- **Outside a project:** the entities the question names in the graph chats use, with one step around
+  them.
+- **In a project:** the project's **research basis**, on its page: the graph and its state (current
+  or a snapshot), the entity types (a type includes the narrower ones under it), the relations, the
+  library files or folders the entities must be found in, how many steps around the named entities,
+  and how many entities at most. When the question names none of them, the most mentioned entities
+  that fit are used. Type a question under **Preview** to see what it would start from. The setting is
+  kept in the project's `knowledge-graph.yaml`.
+- **For one run:** next to **Research**, pick another graph, or **No graph**.
+
+A resumed run keeps the part it started with.
+
 ### Limits
 
 - Research runs on the chat's model and doesn't check every claim by itself (use **Check
@@ -688,6 +711,8 @@ A project groups chats that share instructions, documents and defaults: a thesis
     and off and drag into order (a module can apply only to some models, e.g. local ones);
   - **documents** the chats can use;
   - the project's **memory**, and what its summaries must keep (Context);
+  - its **research basis**: the part of a knowledge graph its deep research starts from (see
+    [Starting from the knowledge graph](#starting-from-the-knowledge-graph));
   - deleting the project (its folder goes to a trash folder; its chats stay).
 
 ![Project settings: model and effort for new chats, the library and masking defaults, the AGENTS.md instructions in the editor, and two prompt modules, one limited to ollama models](images/project-settings.png)

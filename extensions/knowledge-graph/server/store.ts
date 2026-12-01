@@ -496,6 +496,11 @@ export class GraphStore {
       .run(m.kind, m.targetId, m.fileId, m.start, m.end, m.page, m.quote.slice(0, 600));
   }
 
+  /** The library files an entity is mentioned in. */
+  fileIdsOf(id: string): number[] {
+    return (this.db.prepare("SELECT DISTINCT file_id FROM kg_mentions WHERE target_id = ?").all(id) as Array<{ file_id: number }>).map((r) => r.file_id);
+  }
+
   mentionsOf(targetId: string, limit = 20): Mention[] {
     return (
       this.db

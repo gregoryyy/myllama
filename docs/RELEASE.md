@@ -11,6 +11,37 @@ their own changes.
 
 ---
 
+## v0.7.4 — Deep research starts from the knowledge graph (M17, first part)
+
+**Timestamp** 20261201 12:56 on Day 5
+
+**New**
+- **Deep research starts from the knowledge graph:** with the Library on, the planner gets a part of
+  a knowledge graph (entities, relations, where each was found) and builds sub-questions around its
+  entities; each researcher gets what the graph says about its part, to check; the report's first
+  section is the graph part, citing its files and pages. The run's card says where it started from.
+- **A project's research basis:** on the project page, which graph and state, entity types,
+  relations, library folders, steps around the named entities and how many entities a project's
+  research starts from, with a preview for a question. Kept in the project's `knowledge-graph.yaml`.
+- **For one run:** next to Research, another graph or no graph. Outside projects, a run starts from
+  what the question names in the graph chats use.
+
+**Deviations from the plan**
+- M17 is built in two parts: this one, the graph as the basis; the question tree comes next.
+
+**Insights**
+- The research extension reaches the graph through a contract (`knowledgeGraph`), like the RDF
+  parsers in v0.7.3, so neither extension needs the other to load.
+- Checked live with llama3.1:8b on a test instance with a small, invented deal room: the project's
+  preview kept to the deal's organizations and documents, and a run started from 6 entities and 7
+  relations and planned sub-questions around the graph's parties and advisers. The 8b model's report
+  cited library passages for the same facts rather than the graph's places, so that the graph's
+  places are cited is shown by a unit test only. 411 tests pass.
+- Another session split DESIGN.md into `docs/design/` while this branch was open; the merge moved
+  this change's design text into `docs/design/functionality.md`.
+
+---
+
 ## v0.7.3 — Ontologies, Obsidian vaults, named graphs and snapshots (M16)
 
 **Timestamp** 20261201 12:13 on Day 5
