@@ -172,7 +172,7 @@ describe("updates", () => {
       fileText: (id: number) => (id === 8 ? "new text" : TEXT),
       files: () => [7, 8, 10, 11].map((id) => ({ id })),
     } as never;
-    expect(pendingUpdates(s, lib)).toEqual({ changed: [8], unfinished: [10], removed: [9], fresh: [11], current: [7] });
+    expect(pendingUpdates(s, lib)).toEqual({ changed: [8], unfinished: [10], removed: [9], fresh: [11], current: [7], vault: [] });
   });
 });
 

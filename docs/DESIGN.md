@@ -644,10 +644,37 @@ relations from library files and ties each to where it was found.
   the occurrence after the page's heading, then highlights it (CSS Custom Highlight API) and scrolls
   to it. Library passages link the same way.
 
+- **Named graphs and snapshots** (M16, `server/graphs.ts`): the registry (`kg_graphs`,
+  `kg_snapshots`, `kg_ontologies`) is in myllama's database, and so is the library's graph from M15;
+  every other graph is a database file of the same tables in `<data>/knowledge-graphs/<id>.db`. A
+  snapshot copies a graph's tables into `<id>@<timestamp>.db` (ATTACH, INSERT … SELECT), opened
+  read-only, with the ontology version and model at the time. Every route takes `?graph=&snapshot=`;
+  writes to a snapshot are refused. One graph is marked for chats (the `context` and `expand_query`
+  hooks and the graph tools use it). Documents and exports name their graph, snapshot and ontology.
+- **Ontologies** (M16, `server/ontology.ts`): RDF is parsed by the `rdf` contract, which the `rdf`
+  extension provides (n3, rdfxml-streaming-parser, jsonld with a document loader that refuses remote
+  contexts), so neither the core nor this extension depends on the parsers; CSV term lists are read
+  here. OWL and RDFS classes become schema classes, object properties schema predicates, SKOS
+  concepts and instances of the classes entities marked `imported` (kept by `prune` without
+  mentions), `skos:broader`/`narrower`/`related` and the ontology's own properties their relations
+  (`broader` counts as a taxonomy link). Labels prefer the user's language. Each import of a name is a
+  new version; applying one replaces what the previous one imported (in one savepoint). During
+  extraction, the imported terms a piece names (`namedIn`) are listed in the prompt with their names
+  and types, and grounding joins the model's names to them through their aliases.
+- **Obsidian vaults** (M16, `server/vault.ts`): a library root with an `.obsidian` folder. Reading a
+  vault resolves each note to an entity (type, aliases and description from its front matter; a
+  generic type "note" gives way to the note's own), and its `[[links]]` (`links_to`), tags (`tagged`
+  to `#tag` entities), `key:: [[X]]` fields and front-matter properties holding links (named after
+  the key) to relations, with mentions at the link. Its files are recorded with a `vault:` hash, so an
+  update reads a changed note again without a model. Write-back proposes a note per entity into a
+  folder inside the vault (no hidden folders, no `..`), as before/after for a diff; writing re-checks
+  that each file is in that folder, is myllama's (`myllama: knowledge-graph` in its front matter) or
+  new, and is unchanged since the proposal.
+
 *Not built:* extraction from attachments, canvas documents or chats (library files only); M13's
 detector finding spans first (the model names them, and grounding checks them); embedding
-similarity in entity resolution (with M31's vectors); a graph per project (one graph for the
-library, GAPS.md G9).
+similarity in entity resolution (with M31's vectors); a project's own graph (one graph is used in
+chats); ontology class hierarchies and datatype properties; the model-kept wiki (ROAD.md M44).
 
 ### 5.5 Tool runtime and MCP
 

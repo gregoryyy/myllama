@@ -11,6 +11,30 @@ their own changes.
 
 ---
 
+## Unreleased — Ontologies, Obsidian vaults, named graphs and snapshots (M16)
+
+**New**
+- **Import an ontology or vocabulary** on the Knowledge graph page: OWL, SKOS or other RDF (Turtle,
+  N-Triples, TriG, N-Quads, RDF/XML, JSON-LD) or a CSV term list. Its classes and properties become
+  the graph's schema, its terms entities the graph keeps, and extraction uses their names and types
+  where a passage names them. Each import of a name is a version; a graph uses one.
+- **Several graphs** with their own files, ontology and model; one is used in chats. **Snapshots**
+  freeze a graph read-only with its ontology version and model; documents and exports say which
+  graph, snapshot and ontology they came from.
+- **Obsidian vaults** (library folders with an `.obsidian` folder): notes, links, tags, aliases and
+  typed properties go into a graph without a model, and notes for entities can be written back into a
+  folder of the vault after you've seen each as a diff. myllama only changes notes it wrote itself.
+- A new extension, **RDF parsers** (`rdf`), holds the RDF libraries (n3, rdfxml-streaming-parser,
+  jsonld); nothing is fetched from the web.
+
+**Deviations from the plan**
+- The model-kept wiki moved to its own milestone, M44.
+- A vault is recognised by its `.obsidian` folder, not by a root type in config.yaml.
+- Not used from ontologies: class hierarchies and datatype properties. A project can't pick its own
+  graph yet; one graph is used in chats.
+
+---
+
 ## v0.7.2 — Deep research reads the library
 
 **Timestamp** 20261201 10:15 on Day 5

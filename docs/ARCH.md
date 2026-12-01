@@ -230,7 +230,8 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | notes | highlights, tags, Markdown export | highlighting in answers, the tags menu, the colour dot, the Notes page |
 | research | background jobs (`provide("research")`) | the Research switch, the run's card, following a run, Stop |
 | openai | the OpenAI-compatible `/v1` (`publicPath`, `publicRoutes`), apps and their keys (its own table), usage per app | Settings → Other apps |
-| knowledge-graph | entities, relations and their mentions in library files (`kg_*` tables), extraction runs, the `graph_search` and `graph_neighbors` tools (`offer_tools` with the library), a Knowledge graph part per turn (`context`), other names for library searches (`expand_query`), exports | the Knowledge graph page; the `graph` canvas view (Cytoscape.js) |
+| rdf | the `rdf` contract: Turtle, N-Triples, TriG, N-Quads (n3), RDF/XML, JSON-LD (no remote contexts) | none (Settings → Services) |
+| knowledge-graph | named graphs (one in myllama's database, the rest in `knowledge-graphs/*.db`), snapshots, imported ontologies, Obsidian vaults; entities, relations and their mentions in library files (`kg_*` tables), extraction runs, the `graph_search` and `graph_neighbors` tools (`offer_tools` with the library), a Knowledge graph part per turn (`context`), other names for library searches (`expand_query`), exports | the Knowledge graph page; the `graph` canvas view (Cytoscape.js) |
 | notebook | outputs per version (`notebook_outputs`), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view: cells run with Pyodide in a sandboxed iframe |
 | stars | starring answers | the star button, the Starred page |
 | voice | whisper.cpp, Kokoro (services), the `text_to_speech` tool (M25) | dictation, Talk, read aloud, Settings → Voice; tool files play in the answer |
@@ -322,7 +323,7 @@ extensions (M34), under /ext/<id>; 404 while the extension is turned off:
   research          GET /:nodeId · POST /:nodeId/stop · /:nodeId/resume (SSE) · /:nodeId/watch (SSE)
   openai            GET /info · GET /clients · POST /clients {name, projectId?} → {client, key} · PATCH/DELETE /clients/:id
   notebook          GET /outputs/:documentId · PUT /outputs/:documentId/:versionId
-  knowledge-graph   GET / · GET /files · GET /models · POST /run {fileIds, model?, maxMinutes?} · GET /updates · POST /update {model?, includeNew?, all?} · POST /stop · DELETE /files/:id · POST /clear
+  knowledge-graph   GET / · GET /files · GET /models · POST /run {fileIds, model?, maxMinutes?} · GET /updates · POST /update {model?, includeNew?, all?} · POST /stop · DELETE /files/:id · POST /clear · GET/POST /graphs, PATCH/DELETE /graphs/:id, POST /graphs/:id/snapshots · POST /ontologies, POST /ontology · POST /vault/read, /vault/propose, /vault/write (all with ?graph=&snapshot=)
                     GET /entities?q=&type= · GET /entities/:id · GET /merges · POST /merges/:id {decision} · GET/PUT /schema
                     POST /documents {kind: glossary|taxonomy|graph, types?, around?} · GET /export?format=ttl|jsonld|csv|graphml
 

@@ -151,6 +151,8 @@ export interface ExtensionContext {
   };
   /** offer one of the contracts the core uses (below) */
   provide<K extends keyof Provided>(name: K, impl: Provided[K]): void;
+  /** a contract another extension provides (at call time: it may load after this one), or undefined */
+  provided<K extends keyof Provided>(name: K): Provided[K] | undefined;
 }
 
 // ---------- contracts the core uses when an extension offers them
@@ -190,6 +192,26 @@ export interface ResearchRunner {
   steer(nodeId: string, text: string): boolean;
 }
 
+/** A term in a parsed RDF triple: an IRI, a blank node ("_:b0") or a literal. */
+export type RdfTerm = { type: "iri" | "blank"; value: string } | { type: "literal"; value: string; lang?: string; datatype?: string };
+
+/** One triple from an RDF file (the graph name of quads is dropped). */
+export interface RdfTriple {
+  s: RdfTerm;
+  p: string;
+  o: RdfTerm;
+}
+
+export type RdfFormat = "turtle" | "ntriples" | "trig" | "nquads" | "rdfxml" | "jsonld";
+
+/** RDF parsers (the rdf extension): ontologies and vocabularies for the knowledge graph (M16). */
+export interface RdfParser {
+  formats: RdfFormat[];
+  /** the triples of a file; nothing is fetched from the web (JSON-LD remote contexts are refused) */
+  parse(text: string, format: RdfFormat, baseIri?: string): Promise<RdfTriple[]>;
+}
+
 export interface Provided {
   research: ResearchRunner;
+  rdf: RdfParser;
 }

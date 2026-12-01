@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { onServerEvent } from "@myllama/ui/events";
 import { IconDownload, IconSearch } from "@myllama/ui/icons";
 import { navigate } from "@myllama/ui/router";
-import { api, type SchemaTerm, type Updates } from "./api.ts";
+import { api, select, sk, type SchemaTerm, type Updates } from "./api.ts";
+import { GraphBar, Ontologies, Vaults } from "./GraphSections.tsx";
 import { byPlace } from "./GraphView.tsx";
 
 const box = "rounded-xl border border-neutral-200 dark:border-neutral-800";
@@ -23,10 +24,13 @@ const KEYS = [["kg"], ["kg-files"], ["kg-merges"], ["kg-entities"]];
 /** A small turning ring, for work that has started but shows no progress yet. */
 const Spinner = () => <span aria-hidden className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-70" />;
 
-export function GraphPage() {
+export function GraphPage({ search }: { search: URLSearchParams }) {
+  // which graph and snapshot (M16), from the page's address; every call and cached query is about it
+  select({ graph: search.get("graph"), snapshot: search.get("snapshot") });
   useLive(KEYS);
-  const overview = useQuery({ queryKey: ["kg"], queryFn: api.overview });
+  const overview = useQuery({ queryKey: ["kg", sk()], queryFn: api.overview });
   const o = overview.data;
+  const running = o?.run.status === "running";
   const [inGraph, setInGraph] = useState(false);
   return (
     <div className="h-full overflow-y-auto">
@@ -55,12 +59,19 @@ export function GraphPage() {
           )}
         </header>
         {overview.error && <p className="text-sm text-red-600">{(overview.error as Error).message}</p>}
-        <Extract inGraph={inGraph} setInGraph={setInGraph} />
+        <GraphBar o={o} busy={running} />
+        {o?.readOnly ? (
+          <p className="text-sm text-neutral-500">A snapshot is read-only: browse it, make documents and export it; to change the graph, switch to its current state.</p>
+        ) : (
+          <Extract inGraph={inGraph} setInGraph={setInGraph} />
+        )}
+        {o && <Ontologies o={o} busy={running} />}
+        {o && <Vaults o={o} busy={running} />}
         {!!o?.entities && <Outputs types={o.types} />}
-        {!!o?.pendingMerges && <Merges />}
+        {!!o?.pendingMerges && !o.readOnly && <Merges />}
         {!!o?.entities && <Entities types={o.types} />}
-        <Schema terms={o?.schema ?? []} />
-        {!!o?.entities && <Clear />}
+        {!o?.readOnly && <Schema terms={o?.schema ?? []} />}
+        {!!o?.entities && !o.readOnly && <Clear />}
       </div>
     </div>
   );
@@ -109,10 +120,10 @@ function UpdateRow(p: {
 
 function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: boolean) => void }) {
   const qc = useQueryClient();
-  const files = useQuery({ queryKey: ["kg-files"], queryFn: api.files });
+  const files = useQuery({ queryKey: ["kg-files", sk()], queryFn: api.files });
   const models = useQuery({ queryKey: ["kg-models"], queryFn: api.models });
   const run = useQuery({
-    queryKey: ["kg"],
+    queryKey: ["kg", sk()],
     queryFn: api.overview,
     select: (o) => o.run,
   });
@@ -139,7 +150,7 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
       setStarting(false);
     }
   };
-  const updates = useQuery({ queryKey: ["kg-updates"], queryFn: api.updates, enabled: !running });
+  const updates = useQuery({ queryKey: ["kg-updates", sk()], queryFn: api.updates, enabled: !running });
   // compared again when a run ends or files change, not while a run reports progress
   useEffect(() => {
     if (!running) void qc.invalidateQueries({ queryKey: ["kg-updates"] });
@@ -349,7 +360,7 @@ function Outputs({ types }: { types: Array<{ type: string; n: number }> }) {
 
 function Merges() {
   const qc = useQueryClient();
-  const merges = useQuery({ queryKey: ["kg-merges"], queryFn: api.merges });
+  const merges = useQuery({ queryKey: ["kg-merges", sk()], queryFn: api.merges });
   const decide = async (id: number, d: "merge" | "keep") => {
     await api.decide(id, d).catch(() => undefined);
     void qc.invalidateQueries({ queryKey: ["kg-merges"] });
@@ -381,7 +392,7 @@ function Entities({ types }: { types: Array<{ type: string; n: number }> }) {
   const [type, setType] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const list = useQuery({
-    queryKey: ["kg-entities", q, type],
+    queryKey: ["kg-entities", q, type, sk()],
     queryFn: () => api.entities(q, type || undefined),
   });
   return (
@@ -423,7 +434,7 @@ function Entities({ types }: { types: Array<{ type: string; n: number }> }) {
 
 function EntityDetail({ id }: { id: string }) {
   const d = useQuery({
-    queryKey: ["kg-entity", id],
+    queryKey: ["kg-entity", id, sk()],
     queryFn: () => api.entity(id),
   });
   const [busy, setBusy] = useState(false);

@@ -496,6 +496,56 @@ A **schema** (types and predicates, one per line) limits extraction to your own 
 field that has one: only those types of entity and those relations are kept. Without one, a starter
 set is suggested to the model and anything it finds is kept.
 
+### Your own ontology or vocabulary
+
+Under **Ontology**, import a file that describes your field: an OWL ontology, a SKOS vocabulary or
+other RDF (Turtle, N-Triples, TriG, N-Quads, RDF/XML or JSON-LD), or a CSV term list with a `name`
+column (and optionally `kind`, `type`, `description`, `aliases` separated by `|`, and `broader`).
+Then press **Use in this graph**:
+
+- Its **classes and properties** become the graph's schema, so extraction keeps to them.
+- Its **terms** (SKOS concepts, instances of its classes, the rows of a CSV) become entities the graph
+  keeps even before any file mentions them, with their labels, other names and definitions; SKOS
+  broader terms build the taxonomy.
+- **Extraction uses your names.** When a passage names one of your terms, by its label or another
+  name, the model is told the term's name and type, and what it finds joins that entity.
+
+![The top of the Knowledge graph page: the graph bar (graph Library, used in chats, its current state, Take snapshot, New graph, the ontology and model it was built with), the Ontology section with an imported vocabulary in use and a file to import, and the Obsidian section with a vault, Read links into the graph and Propose notes](images/knowledge-graph-ontology.png)
+
+*Which graph and state, the ontology it uses, and an Obsidian vault.*
+
+Importing a file under a name that exists makes a new **version** of it. A graph uses one version;
+**Use no ontology** takes away what the last one brought in that no file mentions. RDF files need the
+**RDF parsers** extension (Settings → Services, on by default); a JSON-LD file must carry its
+`@context` itself, since nothing is fetched from the web.
+
+### Several graphs, and snapshots
+
+The bar at the top of the page says which **graph** you're looking at. **New graph** starts another
+one, for example for a deal room or one field, with its own files, ontology and extraction model;
+the first one, *Library*, is the graph from before. **Use in chats** picks the graph that chats with
+the Library on use.
+
+**Take snapshot** freezes a graph as it is now, with the ontology version and model it was built with.
+Pick it under **State** to browse it, make documents from it or export it; a snapshot can't be
+changed. Documents and exports say which graph, snapshot and ontology version they came from.
+
+### Obsidian vaults
+
+A library folder with an `.obsidian` folder in it is an Obsidian vault, and the page shows an
+**Obsidian** section for it:
+
+- **Read links into the graph** turns the vault's notes into entities, without a model: a note's
+  `type`, `aliases` and `description` from its front matter, its `[[links]]` as *links to* relations,
+  its tags as *tagged*, and typed links (`uses:: [[BM25]]` or a front-matter property holding a link)
+  as relations named after the property. **Update** reads changed notes again the same way.
+- **Propose notes** writes notes for entities that have none, into a folder of the vault you name
+  (`myllama` by default): front matter with the type and other names, the description, the relations
+  as `[[links]]` and where each was found. Nothing is written until you tick it; **show diff** shows
+  what a note would say, or what would change. myllama only ever updates notes it wrote itself (they
+  carry `myllama: knowledge-graph` in their front matter), and only when you haven't changed them
+  since.
+
 ### What you can make from it
 
 - A **glossary**: every term with its type, other names, a definition and links to the file and page
@@ -536,8 +586,10 @@ With **Library** on, the graph takes part in every chat, whatever the model:
 
 ### Limits
 
-- It reads library files only, not attachments, canvas documents or chats, and there is one graph
-  for the whole library, not one per project.
+- It reads library files only, not attachments, canvas documents or chats. A project can't yet pick
+  its own graph; chats use the one marked **Used in chats**.
+- An ontology's class hierarchy (subclass of) isn't used, and neither are its datatype properties.
+- The model-kept wiki (a page per entity that the model keeps up to date) isn't built yet.
 - Merges are suggested from names; two names that mean the same but look different aren't found.
 - The taxonomy is only as good as the text: documents that rarely say "X is a kind of Y" give a flat
   one. Ten documents took about 20 minutes with a 27B local model.

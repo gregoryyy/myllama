@@ -1,0 +1,30 @@
+{
+  "name": "@myllama/ext-rdf",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "RDF parsers for ontologies and vocabularies: Turtle, N-Triples, TriG and N-Quads (n3), RDF/XML (rdfxml-streaming-parser) and JSON-LD (jsonld), with nothing fetched from the web.",
+  "type": "module",
+  "myllama": {
+    "id": "rdf",
+    "title": "RDF parsers",
+    "description": "Reads ontologies and vocabularies in Turtle, N-Triples, TriG, N-Quads, RDF/XML and JSON-LD for the knowledge graph. Without it, only CSV term lists can be imported.",
+    "api": 1,
+    "order": 55,
+    "server": "./server/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/extension-api": "workspace:*",
+    "jsonld": "9.0.0",
+    "n3": "2.13.12",
+    "rdfxml-streaming-parser": "3.3.0"
+  },
+  "devDependencies": {
+    "@types/jsonld": "^1.5.15",
+    "@types/n3": "^1.26.6",
+    "@types/node": "^26.6.11"
+  }
+}

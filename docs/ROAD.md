@@ -65,7 +65,7 @@ the owner's reviews; the data is in [research/estimates.md](research/estimates.m
 | M13 ✓ | Names found by a local NER model and masked, not only listed names (built and tested live with GLiNER and with a local model) | DESIGN.md §5.5a, py-worker | 2–3 days | a German email naming unlisted people and companies (including forms like "Annas") reaches Claude with every name replaced, and the answer reads with the real names |
 | M14 ✓ | Deep research asks clarifying questions before it plans | DESIGN.md §5.3 | ~1 day | a vague question gets 2–4 questions with suggested answers; answering or skipping them shapes the plan |
 | M15 ✓ | Semantic extraction: entities, relations, glossary, taxonomy, graph view | M13, DESIGN.md §5.4, DESIGN.md §7.2 | 2–3 weeks | from ten library files: a glossary and a taxonomy with page citations, a graph you can browse, and a chat that answers from the graph |
-| M16 | Ontologies, Obsidian vaults and a model-kept wiki | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
+| M16 ✓ | Ontologies, Obsidian vaults, named graphs and snapshots (the wiki moved to M44) | M15 | ~1 week | an imported SKOS vocabulary steers extraction; a vault's links show in the graph; new notes are written back after review |
 | M17 | Research workspace: a tree of questions you and the model edit, run and answer, starting from a selected part of a knowledge graph | M14, M15, M16, M42, DESIGN.md §5.3 | 1–2 weeks | a project holds a question tree; the model suggests sub-questions, each runs on its own, and the report is built from the answered tree |
 | M18 ✓ | Hooks and hard rules; tools from OpenAPI specs | DESIGN.md §5.5, DESIGN.md §6.4 | 4–6 days | a rule blocks a tool call that matches it, even when the model insists; an API added from its spec is callable with approval |
 | M19 ✓ (v1) | Notebook canvas: Python cells in the browser (Pyodide), then a sandboxed runner and background scripts | DESIGN.md §7.2 | 3–5 days (v1) | a model-written notebook runs in the canvas on an attached CSV and keeps its outputs per version |
@@ -200,9 +200,30 @@ to where it was found.
   copy of its entities, relations and mentions, with the ontology version it used, while the current
   state goes on changing with updates. Research, documents and exports record the graph and snapshot
   they came from, so a result can be traced and redone.
-- **Wiki:** a project option where the model keeps one Markdown page per important entity, updated
-  from new sources with citations. Pages are versioned like canvas documents; the model edits against
-  the version you last saw (as canvas edits do), so your own changes are never overwritten.
+- **Wiki:** moved to M44, its own milestone (2026-12-01): the largest part, and M16's done-when
+  doesn't need it.
+
+*As built (2026-12-01).* DESIGN.md §5.4a has the details.
+- **Parsers as an extension:** RDF is read through an `rdf` contract that a new extension, `rdf`,
+  provides with n3, rdfxml-streaming-parser and jsonld (remote JSON-LD contexts refused). The core and
+  the knowledge graph don't depend on them; without the extension only CSV term lists import.
+  Extensions can now use each other's contracts (`provided(name)`).
+- **Ontologies:** OWL/RDFS classes and object properties become the schema; SKOS concepts and
+  instances of the classes become entities kept without mentions; `skos:broader` builds the taxonomy.
+  Each import of a name is a version; a graph uses one. Extraction lists the vocabulary terms a piece
+  names, with their names and types, and joins what the model finds to them. Not used: class
+  hierarchies (`rdfs:subClassOf`) and datatype properties.
+- **Named graphs and snapshots:** the library's graph stays in myllama's database; other graphs are
+  their own database files; a snapshot is a read-only copy with its ontology version and model. One
+  graph is marked for chats. Documents and exports say where they came from.
+- **Obsidian:** a vault is any library folder with an `.obsidian` folder (no root type to set). Links,
+  tags, aliases, `type`, `key:: [[X]]` fields and link-valued properties become entities and
+  relations without a model; changed notes are read again by Update. Write-back proposes notes into a
+  folder, unticked, with a diff each, and only ever changes notes myllama wrote and you didn't touch.
+- Tested on a test instance: a six-term SKOS vocabulary joined five mentions of "extension" and one
+  each of "Claude" and "knowledge graph" from `extensions.md` (llama3.1:8b); a three-note vault gave
+  five entities and seven links; a snapshot showed read-only with its ontology and model; one
+  proposed note was written after review.
 
 ### M17 Research workspace
 
@@ -712,6 +733,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M41 | Forgetting and export: decay, forgetting that follows sources, export of the store | M39 | ~4 days | deleting a chat removes what only it supported; the store exports as JSON-LD |
 | M42 ✓ | Knowledge graph in chats: what a message names comes with what the graph knows; library searches use the graph's other names | M15, M37 | ~1 day | with the Library on, a model that calls no tools answers from the graph part, and a search for an abbreviation finds passages that only use the long form |
 | M43 | Entities in answers and one extraction: names the graph knows are marked in answers (description and sources on hover, the graph around it on click); chats, attachments and canvas documents feed the graph through the extraction M39 builds | M42, M39 | ~1 week | an answer naming two entities shows both with their sources; a fact stated in a chat shows in the graph after confirmation, without a second extractor |
+| M44 | Model-kept wiki (moved out of M16): one Markdown page per important entity, updated from new sources with citations, versioned like canvas documents | M16, M42 | ~1 week | a project's wiki page for an entity gains a cited paragraph after a new file mentions it, and an edit of yours survives the next update |
 
 ### M28 Security review and hardening
 
@@ -941,7 +963,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies ✓, M17 the research workspace, M44 the wiki, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 

@@ -18,7 +18,7 @@ export const STARTER_TYPES = ["person", "organization", "place", "concept", "met
 export const STARTER_PREDICATES = ["is_a", "part_of", "uses", "depends_on", "produces", "measures", "extends", "alternative_to", "created_by", "located_in", "related_to"];
 
 /** The predicates that make the taxonomy (SKOS broader: generic and partitive). */
-export const BROADER = new Set(["is_a", "subclass_of", "instance_of", "type_of", "kind_of", "part_of"]);
+export const BROADER = new Set(["is_a", "subclass_of", "instance_of", "type_of", "kind_of", "part_of", "broader"]);
 
 const PAGE = /<!-- page (\d+) -->/g;
 
@@ -67,8 +67,11 @@ export interface Extracted {
   }>;
 }
 
-/** The instructions for one piece. With a schema, only its classes and predicates are allowed. */
-export function extractionPrompt(piece: string, schema: SchemaTerm[], title: string | null): string {
+/**
+ * The instructions for one piece. With a schema, only its classes and predicates are allowed; `known`
+ * are terms of an imported vocabulary (M16) the piece names, whose names and types the model keeps.
+ */
+export function extractionPrompt(piece: string, schema: SchemaTerm[], title: string | null, known: Array<{ label: string; type: string; aliases: string[] }> = []): string {
   const classes = schema.filter((t) => t.kind === "class");
   const predicates = schema.filter((t) => t.kind === "predicate");
   const list = (ts: SchemaTerm[]) => ts.map((t) => `${t.name}${t.description ? ` (${t.description})` : ""}`).join(", ");
@@ -76,11 +79,16 @@ export function extractionPrompt(piece: string, schema: SchemaTerm[], title: str
   const preds = predicates.length
     ? `Use only these predicates: ${list(predicates)}.`
     : `Predicates in snake_case, for example: ${STARTER_PREDICATES.join(", ")}. Use is_a for "X is a kind of Y" and part_of for "X is part of Y".`;
+  const vocab = known.length
+    ? `\nTerms from the user's vocabulary that this text names. When the text means one of them, use its name and type exactly as given here:\n${known
+        .map((k) => `- ${k.label} (${k.type})${k.aliases.length ? `, also ${k.aliases.slice(0, 4).join(", ")}` : ""}`)
+        .join("\n")}\n`
+    : "";
   return `Extract a knowledge graph from the text below${title ? `, part of the document "${title}"` : ""}.
 
 Entities: the named things and the important terms the text talks about (people, organizations, places, concepts, methods, technologies, products…), not every noun. Use each entity's name exactly as it is written in the text. Give a one-sentence description taken from what the text says, or null. List other names the text uses for the same thing (abbreviations, short forms) as aliases.
 ${types}
-
+${vocab}
 Relations: facts the text states between two of your entities. "evidence" is a short quote, copied word for word from the text, that states the fact.
 ${preds}
 
