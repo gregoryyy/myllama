@@ -11,7 +11,9 @@ their own changes.
 
 ---
 
-## Unreleased — A question tree for research in a project (M17, second part)
+## v0.7.5 — A question tree for research in a project (M17, second part)
+
+**Timestamp** 20261201 13:23 on Day 5
 
 **New**
 - **A Research tab in each project:** a tree of research questions with notes, a model and limits
@@ -27,6 +29,20 @@ their own changes.
   says about each.
 - **Run branch:** every question in a branch without a finished run, at once, without clarifying
   questions. Research runs now go two at a time across myllama; the others wait as "queued".
+
+**Insights**
+- A question runs through the normal send endpoint rather than a new server path, so clarifying
+  questions, plan review, steering, resume, masking and the graph basis came for free. The tab only
+  had to keep which answer runs a question and let go of the stream once the job had started.
+- Branch runs made the number of research jobs open-ended, so jobs now queue beyond two at a time
+  across myllama, not only for the tree.
+- Checked live with llama3.1:8b on a test instance with an invented deal room: suggestions,
+  accepted sub-questions run as project chats, Skip questions, a branch of three runs with one
+  waiting its turn, 31 claims indexed by entity, and the tree's report. With llama3.1:8b the tree's
+  report had no citations; with qwen3.8:27b it cited its sources. Both repeated details the 8b runs
+  had invented, which the claims view makes easy to check against the cited file. 417 tests pass.
+- Main renumbered and split the design docs twice while this was open; the research design text is
+  now in `docs/design/05-research.md`.
 
 ---
 
