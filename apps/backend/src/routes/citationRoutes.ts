@@ -4,7 +4,7 @@ import { z } from "zod";
 import { citationBasis, citedClaims, clampEffort, nodeText, parseModelRef, type ContentPart } from "@myllama/core";
 import { checkCitationClaims } from "@myllama/research/citationCheck";
 import type { Store } from "@myllama/store/db";
-import { fetchPageText } from "@myllama/research/pages";
+import type { Uploads } from "@myllama/retrieval/uploads";
 import type { Providers } from "../providers.ts";
 import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "@myllama/stats/usage";
@@ -14,7 +14,12 @@ const Body = z.object({ conversationId: z.string(), modelRef: z.string().min(3).
 
 export async function handleCheckCitations(
   c: Context,
-  { store, providers, privacy }: { store: Store; providers: Providers; privacy?: (conv: Conversation, providerId: string) => NameMap | null },
+  {
+    store,
+    providers,
+    privacy,
+    uploads,
+  }: { store: Store; providers: Providers; privacy?: (conv: Conversation, providerId: string) => NameMap | null; uploads: Pick<Uploads, "readPage"> },
 ): Promise<Response> {
   const parsed = Body.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid body" }, 400);
@@ -53,7 +58,7 @@ export async function handleCheckCitations(
           { model: modelId, messages: req.messages, effort: req.effort, options: anthropic ? { maxOutputTokens: 8000 } : undefined },
           signal,
         ),
-      fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
+      fetchPage: (url, signal) => uploads.readPage(url, { signal, maxChars: 20_000 }),
       onUsage: (u) =>
         store.insertUsage(
           usageEvent(

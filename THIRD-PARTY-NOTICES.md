@@ -45,7 +45,9 @@ npm packages installed with myllama, with the license each declares.
 | @marijn/find-cluster-break | 1.0.4 | MIT |
 | @mermaid-js/parser | 2.0.1 | MIT |
 | @mistralai/mistralai | 3.5.0 | Apache-2.0 |
+| @mixmark-io/domino | 2.2.0 | BSD-2-Clause |
 | @modelcontextprotocol/sdk | 1.32.2 | MIT |
+| @mozilla/readability | 0.6.0 | Apache-2.0 |
 | @napi-rs/canvas | 1.2.1 | MIT |
 | @napi-rs/canvas-darwin-arm64 | 1.2.1 | MIT |
 | @napi-rs/keyring | 2.1.2 | MIT |
@@ -122,6 +124,7 @@ npm packages installed with myllama, with the license each declares.
 | @types/react-dom | 19.3.0 | MIT |
 | @types/readable-stream | 4.0.25 | MIT |
 | @types/trusted-types | 2.0.7 | MIT |
+| @types/turndown | 5.0.6 | MIT |
 | @types/unist | 3.0.3 | MIT |
 | @types/unist | 2.0.11 | MIT |
 | @typescript/typescript-darwin-arm64 | 7.0.2 | Apache-2.0 |
@@ -141,6 +144,7 @@ npm packages installed with myllama, with the license each declares.
 | bail | 2.0.2 | MIT |
 | base64-js | 1.5.1 | MIT |
 | body-parser | 2.4.0 | MIT |
+| boolbase | 2.0.0 | ISC |
 | buffer | 6.0.3 | MIT |
 | bytes | 3.1.2 | MIT |
 | call-bind-apply-helpers | 1.0.2 | MIT |
@@ -168,7 +172,10 @@ npm packages installed with myllama, with the license each declares.
 | cose-base | 2.2.0 | MIT |
 | crelt | 1.0.7 | MIT |
 | cross-spawn | 7.0.6 | MIT |
+| css-select | 7.0.0 | BSD-2-Clause |
+| css-what | 8.0.0 | BSD-2-Clause |
 | cssesc | 3.0.0 | MIT |
+| cssomnom | 0.1.12 | Apache-2.0 |
 | csstype | 3.2.4 | MIT |
 | cytoscape | 3.35.0 | MIT |
 | cytoscape-cose-bilkent | 4.1.0 | MIT |
@@ -218,13 +225,24 @@ npm packages installed with myllama, with the license each declares.
 | detect-libc | 2.1.2 | Apache-2.0 |
 | devlop | 1.1.0 | MIT |
 | dingbat-to-unicode | 1.0.2 | BSD-2-Clause |
+| dom-serializer | 2.0.0 | MIT |
+| dom-serializer | 3.1.1 | MIT |
+| domelementtype | 2.3.0 | BSD-2-Clause |
+| domelementtype | 3.0.0 | BSD-2-Clause |
+| domhandler | 6.0.1 | BSD-2-Clause |
+| domhandler | 5.0.3 | BSD-2-Clause |
 | dompurify | 3.5.0 | (MPL-2.0 OR Apache-2.0) |
+| domutils | 4.0.2 | BSD-2-Clause |
+| domutils | 3.2.2 | BSD-2-Clause |
 | duck | 0.1.12 | BSD |
 | dunder-proto | 1.0.1 | MIT |
 | ee-first | 1.1.1 | MIT |
 | elkjs | 0.12.2 | EPL-2.0 OR GPL-3.0-or-later |
 | encodeurl | 2.0.3 | MIT |
 | enhanced-resolve | 5.27.0 | MIT |
+| entities | 4.5.0 | BSD-2-Clause |
+| entities | 8.1.0 | BSD-2-Clause |
+| entities | 7.0.1 | BSD-2-Clause |
 | entities | 9.0.0 | BSD-2-Clause |
 | es-define-property | 1.0.1 | MIT |
 | es-errors | 1.3.0 | MIT |
@@ -272,8 +290,10 @@ npm packages installed with myllama, with the license each declares.
 | hast-util-whitespace | 3.0.0 | MIT |
 | hastscript | 9.0.3 | MIT |
 | hono | 4.13.22 | MIT |
+| html-escaper | 3.0.3 | MIT |
 | html-url-attributes | 3.0.1 | MIT |
 | html-void-elements | 3.0.0 | MIT |
+| htmlparser2 | 10.1.0 | MIT |
 | http-errors | 2.0.1 | MIT |
 | iconv-lite | 0.7.3 | MIT |
 | iconv-lite | 0.6.3 | MIT |
@@ -311,6 +331,7 @@ npm packages installed with myllama, with the license each declares.
 | lie | 3.3.0 | MIT |
 | lightningcss | 1.33.0 | MPL-2.0 |
 | lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 |
+| linkedom | 0.18.15 | ISC |
 | lodash-es | 4.18.1 | MIT |
 | longest-streak | 3.1.0 | MIT |
 | lop | 0.4.2 | BSD-2-Clause |
@@ -376,6 +397,7 @@ npm packages installed with myllama, with the license each declares.
 | n3 | 2.13.12 | MIT |
 | nanoid | 3.3.20 | MIT |
 | negotiator | 1.1.0 | MIT |
+| nth-check | 3.0.1 | BSD-2-Clause |
 | object-assign | 4.1.1 | MIT |
 | object-inspect | 1.14.0 | MIT |
 | obug | 3.0.0 | MIT |
@@ -472,8 +494,10 @@ npm packages installed with myllama, with the license each declares.
 | ts-algebra | 2.0.0 | MIT |
 | ts-dedent | 2.3.0 | MIT |
 | tsx | 4.23.15 | MIT |
+| turndown | 7.2.5 | MIT |
 | type-is | 2.1.0 | MIT |
 | typescript | 7.0.2 | Apache-2.0 |
+| uhyphen | 0.2.0 | ISC |
 | underscore | 1.13.8 | MIT |
 | undici | 6.29.1 | MIT |
 | undici-types | 8.9.0 | MIT |

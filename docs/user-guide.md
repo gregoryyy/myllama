@@ -397,7 +397,9 @@ With **Web search** on, answers cite numbered sources and list them under the an
 - **The model's own search** (Claude, OpenAI): the provider's search tool; the model searches as
   often as it needs.
 - **The model searches with your provider:** a model that can call tools uses myllama's
-  `web_search` and `web_fetch`.
+  `web_search` and `web_fetch`. A page is read as its main text, without menus, cookie banners or
+  footers, with headings, tables and code kept; a linked PDF or Office file is read like an
+  attachment.
 - **Search first, then answer:** myllama searches with your message before the model starts. This
   works with any model, including small local ones.
 

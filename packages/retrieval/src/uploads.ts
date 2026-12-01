@@ -4,12 +4,13 @@
 // Images are kept as they are and sent to models that can see.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { estimateTokens, type AttachmentRef, type UploadInfo } from "@myllama/core";
 import { broadcast } from "@myllama/kernel/events";
-import { htmlToText } from "@myllama/research/pages";
+import { fetchPageText, htmlToText, type PageExtractors } from "@myllama/research/pages";
 import type { Worker } from "./worker.ts";
 
 type Row = Record<string, unknown>;
@@ -73,6 +74,33 @@ export class Uploads {
   ) {
     this.dir = join(dataDir, "files");
     mkdirSync(this.dir, { recursive: true });
+  }
+
+  /**
+   * A web page as Markdown (DESIGN.md §6): the page pipeline with this file pipeline's extractors,
+   * the worker's trafilatura for HTML (when it is ready) and extractPath for PDF and Office pages.
+   */
+  readPage(url: string, o: { signal?: AbortSignal; maxChars?: number } = {}): ReturnType<typeof fetchPageText> {
+    return fetchPageText(url, { signal: o.signal, maxChars: o.maxChars, extractors: this.pageExtractors() });
+  }
+
+  private pageExtractors(): PageExtractors {
+    return {
+      // a page is read while an answer waits: only a worker that is ready, never one still starting
+      html: async (html, url) => (this.worker.page ? this.worker.pageMarkdown(html, url) : null),
+      file: async (bytes, name, mime) => {
+        const dir = join(tmpdir(), `myllama-page-${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}`);
+        mkdirSync(dir, { recursive: true });
+        const path = join(dir, name.replace(/[^\w .-]/g, "_"));
+        try {
+          writeFileSync(path, bytes);
+          const r = await extractPath(this.worker, path, name, mime);
+          return { markdown: r.markdown, title: r.title, extractor: r.extractor };
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      },
+    };
   }
 
   blobPath(sha: string, name: string): string {

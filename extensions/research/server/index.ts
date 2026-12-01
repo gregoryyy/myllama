@@ -2,7 +2,6 @@
 // The chat starts a job through the `research` contract; the routes stop, resume and watch one.
 import { hitSource } from "@myllama/core";
 import { defineExtension } from "@myllama/extension-api/server";
-import { fetchPageText } from "@myllama/research/pages";
 import { ResearchJobs } from "./researchJobs.ts";
 import { mountResearchRoutes } from "./researchRoutes.ts";
 import { QuestionTree } from "./tree.ts";
@@ -26,7 +25,7 @@ export default defineExtension({
       search: (q, signal) => ctx.search.web(q, signal),
       library: async (q, signal) =>
         (await ctx.library.search(q, { k: 4, signal })).map((h) => ({ source: hitSource(h), text: `${h.heading ? `${h.heading}\n` : ""}${h.text}` })),
-      fetchPage: (url, signal) => fetchPageText(url, { signal }),
+      fetchPage: (url, signal) => ctx.search.page(url, signal),
       // the knowledge graph, when its extension is on (M17)
       graphBasis: (question, projectId, choice) => ctx.provided("knowledgeGraph")?.basis(question, { projectId, choice }) ?? null,
       budgetBlock: (providerId, projectId) => ctx.budgets.blocked(providerId, projectId),

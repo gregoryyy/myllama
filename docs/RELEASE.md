@@ -11,6 +11,19 @@ their own changes.
 
 ---
 
+## Unreleased — Web pages read as their main text
+
+**New**
+- **Pages are read as their main text** in Markdown: headings, lists, tables and code kept; menus,
+  cookie banners, footers and the page's own footnote markers dropped. The extraction worker does it
+  with trafilatura when it runs, and Readability does it when it doesn't, so reading a page never
+  waits for the worker. This applies wherever myllama reads a page: `web_fetch`, deep research, the
+  citation check and the project templates.
+- **Linked PDF and Office files** are read through the file pipeline, like attachments, instead of
+  being refused.
+
+---
+
 ## v0.7.6 — Due diligence on a deal room, the first project template (M27)
 
 **Timestamp** 20261201 14:14 on Day 5
