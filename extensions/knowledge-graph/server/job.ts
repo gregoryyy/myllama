@@ -7,6 +7,8 @@ import { pickDetectionModel } from "@myllama/privacy/nameFinder";
 import { privacyChat } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "@myllama/stats/usage";
 import { around, extractionPrompt, findQuote, occurrences, pageAt, parseExtraction, pieces, type Piece } from "./extract.ts";
+import { namedIn } from "./context.ts";
+import { vaultSha } from "./vault.ts";
 import { nameKey, normPredicate, normType, type Entity, type GraphStore } from "./store.ts";
 
 export interface RunRequest {
@@ -17,6 +19,8 @@ export interface RunRequest {
   maxMinutes?: number;
   /** read the files again from the start, even unchanged ones (after a new schema or model) */
   force?: boolean;
+  /** the named graph to extract into (M16); default the library's graph */
+  graph?: string;
 }
 
 /** What an update of the graph would do, by library file id. */
@@ -31,13 +35,15 @@ export interface Updates {
   fresh: number[];
   /** in the graph and up to date */
   current: number[];
+  /** notes read from a vault (no model) whose text changed: read again the same way */
+  vault: number[];
 }
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /** Compares the graph's files with the library: what changed, what a run left unfinished, what's gone and what's new. */
 export function pendingUpdates(store: GraphStore, library: ExtensionContext["library"]): Updates {
-  const out: Updates = { changed: [], unfinished: [], removed: [], fresh: [], current: [] };
+  const out: Updates = { changed: [], unfinished: [], removed: [], fresh: [], current: [], vault: [] };
   const known = new Set<number>();
   for (const st of store.files()) {
     known.add(st.fileId);
@@ -50,7 +56,10 @@ export function pendingUpdates(store: GraphStore, library: ExtensionContext["lib
     if (f.status !== "indexed") continue;
     const text = library.fileText(st.fileId);
     if (text === null) continue;
-    if (sha(text) !== st.sha || pieces(text).length !== st.pieces) out.changed.push(st.fileId);
+    if (st.sha.startsWith("vault:")) {
+      if (vaultSha(text) !== st.sha) out.vault.push(st.fileId);
+      else out.current.push(st.fileId);
+    } else if (sha(text) !== st.sha || pieces(text).length !== st.pieces) out.changed.push(st.fileId);
     else if (st.done < st.pieces) out.unfinished.push(st.fileId);
     else out.current.push(st.fileId);
   }
@@ -60,6 +69,8 @@ export function pendingUpdates(store: GraphStore, library: ExtensionContext["lib
 
 export interface RunState {
   status: "idle" | "running" | "done" | "stopped" | "error";
+  /** the graph it extracts into (M16) */
+  graph: string | null;
   model: string | null;
   files: number;
   fileIndex: number;
@@ -79,6 +90,7 @@ export interface RunState {
 
 const IDLE: RunState = {
   status: "idle",
+  graph: null,
   model: null,
   files: 0,
   fileIndex: 0,
@@ -172,7 +184,10 @@ export class ExtractionRuns {
 
   constructor(
     private readonly ctx: ExtensionContext,
-    private readonly store: GraphStore,
+    /** a graph's store, by id (M16) */
+    private readonly open: (graph: string) => GraphStore,
+    /** a run started on a graph with a model (the graph records it) */
+    private readonly onStart?: (graph: string, modelRef: string) => void,
   ) {}
 
   status(): RunState {
@@ -199,6 +214,8 @@ export class ExtractionRuns {
     const ref = req.model || (await this.defaultModel())?.ref;
     if (!ref) throw new Error("no local model to extract with; pull one in Settings → Models or choose a model");
     const rm = await this.ctx.models.resolve(ref);
+    const graph = req.graph ?? "library";
+    const store = this.open(graph);
     const files = req.fileIds.map((id) => this.ctx.library.file(id)).filter((f) => f && f.status === "indexed");
     if (!files.length) throw new Error("none of these files is indexed");
     const texts = new Map<number, { text: string; pieces: Piece[]; from: number; sha: string; again: boolean }>();
@@ -210,7 +227,7 @@ export class ExtractionRuns {
       const h = sha(text);
       // read again from the start: what the file gave before is dropped when its turn comes, not now,
       // so a stopped run leaves the files it didn't reach as they were
-      const from = req.force ? 0 : this.store.beginFile(f!.id, h, ps.length).done;
+      const from = req.force ? 0 : store.beginFile(f!.id, h, ps.length).done;
       texts.set(f!.id, { text, pieces: ps, from, sha: h, again: !!req.force });
       total += ps.length - from;
     }
@@ -220,6 +237,7 @@ export class ExtractionRuns {
     this.state = {
       ...IDLE,
       status: "running",
+      graph,
       model: ref,
       files: files.length,
       total,
@@ -227,11 +245,12 @@ export class ExtractionRuns {
       errors: [],
     };
     this.changed(true);
+    this.onStart?.(graph, ref);
     const local = this.ctx.models.billing(rm.providerId) === "local";
     // online models see names masked, as in chats (masking decides per provider)
     const chat: Chat = local ? (r, s) => rm.provider.chat(r, s) : privacyChat(this.ctx.privacy.forRequest(null, rm.providerId), (r, s) => rm.provider.chat(r, s));
     const opts = this.ctx.models.options(ref);
-    const schema = this.store.schema();
+    const schema = store.schema();
     const schemaOnly = {
       classes: new Set(schema.filter((t) => t.kind === "class").map((t) => t.name)),
       predicates: new Set(schema.filter((t) => t.kind === "predicate").map((t) => t.name)),
@@ -245,8 +264,8 @@ export class ExtractionRuns {
           continue;
         }
         if (t.again) {
-          this.store.forgetFile(f!.id);
-          this.store.beginFile(f!.id, t.sha, t.pieces.length);
+          store.forgetFile(f!.id);
+          store.beginFile(f!.id, t.sha, t.pieces.length);
         }
         Object.assign(this.state, {
           fileIndex: i + 1,
@@ -263,8 +282,14 @@ export class ExtractionRuns {
           }
           const piece = t.pieces[p]!;
           try {
-            const reply = await this.ask(chat, rm, ref, extractionPrompt(piece.text, schema, f!.title ?? f!.rel), opts, signal);
-            const added = ingest(this.store, f!.id, t.text, piece, reply, schemaOnly);
+            const reply = await this.ask(chat, rm, ref, extractionPrompt(
+                piece.text,
+                schema,
+                f!.title ?? f!.rel,
+                // an imported vocabulary's terms this piece names (M16): their names and types steer the model
+                namedIn(store, piece.text, 20).filter((e) => e.imported),
+              ), opts, signal);
+            const added = ingest(store, f!.id, t.text, piece, reply, schemaOnly);
             this.state.added.entities += added.entities;
             this.state.added.relations += added.relations;
           } catch (e) {
@@ -272,7 +297,7 @@ export class ExtractionRuns {
             this.state.errors.push(`${f!.rel}, part ${p + 1}: ${(e as Error).message}`);
             if (this.state.errors.length > 20) return "too many errors";
           }
-          this.store.pieceDone(f!.id, p + 1);
+          store.pieceDone(f!.id, p + 1);
           this.state.piece = p + 1;
           this.state.done++;
           this.changed();
@@ -283,7 +308,7 @@ export class ExtractionRuns {
 
     void work()
       .then((why) => {
-        this.store.suggestMerges();
+        store.suggestMerges();
         this.state.status = why === "stopped" ? "stopped" : why ? "error" : "done";
         this.state.note = why && why !== "stopped" ? why : null;
       })

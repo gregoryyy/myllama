@@ -24,6 +24,8 @@ interface GraphDoc {
     predicate: string;
     confidence: number;
   }>;
+  /** the graph and snapshot it was made from (M16); older documents have none: the graph chats use */
+  source?: { graph: string; snapshot: string | null; description: string };
 }
 
 /** Colours for entity types, in order of how many there are (Okabe–Ito, readable with colour blindness); the rest grey. */
@@ -183,8 +185,8 @@ export function GraphView({ content, streaming }: DocumentViewProps) {
   }, [find]);
 
   const detail = useQuery({
-    queryKey: ["kg-entity", selected],
-    queryFn: () => api.entity(selected!),
+    queryKey: ["kg-entity", selected, doc?.source?.graph ?? "", doc?.source?.snapshot ?? ""],
+    queryFn: () => api.entity(selected!, { graph: doc?.source?.graph ?? null, snapshot: doc?.source?.snapshot ?? null }),
     enabled: !!selected,
   });
 
@@ -235,6 +237,7 @@ export function GraphView({ content, streaming }: DocumentViewProps) {
       <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 px-3 py-2 text-xs dark:border-neutral-800">
         <span className="mr-1 text-neutral-500">
           {doc.nodes.length} entities · {doc.edges.length} relations
+          {doc.source && <span title={doc.source.description}> · {doc.source.description.replace(/^From the /, "").replace(/\.$/, "")}</span>}
         </span>
         {types.map((t) => (
           <button

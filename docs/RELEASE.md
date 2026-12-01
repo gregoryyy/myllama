@@ -11,6 +11,45 @@ their own changes.
 
 ---
 
+## v0.7.3 — Ontologies, Obsidian vaults, named graphs and snapshots (M16)
+
+**Timestamp** 20261201 12:13 on Day 5
+
+**New**
+- **Import an ontology or vocabulary** on the Knowledge graph page: OWL, SKOS or other RDF (Turtle,
+  N-Triples, TriG, N-Quads, RDF/XML, JSON-LD) or a CSV term list. Its classes and properties become
+  the graph's schema, its terms entities the graph keeps, and extraction uses their names and types
+  where a passage names them. Each import of a name is a version; a graph uses one.
+- **Type hierarchies:** an ontology's subclasses and subproperties (or `researcher < person` in the
+  schema) ask the model for the most specific type, keep the narrower type when an entity has two,
+  include narrower types when filtering by a broader one, and show as a type tree in the taxonomy
+  and as `rdfs:subClassOf` in the exports.
+- **Several graphs** with their own files, ontology and model; one is used in chats. **Snapshots**
+  freeze a graph read-only with its ontology version and model; documents and exports say which
+  graph, snapshot and ontology they came from.
+- **Obsidian vaults** (library folders with an `.obsidian` folder): notes, links, tags, aliases and
+  typed properties go into a graph without a model, and notes for entities can be written back into a
+  folder of the vault after you've seen each as a diff. myllama only changes notes it wrote itself.
+- A new extension, **RDF parsers** (`rdf`), holds the RDF libraries (n3, rdfxml-streaming-parser,
+  jsonld); nothing is fetched from the web.
+
+**Deviations from the plan**
+- The model-kept wiki moved to its own milestone, M44.
+- A vault is recognised by its `.obsidian` folder, not by a root type in config.yaml.
+- Not used from ontologies: datatype properties and OWL reasoning beyond the hierarchy. A project
+  can't pick its own graph yet; one graph is used in chats.
+
+**Insights**
+- Keeping the RDF parsers in their own extension needed one small kernel addition, `provided(name)`,
+  so an extension can use another's contract. The knowledge graph imports CSV without it.
+- Checked live on a test instance with llama3.1:8b: a SKOS vocabulary joined the mentions extraction
+  found to its terms, a three-note vault gave five entities and seven links, a snapshot opened
+  read-only, and one note was written back after review. Trying the `a < b` schema syntax in the
+  browser showed the type filter's counts left out narrower types; fixed before the merge. 405 tests
+  pass.
+
+---
+
 ## v0.7.2 — Deep research reads the library
 
 **Timestamp** 20261201 10:15 on Day 5

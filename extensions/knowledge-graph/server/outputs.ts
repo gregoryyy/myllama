@@ -97,7 +97,20 @@ export function taxonomy(store: GraphStore, fileName: FileName, title = "Taxonom
     out.push("");
   }
   if (!roots.length) out.push("No “is a” or “part of” relations were found yet.");
+  out.push(...typeTree(store));
   return out.join("\n");
+}
+
+/** The schema's class hierarchy (M16), with how many entities each type has, the narrower ones counted in; empty without one. */
+function typeTree(store: GraphStore): string[] {
+  const classes = new Map(store.schema().flatMap((t) => (t.kind === "class" ? [[t.name, t] as const] : [])));
+  if (![...classes.values()].some((c) => c.parent)) return [];
+  const out = ["", "## Types", "", "The types of the schema, the narrower ones under the broader ones, with how many entities each has (the narrower ones counted in).", ""];
+  for (const t of store.typeTree()) {
+    const c = classes.get(t.type);
+    out.push(`${"  ".repeat(t.depth)}- **${c?.label ?? t.type.replace(/_/g, " ")}**${c?.description ? ` — ${c.description}` : ""} (${t.all})`);
+  }
+  return out;
 }
 
 export interface GraphNode {
@@ -173,16 +186,29 @@ const BASE = "urn:myllama:kg:";
 const turtleString = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
 const local = (s: string) => s.replace(/[^A-Za-z0-9_]/g, "_");
 
-/** RDF Turtle: entities as skos:Concept with labels and types, relations as properties, broader as skos:broader. */
+/**
+ * RDF Turtle: the schema's classes and predicates (with rdfs:subClassOf / subPropertyOf), entities as
+ * skos:Concept with labels and types, relations as properties, broader as skos:broader.
+ */
 export function toTurtle(store: GraphStore): string {
   const out = [
     `@prefix kg: <${BASE}> .`,
     `@prefix kgt: <${BASE}type:> .`,
     `@prefix kgp: <${BASE}p:> .`,
+    "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .",
     "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
     "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
     "",
   ];
+  // the schema's classes and predicates, with their broader ones (M16)
+  for (const t of store.schema()) {
+    const [pre, kind, sub] = t.kind === "class" ? ["kgt", "rdfs:Class", "rdfs:subClassOf"] : ["kgp", "rdf:Property", "rdfs:subPropertyOf"];
+    const lines = [`${pre}:${local(t.name)} a ${kind}`, `  rdfs:label ${turtleString(t.label ?? t.name.replace(/_/g, " "))}`];
+    if (t.description) lines.push(`  rdfs:comment ${turtleString(t.description)}`);
+    if (t.parent) lines.push(`  ${sub} ${pre}:${local(t.parent)}`);
+    out.push(`${lines.join(" ;\n")} .`);
+  }
+  if (store.schema().length) out.push("");
   for (const e of store.entities()) {
     const lines = [`kg:${e.id} a skos:Concept, kgt:${local(e.type)}`, `  skos:prefLabel ${turtleString(e.label)}`];
     for (const a of e.aliases.filter((a) => a !== e.label)) lines.push(`  skos:altLabel ${turtleString(a)}`);
@@ -208,6 +234,16 @@ export function toJsonLd(store: GraphStore): string {
     return o;
   });
   const byId = new Map(out.map((o) => [o["@id"] as string, o]));
+  const schema = store.schema().map((t) => {
+    const [pre, kind, sub] = t.kind === "class" ? ["kgt", "rdfs:Class", "rdfs:subClassOf"] : ["kgp", "rdf:Property", "rdfs:subPropertyOf"];
+    return {
+      "@id": `${pre}:${local(t.name)}`,
+      "@type": kind,
+      "rdfs:label": t.label ?? t.name.replace(/_/g, " "),
+      ...(t.description ? { "rdfs:comment": t.description } : {}),
+      ...(t.parent ? { [sub]: { "@id": `${pre}:${local(t.parent)}` } } : {}),
+    };
+  });
   for (const r of store.relations()) {
     const o = byId.get(`kg:${r.source}`);
     if (!o) continue;
@@ -221,8 +257,10 @@ export function toJsonLd(store: GraphStore): string {
         kgt: `${BASE}type:`,
         kgp: `${BASE}p:`,
         skos: "http://www.w3.org/2004/02/skos/core#",
+        rdf: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        rdfs: "http://www.w3.org/2000/01/rdf-schema#",
       },
-      "@graph": out,
+      "@graph": [...schema, ...out],
     },
     null,
     2,

@@ -14,18 +14,31 @@
 //   GET  /schema, PUT /schema { terms }  classes and predicates that steer extraction
 //   POST /documents           { kind: glossary|taxonomy|graph, title?, types?, around?, limit? }  a canvas document
 //   GET  /export              ?format=ttl|jsonld|csv|graphml
+// Every route takes ?graph=<id>&snapshot=<id> (M16): which named graph, and a read-only snapshot of
+// it; without them, the graph chats use. Graphs, snapshots, ontologies and vaults:
+//   GET  /graphs                  graphs with their snapshots, imported ontologies, vaults, RDF formats
+//   POST /graphs { name }  ·  PATCH /graphs/:id { name?, isDefault? }  ·  DELETE /graphs/:id
+//   POST /graphs/:id/snapshots { label? }  ·  DELETE /graphs/:id/snapshots/:sid
+//   POST /ontologies { name, file, content }  import (a new version of that name)  ·  DELETE /ontologies/:id/:version
+//   POST /ontology { id, version } | { id: null }  use an ontology version in the graph (or none)
+//   POST /vault/read { root }  ·  POST /vault/propose { root, folder, entityIds?, limit? }  ·  POST /vault/write { root, folder, notes }
 import { libraryUrl, type WebSource } from "@myllama/core";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import { defineExtension, type BuiltIn, type ExtensionContext } from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
 import { graphPart, namedIn, otherNames } from "./context.ts";
+import { Graphs, LIBRARY, type GraphInfo, type SnapshotInfo } from "./graphs.ts";
 import { ExtractionRuns, pendingUpdates } from "./job.ts";
+import { applyOntology, formatOf, fromCsv, fromTriples } from "./ontology.ts";
 import { glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle, type FileName } from "./outputs.ts";
 import { GraphStore, type Mention } from "./store.ts";
+import { proposeNotes, readNotes, vaults, writeNotes } from "./vault.ts";
 
-let store: GraphStore;
+let graphs: Graphs;
 let runs: ExtractionRuns;
+/** the graph chats use (with the Library on) */
+const chatStore = () => graphs.store(graphs.defaultId());
 
 /** "report.pdf" for a library file id. */
 function fileNamer(ctx: Pick<ExtensionContext, "library">): FileName {
@@ -80,7 +93,7 @@ export function graphTools(ctx: Pick<ExtensionContext, "library">, get: () => Gr
             query: { type: "string", description: "a name or a few words" },
             type: {
               type: "string",
-              description: "only entities of this type (optional)",
+              description: "only entities of this type or a narrower one under it (optional)",
             },
           },
           required: ["query"],
@@ -185,9 +198,10 @@ const Schema = z.object({
         name: z.string().min(1).max(60),
         label: z.string().max(200).nullable().optional(),
         description: z.string().max(500).nullable().optional(),
+        parent: z.string().max(60).nullable().optional(),
       }),
     )
-    .max(500),
+    .max(2000),
 });
 const Doc = z.object({
   kind: z.enum(["glossary", "taxonomy", "graph"]),
@@ -197,46 +211,225 @@ const Doc = z.object({
   limit: z.number().int().min(1).max(1000).optional(),
   projectId: z.string().max(200).optional(),
 });
+const NewGraph = z.object({ name: z.string().min(1).max(80) });
+const EditGraph = z.object({ name: z.string().min(1).max(80).optional(), isDefault: z.literal(true).optional() });
+const NewSnapshot = z.object({ label: z.string().max(120).optional() });
+const Import = z.object({ name: z.string().min(1).max(120), file: z.string().min(1).max(200), content: z.string().min(1).max(20_000_000) });
+const UseOntology = z.object({ id: z.string().max(60).nullable(), version: z.number().int().min(1).optional() });
+const VaultRead = z.object({ root: z.string().min(1).max(1000) });
+const VaultPropose = z.object({
+  root: z.string().min(1).max(1000),
+  folder: z.string().min(1).max(300),
+  entityIds: z.array(z.string().max(40)).max(500).optional(),
+  limit: z.number().int().min(1).max(500).optional(),
+});
+const VaultWrite = z.object({
+  root: z.string().min(1).max(1000),
+  folder: z.string().min(1).max(300),
+  notes: z.array(z.object({ path: z.string().min(1).max(500), before: z.string().nullable(), after: z.string().max(200_000) })).max(500),
+});
+
+/** "Library", "Deal room, snapshot 2026-12-01 10:30, ontology FIBO v2": where a document or export came from. */
+export function sourceLine(g: GraphInfo, snap: SnapshotInfo | null): string {
+  const onto = snap ? snap.ontology : g.ontology;
+  return [`knowledge graph “${g.name}”`, snap ? `snapshot ${snap.label}` : null, onto ? `ontology ${onto.name} v${onto.version}` : null].filter(Boolean).join(", ");
+}
 
 export default defineExtension({
   init(ctx) {
-    store = new GraphStore(ctx.db);
-    runs = new ExtractionRuns(ctx, store);
+    graphs = new Graphs(ctx.db, ctx.dataDir, new GraphStore(ctx.db));
+    runs = new ExtractionRuns(
+      ctx,
+      (id) => graphs.store(id),
+      (id, model) => graphs.usedModel(id, model),
+    );
   },
   hooks: (ctx) => ({
     // with the library on, a chat can also answer from the graph (when there is one)
     offer_tools: (s) => {
-      if (!s.want.has("library_search") || !store.stats().entities) return;
+      if (!s.want.has("library_search") || !chatStore().stats().entities) return;
       s.want.add("graph_search");
       s.want.add("graph_neighbors");
     },
     // …and every turn gets what the graph knows about the things its message names, whatever the model
     context: (s) => {
+      const store = chatStore();
       if (!s.library || !s.query?.trim() || !store.stats().entities) return null;
       return { graph: graphPart(store, namedIn(store, s.query), fileNamer(ctx)) };
     },
     // library searches look for the other names of what they ask about
-    expand_query: (s) => (store?.stats().entities ? otherNames(store, s.query) : []),
+    expand_query: (s) => {
+      const store = graphs ? chatStore() : null;
+      return store?.stats().entities ? otherNames(store, s.query) : [];
+    },
   }),
-  tools: (ctx) => graphTools(ctx, () => store),
-  stop: () => runs?.stop(),
+  tools: (ctx) => graphTools(ctx, chatStore),
+  stop: () => {
+    runs?.stop();
+    graphs?.closeAll();
+  },
   routes(app, ctx) {
     const name = () => fileNamer(ctx);
     // a handler whose result is sent as JSON (HttpErrors as JSON errors)
     const route = (fn: (c: Context) => Promise<unknown>) => (c: Context) => withErrors<null>(async (c) => c.json(await fn(c)))(c, null);
+    /** the graph (and snapshot) a request is about; `write`: refuse a snapshot */
+    const pick = (c: Context, write = false) => {
+      const id = c.req.query("graph") || graphs.defaultId();
+      const info = graphs.get(id);
+      if (!info) throw new HttpError(404, "no such graph");
+      const sid = c.req.query("snapshot") || null;
+      const snap = sid ? (info.snapshots.find((x) => x.id === sid) ?? null) : null;
+      if (sid && !snap) throw new HttpError(404, "no such snapshot");
+      if (write && snap) throw new HttpError(409, "a snapshot can't be changed; switch to the graph itself");
+      return { id, info, snap, store: graphs.store(id, sid) };
+    };
+    const idle = (graph?: string) => {
+      if (runs.running() && (!graph || runs.status().graph === graph)) throw new HttpError(409, "wait until the extraction has finished, or stop it");
+    };
+    const changed = () => ctx.broadcast({ type: "graph_changed" });
 
     app.get(
       "/",
+      route(async (c) => {
+        const { info, snap, store } = pick(c);
+        return {
+          ...store.stats(),
+          types: store.typeTree(),
+          run: runs.status(),
+          schema: store.schema(),
+          imported: store.importedCounts(),
+          graph: info,
+          snapshot: snap,
+          readOnly: !!snap,
+        };
+      }),
+    );
+
+    // ---------- graphs, snapshots, ontologies (M16)
+    app.get(
+      "/graphs",
       route(async () => ({
-        ...store.stats(),
-        types: store.types(),
-        run: runs.status(),
-        schema: store.schema(),
+        graphs: graphs.list(),
+        default: graphs.defaultId(),
+        ontologies: graphs.ontologies(),
+        vaults: vaults(ctx.library),
+        rdf: ctx.provided("rdf")?.formats ?? null,
       })),
     );
+    app.post(
+      "/graphs",
+      route(async (c) => {
+        const { name: n } = await parse(c, NewGraph);
+        const g = graphs.create(n);
+        changed();
+        return { graph: g };
+      }),
+    );
+    app.patch(
+      "/graphs/:id",
+      route(async (c) => {
+        const id = c.req.param("id")!;
+        if (!graphs.get(id)) throw new HttpError(404, "no such graph");
+        const b = await parse(c, EditGraph);
+        if (b.name) graphs.rename(id, b.name);
+        if (b.isDefault) graphs.setDefault(id);
+        changed();
+        return { graph: graphs.get(id) };
+      }),
+    );
+    app.delete(
+      "/graphs/:id",
+      route(async (c) => {
+        const id = c.req.param("id")!;
+        idle(id);
+        try {
+          graphs.remove(id);
+        } catch (e) {
+          throw new HttpError(409, (e as Error).message);
+        }
+        changed();
+        return { ok: true };
+      }),
+    );
+    app.post(
+      "/graphs/:id/snapshots",
+      route(async (c) => {
+        const id = c.req.param("id")!;
+        if (!graphs.get(id)) throw new HttpError(404, "no such graph");
+        idle(id);
+        const { label } = await parse(c, NewSnapshot);
+        try {
+          const snap = graphs.snapshot(id, label);
+          changed();
+          return { snapshot: snap };
+        } catch (e) {
+          throw new HttpError(409, (e as Error).message);
+        }
+      }),
+    );
+    app.delete(
+      "/graphs/:id/snapshots/:sid",
+      route(async (c) => {
+        graphs.removeSnapshot(c.req.param("id")!, c.req.param("sid")!);
+        changed();
+        return { ok: true };
+      }),
+    );
+    app.post(
+      "/ontologies",
+      route(async (c) => {
+        const b = await parse(c, Import);
+        const format = formatOf(b.file);
+        if (!format) throw new HttpError(400, "not a format myllama reads: .ttl, .nt, .trig, .nq, .rdf, .owl, .xml, .jsonld, .json or .csv");
+        let o;
+        try {
+          if (format === "csv") o = fromCsv(b.content);
+          else {
+            const rdf = ctx.provided("rdf");
+            if (!rdf) throw new Error("RDF files need the RDF parsers extension (Settings → Services); CSV term lists work without it");
+            o = fromTriples(await rdf.parse(b.content, format));
+          }
+        } catch (e) {
+          throw new HttpError(400, `couldn't read ${b.file}: ${(e as Error).message}`);
+        }
+        if (!o.classes.length && !o.predicates.length && !o.terms.length) throw new HttpError(400, `no classes, properties or terms in ${b.file}`);
+        return { ontology: graphs.addOntology(b.name, format, b.file, o) };
+      }),
+    );
+    app.delete(
+      "/ontologies/:id/:version",
+      route(async (c) => {
+        graphs.removeOntology(c.req.param("id")!, Number(c.req.param("version")));
+        return { ok: true };
+      }),
+    );
+    app.post(
+      "/ontology",
+      route(async (c) => {
+        const { id, store } = pick(c, true);
+        idle(id);
+        const b = await parse(c, UseOntology);
+        if (!b.id) {
+          store.clearImported();
+          store.setSchema([]);
+          graphs.usesOntology(id, null);
+          changed();
+          return { entities: 0, relations: 0 };
+        }
+        const o = graphs.ontology(b.id, b.version ?? 0);
+        if (!o) throw new HttpError(404, "no such ontology version");
+        const n = applyOntology(store, o);
+        graphs.usesOntology(id, { id: b.id, version: b.version! });
+        changed();
+        return n;
+      }),
+    );
+
+    // ---------- extraction
     app.get(
       "/files",
-      route(async () => {
+      route(async (c) => {
+        const { store } = pick(c);
         const states = new Map(store.files().map((f) => [f.fileId, f]));
         return {
           files: ctx.library.files({ status: "indexed", limit: 5000 }).map((f) => {
@@ -271,9 +464,10 @@ export default defineExtension({
     app.post(
       "/run",
       route(async (c) => {
+        const { id } = pick(c, true);
         const body = await parse(c, Run);
         try {
-          return await runs.start(body);
+          return await runs.start({ ...body, graph: id });
         } catch (e) {
           throw new HttpError(409, (e as Error).message);
         }
@@ -282,20 +476,28 @@ export default defineExtension({
     // update: drop files gone from the library, read changed and unfinished ones (and new ones, or all again)
     app.get(
       "/updates",
-      route(async () => pendingUpdates(store, ctx.library)),
+      route(async (c) => pendingUpdates(pick(c).store, ctx.library)),
     );
     app.post(
       "/update",
       route(async (c) => {
+        const { id, store } = pick(c, true);
         const body = await parse(c, Update);
         if (runs.running()) throw new HttpError(409, "an extraction is already running");
         const u = pendingUpdates(store, ctx.library);
-        for (const id of u.removed) store.forgetFile(id);
+        for (const f of u.removed) store.forgetFile(f);
+        // vault notes that changed are read again without a model
+        if (u.vault.length)
+          readNotes(
+            store,
+            u.vault.map((f) => ctx.library.file(f)!).filter(Boolean),
+            (f) => ctx.library.fileText(f),
+          );
         const fileIds = [...(body.all ? [...u.current, ...u.changed, ...u.unfinished] : [...u.changed, ...u.unfinished]), ...(body.includeNew ? u.fresh : [])];
-        if (u.removed.length) ctx.broadcast({ type: "graph_changed" });
-        if (!fileIds.length) return { removed: u.removed.length, run: null };
+        if (u.removed.length || u.vault.length) changed();
+        if (!fileIds.length) return { removed: u.removed.length, vault: u.vault.length, run: null };
         try {
-          return { removed: u.removed.length, run: await runs.start({ fileIds, model: body.model, force: body.all }) };
+          return { removed: u.removed.length, vault: u.vault.length, run: await runs.start({ fileIds, model: body.model, force: body.all, graph: id }) };
         } catch (e) {
           throw new HttpError(409, (e as Error).message);
         }
@@ -311,24 +513,30 @@ export default defineExtension({
     app.delete(
       "/files/:id",
       route(async (c) => {
-        if (runs.running()) throw new HttpError(409, "wait until the extraction has finished, or stop it");
+        const { id, store } = pick(c, true);
+        idle(id);
         store.forgetFile(Number(c.req.param("id")));
-        ctx.broadcast({ type: "graph_changed" });
+        changed();
         return { ok: true };
       }),
     );
     app.post(
       "/clear",
-      route(async () => {
-        if (runs.running()) throw new HttpError(409, "wait until the extraction has finished, or stop it");
+      route(async (c) => {
+        const { id, store } = pick(c, true);
+        idle(id);
         store.clear();
-        ctx.broadcast({ type: "graph_changed" });
+        graphs.usesOntology(id, null);
+        changed();
         return { ok: true };
       }),
     );
+
+    // ---------- reading the graph
     app.get(
       "/entities",
       route(async (c) => {
+        const { store } = pick(c);
         const q = c.req.query("q") ?? "";
         const type = c.req.query("type") || undefined;
         const limit = Math.min(500, Number(c.req.query("limit")) || 200);
@@ -340,6 +548,7 @@ export default defineExtension({
     app.get(
       "/entities/:id",
       route(async (c) => {
+        const { store } = pick(c);
         const e = store.entity(c.req.param("id")!);
         if (!e) throw new HttpError(404, "no such entity");
         const n = name();
@@ -360,24 +569,26 @@ export default defineExtension({
     );
     app.get(
       "/merges",
-      route(async () => ({ merges: store.merges() })),
+      route(async (c) => ({ merges: pick(c).store.merges() })),
     );
     app.post(
       "/merges/:id",
       route(async (c) => {
+        const { store } = pick(c, true);
         const { decision } = await parse(c, Decide);
         const kept = store.decideMerge(Number(c.req.param("id")), decision);
-        ctx.broadcast({ type: "graph_changed" });
+        changed();
         return { kept };
       }),
     );
     app.get(
       "/schema",
-      route(async () => ({ terms: store.schema() })),
+      route(async (c) => ({ terms: pick(c).store.schema() })),
     );
     app.put(
       "/schema",
       route(async (c) => {
+        const { id, store } = pick(c, true);
         const { terms } = await parse(c, Schema);
         store.setSchema(
           terms.map((t) => ({
@@ -385,30 +596,41 @@ export default defineExtension({
             name: t.name,
             label: t.label ?? null,
             description: t.description ?? null,
+            parent: t.parent ?? null,
           })),
         );
+        // edited by hand: no longer a version of an imported ontology
+        graphs.usesOntology(id, null);
         return { terms: store.schema() };
       }),
     );
+
+    // ---------- documents and exports, each saying which graph, snapshot and ontology it came from
     app.post(
       "/documents",
       route(async (c) => {
+        const { id, info, snap, store } = pick(c);
         const o = await parse(c, Doc);
         if (!store.stats().entities) throw new HttpError(409, "the graph is empty; extract from some library files first");
         if (o.projectId && !ctx.projects.exists(o.projectId)) throw new HttpError(404, "no such project");
         const title = o.title ?? (o.kind === "glossary" ? "Glossary" : o.kind === "taxonomy" ? "Taxonomy" : "Knowledge graph");
+        const from = `From the ${sourceLine(info, snap)}.`;
         const content =
           o.kind === "glossary"
-            ? glossary(store, name(), title)
+            ? glossary(store, name(), title).replace(/^(# .*\n)/, `$1\n*${from}*\n`)
             : o.kind === "taxonomy"
-              ? taxonomy(store, name(), title)
+              ? taxonomy(store, name(), title).replace(/^(# .*\n)/, `$1\n*${from}*\n`)
               : JSON.stringify(
-                  graphDoc(store, {
-                    title,
-                    types: o.types,
-                    around: o.around,
-                    limit: o.limit,
-                  }),
+                  {
+                    ...graphDoc(store, {
+                      title,
+                      // a type includes the narrower ones under it (M16)
+                      types: o.types?.flatMap((t) => store.subtypes(t)),
+                      around: o.around,
+                      limit: o.limit,
+                    }),
+                    source: { graph: id, snapshot: snap?.id ?? null, description: from },
+                  },
                   null,
                   2,
                 );
@@ -424,23 +646,85 @@ export default defineExtension({
       }),
     );
     const exportGraph = withErrors<null>(async (c) => {
+      const { id, info, snap, store } = pick(c);
       const format = c.req.query("format") ?? "ttl";
+      const from = `From the ${sourceLine(info, snap)}, exported ${new Date().toISOString().slice(0, 16).replace("T", " ")}.`;
+      const base = `knowledge-graph-${id}${snap ? `-${snap.id}` : ""}`;
       const file = (body: string, ext: string, mime: string) =>
         new Response(body, {
           headers: {
             "content-type": `${mime}; charset=utf-8`,
-            "content-disposition": `attachment; filename="knowledge-graph.${ext}"`,
+            "content-disposition": `attachment; filename="${base}.${ext}"`,
           },
         });
-      if (format === "ttl") return file(toTurtle(store), "ttl", "text/turtle");
-      if (format === "jsonld") return file(toJsonLd(store), "jsonld", "application/ld+json");
-      if (format === "graphml") return file(toGraphMl(store), "graphml", "application/xml");
+      if (format === "ttl") return file(`# ${from}\n${toTurtle(store)}`, "ttl", "text/turtle");
+      if (format === "jsonld") {
+        const doc = JSON.parse(toJsonLd(store)) as Record<string, unknown>;
+        return file(JSON.stringify({ ...doc, "http://www.w3.org/2000/01/rdf-schema#comment": from }, null, 2), "jsonld", "application/ld+json");
+      }
+      if (format === "graphml") return file(toGraphMl(store).replace(/(<graphml[^>]*>)/, `$1\n<!-- ${from.replace(/--/g, "–")} -->`), "graphml", "application/xml");
       if (format === "csv") {
         const t = toCsv(store);
-        return file(`# entities\n${t.entities}\n\n# relations\n${t.relations}\n`, "csv", "text/csv");
+        return file(`# ${from}\n# entities\n${t.entities}\n\n# relations\n${t.relations}\n`, "csv", "text/csv");
       }
       throw new HttpError(400, "format: ttl, jsonld, csv or graphml");
     });
     app.get("/export", (c) => exportGraph(c, null));
+
+    // ---------- Obsidian vaults (M16)
+    const vaultOf = (root: string) => {
+      const v = vaults(ctx.library).find((x) => x.root === root);
+      if (!v) throw new HttpError(404, "not a vault in the library (a library folder with an .obsidian folder)");
+      return v;
+    };
+    const notesOf = (root: string) => ctx.library.files({ status: "indexed", limit: 20000 }).filter((f) => f.root === root && f.rel.toLowerCase().endsWith(".md"));
+    app.post(
+      "/vault/read",
+      route(async (c) => {
+        const { id, store } = pick(c, true);
+        idle(id);
+        const { root } = await parse(c, VaultRead);
+        vaultOf(root);
+        const r = readNotes(store, notesOf(root), (f) => ctx.library.fileText(f));
+        store.suggestMerges();
+        changed();
+        return r;
+      }),
+    );
+    app.post(
+      "/vault/propose",
+      route(async (c) => {
+        const { store } = pick(c);
+        const b = await parse(c, VaultPropose);
+        vaultOf(b.root);
+        const inVault = new Map(notesOf(b.root).map((f) => [f.id, f.rel.split("/").pop()!.replace(/\.md$/i, "")]));
+        const noteNames = new Set([...inVault.values()].map((n) => n.toLowerCase()));
+        const pickEntities = b.entityIds?.length
+          ? b.entityIds.map((e) => store.entity(e)).filter((e): e is NonNullable<typeof e> => !!e)
+          : store
+              .entities({ limit: 5000 })
+              .filter((e) => e.type !== "tag" && !noteNames.has(e.label.toLowerCase()))
+              .slice(0, b.limit ?? 20);
+        try {
+          return { proposals: proposeNotes(store, b.root, b.folder, pickEntities, name(), inVault) };
+        } catch (e) {
+          throw new HttpError(400, (e as Error).message);
+        }
+      }),
+    );
+    app.post(
+      "/vault/write",
+      route(async (c) => {
+        const b = await parse(c, VaultWrite);
+        vaultOf(b.root);
+        try {
+          return writeNotes(b.root, b.folder, b.notes);
+        } catch (e) {
+          throw new HttpError(400, (e as Error).message);
+        }
+      }),
+    );
   },
 });
+
+export { LIBRARY };

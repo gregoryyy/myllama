@@ -25,6 +25,7 @@ npm packages installed with myllama, with the license each declares.
 | @codemirror/state | 6.7.6 | MIT |
 | @codemirror/streamparser | 6.0.0 | MIT |
 | @codemirror/view | 6.44.2 | MIT |
+| @digitalbazaar/http-client | 4.4.0 | BSD-3-Clause |
 | @esbuild/darwin-arm64 | 0.28.2 | MIT |
 | @hono/node-server | 2.1.11 | MIT |
 | @iconify/types | 2.0.0 | MIT |
@@ -52,8 +53,10 @@ npm packages installed with myllama, with the license each declares.
 | @opentelemetry/api | 1.10.0 | Apache-2.0 |
 | @opentelemetry/semantic-conventions | 1.45.0 | Apache-2.0 |
 | @oxc-project/types | 0.160.0 | MIT |
+| @rdfjs/types | 2.0.1 | MIT |
 | @rolldown/binding-darwin-arm64 | 1.3.4 | MIT |
 | @rolldown/pluginutils | 1.1.1 | MIT |
+| @rubensworks/saxes | 6.0.1 | ISC |
 | @shikijs/core | 4.6.0 | MIT |
 | @shikijs/engine-javascript | 4.6.0 | MIT |
 | @shikijs/engine-oniguruma | 4.6.0 | MIT |
@@ -109,12 +112,15 @@ npm packages installed with myllama, with the license each declares.
 | @types/estree-jsx | 1.0.5 | MIT |
 | @types/geojson | 7946.0.16 | MIT |
 | @types/hast | 3.0.5 | MIT |
+| @types/jsonld | 1.5.15 | MIT |
 | @types/katex | 0.16.8 | MIT |
 | @types/mdast | 4.0.4 | MIT |
 | @types/ms | 2.1.0 | MIT |
+| @types/n3 | 1.26.6 | MIT |
 | @types/node | 26.6.11 | MIT |
 | @types/react | 19.3.3 | MIT |
 | @types/react-dom | 19.3.0 | MIT |
+| @types/readable-stream | 4.0.25 | MIT |
 | @types/trusted-types | 2.0.7 | MIT |
 | @types/unist | 3.0.3 | MIT |
 | @types/unist | 2.0.11 | MIT |
@@ -126,6 +132,7 @@ npm packages installed with myllama, with the license each declares.
 | @vitest/spy | 5.1.2 | MIT |
 | @viz-js/viz | 3.31.0 | MIT |
 | @xmldom/xmldom | 0.8.15 | MIT |
+| abort-controller | 3.0.0 | MIT |
 | accepts | 2.0.0 | MIT |
 | ajv | 8.20.0 | MIT |
 | ajv-formats | 3.0.1 | MIT |
@@ -134,9 +141,11 @@ npm packages installed with myllama, with the license each declares.
 | bail | 2.0.2 | MIT |
 | base64-js | 1.5.1 | MIT |
 | body-parser | 2.4.0 | MIT |
+| buffer | 6.0.3 | MIT |
 | bytes | 3.1.2 | MIT |
 | call-bind-apply-helpers | 1.0.2 | MIT |
 | call-bound | 1.0.4 | MIT |
+| canonicalize | 2.1.0 | Apache-2.0 |
 | ccount | 2.0.1 | MIT |
 | chai | 6.3.0 | MIT |
 | character-entities | 2.0.2 | MIT |
@@ -228,6 +237,8 @@ npm packages installed with myllama, with the license each declares.
 | estree-util-is-identifier-name | 3.0.0 | MIT |
 | estree-walker | 3.0.3 | MIT |
 | etag | 1.8.1 | MIT |
+| event-target-shim | 5.0.1 | MIT |
+| events | 3.3.0 | MIT |
 | eventsource | 3.0.7 | MIT |
 | eventsource-parser | 3.1.1 | MIT |
 | expect-type | 1.4.0 | Apache-2.0 |
@@ -266,6 +277,7 @@ npm packages installed with myllama, with the license each declares.
 | http-errors | 2.0.1 | MIT |
 | iconv-lite | 0.7.3 | MIT |
 | iconv-lite | 0.6.3 | MIT |
+| ieee754 | 1.2.1 | BSD-3-Clause |
 | immediate | 3.0.6 | MIT |
 | import-meta-resolve | 4.2.0 | MIT |
 | inherits | 2.0.4 | ISC |
@@ -287,11 +299,13 @@ npm packages installed with myllama, with the license each declares.
 | json-schema-to-ts | 3.1.1 | MIT |
 | json-schema-traverse | 1.0.0 | MIT |
 | json-schema-typed | 8.0.2 | BSD-2-Clause |
+| jsonld | 9.0.0 | BSD-3-Clause |
 | jszip | 3.10.2 | (MIT OR GPL-3.0-or-later) |
 | katex | 0.16.47 | MIT |
 | katex | 0.18.10 | MIT |
 | katex | 0.19.1 | MIT |
 | khroma | 2.1.0 | none declared |
+| ky | 1.14.3 | MIT |
 | layout-base | 1.0.2 | MIT |
 | layout-base | 2.0.1 | MIT |
 | lie | 3.3.0 | MIT |
@@ -300,6 +314,7 @@ npm packages installed with myllama, with the license each declares.
 | lodash-es | 4.18.1 | MIT |
 | longest-streak | 3.1.0 | MIT |
 | lop | 0.4.2 | BSD-2-Clause |
+| lru-cache | 6.0.0 | ISC |
 | magic-string | 1.4.5 | MIT |
 | mammoth | 1.13.0 | BSD-2-Clause |
 | markdown-table | 3.1.0 | MIT |
@@ -358,6 +373,7 @@ npm packages installed with myllama, with the license each declares.
 | mime-db | 1.54.0 | MIT |
 | mime-types | 3.0.2 | MIT |
 | ms | 2.1.3 | MIT |
+| n3 | 2.13.12 | MIT |
 | nanoid | 3.3.20 | MIT |
 | negotiator | 1.1.0 | MIT |
 | object-assign | 4.1.1 | MIT |
@@ -385,20 +401,26 @@ npm packages installed with myllama, with the license each declares.
 | points-on-path | 0.2.1 | MIT |
 | postcss | 8.5.33 | MIT |
 | postcss-selector-parser | 6.0.10 | MIT |
+| process | 0.11.10 | MIT |
 | process-nextick-args | 2.0.1 | MIT |
 | property-information | 7.2.0 | MIT |
 | proxy-addr | 2.0.8 | MIT |
 | qs | 6.17.1 | BSD-3-Clause |
 | range-parser | 1.3.0 | MIT |
 | raw-body | 3.0.2 | MIT |
+| rdf-canonize | 5.0.0 | BSD-3-Clause |
+| rdf-data-factory | 2.1.0 | MIT |
+| rdfxml-streaming-parser | 3.3.0 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | react-markdown | 10.1.0 | MIT |
 | readable-stream | 2.3.8 | MIT |
+| readable-stream | 4.8.0 | MIT |
 | regex | 6.1.0 | MIT |
 | regex-recursion | 6.0.2 | MIT |
 | regex-utilities | 2.3.0 | MIT |
 | rehype-katex | 7.0.1 | MIT |
+| relative-to-absolute-iri | 1.0.9 | MIT |
 | remark-gfm | 4.0.1 | MIT |
 | remark-math | 6.0.0 | MIT |
 | remark-parse | 11.0.0 | MIT |
@@ -411,6 +433,7 @@ npm packages installed with myllama, with the license each declares.
 | router | 2.3.0 | MIT |
 | rw | 1.3.3 | BSD-3-Clause |
 | safe-buffer | 5.1.2 | MIT |
+| safe-buffer | 5.2.1 | MIT |
 | safer-buffer | 2.1.2 | MIT |
 | scheduler | 0.28.0 | MIT |
 | send | 1.2.1 | MIT |
@@ -433,6 +456,7 @@ npm packages installed with myllama, with the license each declares.
 | statuses | 2.0.2 | MIT |
 | std-env | 4.3.0 | MIT |
 | string_decoder | 1.1.1 | MIT |
+| string_decoder | 1.4.0 | MIT |
 | stringify-entities | 4.0.5 | MIT |
 | style-mod | 4.1.5 | MIT |
 | style-to-object | 2.0.2 | MIT |
@@ -451,6 +475,7 @@ npm packages installed with myllama, with the license each declares.
 | type-is | 2.1.0 | MIT |
 | typescript | 7.0.2 | Apache-2.0 |
 | underscore | 1.13.8 | MIT |
+| undici | 6.29.1 | MIT |
 | undici-types | 8.9.0 | MIT |
 | unified | 11.0.5 | MIT |
 | unist-util-is | 6.0.1 | MIT |
@@ -461,6 +486,7 @@ npm packages installed with myllama, with the license each declares.
 | unist-util-visit-parents | 6.1.0 | MIT |
 | unpipe | 1.0.0 | MIT |
 | util-deprecate | 1.0.2 | MIT |
+| validate-iri | 1.0.1 | MIT |
 | vary | 1.1.2 | MIT |
 | vfile | 6.0.3 | MIT |
 | vfile-location | 5.0.4 | MIT |
@@ -474,6 +500,8 @@ npm packages installed with myllama, with the license each declares.
 | wrappy | 1.0.2 | ISC |
 | ws | 8.23.0 | MIT |
 | xmlbuilder | 10.1.1 | MIT |
+| xmlchars | 2.2.0 | MIT |
+| yallist | 4.0.0 | ISC |
 | yaml | 2.9.1 | ISC |
 | zod | 4.6.7 | MIT |
 | zod-to-json-schema | 3.25.2 | ISC |

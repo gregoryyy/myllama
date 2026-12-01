@@ -1,6 +1,6 @@
 // The knowledge graph's store (ROAD.md M15): entities, relations, and the mentions that tie each to the
 // place in a library file it was found. The extension's own tables (M34), created on first start.
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 
 export interface Entity {
   id: string;
@@ -9,6 +9,8 @@ export interface Entity {
   description: string | null;
   aliases: string[];
   mentions: number;
+  /** from an imported ontology or vocabulary (M16): kept when no file mentions it */
+  imported?: boolean;
 }
 
 export interface Relation {
@@ -51,6 +53,8 @@ export interface SchemaTerm {
   name: string;
   label: string | null;
   description: string | null;
+  /** the broader class or predicate, by name (rdfs:subClassOf / subPropertyOf; M16) */
+  parent?: string | null;
 }
 
 const SCHEMA = `
@@ -105,6 +109,7 @@ CREATE TABLE IF NOT EXISTS kg_schemas (
   name TEXT NOT NULL,
   label TEXT,
   description TEXT,
+  parent TEXT,
   PRIMARY KEY (kind, name)
 );
 CREATE TABLE IF NOT EXISTS kg_merges (
@@ -156,6 +161,9 @@ export function normType(s: string | undefined): string {
   return t || "concept";
 }
 
+/** Types that a more specific one replaces. */
+const GENERIC = new Set(["concept", "note"]);
+
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
 
 /** Initials of a multi-word name ("Reciprocal Rank Fusion" → "rrf"). */
@@ -180,9 +188,107 @@ export function similarity(a: string, b: string): number {
   return total > 0 ? (2 * both) / total : 0;
 }
 
+/** The tables a graph is made of, in the order a copy fills them. */
+const TABLES = ["kg_entities", "kg_aliases", "kg_relations", "kg_mentions", "kg_files", "kg_schemas", "kg_merges"];
+
 export class GraphStore {
-  constructor(readonly db: DatabaseSync) {
+  /** `readOnly`: a snapshot (M16), opened as it was frozen; nothing is created or changed. */
+  constructor(
+    readonly db: DatabaseSync,
+    readonly o: { readOnly?: boolean } = {},
+  ) {
+    if (o.readOnly) return;
     db.exec(SCHEMA);
+    // M16: what an ontology brought in stays when no file mentions it
+    for (const t of ["kg_entities", "kg_relations"]) {
+      const cols = db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>;
+      if (!cols.some((c) => c.name === "imported")) db.exec(`ALTER TABLE ${t} ADD COLUMN imported INTEGER NOT NULL DEFAULT 0`);
+    }
+    // M16: class hierarchies (a type's broader type)
+    if (!(db.prepare("PRAGMA table_info(kg_schemas)").all() as Array<{ name: string }>).some((c) => c.name === "parent")) db.exec("ALTER TABLE kg_schemas ADD COLUMN parent TEXT");
+  }
+
+  /** The schema's broader classes, by class name (cached until the schema changes). */
+  private parentsCache: Map<string, string> | null = null;
+  private classParents(): Map<string, string> {
+    this.parentsCache ??= new Map(this.schema().flatMap((t) => (t.kind === "class" && t.parent ? [[t.name, t.parent] as [string, string]] : [])));
+    return this.parentsCache;
+  }
+
+  /** A type's broader types, nearest first (from the schema; empty without a hierarchy). */
+  ancestors(type: string): string[] {
+    const parents = this.classParents();
+    const out: string[] = [];
+    for (let p = parents.get(type); p && !out.includes(p) && p !== type && out.length < 50; p = parents.get(p)) out.push(p);
+    return out;
+  }
+
+  /** A type and all the narrower types under it. */
+  subtypes(type: string): string[] {
+    const t = normType(type);
+    return [t, ...[...this.classParents().keys()].filter((c) => c !== t && this.ancestors(c).includes(t))];
+  }
+
+  /** Whether `a` is a narrower type than `b` (researcher under person). */
+  narrower(a: string, b: string): boolean {
+    return a !== b && this.ancestors(a).includes(b);
+  }
+
+  /** A frozen copy of this graph in a new database file (a snapshot, M16). */
+  copyTo(path: string): void {
+    const target = new DatabaseSync(path);
+    new GraphStore(target);
+    target.close();
+    this.db.prepare("ATTACH DATABASE ? AS snap").run(path);
+    try {
+      this.db.exec("BEGIN");
+      for (const t of TABLES) {
+        const cols = (this.db.prepare(`PRAGMA main.table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name).join(", ");
+        this.db.exec(`INSERT INTO snap.${t} (${cols}) SELECT ${cols} FROM main.${t}`);
+      }
+      this.db.exec("INSERT INTO snap.kg_fts (label, aliases, description, id) SELECT label, aliases, description, id FROM main.kg_fts");
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    } finally {
+      this.db.exec("DETACH DATABASE snap");
+    }
+  }
+
+  /** Run in one transaction; nests (a savepoint inside another). */
+  tx<T>(fn: () => T): T {
+    const sp = `sp_${Math.random().toString(36).slice(2, 10)}`;
+    this.db.exec(`SAVEPOINT ${sp}`);
+    try {
+      const r = fn();
+      this.db.exec(`RELEASE ${sp}`);
+      return r;
+    } catch (e) {
+      this.db.exec(`ROLLBACK TO ${sp}`);
+      this.db.exec(`RELEASE ${sp}`);
+      throw e;
+    }
+  }
+
+  // ---------- imported (an ontology or vocabulary, M16)
+
+  /** Mark an entity or relation as imported: it stays when no file mentions it. */
+  markImported(id: string): void {
+    this.db.prepare("UPDATE kg_entities SET imported = 1 WHERE id = ?").run(id);
+    this.db.prepare("UPDATE kg_relations SET imported = 1 WHERE id = ?").run(id);
+  }
+
+  /** Forget what the last ontology brought in (entities the files mention stay, without the mark). */
+  clearImported(): void {
+    this.db.exec("UPDATE kg_relations SET imported = 0; UPDATE kg_entities SET imported = 0;");
+    this.prune();
+  }
+
+  /** How many entities and relations an ontology brought in. */
+  importedCounts(): { entities: number; relations: number } {
+    const n = (t: string) => (this.db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE imported = 1`).get() as { n: number }).n;
+    return { entities: n("kg_entities"), relations: n("kg_relations") };
   }
 
   // ---------- entities
@@ -197,10 +303,11 @@ export class GraphStore {
   }
 
   entity(id: string): Entity | null {
-    const r = this.db.prepare("SELECT id, label, type, description FROM kg_entities WHERE id = ?").get(id) as
-      { id: string; label: string; type: string; description: string | null } | undefined;
+    const r = this.db.prepare("SELECT id, label, type, description, imported FROM kg_entities WHERE id = ?").get(id) as
+      { id: string; label: string; type: string; description: string | null; imported: number } | undefined;
     if (!r) return null;
-    return { ...r, aliases: this.aliases(id), mentions: this.mentionCount(id) };
+    const { imported, ...e } = r;
+    return { ...e, aliases: this.aliases(id), mentions: this.mentionCount(id), ...(imported ? { imported: true } : {}) };
   }
 
   private aliases(id: string): string[] {
@@ -214,7 +321,7 @@ export class GraphStore {
   /**
    * The entity for a name found in a text: an existing one when the name or an alias has the same key,
    * else a new one. Aliases are added; the first description is kept; a generic type gives way to a
-   * specific one.
+   * specific one, and a type to a narrower one.
    */
   resolve(name: string, o: { type?: string; description?: string | null; aliases?: string[] } = {}): Entity {
     const label = name.trim().replace(/\s+/g, " ").slice(0, 200);
@@ -224,7 +331,9 @@ export class GraphStore {
     if (found) {
       id = found.id;
       if (!found.description && o.description) this.db.prepare("UPDATE kg_entities SET description = ? WHERE id = ?").run(o.description.slice(0, 1000), id);
-      if (found.type === "concept" && type !== "concept") this.db.prepare("UPDATE kg_entities SET type = ? WHERE id = ?").run(type, id);
+      // a generic type ("concept"; "note", a vault note known only from a link) gives way to a specific one,
+      // and a type to a narrower one under it in the schema (person → researcher)
+      if ((GENERIC.has(found.type) && !GENERIC.has(type)) || this.narrower(type, found.type)) this.db.prepare("UPDATE kg_entities SET type = ? WHERE id = ?").run(type, id);
     } else {
       id = newId("e");
       this.db
@@ -257,6 +366,7 @@ export class GraphStore {
   /** Entities by name, alias or description (full text; a name counts most), the exact name first. */
   search(query: string, o: { type?: string; limit?: number } = {}): Entity[] {
     const limit = o.limit ?? 20;
+    const within = o.type ? this.subtypes(o.type) : null;
     const words = query.match(/[\p{L}\p{N}]+/gu) ?? [];
     let ids: string[] = [];
     if (words.length) {
@@ -279,7 +389,7 @@ export class GraphStore {
     const exact = this.findByName(query)?.id;
     const out = ids
       .map((id) => this.entity(id))
-      .filter((e): e is Entity => !!e && (!o.type || e.type === normType(o.type)))
+      .filter((e): e is Entity => !!e && (!within || within.includes(e.type)))
       // the exact name first, then by text rank (FTS order), else by mentions
       .sort((a, b) => Number(b.id === exact) - Number(a.id === exact) || (words.length ? ids.indexOf(a.id) - ids.indexOf(b.id) : b.mentions - a.mentions));
     return out.slice(0, limit);
@@ -287,16 +397,45 @@ export class GraphStore {
 
   /** Every entity, the most mentioned first (for outputs and the page). */
   entities(o: { type?: string; limit?: number } = {}): Entity[] {
+    const within = o.type ? this.subtypes(o.type) : [];
     const rows = this.db
       .prepare(
-        `SELECT e.id, e.label, e.type, e.description, (SELECT COUNT(*) FROM kg_mentions m WHERE m.target_id = e.id) AS mentions
-         FROM kg_entities e ${o.type ? "WHERE e.type = ?" : ""} ORDER BY mentions DESC, e.label LIMIT ${o.limit ?? 100000}`,
+        `SELECT e.id, e.label, e.type, e.description, e.imported, (SELECT COUNT(*) FROM kg_mentions m WHERE m.target_id = e.id) AS mentions
+         FROM kg_entities e ${within.length ? `WHERE e.type IN (${within.map(() => "?").join(", ")})` : ""} ORDER BY mentions DESC, e.label LIMIT ${o.limit ?? 100000}`,
       )
-      .all(...(o.type ? [normType(o.type)] : [])) as Array<Omit<Entity, "aliases">>;
+      .all(...within) as unknown as Array<Omit<Entity, "aliases" | "imported"> & { imported: number }>;
     const aliases = new Map<string, string[]>();
     for (const a of this.db.prepare("SELECT entity_id, alias FROM kg_aliases ORDER BY alias").all() as Array<{ entity_id: string; alias: string }>)
       aliases.set(a.entity_id, [...(aliases.get(a.entity_id) ?? []), a.alias]);
-    return rows.map((r) => ({ ...r, aliases: aliases.get(r.id) ?? [] }));
+    return rows.map(({ imported, ...r }) => ({ ...r, aliases: aliases.get(r.id) ?? [], ...(imported ? { imported: true } : {}) }));
+  }
+
+  /**
+   * The types for a filter: each with its own count (`n`), its count with the narrower types under it
+   * (`all`) and its depth in the schema's hierarchy, the narrower ones right after their broader one.
+   * Schema types without entities show only when something is under them.
+   */
+  typeTree(): Array<{ type: string; n: number; all: number; depth: number }> {
+    const own = new Map(this.types().map((t) => [t.type, t.n]));
+    const parents = this.classParents();
+    const all = new Map<string, number>();
+    for (const [t, n] of own) for (const x of [t, ...this.ancestors(t)]) all.set(x, (all.get(x) ?? 0) + n);
+    const kids = new Map<string, string[]>();
+    const roots: string[] = [];
+    for (const t of all.keys()) {
+      const p = parents.get(t);
+      if (p && all.has(p) && p !== t && !this.ancestors(p).includes(t)) kids.set(p, [...(kids.get(p) ?? []), t]);
+      else roots.push(t);
+    }
+    const out: Array<{ type: string; n: number; all: number; depth: number }> = [];
+    const byAll = (a: string, b: string) => all.get(b)! - all.get(a)! || a.localeCompare(b);
+    const walk = (t: string, depth: number) => {
+      if (out.some((o) => o.type === t) || depth > 12) return;
+      out.push({ type: t, n: own.get(t) ?? 0, all: all.get(t)!, depth });
+      for (const k of (kids.get(t) ?? []).sort(byAll)) walk(k, depth + 1);
+    };
+    for (const r of roots.sort(byAll)) walk(r, 0);
+    return out;
   }
 
   types(): Array<{ type: string; n: number }> {
@@ -432,10 +571,10 @@ export class GraphStore {
 
   /** Relations and entities that nothing mentions any more. */
   prune(): void {
-    this.db.prepare("DELETE FROM kg_relations WHERE id NOT IN (SELECT target_id FROM kg_mentions)").run();
+    this.db.prepare("DELETE FROM kg_relations WHERE imported = 0 AND id NOT IN (SELECT target_id FROM kg_mentions)").run();
     const gone = this.db
       .prepare(
-        "SELECT id FROM kg_entities WHERE id NOT IN (SELECT target_id FROM kg_mentions) AND id NOT IN (SELECT source FROM kg_relations) AND id NOT IN (SELECT target FROM kg_relations)",
+        "SELECT id FROM kg_entities WHERE imported = 0 AND id NOT IN (SELECT target_id FROM kg_mentions) AND id NOT IN (SELECT source FROM kg_relations) AND id NOT IN (SELECT target FROM kg_relations)",
       )
       .all() as Array<{ id: string }>;
     for (const g of gone) {
@@ -546,8 +685,7 @@ export class GraphStore {
   merge(keepId: string, foldId: string): Entity {
     const fold = this.entity(foldId);
     if (!fold) return this.entity(keepId)!;
-    this.db.exec("BEGIN");
-    try {
+    return this.tx(() => {
       // the folded entity's own key would block its name as an alias of the kept one
       this.db.prepare("UPDATE kg_entities SET key = ? WHERE id = ?").run(`merged:${foldId}`, foldId);
       for (const a of [fold.label, ...fold.aliases]) this.addAlias(keepId, a);
@@ -563,37 +701,39 @@ export class GraphStore {
         this.db.prepare("DELETE FROM kg_relations WHERE id = ?").run(r.id);
       }
       const keep = this.entity(keepId)!;
+      if (fold.imported) this.markImported(keepId);
+      if (this.narrower(fold.type, keep.type)) this.db.prepare("UPDATE kg_entities SET type = ? WHERE id = ?").run(fold.type, keepId);
       if (!keep.description && fold.description) this.db.prepare("UPDATE kg_entities SET description = ? WHERE id = ?").run(fold.description, keepId);
       this.db.prepare("DELETE FROM kg_mentions WHERE target_id = ?").run(foldId);
       this.db.prepare("DELETE FROM kg_fts WHERE id = ?").run(foldId);
       this.db.prepare("DELETE FROM kg_entities WHERE id = ?").run(foldId);
       this.index(keepId);
-      this.db.exec("COMMIT");
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
-    }
-    return this.entity(keepId)!;
+      return this.entity(keepId)!;
+    });
   }
 
   // ---------- schema (classes and predicates that steer extraction)
 
   schema(): SchemaTerm[] {
-    return this.db.prepare("SELECT kind, name, label, description FROM kg_schemas ORDER BY kind, name").all() as unknown as SchemaTerm[];
+    // a snapshot from before class hierarchies has no parent column
+    const parent = (this.db.prepare("PRAGMA table_info(kg_schemas)").all() as Array<{ name: string }>).some((c) => c.name === "parent");
+    return this.db.prepare(`SELECT kind, name, label, description${parent ? ", parent" : ""} FROM kg_schemas ORDER BY kind, name`).all() as unknown as SchemaTerm[];
   }
 
   setSchema(terms: SchemaTerm[]): void {
-    this.db.exec("BEGIN");
-    try {
+    const norm = (t: SchemaTerm, n: string) => (t.kind === "class" ? normType(n) : normPredicate(n));
+    const names = new Set(terms.map((t) => `${t.kind}:${norm(t, t.name)}`));
+    this.tx(() => {
       this.db.exec("DELETE FROM kg_schemas");
-      for (const t of terms)
+      for (const t of terms) {
+        const name = norm(t, t.name);
+        // a broader term must be in the schema too (same kind), and not the term itself
+        const parent = t.parent ? norm(t, t.parent) : null;
         this.db
-          .prepare("INSERT OR REPLACE INTO kg_schemas (kind, name, label, description) VALUES (?, ?, ?, ?)")
-          .run(t.kind, t.kind === "class" ? normType(t.name) : normPredicate(t.name), t.label ?? null, t.description ?? null);
-      this.db.exec("COMMIT");
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
-    }
+          .prepare("INSERT OR REPLACE INTO kg_schemas (kind, name, label, description, parent) VALUES (?, ?, ?, ?, ?)")
+          .run(t.kind, name, t.label ?? null, t.description ?? null, parent && parent !== name && names.has(`${t.kind}:${parent}`) ? parent : null);
+      }
+    });
+    this.parentsCache = null;
   }
 }

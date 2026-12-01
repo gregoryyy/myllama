@@ -118,6 +118,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
     provide: (name, impl) => {
       k.provided[name] = impl;
     },
+    provided: (name) => k.provided[name],
   };
 }
 

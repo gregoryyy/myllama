@@ -19,7 +19,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 | G7 | Canvas default | answered |
 | G8 | Project documents' default mode | answered |
 | G9 | Knowledge graph scope | decided |
-| G10 | Entity types | open |
+| G10 | Entity types | answered |
 | G11 | What "perform graph" means | open |
 | G12 | LLMWiki as a tool or a pattern | proposed |
 | G13 | Code that runs on this machine | open |
@@ -108,9 +108,10 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 
 ### G10 Entity types
 - **Question:** A fixed starter set of entity types, or only what each project defines?
-- **Status:** open
-- **Comments:** a starter set (person, organization, place, concept, event, document) helps
-  extraction start; imported ontologies (M16) would replace it.
+- **Status:** answered (2026-12-01)
+- **Answer:** both: a starter set the model may extend while a graph has no schema (M15), and a
+  graph's own classes once it uses an imported ontology or an edited schema (M16), which then limit
+  extraction to them.
 
 ### G11 What "perform graph" means
 - **Question:** The idea was cut off: graph queries (paths, neighbours), graph algorithms
