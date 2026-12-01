@@ -3,7 +3,7 @@
 One entry per tagged version, newest first. Each lists what's new, where the build departed from the
 plan in [ROAD.md](ROAD.md) and [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
 v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M24, v0.5.x =
-the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5.
+the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5, v0.7.x = phase 2.
 
 Releases ending in `.0` start a line of work and carry a longer overview of it: what the line is
 for, how it was built, where it departed from the plan and what it taught. Patch releases list
@@ -11,9 +11,51 @@ their own changes.
 
 ---
 
-## Unreleased — Knowledge graph from the library (M15)
+## v0.7.0 — Agent memory, its evaluation, and a knowledge graph from the library (M37, M38, M15)
 
-**New**
+**Timestamp** 20261201 08:30 on Day 5
+
+### The v0.7 line
+
+v0.7 is phase 2 of ROAD.md §5: research and knowledge. It works on two of the research questions in
+IDEA.md: how reliable and predictable small local models are (Q1), and which memory and context
+structures help them (Q2). Everything in the line is built as extensions on the v0.6 API.
+
+**The plan.** M37 opens the line with a memory store that M15–M17 can build on, and M38 follows at
+once, so every later memory change is measured. v0.7.0 carries those two and M15, the knowledge graph.
+Next come M39 (memory the system extracts itself), M16 (ontologies and Obsidian vaults), M17 (the
+research workspace), M40 and M41 (episodes and forgetting), and M27 (the deal-room template) as the
+test case for all of them: v0.7.1–v0.7.8.
+
+**What this release found.** Memory works only as well as the model's saving. In the first
+evaluation, memory gave qwen3.8 30% of the answers that long context gives at 93%, because the model
+saved facts in too few chats. Grounded extraction, as the knowledge graph does it, is where M39 goes
+next.
+
+### v0.7.0 itself
+
+**New: agent memory (M37)**, merged before v0.6.6 and released here
+- **Long-term memory** (`extensions/agent-memory`, on by default): things, relations, facts and typed
+  values (dates, amounts, numbers) for you, a project or a chat. Values keep their history, so a
+  corrected end date still shows what it was before.
+- Models that call tools write and read it with `memorize`, `relate`, `set_attr`, `recall`,
+  `query_memory` and `forget`.
+- Each turn gets a **Recalled memory** part of up to 1,500 tokens, with what the message touches. It
+  comes after the stable start of the prompt, so prompt caching still works.
+- The **Memory graph** page lists what is kept, with sources, and forgets on request.
+- The tools, the recall part and the page use one `MemoryBackend` interface, so a memory library
+  could replace the store.
+
+**New: memory evaluation (M38)**
+- **`just memeval`** measures agent memory. It runs LongMemEval questions against fresh myllama
+  instances in three conditions: with memory on, with the history pasted into the question (the
+  control) and with no history.
+- Each answer states its confidence. A local judge model scores it with LongMemEval's prompts.
+- The report gives accuracy, calibration error and Brier score per model, condition and question
+  type. Runs continue where they stopped.
+- Results of the first run: [research/memeval.md](research/memeval.md).
+
+**New: knowledge graph from the library (M15)**
 - **Knowledge graph** (sidebar): pick library files and a model, and myllama extracts the entities
   and relations they talk about, each linked to the file, page and sentence it came from. It runs in
   the background, can be stopped and continues where it stopped.
@@ -27,41 +69,40 @@ their own changes.
 - **Update** keeps the graph in step with the library: files that changed or didn't finish are read
   again, files gone from the library are taken out, new ones are added if you want, and **read all
   again** starts over after a new schema or model.
+
+**Also new**
 - **Links open at the quote:** a source link from the graph or a library citation opens the file's
   text at the passage and highlights it, in Markdown files as in PDFs.
+- **Runaway replies are stopped:** a reply whose end repeats the same block four times, or that
+  streams more than `defaults.maxReplyChars` (250,000 characters), is cut off with a note. A stray
+  `<think>` or `</think>` in the visible text is removed.
+- The **user guide** is ordered by topic, each topic with its own limits.
 
 **Deviations from the plan**
-- Built as an extension with its own tables, not a core migration.
-- Library files only (not attachments, canvas documents or chats), and one graph for the library, not
-  one per project.
-- The model names the entities and grounding checks them against the text, instead of M13's
-  detector finding spans first; merges are suggested from names, not embeddings (those come with M31).
+- M37: no real model had called the memory tools before M38 did; the recall budget is fixed in code,
+  and records don't link to the exact message they came from.
+- M38: the pilot showed llama3.1 putting short replies into the canvas, which left the chat answer
+  empty; the evaluation turns the canvas off. One qwen3.8 answer repeated itself for 2.2 hours (1 MB)
+  and overflowed the judge; the judge now sees the first 8,000 characters and the report lists such
+  runaway answers.
+- M15 is an extension with its own tables, not a core migration. It reads library files only (not
+  attachments, canvas documents or chats), with one graph for the library, not one per project. The
+  model names the entities and grounding checks them against the text, instead of M13's detector
+  finding spans first; merges are suggested from names, not embeddings (those come with M31).
 
-**Learned**
-- Grounding does the work a span detector would: the model's names are kept only where the text has
-  them, which drops what it made up. Ten documents took 20 minutes with qwen3.8:27b.
-
----
-
-## Unreleased — Memory evaluation (M38)
-
-**New**
-- **`just memeval`** measures agent memory: LongMemEval questions run against fresh myllama instances
-  with memory on, with the history pasted into the question (the control) and with no history. Each
-  answer states its confidence; a local judge model scores it with LongMemEval's prompts, and the
-  report gives accuracy, calibration error and Brier score per model, condition and question type.
-  Runs continue where they stopped. Results of the first run: [research/memeval.md](research/memeval.md).
-
-**Deviations from the plan**
-- The pilot showed llama3.1 putting short replies into the canvas, which left the chat answer empty;
-  the evaluation turns the canvas off.
-- One qwen3.8 answer repeated itself for 2.2 hours (1 MB) and overflowed the judge; the judge now
-  sees the first 8,000 characters and the report lists such runaway answers.
-
-**Learned**
+**Insights**
 - Memory as built recovers a fifth of what long context gives (qwen3.8: 30% against 93%), and the
-  loss is in saving: the model saves in too few chats. Extraction by the system comes next (M39).
-- A reply that only repeats itself isn't stopped by anything in the round loop.
+  loss is in saving, not recall. Extraction by the system comes next (M39).
+- Grounding does the work a span detector would: the model's names are kept only where the text has
+  them, which drops what it made up. Ten documents took 20 minutes with qwen3.8:27b, with 274
+  entities, 230 relations and no errors.
+- The taxonomy is as good as the text's "is a" sentences: on myllama's own docs it came out thin
+  (26 "part of", 3 "is a").
+- A reply that only repeats itself wasn't stopped by anything in the round loop; the evaluation found
+  it, and the reply guard now does.
+- Extraction looked dead for the first minute: the status sat above the file list, out of view, and
+  the first part waits for the model to load. Status under the button and a spinner fixed it.
+- 383 tests pass.
 
 ---
 
