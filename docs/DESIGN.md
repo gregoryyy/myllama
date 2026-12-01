@@ -64,7 +64,7 @@ One file per topic in [design/](design/), numbered 1–12. Code and other docs c
 - **§5 [RAG over a shared library folder](design/05-library.md)**: Your own papers and notes should be searchable in chats without uploading them each time.
 - **§6 [Web search](design/06-web-search.md)**: Answers about current events need the web, through the model's own search where it has one and a local backend where it hasn't.
 - **§7 [Knowledge graph from the library (M15)](design/07-knowledge-graph.md)**: Text search finds passages; a graph of entities and relations lets answers follow connections and name where each fact came from.
-- **§8 [Deep research](design/08-research.md)**: Some questions need many searches and a written, cited report, which one long completion can't do reliably.
+- **§8 [Deep research](design/08-research.md)**: Some questions need many searches and a written, cited report, which one long completion can't do reliably. A project's research workspace keeps a tree of such questions and writes one report from the answered tree (M17).
 - **§9 [Source verification](design/09-source-verification.md)**: You should see what an answer drew on and whether its citations hold up.
 
 **Acting and privacy**
