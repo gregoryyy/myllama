@@ -1,5 +1,5 @@
 // Per-chat settings shown in the header: which project the chat belongs to, and its chat-level system
-// prompt (DESIGN.md §6.1 item 6), edited in the shared markdown editor.
+// prompt (DESIGN.md §11.1 item 6), edited in the shared markdown editor.
 import { estimateTokens, formatTokens, type ProjectSummary } from "@myllama/core";
 import { MarkdownEditor, type EditorMode } from "@myllama/editor";
 import { useQuery } from "@tanstack/react-query";

@@ -1,4 +1,4 @@
-// A canvas document in its own browser window (DESIGN.md §7.2 "pop out"). It stays in sync with the
+// A canvas document in its own browser window (DESIGN.md §12.2 "pop out"). It stays in sync with the
 // chat through the server's live events: every new version (yours or the model's) shows up here.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";

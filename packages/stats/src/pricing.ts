@@ -1,4 +1,4 @@
-// Prices per million tokens (DESIGN.md §6.6). Built-in list prices for Claude API models (Nov 2026);
+// Prices per million tokens (DESIGN.md §11.6). Built-in list prices for Claude API models (Nov 2026);
 // any model can be priced or re-priced in models.yaml (`overrides.<ref>.pricing`). Costs are computed
 // when a call is recorded and stored with it, so later price changes don't rewrite history.
 // Subscription and local calls have no per-token cost.

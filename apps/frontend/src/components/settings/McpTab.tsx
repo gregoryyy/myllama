@@ -1,4 +1,4 @@
-// Settings → MCP (DESIGN.md §5.5): the servers in ~/.myllama/mcp.yaml, whether each is running, its
+// Settings → MCP (DESIGN.md §8): the servers in ~/.myllama/mcp.yaml, whether each is running, its
 // tools and their approval, restart, and the file itself (same shape as Claude Desktop's config).
 import type { McpServerInfo, McpStatus, ToolPolicy } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

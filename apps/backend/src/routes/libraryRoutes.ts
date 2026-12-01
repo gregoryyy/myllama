@@ -1,4 +1,4 @@
-// Library endpoints (DESIGN.md §5.4, §9):
+// Library endpoints (DESIGN.md §6, §9):
 //   GET  /api/library/status               index state, roots, counts
 //   GET  /api/library/files?root&status&q  indexed files
 //   GET  /api/library/files/:id            one file;  /text: its extracted markdown

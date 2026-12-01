@@ -1,4 +1,4 @@
-// Stats page (DESIGN.md §6.6): tokens and cost over time, by provider/model/project/kind, cache hit
+// Stats page (DESIGN.md §11.6): tokens and cost over time, by provider/model/project/kind, cache hit
 // rates, local model speed, background work, subscriptions, budgets and export. All from the local
 // database; nothing leaves the machine.
 import { formatTokens, type BudgetConfig, type BudgetStatus, type ProjectSummary, type StatsFilter, type StatsOverview, type StatsTotals } from "@myllama/core";

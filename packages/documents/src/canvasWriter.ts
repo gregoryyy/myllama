@@ -1,5 +1,5 @@
 // Turns one answer's <document>/<edit> blocks into canvas documents and versions while it streams
-// (DESIGN.md §7.2). Chat text passes through; documents stream to the canvas and are saved as
+// (DESIGN.md §12.2). Chat text passes through; documents stream to the canvas and are saved as
 // versions tied to the answer's node, so they follow the conversation tree.
 import { nodeText, type ContentPart, type DocumentRef, type ServerChatEvent } from "@myllama/core";
 import { DocStreamParser, type DocStreamEvent } from "./docstream.ts";

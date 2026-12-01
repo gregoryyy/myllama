@@ -1,4 +1,4 @@
-// Projects (DESIGN.md §6.3): folders under ~/.myllama/projects/<id>/ with project.yaml, AGENTS.md and
+// Projects (DESIGN.md §11.3): folders under ~/.myllama/projects/<id>/ with project.yaml, AGENTS.md and
 // prompts/*.md modules. The files are the source of truth (editable in the app or by hand); nothing
 // about a project's prompts is stored in the database.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";

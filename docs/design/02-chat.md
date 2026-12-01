@@ -1,8 +1,8 @@
-# 4. Chat UX
+# 2. Chat UX
 
 Part of the [design](../DESIGN.md).
 
-## 4.1 Layout
+## 2.1 Layout
 
 Ollama-style single column, plus a collapsible left sidebar and a right "context" panel opened from the ring in the composer.
 
@@ -23,16 +23,16 @@ Ollama-style single column, plus a collapsible left sidebar and a right "context
 └────────────────┴─────────────────────────────────────────────┴────────────────┘
 ```
 
-When a document is open, the **canvas** (§7.2) takes the right-hand side (the chat narrows to a
+When a document is open, the **canvas** (§12.2) takes the right-hand side (the chat narrows to a
 column on the left), can be widened to a full-window overlay, or popped out into its own browser
 window. The context drawer then moves to a tab inside the canvas header.
 
-The sidebar has New chat, Projects (each opens on its chats, §6.3), chats by date, and at the
-bottom Starred (§4.4), Library, Skills, Stats and Settings. The chat header carries the chat's own
-settings: Canvas documents, **Mask** (names / identifiers, §5.5a), **Agent** (folder, §3.5), System
+The sidebar has New chat, Projects (each opens on its chats, §11.3), chats by date, and at the
+bottom Starred (§2.4), Library, Skills, Stats and Settings. The chat header carries the chat's own
+settings: Canvas documents, **Mask** (names / identifiers, §9), **Agent** (folder, §1.5), System
 prompt and Project. The context meter is a ring in the composer that opens the context panel.
 
-## 4.2 User message actions
+## 2.2 User message actions
 
 - **Copy** (raw markdown).
 - **Edit** — opens inline editor; Save creates a *sibling* user node and regenerates from there.
@@ -40,23 +40,23 @@ prompt and Project. The context meter is a ring in the composer that opens the c
 - Per-message **model, effort, tools** chosen in the composer are stored on the node, so retries
   and branches reproduce the same settings unless changed.
 
-## 4.3 Composer controls
+## 2.3 Composer controls
 
 - **Model selector** — grouped by provider, searchable, shows capability icons (vision, tools,
   thinking, context size) and favorites; unavailable providers greyed with reason. `Cmd+K` opens it.
-- **Effort selector** — see §3.6.
+- **Effort selector** — see §1.6.
 - **Tools** — one menu with switches for Web search (with its "how"), Library (RAG, with folder
-  scopes; the chat's setting with the project's default, §5.4), Calculator and each MCP server, plus
+  scopes; the chat's setting with the project's default, §6), Calculator and each MCP server, plus
   each tool's run / ask / off policy. The button shows how many are on. Web search, Calculator and
   MCP choices are remembered per browser.
-- **Research** — starts deep research (§5).
+- **Research** — starts deep research (§3–10).
 - **Context ring** — opens the context panel.
 - **Project and system prompt** — set in the chat header, not the composer.
-- **Attachments** — drag/drop, paste images, file picker (see §5.1).
+- **Attachments** — drag/drop, paste images, file picker (see §3).
 - **Slash commands** — `/skill <name>`, `/compact [focus]`, `/system [text]` (edit the chat-level
-  system prompt), `/canvas [title]`, `/remember <text>` (memory, §6.4a), `/workflow <name> key=value`
+  system prompt), `/canvas [title]`, `/remember <text>` (memory, §11.4a), `/workflow <name> key=value`
   and `/goal [--tokens N --minutes M --usd D] <goal>` (agents, ROAD.md §3 M22).
-- **@-mentions** — for project documents (§7.3).
+- **@-mentions** — for project documents (§12.3).
 
 *Queue and steer.* While an answer runs, Enter queues the composer's text and ⌘↵
 steers. The queue is per chat in the browser (`useMessageQueue`) and sends the next message when an
@@ -73,7 +73,7 @@ the answer didn't take go to the front of the queue.
 *Not built:* the slash commands `/model`, `/effort`, `/tools`, `/project`, `/research`, `/search`,
 `/lib` and `/clear`; the `@file`, `@library/<folder>` and `@skill` mentions.
 
-## 4.4 Assistant message actions
+## 2.4 Assistant message actions
 
 - **Copy** (markdown; also "copy as plain text" and per-code-block copy buttons).
 - **Retry** — regenerates a sibling of this assistant node; dropdown "Retry with…" picks another
@@ -84,7 +84,7 @@ the answer didn't take go to the front of the queue.
 - Collapsible blocks for thinking, each tool call (input/output), and citations list.
 - Stop button while streaming; partial output is kept with `stopReason: aborted`.
 - **Open in canvas** — opens the whole answer (or one code block / section) as a document in the
-  canvas (§7.2). **Save to project** — stores it as a project document (§7.3).
+  canvas (§12.2). **Save to project** — stores it as a project document (§12.3).
 - **Compare** — the composer's Compare menu adds up to two models
   (`useCompare`, remembered per browser). A send then answers with the composer's model as usual;
   once its answer node exists, each other model answers as a retry of it (`POST /nodes/:id/retry`),
@@ -92,14 +92,14 @@ the answer didn't take go to the front of the queue.
   (`CompareGrid`); **Continue with this** switches the active leaf; when the comparison ends the
   composer model's answer stays active unless another was chosen. Any answer with versions can be
   shown side by side. Off with deep research and agent mode.
-- **Voice** — dictation and read-aloud, see §4.7.
+- **Voice** — dictation and read-aloud, see §2.7.
 - **Star** — bookmarks the answer (`nodes.starred_at`, migration v18; `PUT /api/nodes/:id/star`). The
   sidebar's **Starred** page (`GET /api/ext/stars`) lists starred answers, newest star first, with the
   question and the chat; opening one goes to `/c/:id?node=…`, which switches to the answer's branch,
   scrolls to it and highlights it. An answer whose chat was deleted while a branch still shows it is
   listed with that branch.
 
-## 4.5 Conversation tree
+## 2.5 Conversation tree
 
 ```ts
 // one table, adjacency list
@@ -119,7 +119,7 @@ new `Conversation` pointing at an existing node. Provider-specific blocks that m
 unchanged (Anthropic thinking/compaction blocks) are kept verbatim in `providerState` and only
 replayed to the same provider/model; switching model mid-chat sends the plain text history.
 
-## 4.6 Markdown rendering
+## 2.6 Markdown rendering
 
 Answers are rendered as markdown while they stream, using one shared renderer
 (`packages/markdown`) that the chat, the canvas preview and the editor preview all use, so a
@@ -146,7 +146,7 @@ code theme, wrap code by default, render math on/off, render diagrams on/off.
 
 ---
 
-## 4.7 Voice
+## 2.7 Voice
 
 *Dictation.* The composer's microphone (`DictateButton`, `useDictation`) records with
 `MediaRecorder` (WebM/Opus; MP4 in Safari) and shows the time and a level ring; clicking again stops,

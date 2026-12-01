@@ -1,4 +1,4 @@
-// Deep research (DESIGN.md §5.3): the run's card above the answer — status, each sub-question, what it
+// Deep research (DESIGN.md §5): the run's card above the answer — status, each sub-question, what it
 // cost, and the job's controls: Stop, Resume, editing the plan when the run waits for review, and
 // opening the report in the canvas.
 import { formatTokens, type ClarifyAnswer, type ResearchState, type ResearchStepStatus } from "@myllama/core";

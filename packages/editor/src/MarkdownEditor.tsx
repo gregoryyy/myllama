@@ -1,4 +1,4 @@
-// The one markdown editor (DESIGN.md §7.1): CodeMirror 6 source with Source · Split · Preview modes; the
+// The one markdown editor (DESIGN.md §12.1): CodeMirror 6 source with Source · Split · Preview modes; the
 // preview uses the chat's renderer. Editing aids: toolbar + shortcuts, table Tab navigation, URL paste
 // over a selection makes a link, find/replace (⌘F), outline, folded frontmatter, live word/line/token counts.
 // Saving is the caller's job (see the web app's FileEditor): this component is controlled by `value`.

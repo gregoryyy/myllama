@@ -1,4 +1,4 @@
-// Fetch a web page found by search and reduce it to readable text (deep research, DESIGN.md §5.3).
+// Fetch a web page found by search and reduce it to readable text (deep research, DESIGN.md §5).
 // URLs come from search results, i.e. from the web, so fetching is locked down: public http(s) only,
 // default ports, no credentials, no private/loopback/link-local addresses (no reaching into the LAN or
 // this machine), redirects re-checked, size and time limits.

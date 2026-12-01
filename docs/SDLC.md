@@ -107,7 +107,7 @@ The [justfile](../justfile) runs everything (`just` lists it); each Node task is
 
 Documents follow the writing rules of the `unslop` skill (`.claude/skills/unslop/SKILL.md`,
 checked by `just unslop`). Documents that keep changing during development are upper case; documents with a fixed role are
-lower case (GAPS.md G25). Code comments refer to sections as `DESIGN.md §6.2` or `ARCH.md §2`, so
+lower case (GAPS.md G25). Code comments refer to sections as `DESIGN.md §11.2` or `ARCH.md §2`, so
 section numbers stay stable.
 
 ## Quality gates

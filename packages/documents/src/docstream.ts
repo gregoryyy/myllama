@@ -1,4 +1,4 @@
-// Splits a streaming answer into chat text and canvas documents (DESIGN.md §7.2, models without tools):
+// Splits a streaming answer into chat text and canvas documents (DESIGN.md §12.2, models without tools):
 //   <document title="…" type="markdown">…</document>            new document
 //   <document id="…" base="3">…</document>                       full rewrite of an open document
 //   <edit document="…" base="3"><find>…</find><replace>…</replace>…</edit>   targeted edits
@@ -198,7 +198,7 @@ function merge(events: DocStreamEvent[]): DocStreamEvent[] {
   return out;
 }
 
-/** Instructions added to the system prompt when the canvas is on (DESIGN.md §7.2). */
+/** Instructions added to the system prompt when the canvas is on (DESIGN.md §12.2). */
 export const CANVAS_INSTRUCTIONS = `## Documents (canvas)
 When the main output of your answer is a standalone deliverable the user will keep, edit or reuse — a report, article, letter, plan, spec, code file, HTML page, CSV table, SVG image or diagram — and it is longer than about 15 lines, write it as a document instead of in the chat:
 

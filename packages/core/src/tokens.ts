@@ -1,4 +1,4 @@
-// Token estimates for the context meter and the editor (DESIGN.md §6.2). A heuristic, not a tokenizer:
+// Token estimates for the context meter and the editor (DESIGN.md §11.2). A heuristic, not a tokenizer:
 // the server corrects it with provider counts (Anthropic count_tokens) or with the usage each answer
 // reports, so the meter converges on the provider's numbers within a conversation.
 

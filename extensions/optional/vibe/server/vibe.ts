@@ -1,4 +1,4 @@
-// Mistral Vibe subscription provider (DESIGN.md §3.5): runs the local `vibe` CLI in programmatic mode
+// Mistral Vibe subscription provider (DESIGN.md §1.5): runs the local `vibe` CLI in programmatic mode
 // (`vibe --prompt-file …`) with the Mistral account it is signed in with, so Le Chat Pro/Team limits
 // apply. MISTRAL_API_KEY is removed from its environment so it can't fall back to API billing; the
 // key Vibe saved at sign-in ($VIBE_HOME/.env or the keyring) is its own.

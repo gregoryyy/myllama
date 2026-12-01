@@ -1,6 +1,6 @@
-// Tools (DESIGN.md §5.5).
+// Tools (DESIGN.md §8).
 
-// ---------- tools (DESIGN.md §5.5) ----------
+// ---------- tools (DESIGN.md §8) ----------
 
 export type ToolPolicy = "auto" | "ask" | "deny";
 

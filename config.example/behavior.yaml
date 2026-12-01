@@ -1,5 +1,5 @@
 # ~/.myllama/behavior.yaml — where answers may come from and how their sources are checked.
-# DESIGN.md §5.6. A project can override any key under `behavior:` in its project.yaml.
+# DESIGN.md §10. A project can override any key under `behavior:` in its project.yaml.
 
 routing:
   default: auto              # auto | context | model | web | tools

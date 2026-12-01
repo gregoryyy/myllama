@@ -1,7 +1,7 @@
-// Projects and their documents (DESIGN.md §6.3, §7.3).
+// Projects and their documents (DESIGN.md §11.3, §12.3).
 import type { Effort, RetrievalMode } from "./chat.ts";
 
-// ---------- projects (DESIGN.md §6.3) ----------
+// ---------- projects (DESIGN.md §11.3) ----------
 
 export interface ProjectSummary {
   /** folder name under ~/.myllama/projects */
@@ -67,7 +67,7 @@ export interface SummaryPrefs {
   model?: string;
 }
 
-// ---------- project documents (DESIGN.md §7.3) ----------
+// ---------- project documents (DESIGN.md §12.3) ----------
 
 /** pinned: in every turn; manual: only when @-mentioned; off: never sent. ("indexed" arrives with RAG, M9.) */
 export type DocContextMode = "pinned" | "manual" | "off";

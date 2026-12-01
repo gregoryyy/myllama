@@ -1,4 +1,4 @@
-// Context assembly and the context meter (DESIGN.md §6.1, §6.2).
+// Context assembly and the context meter (DESIGN.md §11.1, §11.2).
 // One assembler builds both what a model is sent and what the meter shows, so they can't disagree.
 // Order (stable parts first, for prompt caching): global AGENTS.md → project AGENTS.md → project modules
 // → chat-level system prompt → model-switch note → compaction summary → [web sources] → history → draft.
@@ -40,15 +40,15 @@ export interface PromptParts {
   global: string | null;
   project: { name: string; agents: string; modules: Array<{ file: string; title: string; text: string }> } | null;
   chatSystem: string | null;
-  /** pinned project documents (DESIGN.md §6.1 item 3) */
+  /** pinned project documents (DESIGN.md §11.1 item 3) */
   projectDocs?: Array<{ file: string; title: string; text: string }>;
-  /** canvas instructions (DESIGN.md §7.2), when models may write documents */
+  /** canvas instructions (DESIGN.md §12.2), when models may write documents */
   canvas?: string | null;
   /** conversation mode: the answer is read aloud (M24) */
   spoken?: string | null;
-  /** the skills index (DESIGN.md §6.4) */
+  /** the skills index (DESIGN.md §11.4) */
   skills?: string | null;
-  /** what the user asked to be remembered (DESIGN.md §6.7) */
+  /** what the user asked to be remembered (DESIGN.md §11.7) */
   memory?: { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null;
   /** documents to read by handle instead of whole (retrieval lazy or hybrid, M21) */
   handles?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;

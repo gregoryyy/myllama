@@ -1,4 +1,4 @@
-// Read-only rendering of a canvas document by type (DESIGN.md §7.2). HTML runs in a sandboxed iframe
+// Read-only rendering of a canvas document by type (DESIGN.md §12.2). HTML runs in a sandboxed iframe
 // without same-origin and with a CSP that blocks all network access.
 import type { DocType } from "@myllama/core";
 import { CodeBlock, Markdown } from "@myllama/markdown";

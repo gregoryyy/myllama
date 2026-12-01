@@ -1,4 +1,4 @@
-// Web search for chat (DESIGN.md §5.2): settings from config.yaml `search:` + secret store, and the
+// Web search for chat (DESIGN.md §4): settings from config.yaml `search:` + secret store, and the
 // context block handed to the model. Search runs before the model answers, so it works with every
 // provider, tool-calling or not.
 import {

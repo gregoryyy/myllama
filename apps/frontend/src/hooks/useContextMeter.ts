@@ -1,4 +1,4 @@
-// The context meter's data for a chat or a new chat (DESIGN.md §6.2): what would be sent with the
+// The context meter's data for a chat or a new chat (DESIGN.md §11.2): what would be sent with the
 // draft (debounced), refreshed when the chat changes, plus compacting on demand. Split out of ChatView.
 import type { Conversation, MessageNode, PrivacySwitches } from "@myllama/core";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";

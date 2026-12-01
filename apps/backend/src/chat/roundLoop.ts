@@ -1,4 +1,4 @@
-// The model's rounds for one answer (DESIGN.md §4, §5.5): call the model, relay what it streams, run
+// The model's rounds for one answer (DESIGN.md §2, §8): call the model, relay what it streams, run
 // the tool calls it asks for, and go again until it answers, runs out of rounds or budget, or is stopped.
 // Around that loop: rules on every request (M18), masking, sub-chats (M21), steering, skill requests
 // for models without tools, goals and guardrails (M22). Split out of ReplyTurn so each step is small.
@@ -177,7 +177,7 @@ export class RoundLoop {
     this.modelChat = this.ruledChat();
     this.usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: rm.providerId, modelRef: rm.ref, billing: providers.billingOf(rm.providerId), contextWindow: rm.model.contextWindow };
     this.tools.delegate = (task, sig) => this.delegate(task, sig);
-    // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §6.4)
+    // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §11.4)
     this.skillByText = !turn.skillsByTool && ctx.skills.enabled(conversation.projectId).length > 0;
     this.replyGuard = new ReplyGuard(providers.config.maxReplyChars);
   }

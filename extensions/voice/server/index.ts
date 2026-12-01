@@ -1,4 +1,4 @@
-// Voice (DESIGN.md §4.7): dictation with whisper.cpp, and Kokoro's voices from the Python worker for
+// Voice (DESIGN.md §2.7): dictation with whisper.cpp, and Kokoro's voices from the Python worker for
 // reading answers aloud and conversation mode (M24), and the text_to_speech tool (M25).
 import { defineExtension } from "@myllama/extension-api/server";
 import { speechTool } from "./speechTool.ts";

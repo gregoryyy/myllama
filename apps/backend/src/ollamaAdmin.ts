@@ -1,4 +1,4 @@
-// Ollama model management (DESIGN.md §3.2, M7): installed and running models, pull with progress,
+// Ollama model management (DESIGN.md §1.2, M7): installed and running models, pull with progress,
 // delete, copy/rename, create a variant from a Modelfile, load and unload. Pulls run as server-side
 // jobs, so they keep going when the page is closed; progress goes out as live events.
 import { randomUUID } from "node:crypto";

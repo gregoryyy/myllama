@@ -1,7 +1,7 @@
 // Chat endpoints. Send, edit and retry stream the assistant reply over SSE (reply.ts):
 //   POST /api/messages            new user message (optionally under a given parent)
-//   POST /api/nodes/:id/edit      new sibling of a user message, then a reply   (DESIGN.md §4.2)
-//   POST /api/nodes/:id/retry     new sibling of an assistant message           (DESIGN.md §4.4)
+//   POST /api/nodes/:id/edit      new sibling of a user message, then a reply   (DESIGN.md §2.2)
+//   POST /api/nodes/:id/retry     new sibling of an assistant message           (DESIGN.md §2.4)
 //   POST /api/nodes/:id/branch    a new chat sharing the history up to a node
 //   PATCH /api/conversations/:id  title, active leaf, project, prompt, documents, agent, privacy (names, masking), library
 //   POST /api/tool-approvals/:id  your answer to an "ask" tool call

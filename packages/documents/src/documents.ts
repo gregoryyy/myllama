@@ -1,4 +1,4 @@
-// Canvas documents (DESIGN.md §7.2): a document has numbered versions; each one records who made it
+// Canvas documents (DESIGN.md §12.2): a document has numbered versions; each one records who made it
 // (model or user) and the chat node it belongs to, so the canvas follows the conversation tree.
 import type { DatabaseSync } from "node:sqlite";
 import { DOC_TYPES, type CanvasDocument, type DocType, type DocumentVersionMeta, type DocumentView } from "@myllama/core";

@@ -1,4 +1,4 @@
-// One assistant reply, streamed over SSE (DESIGN.md §4): the context (compacting first if it would
+// One assistant reply, streamed over SSE (DESIGN.md §2): the context (compacting first if it would
 // overflow), deep research as a background job, searching first, then the model's rounds with tool
 // calls and skill requests, and finally the answer saved with its parts and usage.
 import { streamSSE } from "hono/streaming";
@@ -425,7 +425,7 @@ class ReplyTurn {
     return source.list().length || mode !== "eager" ? { mode, source, budget: { used: 0, limit: budget } } : null;
   }
 
-  /** The context (DESIGN.md §6.1), compacting first when it would overflow (§6.5). */
+  /** The context (DESIGN.md §11.1), compacting first when it would overflow (§11.5). */
   private async prepareContext(): Promise<{ assemble: (sourcesBlock?: string, graphOffset?: number) => Assembled; summary: MessageNode | null }> {
     const { context, providers } = this.ctx;
     const { rm } = this.args;
@@ -461,7 +461,7 @@ class ReplyTurn {
     return state;
   }
 
-  /** Save the context estimate (and its parts, for the growth chart, DESIGN.md §6.6) before sending. */
+  /** Save the context estimate (and its parts, for the growth chart, DESIGN.md §11.6) before sending. */
   private async recordEstimate(assembled: Assembled, summary: MessageNode | null) {
     const { store, context, providers } = this.ctx;
     const { rm } = this.args;
@@ -477,7 +477,7 @@ class ReplyTurn {
     return { heuristic, segments, prev: prev && resumed ? { ...prev, heuristic: prev.heuristic - prev.thinking } : prev };
   }
 
-  /** Deep research (DESIGN.md §5.3) runs as a background job; this stream only shows its progress. */
+  /** Deep research (DESIGN.md §5) runs as a background job; this stream only shows its progress. */
   private async research(assembled: Assembled): Promise<void> {
     const { ctx, args, conversation } = this;
     const { rm } = args;
@@ -538,7 +538,7 @@ class ReplyTurn {
     }
   }
 
-  /** The model's rounds (DESIGN.md §5.5): it calls tools or asks for skills, we answer, it carries on. */
+  /** The model's rounds (DESIGN.md §8): it calls tools or asks for skills, we answer, it carries on. */
   /** The model's rounds (chat/roundLoop.ts). */
   private rounds(t: RoundsInput): Promise<RoundsResult> {
     return new RoundLoop(

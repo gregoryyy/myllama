@@ -1,4 +1,4 @@
-// Tools (DESIGN.md §4.3, §5.5): one menu in the composer for everything the model can draw on while
+// Tools (DESIGN.md §2.3, §8): one menu in the composer for everything the model can draw on while
 // answering — web search, the library, the calculator — and how each tool call is approved. The
 // tool-call rows shown in an answer live here too.
 import type { ApiInfo, McpStatus, RetrievalMode, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";

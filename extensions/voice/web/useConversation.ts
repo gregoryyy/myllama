@@ -1,4 +1,4 @@
-// Conversation mode (DESIGN.md §4.7, M24): talk with the model hands-free. myllama listens; when you
+// Conversation mode (DESIGN.md §2.7, M24): talk with the model hands-free. myllama listens; when you
 // pause, what you said is transcribed on this computer and sent; the answer is read aloud while it is
 // written; then it listens again. Talking over an answer that is still being written steers it (like
 // ⌘↵); over one that is only being read, it stops reading and sends what you said. "Stop" stops the

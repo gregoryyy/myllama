@@ -1,4 +1,4 @@
-// Privacy (DESIGN.md §5.5a): names and identifiers hidden from online models. Answers the `privacy`
+// Privacy (DESIGN.md §9): names and identifiers hidden from online models. Answers the `privacy`
 // hooks with the map for a chat; finds names that aren't on the list (M13) with GLiNER in the Python
 // worker or a local model.
 import { broadcast } from "@myllama/kernel/events";

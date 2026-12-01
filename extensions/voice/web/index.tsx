@@ -1,4 +1,4 @@
-// Voice in the browser (DESIGN.md §4.7): the microphone and Talk buttons in the composer, the talk bar
+// Voice in the browser (DESIGN.md §2.7): the microphone and Talk buttons in the composer, the talk bar
 // above it, "read aloud" on answers, and Settings → Voice. Reading stops when you leave the chat.
 import { defineWebExtension, type ChatSlotProps, type ComposerSlotProps, type MessageSlotProps } from "@myllama/extension-api/web";
 import { IconSpeaker } from "@myllama/ui/icons";

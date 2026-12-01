@@ -1,7 +1,7 @@
-// The library: RAG over folders (DESIGN.md §5.4).
+// The library: RAG over folders (DESIGN.md §6).
 import type { WebSource } from "./chat.ts";
 
-// ---------- library (RAG over folders, DESIGN.md §5.4) ----------
+// ---------- library (RAG over folders, DESIGN.md §6) ----------
 
 export interface LibraryRootConfig {
   path: string;

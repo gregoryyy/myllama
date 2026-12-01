@@ -38,7 +38,7 @@ their own changes.
   cited library passages for the same facts rather than the graph's places, so that the graph's
   places are cited is shown by a unit test only. 411 tests pass.
 - Another session split DESIGN.md into `docs/design/` while this branch was open; the merge moved
-  this change's design text into `docs/design/functionality.md`.
+  this change's design text into `docs/design/functionality.md` (now split, see `docs/design/07-knowledge-graph.md`).
 
 ---
 

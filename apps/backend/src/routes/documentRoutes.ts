@@ -1,4 +1,4 @@
-// Canvas documents and project documents over HTTP (DESIGN.md §7.2, §7.3, §9).
+// Canvas documents and project documents over HTTP (DESIGN.md §12.2, §12.3, §9).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -257,7 +257,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
     }),
   );
 
-  // ----- project documents (DESIGN.md §7.3)
+  // ----- project documents (DESIGN.md §12.3)
 
   app.get("/api/projects/:id/docs", wrap((c) => c.json(projectDocs.list(c.req.param("id")!))));
 

@@ -1,4 +1,4 @@
-// Codex subscription provider (DESIGN.md §3.5): runs OpenAI's Codex through @openai/codex-sdk, which
+// Codex subscription provider (DESIGN.md §1.5): runs OpenAI's Codex through @openai/codex-sdk, which
 // drives the local `codex` binary with its ChatGPT login. API-key variables are removed so it can't
 // fall back to API billing.
 //

@@ -1,4 +1,4 @@
-// SQLite storage via Node's built-in node:sqlite (no native build step). DESIGN.md §4.5, §6.6.
+// SQLite storage via Node's built-in node:sqlite (no native build step). DESIGN.md §2.5, §11.6.
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
@@ -529,7 +529,7 @@ export class Store {
       .run(modelRef, ratio, offset, now());
   }
 
-  // ----- file versions (editor history, DESIGN.md §7.1) -----
+  // ----- file versions (editor history, DESIGN.md §12.1) -----
 
   addFileVersion(path: string, hash: string, text: string, keep = 50): void {
     const last = this.db.prepare("SELECT hash FROM file_versions WHERE path = ? ORDER BY id DESC LIMIT 1").get(path) as { hash: string } | undefined;

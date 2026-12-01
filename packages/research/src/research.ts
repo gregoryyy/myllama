@@ -1,4 +1,4 @@
-// Deep research (DESIGN.md §5.3): plan → gather (parallel, budgeted) → synthesize a cited report.
+// Deep research (DESIGN.md §5): plan → gather (parallel, budgeted) → synthesize a cited report.
 // The runner reports checkpoints (the plan, then each finished sub-question) so a job can be resumed
 // after a stop, a budget limit or a restart without redoing finished work (researchJobs.ts).
 // Runs on whatever model the user picked, through the normal provider interface:

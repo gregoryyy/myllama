@@ -35,7 +35,7 @@ export function useChatSettings(o: {
     touchList(conv);
   };
 
-  // agent mode (DESIGN.md §3.5): a working folder for Claude Code / Codex; for a new chat it's
+  // agent mode (DESIGN.md §1.5): a working folder for Claude Code / Codex; for a new chat it's
   // sent with the first message
   const [pendingAgent, setPendingAgent] = useState<AgentSettings | null>(null);
   useEffect(() => {

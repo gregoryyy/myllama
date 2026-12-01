@@ -1,6 +1,6 @@
 # myllama extraction worker
 
-Optional Python service that turns uploaded files into markdown for the models (DESIGN.md §5.1):
+Optional Python service that turns uploaded files into markdown for the models (DESIGN.md §3):
 
 - PDF: pymupdf4llm (text, tables as markdown tables, `<!-- page N -->` markers)
 - pages without a text layer: macOS text recognition (ocrmac), table rows kept together

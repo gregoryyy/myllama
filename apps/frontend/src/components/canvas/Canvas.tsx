@@ -1,4 +1,4 @@
-// The canvas (DESIGN.md §7.2): documents open next to the chat, as tabs. Preview · Edit · Split · Diff,
+// The canvas (DESIGN.md §12.2): documents open next to the chat, as tabs. Preview · Edit · Split · Diff,
 // version history that follows the conversation's branch, save to project, export, selection actions.
 // Your edits autosave as versions (one per editing session); the model's edits arrive as new versions.
 import { estimateTokens, formatTokens, type CanvasDocument, type DocumentVersionMeta, type DocumentView, type ProjectSummary } from "@myllama/core";
