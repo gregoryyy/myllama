@@ -1,8 +1,8 @@
 // What the graph is turned into (ROAD.md M15): a glossary and a taxonomy (Markdown canvas documents
 // with sources), a graph snapshot for the `graph` canvas type, and exports (Turtle, JSON-LD, CSV,
 // GraphML).
-import { libraryUrl } from "@myllama/core";
 import { BROADER } from "./extract.ts";
+import { sourceUrl } from "./sources.ts";
 import type { Entity, GraphStore, Mention, Relation } from "./store.ts";
 
 /** A library file's name for citations. */
@@ -11,7 +11,7 @@ export type FileName = (fileId: number) => string;
 /** "[name, p. 3](/library/f/12?page=3&q=…)" for a mention: the link opens the file at the quote. */
 export function sourceLink(m: Pick<Mention, "fileId" | "page" | "quote">, fileName: FileName): string {
   const name = fileName(m.fileId).replace(/[[\]]/g, "");
-  return `[${name}${m.page ? `, p. ${m.page}` : ""}](${libraryUrl(m.fileId, m.page ?? undefined, m.quote)})`;
+  return `[${name}${m.page ? `, p. ${m.page}` : ""}](${sourceUrl(m.fileId, m.page ?? undefined, m.quote)})`;
 }
 
 /** The distinct places (file and page) an entity or relation was found, at most `max`. */

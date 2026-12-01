@@ -53,6 +53,16 @@ export interface ChatSlotProps {
   scrollRoot: RefObject<HTMLDivElement | null>;
 }
 
+/** A name marked in an answer where it first appears (the knowledge graph's entities, M43): a card on hover, an action on click. */
+export interface AnswerMark {
+  key: string;
+  /** the names to look for, any case, as whole words */
+  names: string[];
+  card: ReactNode;
+  onOpen?: () => void;
+  label?: string;
+}
+
 /** What a message gives the extensions. */
 export interface MessageSlotProps {
   node: MessageNode;
@@ -86,7 +96,7 @@ export interface ChatContribution {
   /** over the messages (drawn in the scrolling area) */
   overlay?: ReactNode;
   /** per message: buttons in its action row, something above its text */
-  message?: (m: MessageSlotProps) => { actions?: ReactNode; top?: ReactNode } | null;
+  message?: (m: MessageSlotProps) => { actions?: ReactNode; top?: ReactNode; marks?: AnswerMark[] } | null;
   /** slash commands it answers ("/remember text"): the rest of the line */
   commands?: Record<string, (arg: string) => void>;
   /** fields added to a message being sent */

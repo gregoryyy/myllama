@@ -123,6 +123,8 @@ export class Proposals {
     private readonly onChange?: () => void,
     /** memory.md, when the memory extension is on */
     private readonly file: () => MemoryFile | undefined = () => undefined,
+    /** told of each accepted suggestion (the knowledge graph takes its things and relations, M43) */
+    private readonly onAccepted?: (p: Proposal) => void,
   ) {
     db.exec(SCHEMA);
   }
@@ -226,7 +228,13 @@ export class Proposals {
       .prepare("UPDATE amem_proposal SET status = 'accepted', decided_at = ?, result_id = ?, label = ?, retired = ? WHERE id = ?")
       .run(now(), resultId, p.kind === "item" && opts.text?.trim() ? opts.text.trim() : p.label, retired.length ? JSON.stringify(retired) : null, id);
     this.onChange?.();
-    return this.get(id)!;
+    const done = this.get(id)!;
+    try {
+      this.onAccepted?.(p.kind === "item" && opts.text?.trim() ? ({ ...done, data: { ...p.data, text: opts.text.trim() } } as Proposal) : done);
+    } catch {
+      /* the graph is a copy: memory keeps what was accepted either way */
+    }
+    return done;
   }
 
   /** The other memories an accepted update makes out of date: items superseded, memory.md lines taken out. Returns the lines taken out, for undo. */
@@ -303,4 +311,13 @@ export class Proposals {
     this.onChange?.();
     return this.get(id)!;
   }
+}
+
+/** What an accepted suggestion gives the knowledge graph (M43): its things and relations, the fact or the user's words as the quote. Null for a retirement or outside a chat. */
+export function factsOf(p: Proposal): { entities: Array<{ name: string; type?: string }>; relations: Array<{ src: string; rel: string; dst: string }>; quote: string } | null {
+  if (!p.conversationId || p.kind === "retire") return null;
+  if (p.kind === "item") return p.data.about.length ? { entities: p.data.about.map((name) => ({ name })), relations: [], quote: p.data.text } : null;
+  if (p.kind === "relation")
+    return { entities: [{ name: p.data.src, type: p.data.srcType }, { name: p.data.dst, type: p.data.dstType }], relations: [{ src: p.data.src, rel: p.data.rel, dst: p.data.dst }], quote: p.quote ?? p.label };
+  return { entities: [{ name: p.data.entity, type: p.data.entityType }], relations: [], quote: p.label };
 }

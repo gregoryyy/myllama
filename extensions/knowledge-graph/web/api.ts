@@ -189,6 +189,24 @@ export interface Updates {
   vault: number[];
 }
 
+/** What an answer's marks show for an entity it names (M43). */
+export interface EntityMark {
+  id: string;
+  label: string;
+  type: string;
+  description: string | null;
+  names: string[];
+  places: Array<{ title: string; url: string; snippet?: string }>;
+  related: Array<{ predicate: string; direction: "out" | "in"; other: string }>;
+}
+
+/** The entities a chat's answers name, by answer, in the chat's graph; and the graph around one, beside the chat. */
+export const marksApi = {
+  marks: (projectId: string | null, texts: Array<{ id: string; text: string }>) => request<{ graph: string | null; marks: Record<string, EntityMark[]> }>(`${BASE}/marks`, json("POST", { projectId, texts })),
+  around: (graph: string, entity: EntityMark, conversationId: string | null) =>
+    request<{ id: string }>(`${BASE}/documents?graph=${encodeURIComponent(graph)}`, json("POST", { kind: "graph", around: entity.id, title: `Around ${entity.label}`, ...(conversationId ? { conversationId } : {}) })),
+};
+
 export const api = {
   overview: () => request<Overview>(`${BASE}${qs()}`),
   files: () => request<{ files: LibFile[] }>(`${BASE}/files${qs()}`),

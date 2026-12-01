@@ -20,16 +20,18 @@
 //   POST /graphs { name }  ·  PATCH /graphs/:id { name?, isDefault? }  ·  DELETE /graphs/:id
 //   POST /graphs/:id/snapshots { label? }  ·  DELETE /graphs/:id/snapshots/:sid
 //   POST /ontologies { name, file, content }  import (a new version of that name)  ·  DELETE /ontologies/:id/:version
+import { Sources, sourceTitle, sourceUrl, useSources } from "./sources.ts";
 //   POST /ontology { id, version } | { id: null }  use an ontology version in the graph (or none)
 //   POST /vault/read { root }  ·  POST /vault/propose { root, folder, entityIds?, limit? }  ·  POST /vault/write { root, folder, notes }
-import { libraryUrl, type GraphChoice, type GraphSelection, type WebSource } from "@myllama/core";
+import { type GraphChoice, type GraphSelection, type WebSource } from "@myllama/core";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import { defineExtension, type BuiltIn, type ExtensionContext, type GraphBasis, type GraphSetup } from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
 import { globToRegExp, projectFile, readProjectSelection, selectBasis, Selection, writeProjectSelection } from "./basis.ts";
-import { graphPart, namedIn, otherNames } from "./context.ts";
+import { graphPart, marksIn, namedIn, otherNames } from "./context.ts";
 import { Graphs, LIBRARY, type GraphInfo, type SnapshotInfo } from "./graphs.ts";
+import { ChatFeed } from "./feed.ts";
 import { ExtractionRuns, pendingUpdates } from "./job.ts";
 import { applyOntology, formatOf, fromCsv, fromTriples } from "./ontology.ts";
 import { glossary, graphDoc, places, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle, type FileName } from "./outputs.ts";
@@ -38,17 +40,18 @@ import { proposeNotes, readNotes, vaults, writeNotes } from "./vault.ts";
 
 let graphs: Graphs;
 let runs: ExtractionRuns;
+let feed: ChatFeed | null = null;
 /** the graph chats use (with the Library on) */
 const chatStore = () => graphs.store(graphs.defaultId());
 
-/** "report.pdf" for a library file id. */
+/** "report.pdf" for a library file id; a chat's or document's title for another source. */
 function fileNamer(ctx: Pick<ExtensionContext, "library">): FileName {
   const cache = new Map<number, string>();
   return (id) => {
     let n = cache.get(id);
     if (n === undefined) {
-      const f = ctx.library.file(id);
-      n = f ? (f.rel.split("/").pop() ?? f.rel) : `file ${id}`;
+      const f = id >= 0 ? ctx.library.file(id) : null;
+      n = sourceTitle(id) ?? (f ? (f.rel.split("/").pop() ?? f.rel) : `file ${id}`);
       cache.set(id, n);
     }
     return n;
@@ -59,7 +62,7 @@ function fileNamer(ctx: Pick<ExtensionContext, "library">): FileName {
 function cite(m: Mention, name: FileName, sources: WebSource[]): number {
   const src: WebSource = {
     title: `${name(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`,
-    url: libraryUrl(m.fileId, m.page, m.quote),
+    url: sourceUrl(m.fileId, m.page, m.quote),
     snippet: m.quote,
   };
   // one source per file and page: the first quote found there is where its link opens
@@ -211,6 +214,8 @@ const Doc = z.object({
   around: z.string().max(40).optional(),
   limit: z.number().int().min(1).max(1000).optional(),
   projectId: z.string().max(200).optional(),
+  /** the chat it opens beside (M43: the graph around an entity an answer names) */
+  conversationId: z.string().max(80).optional(),
 });
 const NewGraph = z.object({ name: z.string().min(1).max(80) });
 const EditGraph = z.object({ name: z.string().min(1).max(80).optional(), isDefault: z.literal(true).optional() });
@@ -263,6 +268,13 @@ async function setupProjectGraph(ctx: ExtensionContext, o: GraphSetup): Promise<
   return { graphId: info.id };
 }
 
+/** The graph a chat's confirmed facts and documents go into (M43): its project's (never a snapshot), else the default one. */
+function writableGraph(ctx: ExtensionContext, projectId: string | null): { id: string; store: GraphStore } | null {
+  const sel = projectId ? readProjectSelection(ctx.home, projectId) : {};
+  const info = (sel.graph ? graphs.get(sel.graph) : null) ?? graphs.get(graphs.defaultId());
+  return info ? { id: info.id, store: graphs.store(info.id) } : null;
+}
+
 /** The graph (or snapshot) a project's research uses: its default's, else the one chats use. */
 function projectStore(ctx: ExtensionContext, projectId: string | null): GraphStore | null {
   const sel = projectId ? readProjectSelection(ctx.home, projectId) : {};
@@ -298,9 +310,16 @@ function basisFor(ctx: ExtensionContext, question: string, projectId: string | n
   return b ? { ...b, from } : null;
 }
 
+const MarksBody = z.object({
+  projectId: z.string().nullable().optional(),
+  texts: z.array(z.object({ id: z.string(), text: z.string().max(100_000) })).max(200),
+});
+
 export default defineExtension({
   init(ctx) {
     graphs = new Graphs(ctx.db, ctx.dataDir, new GraphStore(ctx.db));
+    const sources = new Sources(ctx.db);
+    useSources(sources);
     // deep research starts from a part of a graph (M17)
     ctx.provide("knowledgeGraph", {
       basis: (question, o) => basisFor(ctx, question, o.projectId, o.choice ?? "default"),
@@ -309,6 +328,7 @@ export default defineExtension({
         return store?.stats().entities ? namedIn(store, text, o.max ?? 8).map((e) => e.label) : [];
       },
       setup: (o) => setupProjectGraph(ctx, o),
+      fromChat: (o) => feed?.fromChat(o),
       extraction: () => {
         const r = runs.status();
         return { status: r.status, graph: r.graph, done: r.done, total: r.total, errors: r.errors, note: r.note };
@@ -326,7 +346,7 @@ export default defineExtension({
             label: e.label,
             type: e.type,
             description: e.description,
-            places: places(store, e.id, 2).map((m) => ({ title: `${name(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`, url: libraryUrl(m.fileId, m.page, m.quote), snippet: m.quote })),
+            places: places(store, e.id, 2).map((m) => ({ title: `${name(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`, url: sourceUrl(m.fileId, m.page, m.quote), snippet: m.quote })),
           }));
       },
     });
@@ -335,6 +355,7 @@ export default defineExtension({
       (id) => graphs.store(id),
       (id, model) => graphs.usedModel(id, model),
     );
+    feed = new ChatFeed(ctx, runs, sources, (pid) => writableGraph(ctx, pid));
   },
   hooks: (ctx) => ({
     // with the library on, a chat can also answer from the graph (when there is one)
@@ -345,9 +366,17 @@ export default defineExtension({
     },
     // …and every turn gets what the graph knows about the things its message names, whatever the model
     context: (s) => {
-      const store = chatStore();
+      const store = projectStore(ctx, s.projectId) ?? chatStore();
       if (!s.library || !s.query?.trim() || !store.stats().entities) return null;
       return { graph: graphPart(store, namedIn(store, s.query), fileNamer(ctx)) };
+    },
+    // a chat's attached documents and the canvas documents an answer wrote feed its graph (M43)
+    after_answer: ({ conversation, nodeId }) => {
+      try {
+        feed?.afterAnswer(conversation, nodeId);
+      } catch (e) {
+        console.warn(`[knowledge-graph] ${(e as Error).message}`);
+      }
     },
     // library searches look for the other names of what they ask about
     expand_query: (s) => {
@@ -357,6 +386,7 @@ export default defineExtension({
   }),
   tools: (ctx) => graphTools(ctx, chatStore),
   stop: () => {
+    feed?.stop();
     runs?.stop();
     graphs?.closeAll();
   },
@@ -407,6 +437,18 @@ export default defineExtension({
         vaults: vaults(ctx.library),
         rdf: ctx.provided("rdf")?.formats ?? null,
       })),
+    );
+    // the entities answers name, for marking them (M43): by answer, in the chat's graph
+    app.post(
+      "/marks",
+      route(async (c) => {
+        const b = await parse(c, MarksBody);
+        const store = (b.projectId ? projectStore(ctx, b.projectId) : null) ?? chatStore();
+        const info = graphs.get(b.projectId ? (readProjectSelection(ctx.home, b.projectId).graph ?? graphs.defaultId()) : graphs.defaultId()) ?? null;
+        if (!store.stats().entities) return { graph: info?.id ?? null, marks: {} };
+        const n = name();
+        return { graph: info?.id ?? null, marks: Object.fromEntries(b.texts.map((t) => [t.id, marksIn(store, t.text, n)])) };
+      }),
     );
     app.post(
       "/graphs",
@@ -679,7 +721,7 @@ export default defineExtension({
         const withFile = (m: Mention) => ({
           ...m,
           file: n(m.fileId),
-          url: libraryUrl(m.fileId, m.page, m.quote),
+          url: sourceUrl(m.fileId, m.page, m.quote),
         });
         return {
           entity: e,
@@ -763,6 +805,7 @@ export default defineExtension({
           type: o.kind === "graph" ? "graph" : "markdown",
           content,
           projectId: o.projectId,
+          conversationId: o.conversationId ?? null,
           author: "model",
         });
         ctx.documentChanged(doc.document.id, doc.version.id, content);

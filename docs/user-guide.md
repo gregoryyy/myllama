@@ -594,10 +594,31 @@ With **Library** on, the graph takes part in every chat, whatever the model:
   description, `graph_neighbors` lists what one is connected to. Both cite the file and page, like
   library passages, so the answer's citations work the same way.
 
+**Names in answers.** Whatever the Library switch says, a name the graph knows is underlined with
+dots where an answer first uses it. Hovering shows what the graph says about it: its type, its
+description, its closest relations and where it was found (a file and page, or a chat). A click
+opens the graph around it as a canvas document beside the chat.
+
+**What chats add to the graph.** A project chat uses its project's graph (its research basis);
+other chats use the graph marked **Used in chats**. Three things go into it:
+- **What you confirm.** When you accept a suggested memory (see Memory), its people, places and
+  things go into the graph, and so do its relations ("Lena *visits* Zurich"). The chat is cited as
+  where they were found. Nothing from a chat goes in unconfirmed, and a chat isn't read a second
+  time for the graph.
+- **Attached documents.** A document attached to a message is read for entities and relations like
+  a library file. It is cited by its name and opens the chat.
+- **Canvas documents.** A document an answer writes (prose or a table) is read the same way, and
+  again when a later answer changes it.
+
+Documents are only read into a graph that already has something in it, and wait while another
+extraction runs.
+
 ### Limits
 
-- It reads library files only, not attachments, canvas documents or chats. A project can't yet pick
-  its own graph; chats use the one marked **Used in chats**.
+- From chats it takes only what you confirm, and attached and canvas documents; it doesn't read the
+  conversation itself. Taking back a memory (Undo) doesn't take it out of the graph.
+- Names are marked by their exact name or another name the graph knows; a different spelling or an
+  inflected form isn't.
 - An ontology's datatype properties aren't used, and there is no reasoning beyond the hierarchy (no
   domain and range checks, equivalent classes or restrictions). A class with several broader classes
   keeps one.

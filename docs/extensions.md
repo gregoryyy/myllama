@@ -119,7 +119,8 @@ export default defineWebExtension({
 
 `useChat` gets the chat (`ChatSlotProps`: its messages, the answer being written, `send`, `steer`,
 `follow`, `notify`…) and returns what the extension adds to it: composer items, something above the
-composer, header actions, an overlay, actions and a block per message, slash commands, fields for the
+composer, header actions, an overlay, actions, a block and marks per message (names underlined in
+an answer, with a card on hover: the knowledge graph's entities, M43), slash commands, fields for the
 message being sent, and its own Stop.
 
 Shared UI (icons, the settings kit, requests, live events, navigation) comes from `@myllama/ui`; parts
@@ -157,7 +158,7 @@ parts only** for now.
 |---|---|---|---|
 | `apis` | OpenAPI tools (M18) | `extra_tools`, `tool_impl` hooks | Settings → APIs |
 | `agent-memory` | long-term memory as a graph (things, relations, typed values, facts, with history and sources), a budgeted "Recalled memory" card per turn; memories suggested after each answer and checked against memory.md and agent memory, held in an inbox (M39); a `MemoryBackend` interface for other stores (docs/research/agent-memory.md) | its own tables, `context` hook (`recalled`), `after_answer` hook (the extraction queue), tools `memorize`, `recall`, `relate`, `set_attr`, `query_memory`, `forget` | the Memory graph page with the inbox, a chip in each answer's action row |
-| `knowledge-graph` | a knowledge graph from library files (M15): entities and relations with the file, page and quote they came from, merge suggestions, a glossary, a taxonomy, a `graph` canvas type, exports (Turtle, JSON-LD, CSV, GraphML); named graphs, snapshots, imported ontologies and Obsidian vaults (M16) | its own tables and graph files, extraction runs in the background, tools `graph_search` and `graph_neighbors` (`offer_tools` with the library), `context` and `expand_query` hooks, the `rdf` contract when it's there, `provide("knowledgeGraph")` for research (M17), a project's `knowledge-graph.yaml` | the Knowledge graph page, the graph view in the canvas, a project's Research basis section |
+| `knowledge-graph` | a knowledge graph from library files (M15): entities and relations with the file, page and quote they came from, merge suggestions, a glossary, a taxonomy, a `graph` canvas type, exports (Turtle, JSON-LD, CSV, GraphML); named graphs, snapshots, imported ontologies and Obsidian vaults (M16) | its own tables and graph files, extraction runs in the background, tools `graph_search` and `graph_neighbors` (`offer_tools` with the library), `context` and `expand_query` hooks, the `rdf` contract when it's there, `provide("knowledgeGraph")` for research (M17) and chat facts (`fromChat`, M43), `after_answer` (a chat's attached and canvas documents, M43), a project's `knowledge-graph.yaml` | the Knowledge graph page, the graph view in the canvas, a project's Research basis section, names marked in answers (M43) |
 | `rdf` | RDF parsers for ontology import (M16): n3, rdfxml-streaming-parser, jsonld | `provide("rdf")`; nothing fetched from the web | none |
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks, `provide("memoryFile")` (M39) | Settings → Memory, a project's memory, `/remember` |
 | `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |

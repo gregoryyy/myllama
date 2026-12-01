@@ -215,3 +215,25 @@
 /* Rendered blocks (RichBlocks.tsx) */
 .mdl-svg-img { max-width: 100%; height: auto; background: #fff; border-radius: 6px; }
 .mdl-math { overflow-x: auto; width: 100%; }
+
+/* marks: names the knowledge graph knows (M43) */
+.mdl-mark-wrap {
+  position: relative;
+  display: inline;
+}
+.mdl-mark {
+  all: unset;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+.mdl-mark:hover,
+.mdl-mark:focus-visible {
+  text-decoration-color: currentColor;
+}
+.mdl-mark:focus-visible {
+  outline: 2px solid var(--mdl-border);
+  outline-offset: 1px;
+  border-radius: 2px;
+}

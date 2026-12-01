@@ -21,6 +21,7 @@ function fakeCtx() {
         stored.push({ name, bytes: data.byteLength, mime });
         return { sha: "abc", name, mime: mime ?? "", size: data.byteLength, kind: "audio" };
       },
+      text: () => null,
     },
   } as unknown as Pick<ExtensionContext, "worker" | "uploads">;
   return { ctx, spoken, stored };

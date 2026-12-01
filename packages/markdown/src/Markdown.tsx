@@ -10,6 +10,7 @@ import { CodeBlock } from "./CodeBlock.tsx";
 import { Mermaid } from "./Mermaid.tsx";
 import { DOT_LANGS, DotBlock, MATH_LANGS, MathBlock, SVG_LANGS, SvgBlock } from "./RichBlocks.tsx";
 import { CitationChip, CitationContext, citationHref, linkCitations, type CitationSource } from "./citations.tsx";
+import { assignMarks, MarkChip, MarkContext, markHref, rehypeMarks, type Mark } from "./marks.tsx";
 import { normalizeMath, repairPartial, splitBlocks } from "./prepare.ts";
 
 export interface MarkdownProps {
@@ -22,6 +23,8 @@ export interface MarkdownProps {
   citations?: CitationSource[];
   /** link markers only before this offset (where the answer's own reference list starts) */
   citationsEnd?: number | null;
+  /** names to mark where they first appear (the knowledge graph's entities, M43); not while streaming */
+  marks?: Mark[];
 }
 
 function codeText(children: ReactNode): string {
@@ -70,6 +73,8 @@ function makeComponents(complete: boolean, diagrams: boolean): Components {
     a({ href, children }) {
       const cite = citationHref(href);
       if (cite) return <CitationChip n={cite.n} valid={cite.valid} />;
+      const mark = markHref(href);
+      if (mark !== null) return <MarkChip n={mark}>{children}</MarkChip>;
       return (
         <a href={href} target="_blank" rel="noopener noreferrer">
           {children}
@@ -102,6 +107,7 @@ function urlTransform(url: string, key: string): string {
   return key === "src" && /^data:image\//i.test(url) ? url : defaultUrlTransform(url);
 }
 
+const NO_MARKS: Mark[] = [];
 const REMARK_MATH = [remarkGfm, remarkMath];
 const REMARK_PLAIN = [remarkGfm];
 const REHYPE_MATH = [[rehypeKatex, { throwOnError: false, strict: "ignore" }]] as never[];
@@ -112,11 +118,14 @@ const Block = memo(function Block({
   complete,
   math,
   diagrams,
+  marks,
 }: {
   raw: string;
   complete: boolean;
   math: boolean;
   diagrams: boolean;
+  /** the marks this block wraps (indexes into the answer's marks) */
+  marks?: { all: Mark[]; here: number[] };
 }): ReactElement {
   const components = diagrams
     ? complete
@@ -128,7 +137,7 @@ const Block = memo(function Block({
   return (
     <ReactMarkdown
       remarkPlugins={math ? REMARK_MATH : REMARK_PLAIN}
-      rehypePlugins={math ? REHYPE_MATH : REHYPE_PLAIN}
+      rehypePlugins={marks?.here.length ? [...(math ? REHYPE_MATH : REHYPE_PLAIN), rehypeMarks(marks.all, marks.here) as never] : math ? REHYPE_MATH : REHYPE_PLAIN}
       components={components}
       urlTransform={urlTransform}
     >
@@ -137,7 +146,7 @@ const Block = memo(function Block({
   );
 });
 
-export function Markdown({ text, streaming = false, className, options, citations, citationsEnd }: MarkdownProps) {
+export function Markdown({ text, streaming = false, className, options, citations, citationsEnd, marks }: MarkdownProps) {
   const math = options?.math ?? true;
   const diagrams = options?.diagrams ?? true;
   const sourceCount = citations?.length ?? 0;
@@ -148,14 +157,17 @@ export function Markdown({ text, streaming = false, className, options, citation
     if (streaming) t = repairPartial(t);
     return splitBlocks(t);
   }, [text, streaming, math, sourceCount, citationsEnd]);
+  const placed = useMemo(() => (marks?.length && !streaming ? assignMarks(blocks, marks) : null), [blocks, marks, streaming]);
 
   return (
     <CitationContext.Provider value={citations ?? null}>
-      <div className={className}>
-        {blocks.map((raw, i) => (
-          <Block key={i} raw={raw} complete={!streaming || i < blocks.length - 1} math={math} diagrams={diagrams} />
-        ))}
-      </div>
+      <MarkContext.Provider value={marks ?? NO_MARKS}>
+        <div className={className}>
+          {blocks.map((raw, i) => (
+            <Block key={i} raw={raw} complete={!streaming || i < blocks.length - 1} math={math} diagrams={diagrams} marks={placed?.[i]?.length ? { all: marks!, here: placed[i]! } : undefined} />
+          ))}
+        </div>
+      </MarkContext.Provider>
     </CitationContext.Provider>
   );
 }
