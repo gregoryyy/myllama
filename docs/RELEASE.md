@@ -11,6 +11,32 @@ their own changes.
 
 ---
 
+## v0.7.2 — Deep research reads the library
+
+**Timestamp** 20261201 10:15 on Day 5
+
+**New**
+- **Deep research uses the library:** with the Library on, each sub-question also searches your
+  library (four passages, with the knowledge graph's other names), and the report cites your files
+  next to web pages. Without web search set up, it researches your library alone.
+
+**Deviations from the plan**
+- ROAD.md M17 makes a selected part of a knowledge graph the basis of a research run. This release
+  only adds the library to the searches; the planner doesn't get the graph yet.
+
+**Insights**
+- This change was meant for v0.7.1, but its commit reached the PR after the PR was merged and
+  tagged, so it came in through its own PR (#11). Before merging, check that the branch has nothing
+  newer than what was reviewed.
+- Checked live with qwen3.8:27b: a five-part report about myllama's extensions, drawn from the
+  library and cited. DuckDuckGo returned no web pages on that run, so the order of mixed library
+  and web sources is checked by a unit test only. 394 tests pass.
+
+**Technical debt** (still open from v0.7.1)
+- Deep research doesn't get the Knowledge graph part (M17).
+
+---
+
 ## v0.7.1 — The knowledge graph in chats, first part (M42)
 
 **Timestamp** 20261201 10:02 on Day 5
