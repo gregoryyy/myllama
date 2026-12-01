@@ -99,6 +99,8 @@ export class Library {
       providers: LibraryProviders;
       config: () => { library: LibraryConfig };
       cacheDir: string;
+      /** other names for what a query asks about (the knowledge graph's aliases), searched too */
+      expand?: (query: string) => string[];
     },
   ) {
     const meta = this.meta("embed");
@@ -458,14 +460,18 @@ export class Library {
   async search(query: string, opts: { k?: number; roots?: string[]; signal?: AbortSignal } = {}): Promise<LibraryHit[]> {
     const k = opts.k ?? this.d.config().library.topK;
     const ranks = new Map<number, { bm25Rank?: number; vectorRank?: number; distance?: number }>();
-    const fq = ftsQuery(query);
+    // "RRF" also finds "Reciprocal Rank Fusion": other names as phrases in the keyword search, and
+    // next to the query for the meaning search
+    const other = (this.d.expand?.(query) ?? []).filter((t) => !query.toLowerCase().includes(t.toLowerCase()));
+    const phrases = other.map((t) => `"${t.replace(/"/g, "").toLowerCase()}"`);
+    const fq = [ftsQuery(query), ...phrases].filter(Boolean).join(" OR ") || null;
     if (fq) {
       const rows = this.db.prepare("SELECT rowid AS id FROM library_fts WHERE library_fts MATCH ? ORDER BY bm25(library_fts, 1.0, 0.6, 0.4) LIMIT 40").all(fq) as Array<{ id: number }>;
       rows.forEach((r, i) => ranks.set(r.id, { ...ranks.get(r.id), bm25Rank: i + 1 }));
     }
     if (this.d.store.vec && this.hasVecTable() && this.embedRef) {
       try {
-        const e = await this.embed([query], "query", opts.signal);
+        const e = await this.embed([other.length ? `${query} (${other.join(", ")})` : query], "query", opts.signal);
         if (e && e.ref === this.embedRef && e.vectors[0]?.length === this.vecDims) {
           const rows = this.db
             .prepare("SELECT rowid AS id, distance FROM library_vec WHERE embedding MATCH ? AND k = 40 ORDER BY distance")

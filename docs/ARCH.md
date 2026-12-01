@@ -167,7 +167,7 @@ runs in **supervised local services**, and outside code comes in through **open 
 |---|---|
 | Feature modules | A feature declares what it adds: routes, built-in tools, hooks, services. The core's are `Feature` objects in `apps/backend/src/features/`; `features/index.ts` lists them in start order, with the extensions (§2.1) after the core ones. An optional feature can be turned off with `config.yaml` `features.disabled` (Settings → Services): its hooks, tools and extension routes stop at once; one that didn't start needs a restart to turn on. `GET /api/features` shows what each added and whether it runs |
 | Extensions (M34) | Features as packages in `extensions/<name>`, written against `@myllama/extension-api` only (§2.1) |
-| Hook bus | `privacy`, `privacy_parts`, `context`, `offer_tools`, `before_send`, `before_tool`, `after_tool`, `after_answer`, `extra_tools`, `tool_impl`, `before_compact` (`@myllama/kernel/hooks`). Hooks run ordered by priority; a hook can change, block or note. Masking, memory, the library, user rules and guardrails use the bus |
+| Hook bus | `privacy`, `privacy_parts`, `context`, `expand_query`, `offer_tools`, `before_send`, `before_tool`, `after_tool`, `after_answer`, `extra_tools`, `tool_impl`, `before_compact` (`@myllama/kernel/hooks`). Hooks run ordered by priority; a hook can change, block or note. Masking, memory, the library, user rules and guardrails use the bus |
 | Local services | Processes myllama starts and watches: health, capabilities, install on demand, restart. One `Service` contract (`@myllama/kernel/services`) and a Services view in Settings; the Python worker is split only when dependencies clash |
 | Outside code | MCP tools, OpenAPI tools, skills. No third-party code inside the server: extensions are first-party; ones a user installs while myllama runs need isolation and wait for the security review (M28, GAPS.md G17) |
 
@@ -230,7 +230,7 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 | notes | highlights, tags, Markdown export | highlighting in answers, the tags menu, the colour dot, the Notes page |
 | research | background jobs (`provide("research")`) | the Research switch, the run's card, following a run, Stop |
 | openai | the OpenAI-compatible `/v1` (`publicPath`, `publicRoutes`), apps and their keys (its own table), usage per app | Settings → Other apps |
-| knowledge-graph | entities, relations and their mentions in library files (`kg_*` tables), extraction runs, the `graph_search` and `graph_neighbors` tools (`offer_tools` with the library), exports | the Knowledge graph page; the `graph` canvas view (Cytoscape.js) |
+| knowledge-graph | entities, relations and their mentions in library files (`kg_*` tables), extraction runs, the `graph_search` and `graph_neighbors` tools (`offer_tools` with the library), a Knowledge graph part per turn (`context`), other names for library searches (`expand_query`), exports | the Knowledge graph page; the `graph` canvas view (Cytoscape.js) |
 | notebook | outputs per version (`notebook_outputs`), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view: cells run with Pyodide in a sandboxed iframe |
 | stars | starring answers | the star button, the Starred page |
 | voice | whisper.cpp, Kokoro (services), the `text_to_speech` tool (M25) | dictation, Talk, read aloud, Settings → Voice; tool files play in the answer |

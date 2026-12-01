@@ -137,6 +137,7 @@ export function ChatView({
     newChatProject,
     pendingSystem,
     pendingPrivacy,
+    library: cs.libraryOn,
     modelRef,
     draft,
     attachments: files.ready,

@@ -54,6 +54,11 @@ describe("Library", () => {
     expect(hits[0]).toMatchObject({ rel: "notes/travel.md", heading: "Travel" });
     expect(hits.some((h) => h.rel.includes("secret"))).toBe(false);
 
+    // other names from the knowledge graph are searched too
+    expect(await lib.search("LX branch")).toEqual([]);
+    const aliased = new Library({ store, worker, providers, config: () => config, cacheDir: base, expand: (q) => (q.includes("LX branch") ? ["second office"] : []) });
+    expect((await aliased.search("LX branch"))[0]).toMatchObject({ rel: "notes/office.md" });
+
     // a removed root drops its files
     (config.library as { roots: unknown[] }).roots = [];
     lib.reindex();

@@ -19,6 +19,7 @@ import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import { defineExtension, type BuiltIn, type ExtensionContext } from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
+import { graphPart, namedIn, otherNames } from "./context.ts";
 import { ExtractionRuns, pendingUpdates } from "./job.ts";
 import { glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle, type FileName } from "./outputs.ts";
 import { GraphStore, type Mention } from "./store.ts";
@@ -202,13 +203,20 @@ export default defineExtension({
     store = new GraphStore(ctx.db);
     runs = new ExtractionRuns(ctx, store);
   },
-  hooks: () => ({
+  hooks: (ctx) => ({
     // with the library on, a chat can also answer from the graph (when there is one)
     offer_tools: (s) => {
       if (!s.want.has("library_search") || !store.stats().entities) return;
       s.want.add("graph_search");
       s.want.add("graph_neighbors");
     },
+    // …and every turn gets what the graph knows about the things its message names, whatever the model
+    context: (s) => {
+      if (!s.library || !s.query?.trim() || !store.stats().entities) return null;
+      return { graph: graphPart(store, namedIn(store, s.query), fileNamer(ctx)) };
+    },
+    // library searches look for the other names of what they ask about
+    expand_query: (s) => (store?.stats().entities ? otherNames(store, s.query) : []),
   }),
   tools: (ctx) => graphTools(ctx, () => store),
   stop: () => runs?.stop(),

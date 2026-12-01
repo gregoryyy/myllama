@@ -137,6 +137,8 @@ export interface ContextRequest {
   /** privacy switches of a chat not created yet */
   pseudonymize?: boolean | null;
   mask?: boolean | null;
+  /** the composer's Library switch (what the knowledge graph adds depends on it) */
+  library?: boolean | null;
 }
 
 /** A chat's privacy switches (DESIGN.md §5.5a); null: the project's default. */

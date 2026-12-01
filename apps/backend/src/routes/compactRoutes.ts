@@ -115,6 +115,7 @@ const ContextBody = z.object({
   /** privacy switches of a chat not created yet */
   pseudonymize: z.boolean().nullable().optional(),
   mask: z.boolean().nullable().optional(),
+  library: z.boolean().nullable().optional(),
 });
 
 export async function handleContext(c: Context, { store, providers, context, uploads }: Ctx & { uploads?: Uploads }): Promise<Response> {
@@ -140,6 +141,7 @@ export async function handleContext(c: Context, { store, providers, context, upl
       systemPrompt: b.systemPrompt,
       pseudonymize: b.pseudonymize,
       mask: b.mask,
+      library: b.library,
       model,
       draft: b.draft,
       draftAttachments: (b.attachments ?? []).flatMap((a) => {

@@ -686,10 +686,12 @@ the modular monolith (M20) should load non-core features as packages.
 | M35 ✓ | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
 | M36 | Images: text-to-image and image-to-image with Ollama image models (moved out of M25) | M25, Ollama serving image models over its API | 3–5 days | an image generated and then edited shows in the chat and the canvas, with versions |
 | M37 ✓ | Agent memory, store: a memory graph with sources and history, a recall card per turn, memory tools, a `MemoryBackend` interface | DESIGN.md §6.4a, M21 | ~1.5 weeks | a fact stated in one chat is recalled in another, and a corrected fact keeps its history |
-| M38 | Memory evaluation: a test set run through the API, a long-context control, a confidence estimate per answer | M37, M26 | ~1 week | the set runs unattended and reports accuracy and calibration per answer, with memory on and off |
+| M38 ✓ | Memory evaluation: a test set run through the API, a long-context control, a confidence estimate per answer | M37, M26 | ~1 week | the set runs unattended and reports accuracy and calibration per answer, with memory on and off |
 | M39 | Memory extraction: facts proposed after each answer, held for confirmation, contradictions to an inbox | M37, M38, M15 | ~1.5 weeks | a fact stated in passing is proposed, confirmed in the inbox and recalled later, and M38 shows no loss |
 | M40 | Episodes and reflection: summaries of compacted and finished chats, lessons drawn from them | M39 | ~1 week | a new chat in a project is told what was decided last time |
 | M41 | Forgetting and export: decay, forgetting that follows sources, export of the store | M39 | ~4 days | deleting a chat removes what only it supported; the store exports as JSON-LD |
+| M42 ✓ | Knowledge graph in chats: what a message names comes with what the graph knows; library searches use the graph's other names | M15, M37 | ~1 day | with the Library on, a model that calls no tools answers from the graph part, and a search for an abbreviation finds passages that only use the long form |
+| M43 | Entities in answers and one extraction: names the graph knows are marked in answers (description and sources on hover, the graph around it on click); chats, attachments and canvas documents feed the graph through the extraction M39 builds | M42, M39 | ~1 week | an answer naming two entities shows both with their sources; a fact stated in a chat shows in the graph after confirmation, without a second extractor |
 
 ### M28 Security review and hardening
 
@@ -886,6 +888,25 @@ in [research/memeval.md](research/memeval.md): qwen3.8:27b gets 93% with the his
 
 ---
 
+### M42–M43 The knowledge graph in chats
+
+Until M42 the graph reached a chat only through `graph_search` and `graph_neighbors`, which a model
+had to call itself; models without tools never saw it, and library search didn't know that "RRF" and
+"Reciprocal Rank Fusion" are one thing.
+
+*As built (M42, 2026-12-01).* In the `knowledge-graph` extension, on two kernel hooks:
+- `context` (with the chat's Library switch on; `ContextScope.library` is new): the runs of up to five
+  words in the message are looked up by name and alias, longest first; the entities found (names of
+  several words first, then the most mentioned, at most eight) become a **Knowledge graph** part
+  placed with the sources: type, other names, description, up to four relations and where it was
+  found, within 800 tokens. It shows in the meter and is masked with the rest of the request.
+- `expand_query` (new): the library's search asks every feature for other names of what the query
+  names; they go into the keyword search as phrases and next to the query for the meaning search.
+- Not built: numbered citations for the graph part (it names file and page in plain text), and
+  neighbours as search terms (only names of the same thing, to keep searches precise).
+
+M43 follows M39, so the graph and memory share one extraction from conversations instead of two.
+
 ## 5. Order (2026-11-29)
 
 The milestones in four phases. Each is released as its own version when it is done; a phase is one
@@ -897,7 +918,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓ with M39 memory extraction, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies, M17 the research workspace, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 

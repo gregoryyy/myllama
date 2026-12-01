@@ -16,6 +16,10 @@ their own changes.
 **New**
 - Knowledge graph: **In the graph** next to the file filter, and the file count at the top of the
   page, show only the files the graph was built from.
+- **The knowledge graph in every chat** with the Library on (M42): the things a message names come
+  with what the graph knows about them, as a **Knowledge graph** part of the context, whatever the
+  model. Library searches also look for the graph's other names, so "RRF" finds "Reciprocal Rank
+  Fusion".
 
 ---
 

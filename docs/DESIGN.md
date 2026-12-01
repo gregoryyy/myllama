@@ -626,7 +626,11 @@ relations from library files and ties each to where it was found.
 - **In chats:** `graph_search` (entities by name or description, optionally of one type) and
   `graph_neighbors` (an entity's relations with their quotes), offered when the chat's Library switch
   is on and the graph isn't empty. Their mentions become the answer's numbered sources, like
-  `library_search`, one per file and page.
+  `library_search`, one per file and page. With the Library on, the `context` hook adds a
+  **Knowledge graph** part for every model (the entities the message names, by name or alias, longest
+  name first; description, relations and where found; ≤ 800 tokens, placed with the sources), and
+  `expand_query` gives library searches the other names of what they ask about (keyword phrases, and
+  next to the query for the meaning search). ROAD.md M42.
 - **Links to the text:** every source link carries the start of its quote (`libraryUrl(file, page,
   quote)` → `/library/f/12?page=3&q=…`, ≤ 100 characters without Markdown signs). The library's file
   viewer finds it in the rendered text, comparing without spaces, Markdown signs or case and preferring
