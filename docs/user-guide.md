@@ -894,7 +894,13 @@ A suggestion can also be set against what memory already holds:
 - **contradicts:** the two disagree and it isn't clear which is right. You choose: **Use the new
   one**, **Keep both** (linked as contradicting), or **Keep the old one**.
 
-Kept suggestions can be taken back with **Undo**. Settings → General → Memory has the switches:
+This covers memory.md too. When you mention that you've moved, a memory.md line saying where you
+lived shows up as **replaces** (accepting it rewrites the line) or as **No longer true** (accepting
+it takes the line out). Agent-memory facts that are out of date are suggested for retirement the
+same way, even when the model already saved the new fact while answering. One update can replace
+several old memories at once. A line of memory.md is never changed or taken out without your OK.
+
+Kept suggestions can be taken back with **Undo**, which also puts memory.md lines back. Settings → General → Memory has the switches:
 **Suggest memories** (on by default), **Confirm suggestions** (*all* wait for you by default;
 *inferred* keeps what you said yourself at once; *none* keeps everything at once) and the **model**
 (by default the chat's model when it's local, else a small local one; suggestions never use an online
