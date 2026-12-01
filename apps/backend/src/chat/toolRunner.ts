@@ -3,7 +3,6 @@
 import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatEvent, ToolCall, ToolCallRecord, ToolDef, WebSource } from "@myllama/core";
 import { webSearch } from "@myllama/search";
 import type { CanvasWriter } from "@myllama/documents/canvasWriter";
-import { fetchPageText } from "@myllama/research/pages";
 import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
 import { builtIns, findTool, requestApproval } from "@myllama/tools/tools";
 import { checkCall } from "@myllama/agents/guardrails";
@@ -96,7 +95,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
           const r = await webSearch(pseudo ? stripPlaceholders(q) : q, ctx.search(), { limit: 6, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
           return { provider: r.provider, results: r.results };
         },
-        fetchPage: (url, signal) => fetchPageText(url, { signal, maxChars: 20_000 }),
+        fetchPage: (url, signal) => ctx.uploads.readPage(url, { signal, maxChars: 20_000 }),
         attachments: t.attachments,
         readAttachment: (sha) => ctx.uploads.text(sha),
         skills: ctx.skills,

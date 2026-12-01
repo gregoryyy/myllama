@@ -93,6 +93,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
         return { provider: r.provider, results: r.results };
       },
       provider: () => activeSearchProvider(searchSettings(settings, secrets)),
+      page: (url, signal, maxChars) => k.uploads.readPage(url, { signal, maxChars }),
     },
     budgets: {
       blocked: (providerId, projectId) => {

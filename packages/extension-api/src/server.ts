@@ -138,6 +138,8 @@ export interface ExtensionContext {
     web(query: string, signal: AbortSignal): Promise<{ provider: string; results: WebSource[] }>;
     /** the web search set up now, or null when there is none */
     provider(): string | null;
+    /** a public web page as Markdown, through the page pipeline (the worker's trafilatura, Readability, the file pipeline for PDF and Office) */
+    page(url: string, signal: AbortSignal, maxChars?: number): Promise<{ url: string; title: string; text: string; date: string | null; extractor: string }>;
   };
   budgets: {
     /** why a request is blocked (a budget covering this provider or project is used up), or null */

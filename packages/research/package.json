@@ -12,11 +12,15 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@mozilla/readability": "0.6.0",
     "@myllama/common": "workspace:*",
     "@myllama/core": "workspace:*",
+    "linkedom": "0.18.15",
+    "turndown": "7.2.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.11",
+    "@types/turndown": "^5.0.6"
   }
 }

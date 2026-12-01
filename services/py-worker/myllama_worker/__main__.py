@@ -1,4 +1,5 @@
-"""HTTP service over a Unix socket: GET /health, POST /extract {path}, POST /ner {text, labels},
+"""HTTP service over a Unix socket: GET /health, POST /extract {path}, POST /page {html, url},
+POST /ner {text, labels},
 GET /voices and POST /speak {text, voice, speed} (Kokoro).
 
 Started and stopped by the myllama server (uv run python -m myllama_worker --socket PATH).
@@ -16,6 +17,7 @@ from pydantic import BaseModel
 
 from . import extract as ex
 from . import ner
+from . import page as pg
 from . import tts
 
 app = FastAPI(title="myllama-worker")
@@ -25,6 +27,11 @@ _lock = asyncio.Lock()
 
 class ExtractBody(BaseModel):
     path: str
+
+
+class PageBody(BaseModel):
+    html: str
+    url: str | None = None
 
 
 class SpeakBody(BaseModel):
@@ -41,7 +48,7 @@ class NerBody(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "pid": os.getpid(), **ex.capabilities(), "ner": ner.available(), "tts": tts.available()}
+    return {"ok": True, "pid": os.getpid(), **ex.capabilities(), "page": pg.available(), "ner": ner.available(), "tts": tts.available()}
 
 
 @app.post("/extract")
@@ -52,6 +59,18 @@ async def extract(body: ExtractBody) -> dict:
         except (FileNotFoundError, ValueError) as err:
             raise HTTPException(status_code=400, detail=str(err)) from err
         except Exception as err:  # extraction libraries raise all sorts of things
+            raise HTTPException(status_code=500, detail=f"{type(err).__name__}: {err}") from err
+
+
+@app.post("/page")
+async def page(body: PageBody) -> dict:
+    """A fetched web page's HTML to Markdown (the main text only)."""
+    async with _lock:
+        try:
+            return await asyncio.to_thread(pg.extract, body.html, body.url)
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
             raise HTTPException(status_code=500, detail=f"{type(err).__name__}: {err}") from err
 
 

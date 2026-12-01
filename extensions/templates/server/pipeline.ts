@@ -8,7 +8,6 @@ import { libraryUrl } from "@myllama/core";
 import { firstJson } from "@myllama/common/jsonReply";
 import type { ExtensionContext } from "@myllama/extension-api/server";
 import { stripPlaceholders } from "@myllama/privacy/pseudonyms";
-import { fetchPageText } from "@myllama/research/pages";
 import { claimsOf } from "@myllama/research/workspace";
 import { criteriaFor, fixable, itemPrompt, judge, nextLevel, parseVerdict, settle, type Attempt, type NumberedSource } from "./checklist.ts";
 import { ask } from "./llm.ts";
@@ -252,7 +251,7 @@ export class Pipelines {
       const m = await this.ctx.models.resolve(modelRef);
       const pseudo = this.ctx.models.billing(m.providerId) === "local" ? null : this.ctx.privacy.forRequest(projectId, m.providerId);
       const found = (await this.ctx.search.web(pseudo ? stripPlaceholders(pseudo.pseudonymize(query)) : query, signal)).results.slice(0, 4);
-      const pages = await Promise.all(found.slice(0, 2).map((r) => fetchPageText(r.url, { signal }).catch(() => null)));
+      const pages = await Promise.all(found.slice(0, 2).map((r) => this.ctx.search.page(r.url, signal).catch(() => null)));
       const lib = await library();
       return {
         sources: [

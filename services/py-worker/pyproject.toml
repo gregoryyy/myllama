@@ -2,7 +2,7 @@
 name = "myllama-worker"
 version = "0.1.0"
 license = "Apache-2.0"
-description = "Document extraction for myllama (PDF with tables, Office, HTML), served over a Unix socket"
+description = "Document and web page extraction for myllama (PDF with tables, Office, HTML pages), served over a Unix socket"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115",
@@ -11,6 +11,8 @@ dependencies = [
   "pypdfium2>=4.30",
   "uvicorn>=0.32",
   "markitdown[docx,pptx,xlsx]>=0.1",
+  # web pages: the main text as Markdown (Apache-2.0)
+  "trafilatura>=2.0",
 ]
 
 [project.optional-dependencies]

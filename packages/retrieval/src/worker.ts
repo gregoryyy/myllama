@@ -185,6 +185,16 @@ export class Worker {
     return socketRequest(this.socket, "POST", "/speak", { text, voice, speed }, 60_000);
   }
 
+  /** trafilatura is loaded in the worker (web pages to Markdown) */
+  get page(): boolean {
+    return this.ready && !!this.status.capabilities?.page;
+  }
+
+  /** A fetched web page's HTML → its main text as Markdown (trafilatura). */
+  pageMarkdown(html: string, url: string): Promise<{ markdown: string; title: string | null; date: string | null; extractor: string }> {
+    return socketRequest(this.socket, "POST", "/page", { html, url }, 15_000);
+  }
+
   /** Names in a text (GLiNER). */
   findNames(text: string, labels: string[], threshold: number): Promise<{ entities: Array<{ text: string; label: string; score: number }> }> {
     return socketRequest(this.socket, "POST", "/ner", { text, labels, threshold }, 5 * 60_000);
