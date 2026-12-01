@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import type { Conversation } from "@myllama/core";
 import type { ChatFacts, ExtensionContext } from "@myllama/extension-api/server";
 import type { ExtractionRuns } from "./job.ts";
-import type { Sources } from "./sources.ts";
+import type { SourceKind, Sources } from "./sources.ts";
 import { normPredicate, normType, type GraphStore } from "./store.ts";
 
 /** the canvas types worth reading for things and relations (prose and tables, not code or drawings) */
@@ -49,6 +49,15 @@ export function addFacts(store: GraphStore, sourceId: number, f: Pick<ChatFacts,
   return { entities: after.entities - before.entities, relations: after.relations - before.relations };
 }
 
+/** a text an answer brought in, before it has a source */
+interface Candidate {
+  key: string;
+  kind: SourceKind;
+  title: string;
+  url: string;
+  text: string;
+}
+
 interface Pending {
   graph: string;
   texts: Array<{ id: number; title: string; text: string }>;
@@ -81,14 +90,18 @@ export class ChatFeed {
     const g = this.graphOf(conversation.projectId ?? null);
     // a graph nobody built isn't started from a chat
     if (!g || !g.store.stats().entities) return;
-    const texts = [...this.attachments(conversation, nodeId), ...this.documents(conversation, nodeId)].filter((t) => t.text.length >= MIN_CHARS && this.changed(t.id, t.text));
+    // a source is made only for a text long enough to read
+    const texts = [...this.attachments(conversation, nodeId), ...this.documents(conversation, nodeId)]
+      .filter((t) => t.text.length >= MIN_CHARS)
+      .map((t) => ({ id: this.sources.get(t.key, t.kind, t.title, t.url).id, title: t.title, text: t.text }))
+      .filter((t) => this.changed(t.id, t.text));
     if (!texts.length) return;
     this.queue.push({ graph: g.id, texts });
     this.pump();
   }
 
   /** Documents attached to the message this answer replies to. */
-  private attachments(conversation: Conversation, nodeId: string): Array<{ id: number; title: string; text: string }> {
+  private attachments(conversation: Conversation, nodeId: string): Candidate[] {
     const node = this.ctx.chats.getNode(nodeId);
     const user = node?.parentId ? this.ctx.chats.getNode(node.parentId) : null;
     if (!user) return [];
@@ -96,19 +109,17 @@ export class ChatFeed {
       if (p.type !== "attachment" || p.file.kind !== "document") return [];
       const text = this.ctx.uploads.text(p.file.sha);
       if (!text) return [];
-      const src = this.sources.get(`upload:${p.file.sha}`, "attachment", p.file.name, `/c/${conversation.id}?node=${user.id}`);
-      return [{ id: src.id, title: p.file.name, text }];
+      return [{ key: `upload:${p.file.sha}`, kind: "attachment" as const, title: p.file.name, url: `/c/${conversation.id}?node=${user.id}`, text }];
     });
   }
 
   /** Canvas documents (prose, tables) whose newest version this answer wrote. */
-  private documents(conversation: Conversation, nodeId: string): Array<{ id: number; title: string; text: string }> {
+  private documents(conversation: Conversation, nodeId: string): Candidate[] {
     return this.ctx.documents.list(conversation.id).flatMap((d) => {
       if (!READ_TYPES.has(d.type)) return [];
       const v = this.ctx.documents.versionMeta(d.currentVersionId);
       if (v?.nodeId !== nodeId) return [];
-      const src = this.sources.get(`doc:${d.id}`, "document", d.title, `/d/${d.id}`);
-      return [{ id: src.id, title: d.title, text: this.ctx.documents.content(d.currentVersionId) }];
+      return [{ key: `doc:${d.id}`, kind: "document" as const, title: d.title, url: `/d/${d.id}`, text: this.ctx.documents.content(d.currentVersionId) }];
     });
   }
 
