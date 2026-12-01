@@ -129,6 +129,40 @@ describe("runResearch (myllama mode)", () => {
     expect(outs.at(-1)).toMatchObject({ type: "done", ok: true });
   });
 
+  it("searches the user's library with each sub-question, first among the sources, and without the web when there is none", async () => {
+    const calls: ChatMessage[][] = [];
+    const searched: string[] = [];
+    const lib = async (q: string) => [{ source: { title: "notes.md", url: `/library/f/1?q=${q}`, snippet: "" }, text: `our notes on ${q}` }];
+    const deps: ResearchDeps = {
+      llm: (req) => {
+        calls.push(req.messages);
+        if (isPlan(req.messages)) return reply('{"subquestions":[{"question":"Q1","query":"q1"}]}');
+        if (isReport(req.messages)) return reply("Answer [1][2].");
+        return reply("- from the library [1]\n- from the web [2]");
+      },
+      search: async (q) => {
+        searched.push(q);
+        return { provider: "searxng", results: [{ title: "web", url: "https://web.test", snippet: "s" }] };
+      },
+      library: lib,
+      fetchPage: async (url) => ({ url, title: "t", text: `body of ${url}` }),
+    };
+    await run(deps);
+    expect(calls.find(isPlan)!.at(-1)!.content).toContain("in the user's own document library and the web");
+    const notes = calls.find((m) => m[0]!.content.includes("our notes on q1"))!;
+    expect(notes[0]!.content).toMatch(/\[1\] notes\.md \(the user's library\)[\s\S]*\[2\] web/);
+    expect(calls.find(isReport)!.at(-1)!.content).toContain("[1] notes.md — /library/f/1?q=q1");
+
+    // only the library: no web search at all
+    searched.length = 0;
+    calls.length = 0;
+    const outs: ResearchOut[] = [];
+    for await (const o of runResearch({ question: "Q?", context: [], system: null, mode: "myllama", web: false, budget: DEFAULT_BUDGET }, deps, new AbortController().signal)) outs.push(o);
+    expect(searched).toEqual([]);
+    expect(calls.find(isPlan)!.at(-1)!.content).toContain("in the user's own document library.");
+    expect(outs.at(-1)).toMatchObject({ type: "done", ok: true });
+  });
+
   it("falls back to one sub-question when the plan isn't JSON, and survives a failing step", async () => {
     let n = 0;
     const deps: ResearchDeps = {
