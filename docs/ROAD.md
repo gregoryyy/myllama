@@ -786,7 +786,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M40 | Episodes and reflection: summaries of compacted and finished chats, lessons drawn from them | M39 | ~1 week | a new chat in a project is told what was decided last time |
 | M41 | Forgetting and export: decay, forgetting that follows sources, export of the store | M39 | ~4 days | deleting a chat removes what only it supported; the store exports as JSON-LD |
 | M42 ✓ | Knowledge graph in chats: what a message names comes with what the graph knows; library searches use the graph's other names | M15, M37 | ~1 day | with the Library on, a model that calls no tools answers from the graph part, and a search for an abbreviation finds passages that only use the long form |
-| M43 | Entities in answers and one extraction: names the graph knows are marked in answers (description and sources on hover, the graph around it on click); chats, attachments and canvas documents feed the graph through the extraction M39 builds | M42, M39 | ~1 week | an answer naming two entities shows both with their sources; a fact stated in a chat shows in the graph after confirmation, without a second extractor |
+| M43 ✓ | Entities in answers and one extraction: names the graph knows are marked in answers (description and sources on hover, the graph around it on click); chats, attachments and canvas documents feed the graph through the extraction M39 builds | M42, M39 | ~1 week | an answer naming two entities shows both with their sources; a fact stated in a chat shows in the graph after confirmation, without a second extractor |
 | M44 | Model-kept wiki (moved out of M16): one Markdown page per important entity, updated from new sources with citations, versioned like canvas documents | M16, M42 | ~1 week | a project's wiki page for an entity gains a cited paragraph after a new file mentions it, and an edit of yours survives the next update |
 | M45 | Personal assistant: privacy kept under close control, answers it can explain, strict answers from a domain knowledge graph and ontology; integrations as extensions | M16, M17, M42, M30, M34 | 2–3 weeks | an assistant answers a domain question only from the graph and ontology, says which entities, relations and sources it used and what it didn't send online, and refuses what the graph can't support; one integration is added as an extension without core changes |
 | M46 | API integrations learned once: the first time a service is needed, the model researches its API documentation, writes the integration, tests it and keeps it as a profile in structured memory; later chats use the profile | M37, M39, M32, M22 | ~1.5 weeks | asked for something a new service offers, the model reads its docs, builds and tests the calls (with your approval for anything that writes), saves the profile, and a later chat uses it without reading the docs again |
@@ -1013,7 +1013,19 @@ had to call itself; models without tools never saw it, and library search didn't
 - Not built: neighbours as search terms (only names of the same thing, to keep searches precise).
   The rest that's left is in RELEASE.md under technical debt.
 
-M43 follows M39, so the graph and memory share one extraction from conversations instead of two.
+*As built (M43, 2026-12-01).* In the `knowledge-graph` extension, on top of M39:
+- Names in answers: `POST /marks` returns the entities each answer names (at most 12); the message
+  slot passes them to the Markdown renderer as marks, which underlines each name where it first
+  appears (outside code, links and math), shows a card on hover (type, description, places,
+  relations) and on a click opens the graph around it in the canvas.
+- One extraction from conversations: a memory suggestion you accept (M39) goes into the chat's
+  graph as things and relations through `fromChat`, cited to the chat; no second extractor reads
+  the chat. Attached documents and the canvas documents an answer writes go to the graph's own
+  extraction (M15) as sources of their own, once the graph has entities.
+- Chat sources (chat, attachment, document) get negative ids in `kg_sources`, so places, citations
+  and exports treat them like library files and link to the chat or the document.
+- A chat reads and feeds its project's graph, else the default one.
+- docs/design/07-knowledge-graph.md has the details.
 
 ### M45 Personal assistant
 
