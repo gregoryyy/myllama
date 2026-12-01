@@ -612,6 +612,17 @@ export class GraphStore {
     };
   }
 
+  /** The entities found in at least `minSources` sources, most mentioned first (the wiki's pages, M44). */
+  important(limit = 25, minSources = 2): Entity[] {
+    const ids = this.db
+      .prepare(
+        `SELECT target_id AS id FROM kg_mentions WHERE kind = 'entity' GROUP BY target_id
+         HAVING COUNT(DISTINCT file_id) >= ? ORDER BY COUNT(*) DESC, target_id LIMIT ?`,
+      )
+      .all(minSources, limit) as Array<{ id: string }>;
+    return ids.flatMap((r) => this.entity(r.id) ?? []);
+  }
+
   // ---------- merging
 
   /**

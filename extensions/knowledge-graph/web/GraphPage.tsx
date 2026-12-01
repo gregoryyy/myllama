@@ -9,6 +9,7 @@ import { navigate } from "@myllama/ui/router";
 import { api, select, sk, type SchemaTerm, type TypeCount, type Updates } from "./api.ts";
 import { GraphBar, Ontologies, Vaults } from "./GraphSections.tsx";
 import { byPlace } from "./GraphView.tsx";
+import { EntityWikiButton, WikiPanel } from "./Wiki.tsx";
 
 const box = "rounded-xl border border-neutral-200 dark:border-neutral-800";
 const btn = "rounded-lg border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
@@ -70,6 +71,7 @@ export function GraphPage({ search }: { search: URLSearchParams }) {
         {!!o?.entities && <Outputs types={o.types} />}
         {!!o?.pendingMerges && !o.readOnly && <Merges />}
         {!!o?.entities && <Entities types={o.types} />}
+        {!!o?.entities && !o.readOnly && <WikiSection />}
         {!o?.readOnly && <Schema terms={o?.schema ?? []} />}
         {!!o?.entities && !o.readOnly && <Clear />}
       </div>
@@ -496,12 +498,27 @@ function EntityDetail({ id }: { id: string }) {
             </li>
           ))}
       </ul>
-      <div>
+      <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} disabled={busy} onClick={() => void graph()}>
           Graph around it
         </button>
+        {!entity.imported && <EntityWikiButton entityId={entity.id} />}
       </div>
     </div>
+  );
+}
+
+/** The graph's wiki (M44): a page for each important thing, kept up to date by a local model. */
+function WikiSection() {
+  return (
+    <section className={`${box} p-4`}>
+      <h2 className="font-medium">Wiki</h2>
+      <p className="mb-3 mt-1 text-sm text-neutral-500">
+        A page for each thing found in at least two sources, written from the places the graph found it, every paragraph with its sources. New sources add paragraphs; what's
+        on a page, including your edits, stays.
+      </p>
+      <WikiPanel where={null} />
+    </section>
   );
 }
 

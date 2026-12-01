@@ -613,6 +613,27 @@ other chats use the graph marked **Used in chats**. Three things go into it:
 Documents are only read into a graph that already has something in it, and wait while another
 extraction runs.
 
+### The wiki
+
+Each graph keeps a **wiki**: a page for each important thing in it, written by a local model from
+the places the graph found it. A thing found in at least two sources (library files, chats,
+attachments, canvas documents) gets a page, up to 25 per graph. **Make a wiki page** on an entity in
+the list gives any other one a page too, and **Remove from the wiki** takes one out (its versions
+are kept, so adding it again brings it back).
+
+The wiki is the **Wiki** section of the Knowledge graph page, and a project's **Wiki** view shows the
+wiki of the project's graph. Pick a page on the left to read it. Every sentence ends with footnotes
+to where it was found; a footnote shows the quote and opens the file at its page, the chat or the
+document. "3 new" next to a page says how many places it hasn't read yet.
+
+Pages keep themselves up to date. After an extraction adds something (a library update, an attached
+or canvas document, a memory you accept), the pages of the things it mentions are updated in the
+background with the graph's model; **Update the pages** does it now. An update only **adds**
+paragraphs, each with its sources; it never rewrites what a page says. So you can edit a page freely
+(**Edit** opens it in the canvas, with its versions and a diff of what each update added), and
+your text stays through every update. Text you put under a heading of your own stays there; new
+paragraphs go under the heading the model picks, or a new one.
+
 ### Limits
 
 - From chats it takes only what you confirm, and attached and canvas documents; it doesn't read the
@@ -622,7 +643,9 @@ extraction runs.
 - An ontology's datatype properties aren't used, and there is no reasoning beyond the hierarchy (no
   domain and range checks, equivalent classes or restrictions). A class with several broader classes
   keeps one.
-- The model-kept wiki (a page per entity that the model keeps up to date) isn't built yet.
+- The wiki only adds: a page doesn't notice when a source changes its mind, and repeats itself if
+  the model misses that the page already says something. A small model writes short, plain
+  paragraphs. Pages aren't sent to chats; the graph part and the library are.
 - Merges are suggested from names; two names that mean the same but look different aren't found.
 - The taxonomy is only as good as the text: documents that rarely say "X is a kind of Y" give a flat
   one. Ten documents took about 20 minutes with a 27B local model.

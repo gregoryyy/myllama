@@ -75,6 +75,8 @@ function makeComponents(complete: boolean, diagrams: boolean): Components {
       if (cite) return <CitationChip n={cite.n} valid={cite.valid} />;
       const mark = markHref(href);
       if (mark !== null) return <MarkChip n={mark}>{children}</MarkChip>;
+      // a place on the same page (a footnote and back) stays in the page
+      if (href?.startsWith("#")) return <a href={href}>{children}</a>;
       return (
         <a href={href} target="_blank" rel="noopener noreferrer">
           {children}

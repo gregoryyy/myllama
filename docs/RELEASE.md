@@ -11,6 +11,38 @@ their own changes.
 
 ---
 
+## v0.7.10 — A wiki the model keeps (M44)
+
+**Timestamp** 20261201 23:52 on Day 5
+
+**New**
+- **The wiki:** each knowledge graph keeps a page for each important thing in it, written by a local
+  model from the places the graph found it. Every sentence has footnotes with the quote and a link
+  to the file, chat or document. A thing found in at least two sources gets a page (up to 25 per
+  graph); **Make a wiki page** gives any other entity one, and **Remove from the wiki** takes it out.
+- **Pages keep up:** after each extraction (library files, a chat's documents, a memory you accept),
+  the pages of what it mentions gain paragraphs from the new sources, in the background;
+  **Update the pages** does it now.
+- **Your edits stay:** an update only adds paragraphs and never changes a line of the page. Pages
+  are canvas documents, so **Edit** opens them with their versions and a diff of what each update
+  added.
+- The wiki is on the Knowledge graph page, and a project's **Wiki** view shows its graph's wiki.
+- Footnotes in Markdown stay in the page and read "1,2" when two follow each other.
+
+**Deviations**
+- Add-only instead of revisions you approve: simpler, and safe for your edits by construction; the
+  price is that a page doesn't notice when a source changes its mind.
+- No lint for contradicting or outdated paragraphs and no links between pages, which the methods
+  survey suggested; pages aren't sent to chats.
+
+**Insights**
+- A cut-off excerpt invites a guess: llama3.1:8b turned "the Elb…" into the Elbphilharmonie. Cutting
+  excerpts to whole sentences stopped it.
+- The graph keeps several windows on one passage as separate mentions; a page offered all of them
+  cited one sentence five times. Counting overlapping windows once (shared word triples) fixed it.
+
+---
+
 ## v0.7.9 — Names in answers, and the graph fed from chats (M43)
 
 **Timestamp** 20261201 23:03 on Day 5

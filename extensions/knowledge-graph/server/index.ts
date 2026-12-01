@@ -37,10 +37,13 @@ import { applyOntology, formatOf, fromCsv, fromTriples } from "./ontology.ts";
 import { glossary, graphDoc, places, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle, type FileName } from "./outputs.ts";
 import { GraphStore, type Mention } from "./store.ts";
 import { proposeNotes, readNotes, vaults, writeNotes } from "./vault.ts";
+import { Wiki } from "./wiki.ts";
+import { mountWikiRoutes } from "./wikiRoutes.ts";
 
 let graphs: Graphs;
 let runs: ExtractionRuns;
 let feed: ChatFeed | null = null;
+let wiki: Wiki | null = null;
 /** the graph chats use (with the Library on) */
 const chatStore = () => graphs.store(graphs.defaultId());
 
@@ -328,7 +331,12 @@ export default defineExtension({
         return store?.stats().entities ? namedIn(store, text, o.max ?? 8).map((e) => e.label) : [];
       },
       setup: (o) => setupProjectGraph(ctx, o),
-      fromChat: (o) => feed?.fromChat(o),
+      fromChat: (o) => {
+        feed?.fromChat(o);
+        // the pages of what a chat confirmed follow (M44)
+        const g = writableGraph(ctx, o.projectId);
+        if (g) wiki?.schedule(g.id);
+      },
       extraction: () => {
         const r = runs.status();
         return { status: r.status, graph: r.graph, done: r.done, total: r.total, errors: r.errors, note: r.note };
@@ -354,7 +362,15 @@ export default defineExtension({
       ctx,
       (id) => graphs.store(id),
       (id, model) => graphs.usedModel(id, model),
+      // the wiki's pages follow what a run added (M44)
+      (id) => wiki?.schedule(id),
     );
+    wiki = new Wiki(ctx, {
+      open: (id) => (graphs.get(id) ? graphs.store(id) : null),
+      model: async (id) => graphs.get(id)?.model ?? (await runs.defaultModel())?.ref ?? null,
+      name: () => fileNamer(ctx),
+      busy: () => runs.running(),
+    });
     feed = new ChatFeed(ctx, runs, sources, (pid) => writableGraph(ctx, pid));
   },
   hooks: (ctx) => ({
@@ -387,6 +403,7 @@ export default defineExtension({
   tools: (ctx) => graphTools(ctx, chatStore),
   stop: () => {
     feed?.stop();
+    wiki?.stop();
     runs?.stop();
     graphs?.closeAll();
   },
@@ -409,6 +426,16 @@ export default defineExtension({
       if (runs.running() && (!graph || runs.status().graph === graph)) throw new HttpError(409, "wait until the extraction has finished, or stop it");
     };
     const changed = () => ctx.broadcast({ type: "graph_changed" });
+    // the model-kept wiki (M44): a project's graph, else the one named, else the default
+    mountWikiRoutes(
+      app,
+      () => wiki,
+      (c) => {
+        const pid = c.req.query("project");
+        const id = pid ? (writableGraph(ctx, pid)?.id ?? null) : c.req.query("graph") || graphs.defaultId();
+        return id && graphs.get(id) ? id : null;
+      },
+    );
 
     app.get(
       "/",
@@ -742,7 +769,10 @@ export default defineExtension({
       route(async (c) => {
         const { store } = pick(c, true);
         const { decision } = await parse(c, Decide);
+        const pair = store.merges().find((m) => m.id === Number(c.req.param("id")));
         const kept = store.decideMerge(Number(c.req.param("id")), decision);
+        // a page of the one folded in goes to the one kept (M44)
+        if (kept && pair && decision === "merge") wiki?.merged(pick(c).id, kept.id, kept.id === pair.a.id ? pair.b.id : pair.a.id);
         changed();
         return { kept };
       }),

@@ -261,3 +261,44 @@ export const api = {
   writeNotes: (body: { root: string; folder: string; notes: Array<{ path: string; before: string | null; after: string }> }) =>
     request<{ written: string[]; skipped: Array<{ path: string; why: string }> }>(`${BASE}/vault/write`, json("POST", body)),
 };
+
+// ---------- the model-kept wiki (M44)
+
+export interface WikiEntry {
+  entityId: string;
+  label: string;
+  type: string;
+  documentId: string | null;
+  /** you added it (else it's there because the entity is important) */
+  added: boolean;
+  sources: number;
+  /** excerpts not read for the page yet */
+  waiting: number;
+  updatedAt: string | null;
+}
+
+export interface WikiStatus {
+  status: "idle" | "running" | "done" | "stopped" | "error";
+  graph: string | null;
+  page: string | null;
+  done: number;
+  total: number;
+  written: number;
+  errors: string[];
+  note: string | null;
+}
+
+/** Whose wiki: a project's (its graph, else the default one), else the page's graph. */
+export type WikiWhere = { project: string } | null;
+
+const wq = (w: WikiWhere) => (w ? `?${new URLSearchParams({ project: w.project })}` : qs());
+
+export const wikiApi = {
+  list: (w: WikiWhere) => request<{ graph: string; pages: WikiEntry[]; status: WikiStatus }>(`${BASE}/wiki${wq(w)}`),
+  page: (w: WikiWhere, entityId: string) =>
+    request<{ page: { documentId: string; content: string; versions: number } | null }>(`${BASE}/wiki/pages/${encodeURIComponent(entityId)}${wq(w)}`),
+  add: (w: WikiWhere, entityId: string) => request<{ ok: boolean }>(`${BASE}/wiki/pages/${encodeURIComponent(entityId)}${wq(w)}`, json("POST", {})),
+  remove: (w: WikiWhere, entityId: string) => request<{ ok: boolean }>(`${BASE}/wiki/pages/${encodeURIComponent(entityId)}${wq(w)}`, { method: "DELETE" }),
+  update: (w: WikiWhere) => request<{ status: WikiStatus }>(`${BASE}/wiki/update${wq(w)}`, json("POST", {})),
+  stop: () => request<{ status: WikiStatus }>(`${BASE}/wiki/stop`, json("POST", {})),
+};
