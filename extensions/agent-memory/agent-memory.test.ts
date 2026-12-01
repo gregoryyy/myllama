@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AgentMemory, ftsQuery, isoDate, typedValue } from "./server/store.ts";
 import { memoryTools } from "./server/index.ts";
 import { extractPrompt, fileLines, keepsAtOnce, outdatedPrompt, parseOutdated, parseExtraction, quoteFrom, tooShort, type Turn } from "./server/extract.ts";
-import { Proposals } from "./server/proposals.ts";
+import { Proposals, factsOf, type Proposal } from "./server/proposals.ts";
 
 const chatA = { projectId: "trip", conversationId: "c1" };
 const chatB = { projectId: null, conversationId: "c2" };
@@ -301,6 +301,25 @@ describe("memory suggestions (M39)", () => {
     p.undo(rb.id);
     expect(lines.all).toEqual(["Lives in Freiburg."]);
     expect(m.item(stale.id)!.status).toBe("active");
+  });
+
+  it("hands what is accepted to the knowledge graph: things, relations and the quote (M43)", () => {
+    const db = new DatabaseSync(":memory:");
+    const m = new AgentMemory(db);
+    const got: Proposal[] = [];
+    const p = new Proposals(db, m, undefined, undefined, (x) => got.push(x));
+    const [fact, rel] = parseExtraction(
+      `{"memories":[{"text":"The user lives in Zurich.","about":["the user","Zurich"]}],"relations":[{"src":"Lena","rel":"visits","dst":"Zurich","quote":"I moved to Freiburg"}]}`,
+      turn,
+      [],
+    ).map((s) => p.add(s, { ...chatB, nodeId: "n7" }, false));
+    p.accept(fact!.id, { text: "The user lives in Zurich since November." });
+    p.accept(rel!.id);
+    expect(got.map(factsOf)).toEqual([
+      { entities: [{ name: "the user" }, { name: "Zurich" }], relations: [], quote: "The user lives in Zurich since November." },
+      { entities: [{ name: "Lena", type: undefined }, { name: "Zurich", type: undefined }], relations: [{ src: "Lena", rel: "visits", dst: "Zurich" }], quote: "I moved to Freiburg" },
+    ]);
+    expect(factsOf({ ...got[0]!, conversationId: null })).toBeNull();
   });
 
   it("dates what the card recalls", () => {

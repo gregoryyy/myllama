@@ -2,7 +2,8 @@
 // message names (found by name or alias) come with what the graph knows about them: a short part of
 // the context with descriptions, main relations and where each was found. Library searches also look
 // for their other names, so "RRF" finds passages that only say "Reciprocal Rank Fusion".
-import { estimateTokens, libraryUrl, type WebSource } from "@myllama/core";
+import { estimateTokens, type WebSource } from "@myllama/core";
+import { sourceUrl } from "./sources.ts";
 import { places, type FileName } from "./outputs.ts";
 import type { Entity, GraphStore } from "./store.ts";
 
@@ -16,8 +17,8 @@ const MAX_CHARS = 2000;
  * first, so "hybrid search" wins over "search". Names of several words come first, then the ones the
  * library mentions most; at most `max`.
  */
-export function namedIn(store: GraphStore, text: string, max = 8): Entity[] {
-  const words = [...text.slice(0, MAX_CHARS).matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.+&-]*/gu)].map((m) => m[0].replace(/[.'’+&-]+$/, ""));
+export function namedIn(store: GraphStore, text: string, max = 8, maxChars = MAX_CHARS): Entity[] {
+  const words = [...text.slice(0, maxChars).matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.+&-]*/gu)].map((m) => m[0].replace(/[.'’+&-]+$/, ""));
   const found = new Map<string, { e: Entity; words: number; at: number }>();
   let i = 0;
   while (i < words.length) {
@@ -38,6 +39,32 @@ export function namedIn(store: GraphStore, text: string, max = 8): Entity[] {
     .sort((a, b) => b.words - a.words || b.e.mentions - a.e.mentions || a.at - b.at)
     .slice(0, max)
     .map((x) => x.e);
+}
+
+/** What an answer's marks show for an entity it names (M43): enough for the card on hover. */
+export interface Mark {
+  id: string;
+  label: string;
+  type: string;
+  description: string | null;
+  /** the names to look for in the text (its name and other names) */
+  names: string[];
+  places: WebSource[];
+  /** its closest relations, as "predicate → other" or "other → predicate" */
+  related: Array<{ predicate: string; direction: "out" | "in"; other: string }>;
+}
+
+/** The entities an answer names, for marking them in it: whole answers, at most `max`. */
+export function marksIn(store: GraphStore, text: string, fileName: (id: number) => string, max = 12): Mark[] {
+  return namedIn(store, text, max, 20_000).map((e) => ({
+    id: e.id,
+    label: e.label,
+    type: e.type,
+    description: e.description,
+    names: [e.label, ...e.aliases].filter((n, i, all) => n.length >= 2 && all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i),
+    places: places(store, e.id, 3).map((m) => ({ title: `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`, url: sourceUrl(m.fileId, m.page, m.quote), snippet: m.quote })),
+    related: store.neighbors(e.id, 5).map((r) => ({ predicate: r.predicate, direction: r.direction, other: r.other.label })),
+  }));
 }
 
 /** Other names of what a search query names, that the query doesn't use already. */
@@ -89,7 +116,7 @@ export function graphPart(store: GraphStore, entities: Entity[], fileName: FileN
     const before = sources.length;
     const src = places(store, e.id, 2).map((m) => {
       const title = `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`;
-      return `${title} [[g${cite(title, libraryUrl(m.fileId, m.page, m.quote), m.quote)}]]`;
+      return `${title} [[g${cite(title, sourceUrl(m.fileId, m.page, m.quote), m.quote)}]]`;
     });
     const line =
       `- **${e.label}** (${e.type.replace(/_/g, " ")})${also.length ? `, also ${also.slice(0, 3).join(", ")}` : ""}` +

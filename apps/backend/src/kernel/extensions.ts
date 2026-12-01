@@ -68,6 +68,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
         const info = k.uploads.add(name, data, mime);
         return k.uploads.ref(info.sha, name)!;
       },
+      text: (sha) => k.uploads.text(sha),
     },
     documentChanged: (docId, versionId, content) => documentChanged({ documents: k.documents, projectDocs: k.projectDocs }, docId, versionId, content),
     worker: k.worker,

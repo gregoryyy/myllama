@@ -21,6 +21,8 @@ export interface RunRequest {
   force?: boolean;
   /** the named graph to extract into (M16); default the library's graph */
   graph?: string;
+  /** texts that aren't library files (M43: a chat's attachments, canvas documents), by their source id (negative) */
+  texts?: Array<{ id: number; title: string; text: string }>;
 }
 
 /** What an update of the graph would do, by library file id. */
@@ -46,6 +48,8 @@ export function pendingUpdates(store: GraphStore, library: ExtensionContext["lib
   const out: Updates = { changed: [], unfinished: [], removed: [], fresh: [], current: [], vault: [] };
   const known = new Set<number>();
   for (const st of store.files()) {
+    // chats, attachments and canvas documents (M43) aren't library files
+    if (st.fileId < 0) continue;
     known.add(st.fileId);
     const f = library.file(st.fileId);
     if (!f) {
@@ -216,19 +220,26 @@ export class ExtractionRuns {
     const rm = await this.ctx.models.resolve(ref);
     const graph = req.graph ?? "library";
     const store = this.open(graph);
-    const files = req.fileIds.map((id) => this.ctx.library.file(id)).filter((f) => f && f.status === "indexed");
+    const library = req.fileIds.map((id) => this.ctx.library.file(id)).filter((f) => f && f.status === "indexed");
+    const files: Array<{ id: number; rel: string; title: string | null; text: string | null }> = [
+      ...library.flatMap((f) => (f ? [{ id: f.id, rel: f.rel, title: f.title ?? null, text: this.ctx.library.fileText(f.id) }] : [])),
+      ...(req.texts ?? []).map((t) => ({ id: t.id, rel: t.title, title: t.title, text: t.text })),
+    ];
     if (!files.length) throw new Error("none of these files is indexed");
     const texts = new Map<number, { text: string; pieces: Piece[]; from: number; sha: string; again: boolean }>();
     let total = 0;
     for (const f of files) {
-      const text = this.ctx.library.fileText(f!.id);
+      const text = f.text;
       if (!text) continue;
       const ps = pieces(text);
       const h = sha(text);
+      // a text that changed is read again from the start (a document has a new version)
+      const was = store.fileState(f.id);
+      const again = !!req.force || (f.id < 0 && !!was && was.sha !== h);
       // read again from the start: what the file gave before is dropped when its turn comes, not now,
       // so a stopped run leaves the files it didn't reach as they were
-      const from = req.force ? 0 : store.beginFile(f!.id, h, ps.length).done;
-      texts.set(f!.id, { text, pieces: ps, from, sha: h, again: !!req.force });
+      const from = again ? 0 : store.beginFile(f.id, h, ps.length).done;
+      texts.set(f.id, { text, pieces: ps, from, sha: h, again });
       total += ps.length - from;
     }
     this.abort = new AbortController();
@@ -258,18 +269,18 @@ export class ExtractionRuns {
 
     const work = async () => {
       for (const [i, f] of files.entries()) {
-        const t = texts.get(f!.id);
+        const t = texts.get(f.id);
         if (!t) {
-          this.state.errors.push(`${f!.rel}: no text`);
+          this.state.errors.push(`${f.rel}: no text`);
           continue;
         }
         if (t.again) {
-          store.forgetFile(f!.id);
-          store.beginFile(f!.id, t.sha, t.pieces.length);
+          store.forgetFile(f.id);
+          store.beginFile(f.id, t.sha, t.pieces.length);
         }
         Object.assign(this.state, {
           fileIndex: i + 1,
-          file: f!.rel,
+          file: f.rel,
           pieces: t.pieces.length,
           piece: t.from,
         });
@@ -285,19 +296,19 @@ export class ExtractionRuns {
             const reply = await this.ask(chat, rm, ref, extractionPrompt(
                 piece.text,
                 schema,
-                f!.title ?? f!.rel,
+                f.title ?? f.rel,
                 // an imported vocabulary's terms this piece names (M16): their names and types steer the model
                 namedIn(store, piece.text, 20).filter((e) => e.imported),
               ), opts, signal);
-            const added = ingest(store, f!.id, t.text, piece, reply, schemaOnly);
+            const added = ingest(store, f.id, t.text, piece, reply, schemaOnly);
             this.state.added.entities += added.entities;
             this.state.added.relations += added.relations;
           } catch (e) {
             if (signal.aborted) return "stopped";
-            this.state.errors.push(`${f!.rel}, part ${p + 1}: ${(e as Error).message}`);
+            this.state.errors.push(`${f.rel}, part ${p + 1}: ${(e as Error).message}`);
             if (this.state.errors.length > 20) return "too many errors";
           }
-          store.pieceDone(f!.id, p + 1);
+          store.pieceDone(f.id, p + 1);
           this.state.piece = p + 1;
           this.state.done++;
           this.changed();

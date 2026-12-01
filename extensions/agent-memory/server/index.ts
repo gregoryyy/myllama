@@ -18,7 +18,7 @@ import type { Hono } from "hono";
 import { HttpError, withErrors } from "@myllama/extension-api/http";
 import type { MemoryBackend, Where } from "./backend.ts";
 import { Extractor } from "./extract.ts";
-import { Proposals, type ProposalStatus } from "./proposals.ts";
+import { Proposals, factsOf, type ProposalStatus } from "./proposals.ts";
 import { AgentMemory, ITEM_KINDS, SEED_RELATIONS, dated, isoDate } from "./store.ts";
 
 /** tokens the per-turn card may use */
@@ -269,7 +269,12 @@ export default defineExtension({
     // suggestions need the built-in store (a library backend would bring its own write path)
     if (backend instanceof AgentMemory) {
       const file = () => ctx.provided("memoryFile");
-      proposals = new Proposals(ctx.db, backend, () => ctx.broadcast({ type: "memory_changed" }), file);
+      // what you accept from a chat goes into the knowledge graph too (M43): one extraction for both
+      const toGraph = (p: Parameters<typeof factsOf>[0]) => {
+        const f = factsOf(p);
+        if (f) ctx.provided("knowledgeGraph")?.fromChat({ projectId: p.projectId, conversationId: p.conversationId!, nodeId: p.nodeId, ...f });
+      };
+      proposals = new Proposals(ctx.db, backend, () => ctx.broadcast({ type: "memory_changed" }), file, toGraph);
       extractor = new Extractor(ctx, backend, proposals, file);
     }
   },

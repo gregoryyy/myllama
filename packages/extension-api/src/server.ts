@@ -121,7 +121,11 @@ export interface ExtensionContext {
   projects: { exists(id: string): boolean };
   documents: Documents;
   /** store a file the extension made (speech…), to show in an answer or attach (M25) */
-  uploads: { add(name: string, data: Uint8Array, mime?: string): AttachmentRef };
+  uploads: {
+    add(name: string, data: Uint8Array, mime?: string): AttachmentRef;
+    /** an attached document's extracted text (null: none, or not a document) */
+    text(sha: string): string | null;
+  };
   /** a canvas document changed: other windows and its project file follow */
   documentChanged(id: string, versionId: string, content: string): void;
   worker: WorkerAccess;
@@ -246,6 +250,20 @@ export interface KnowledgeGraphAccess {
   extraction(): { status: "idle" | "running" | "done" | "stopped" | "error"; graph: string | null; done: number; total: number; errors: string[]; note: string | null };
   /** the entities of these types (narrower ones included) in a project's research graph, the most mentioned first, with where they were found */
   entities(projectId: string, o: { types?: string[]; limit?: number }): Array<{ label: string; type: string; description: string | null; places: WebSource[] }>;
+  /** what you confirmed from a chat (a memory suggestion, M39) into the chat's graph (its project's, else the default), the chat cited as the place (M43) */
+  fromChat(o: ChatFacts): void;
+}
+
+/** Things and relations confirmed from a chat, for the knowledge graph (M43). */
+export interface ChatFacts {
+  projectId: string | null;
+  conversationId: string;
+  nodeId: string | null;
+  /** the things it is about; type when known */
+  entities: Array<{ name: string; type?: string }>;
+  relations: Array<{ src: string; rel: string; dst: string }>;
+  /** what is cited for them: the fact, or the user's words */
+  quote: string;
 }
 
 /** A project's own graph (M27): its name, an ontology, the research basis, and what to extract. */

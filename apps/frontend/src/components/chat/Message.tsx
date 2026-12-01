@@ -1,4 +1,5 @@
 import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type RuleFiring, type StopReason, type Usage } from "@myllama/core";
+import type { AnswerMark } from "@myllama/extension-api/web";
 import { Markdown, copyText } from "@myllama/markdown";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../../util.ts";
@@ -328,7 +329,7 @@ function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; 
 interface AssistantProps {
   research?: ResearchState;
   /** what extensions add (M34): buttons in the action row, something above the text (deep research) */
-  ext?: { actions?: ReactNode; top?: ReactNode };
+  ext?: { actions?: ReactNode; top?: ReactNode; marks?: AnswerMark[] };
   sources?: SourcesPart;
   /** query while a web search is running */
   searching?: string;
@@ -631,7 +632,7 @@ export function AssistantMessage(p: AssistantProps) {
           </Fragment>
         ))
       ) : (
-        p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" citations={chipSources} citationsEnd={basis.listStart} />
+        p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" citations={chipSources} citationsEnd={basis.listStart} marks={p.streaming ? undefined : p.ext?.marks} />
       )}
       {p.documents?.map((r) => <DocumentCard key={r.versionId} r={r} onOpen={p.onOpenDocument ? () => p.onOpenDocument!(r) : undefined} />)}
       {p.text && !p.streaming && basis.sources.length > 0 && (

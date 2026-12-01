@@ -278,6 +278,8 @@ export function ChatView({
                   return {
                     actions: parts.map((p) => p.s?.actions && <Fragment key={p.id}>{p.s.actions}</Fragment>),
                     top: parts.map((p) => p.s?.top && <Fragment key={p.id}>{p.s.top}</Fragment>),
+                    // names marked in the answer (the knowledge graph's): one extension's, kept as it gave them so the text isn't drawn again
+                    marks: parts.find((p) => p.s?.marks?.length)?.s?.marks,
                   };
                 })()}
                 sources={l ? l.sources : nodeSources(n)}

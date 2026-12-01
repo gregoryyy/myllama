@@ -4,11 +4,12 @@
 // choose another. The part goes to the planner, which anchors sub-questions on its entities, and to
 // the report, which cites its places like library passages.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { sourceUrl } from "./sources.ts";
 import { dirname, join } from "node:path";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { writeAtomic } from "@myllama/common/atomicWrite";
-import { estimateTokens, libraryUrl, type GraphSelection, type WebSource } from "@myllama/core";
+import { estimateTokens, type GraphSelection, type WebSource } from "@myllama/core";
 import { namedIn } from "./context.ts";
 import type { FileName } from "./outputs.ts";
 import { normPredicate, type Entity, type GraphStore } from "./store.ts";
@@ -151,7 +152,7 @@ export function selectBasis(
   const cite = (fileId: number, page: number | null, quote: string): number => {
     const title = `${o.fileName(fileId)}${page ? `, p. ${page}` : ""}`;
     let n = sources.findIndex((x) => x.title === title) + 1;
-    if (!n) n = sources.push({ title, url: libraryUrl(fileId, page, quote), snippet: quote });
+    if (!n) n = sources.push({ title, url: sourceUrl(fileId, page, quote), snippet: quote });
     return n;
   };
   const placesOf = (id: string, max: number) => {
