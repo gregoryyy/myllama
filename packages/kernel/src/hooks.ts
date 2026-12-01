@@ -2,7 +2,7 @@
 // Masking answers `privacy`, memory adds to `context` and `offer_tools`; rules and guardrails (M18,
 // M22) will use `before_tool` and the others. Hooks run in priority order (lower first), then in the
 // order features registered them.
-import type { ChatMessage, Conversation, RuleFiring, ToolCall, ToolDef } from "@myllama/core";
+import type { ChatMessage, Conversation, RuleFiring, ToolCall, ToolDef, WebSource } from "@myllama/core";
 import type { BuiltIn } from "@myllama/tools/tools";
 import type { NameMap, PrivacyConv, PrivacyParts } from "@myllama/privacy/pseudonyms";
 
@@ -25,7 +25,14 @@ export interface ContextContribution {
   /** document types a feature adds to the canvas, described for the model (appended to the canvas instructions) */
   canvasTypes?: string | null;
   /** what the knowledge graph knows about the things this turn's message names; placed with the sources */
-  graph?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
+  graph?: {
+    text: string;
+    items: Array<{ label: string; tokens: number; file?: string }>;
+    /** where the entities were found, cited in the text as [[g1]], [[g2]]… (numbered after the turn's other sources) */
+    sources?: WebSource[];
+    /** the entities, for the answer's details */
+    entities?: string[];
+  } | null;
 }
 
 export interface HookMap {

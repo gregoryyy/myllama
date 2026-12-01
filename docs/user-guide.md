@@ -524,7 +524,10 @@ With **Library** on, the graph takes part in every chat, whatever the model:
 - **What your message names comes with what the graph knows.** The things your message names, by
   name or other name, are looked up in the graph. What it knows about them goes along as a short
   **Knowledge graph** part of the context: type, other names, description, main relations and where
-  each was found. It shows in the context meter, and online models get it masked like the rest.
+  each was found. The places are numbered sources like library passages, so the answer cites them
+  as chips that open the file at the quote; the answer's sources say "knowledge graph", and its
+  details list the entities. It shows in the context meter, and online models get it masked like
+  the rest.
 - **Library searches use the graph's other names.** A search for "RRF" also finds passages that only
   say "Reciprocal Rank Fusion", and the other way round.
 - **Models that call tools can ask the graph themselves:** `graph_search` finds entities by name or
@@ -535,7 +538,6 @@ With **Library** on, the graph takes part in every chat, whatever the model:
 
 - It reads library files only, not attachments, canvas documents or chats, and there is one graph
   for the whole library, not one per project.
-- The Knowledge graph part names file and page in plain text; it doesn't add numbered citations.
 - Merges are suggested from names; two names that mean the same but look different aren't found.
 - The taxonomy is only as good as the text: documents that rarely say "X is a kind of Y" give a flat
   one. Ten documents took about 20 minutes with a 27B local model.

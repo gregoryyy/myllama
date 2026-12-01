@@ -53,7 +53,7 @@ export interface PromptParts {
   /** documents to read by handle instead of whole (retrieval lazy or hybrid, M21) */
   handles?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
   /** what the knowledge graph knows about the things this turn names (the `context` hook's `graph`) */
-  graph?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
+  graph?: ContextContribution["graph"];
   /** memory recalled for this turn (the `context` hook's `recalled`), after the stable prefix */
   recalled?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
 }
@@ -82,6 +82,8 @@ export interface AssembleArgs {
   modelRef: string;
   /** web search results block for this turn */
   sourcesBlock?: string | null;
+  /** how many sources this turn found before the knowledge graph part (its [[gN]] marks are numbered after them) */
+  graphOffset?: number;
   /** composer text not sent yet (meter only) */
   draft?: string | null;
   /** documents for this turn, put in front of the current message */
@@ -290,6 +292,11 @@ function preview(text: string, max = 60): string {
 
 export const SUMMARY_HEADING = "# Summary of the earlier conversation";
 
+/** The graph part's own citation marks ([[g1]]…) as the answer's numbers: after the `offset` sources found before it. */
+export function numberGraph(text: string, offset: number): string {
+  return text.replace(/\[\[g(\d+)\]\]/g, (_m, n: string) => `[${offset + Number(n)}]`);
+}
+
 export function assembleContext(a: AssembleArgs): Assembled {
   const segments: ContextSegment[] = [];
   const system: string[] = [];
@@ -341,7 +348,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
     );
   }
   if (a.sourcesBlock) add("sources", "Web sources", a.sourcesBlock);
-  if (a.prompts.graph) add("sources", "Knowledge graph", a.prompts.graph.text, a.prompts.graph.items);
+  if (a.prompts.graph) add("sources", "Knowledge graph", numberGraph(a.prompts.graph.text, a.graphOffset ?? 0), a.prompts.graph.items);
   if (a.prompts.recalled) add("memory", "Recalled memory", a.prompts.recalled.text, a.prompts.recalled.items);
 
   const messages: ChatMessage[] = [];

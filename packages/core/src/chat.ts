@@ -607,6 +607,8 @@ export interface ReplyParams {
   webSearch?: WebSearchMode;
   research?: boolean;
   library?: boolean;
+  /** what the knowledge graph part was about: the entities the message named (M42) */
+  graph?: string[];
   /** tools offered to the model */
   tools?: string[];
   /** agent mode: the folder and how edits were approved */

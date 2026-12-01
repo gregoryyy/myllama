@@ -2,7 +2,7 @@
 // message names (found by name or alias) come with what the graph knows about them: a short part of
 // the context with descriptions, main relations and where each was found. Library searches also look
 // for their other names, so "RRF" finds passages that only say "Reciprocal Rank Fusion".
-import { estimateTokens } from "@myllama/core";
+import { estimateTokens, libraryUrl, type WebSource } from "@myllama/core";
 import { places, type FileName } from "./outputs.ts";
 import type { Entity, GraphStore } from "./store.ts";
 
@@ -48,18 +48,33 @@ export function otherNames(store: GraphStore, query: string): string[] {
   return [...out].slice(0, 8);
 }
 
+export interface GraphPart {
+  text: string;
+  items: Array<{ label: string; tokens: number }>;
+  /** where the entities were found, cited in the text as [[g1]], [[g2]]… (the chat numbers them after its other sources) */
+  sources: WebSource[];
+  entities: string[];
+}
+
 /** The context part: one line per entity, within `budget` tokens. Null when the message names nothing the graph knows. */
-export function graphPart(store: GraphStore, entities: Entity[], fileName: FileName, budget = 800): { text: string; items: Array<{ label: string; tokens: number }> } | null {
+export function graphPart(store: GraphStore, entities: Entity[], fileName: FileName, budget = 800): GraphPart | null {
   if (!entities.length) return null;
   const head = [
     "# From the knowledge graph",
     "",
-    "What the knowledge graph built from the user's library says about things this message names. Use it where it helps; for details and quotes, search the library. Each line says where the thing was found.",
+    "What the knowledge graph built from the user's library says about things this message names. Use it where it helps, and cite the places with their numbers, like other sources ([1]). For details and quotes, search the library.",
     "",
     "",
   ].join("\n");
   const lines: string[] = [];
   const items: Array<{ label: string; tokens: number }> = [];
+  const sources: WebSource[] = [];
+  // one source per file and page; its link opens at the first quote found there
+  const cite = (title: string, url: string, quote: string): number => {
+    let n = sources.findIndex((x) => x.title === title) + 1;
+    if (!n) n = sources.push({ title, url, snippet: quote });
+    return n;
+  };
   let used = estimateTokens(head);
   for (const e of entities) {
     const also = e.aliases.filter((a) => a.toLowerCase() !== e.label.toLowerCase());
@@ -71,17 +86,24 @@ export function graphPart(store: GraphStore, entities: Entity[], fileName: FileN
         const p = r.predicate.replace(/_/g, " ");
         return r.direction === "out" ? `${p} ${r.other.label}` : `${r.other.label} ${p} ${e.label}`;
       });
-    const src = places(store, e.id, 2).map((m) => `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`);
+    const before = sources.length;
+    const src = places(store, e.id, 2).map((m) => {
+      const title = `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`;
+      return `${title} [[g${cite(title, libraryUrl(m.fileId, m.page, m.quote), m.quote)}]]`;
+    });
     const line =
       `- **${e.label}** (${e.type.replace(/_/g, " ")})${also.length ? `, also ${also.slice(0, 3).join(", ")}` : ""}` +
       `${e.description ? `: ${e.description.trim()}${/[.!?]$/.test(e.description.trim()) ? "" : "."}` : "."}` +
       `${rels.length ? ` Relations: ${rels.join("; ")}.` : ""}` +
       `${src.length ? ` Found in ${src.join("; ")}.` : ""}`;
     const t = estimateTokens(line);
-    if (used + t > budget) break;
+    if (used + t > budget) {
+      sources.length = before; // its places go with it
+      break;
+    }
     used += t;
     lines.push(line);
     items.push({ label: e.label, tokens: t });
   }
-  return lines.length ? { text: `${head}${lines.join("\n")}`, items } : null;
+  return lines.length ? { text: `${head}${lines.join("\n")}`, items, sources, entities: items.map((i) => i.label) } : null;
 }

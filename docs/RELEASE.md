@@ -20,6 +20,23 @@ their own changes.
   with what the graph knows about them, as a **Knowledge graph** part of the context, whatever the
   model. Library searches also look for the graph's other names, so "RRF" finds "Reciprocal Rank
   Fusion".
+- The places in that part are **numbered sources** like library passages, so the answer cites them
+  as chips that open the file at the quote. The answer's sources say "knowledge graph", and its
+  details list the entities the part was about.
+
+**Technical debt** (M42, left for later)
+- **No switch of its own:** the Knowledge graph part is on whenever the Library is; turning it off
+  means turning off the extension, with its page and tools.
+- **Crude matching:** exact names and aliases only, so misspellings and other word forms aren't
+  found. Generic one-word entities from a weak extraction ("web", "server") match many messages and
+  use the budget; nothing skips names too common in the library to mean something.
+- **Search expansion isn't shown:** the search row names the query, not the other names searched too.
+- **Not measured:** checked by hand on one question; no evaluation shows better answers or retrieval
+  (fits M31's retrieval eval or the M38 harness).
+- **Not covered:** deep research builds its own prompts and doesn't get the part; Claude Code and
+  Codex should get it through the same assembly but weren't tested; models that call tools get the
+  part and the graph tools, partly the same information twice.
+- **Fixed in code:** eight entities and 800 tokens, with no setting.
 
 ---
 

@@ -899,11 +899,14 @@ had to call itself; models without tools never saw it, and library search didn't
   words in the message are looked up by name and alias, longest first; the entities found (names of
   several words first, then the most mentioned, at most eight) become a **Knowledge graph** part
   placed with the sources: type, other names, description, up to four relations and where it was
-  found, within 800 tokens. It shows in the meter and is masked with the rest of the request.
+  found, within 800 tokens. It shows in the meter and is masked with the rest of the request. Its
+  places are cited `[[g1]]`… and become numbered sources after the ones the turn searched first
+  (`numberGraph`), so answers cite them as chips; the answer's details list the entities
+  (`ReplyParams.graph`).
 - `expand_query` (new): the library's search asks every feature for other names of what the query
   names; they go into the keyword search as phrases and next to the query for the meaning search.
-- Not built: numbered citations for the graph part (it names file and page in plain text), and
-  neighbours as search terms (only names of the same thing, to keep searches precise).
+- Not built: neighbours as search terms (only names of the same thing, to keep searches precise).
+  The rest that's left is in RELEASE.md under technical debt.
 
 M43 follows M39, so the graph and memory share one extraction from conversations instead of two.
 

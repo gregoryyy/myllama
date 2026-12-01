@@ -137,7 +137,13 @@ describe("in a chat turn", () => {
     expect(part.text).toContain("# From the knowledge graph");
     expect(part.text).toContain("- **Reciprocal Rank Fusion** (method), also RRF: Merges ranked lists.");
     expect(part.text).toContain("Relations: uses BM25");
-    expect(part.text).toMatch(/Found in notes\.md, p\. [12]/);
+    // places are cited [[g1]]… and come back as sources, one per file and page, opening at the quote
+    expect(part.text).toMatch(/Found in notes\.md, p\. [12] \[\[g1\]\]/);
+    const marks = [...part.text.matchAll(/\[\[g(\d+)\]\]/g)].map((m) => Number(m[1]));
+    expect(Math.max(...marks)).toBe(part.sources.length);
+    expect(new Set(part.sources.map((x) => x.title)).size).toBe(part.sources.length);
+    expect(part.sources[0]!.url).toMatch(/^\/library\/f\/7\?page=\d&q=/);
+    expect(part.entities).toEqual(["hybrid search", "Reciprocal Rank Fusion", "BM25"]);
     expect(part.items.map((i) => i.label)).toEqual(["hybrid search", "Reciprocal Rank Fusion", "BM25"]);
     // a small budget keeps what fits
     expect(graphPart(s, found, () => "notes.md", 120)!.items.length).toBeLessThan(3);

@@ -448,7 +448,9 @@ export class RoundLoop {
     // the knowledge graph's tools (M15) cite library files too
     const lib = used.has("library_search") || used.has("graph_search") || used.has("graph_neighbors");
     const web = used.has("web_search") || used.has("web_fetch");
-    sources.provider = lib && web ? "Library + web search" : lib ? "Library" : sources.provider || "web search (tool)";
+    const base = lib && web ? "Library + web search" : lib ? "Library" : sources.provider || "web search (tool)";
+    // keep saying the knowledge graph part (M42) gave sources too
+    sources.provider = /knowledge graph/i.test(sources.provider ?? "") && !/knowledge graph/i.test(base) ? `${base} + knowledge graph` : base;
     const queries = calls.filter((c) => c.name === "web_search" || c.name === "library_search" || c.name === "graph_search").map((c) => String(c.arguments.query ?? ""));
     if (queries.length) sources.query = [sources.query, ...queries].filter(Boolean).join("; ");
     await this.turn.send({ type: "search", status: "done", query: sources.query, provider: sources.provider, results: this.toolSources });
