@@ -1,4 +1,4 @@
-// Deep research jobs (DESIGN.md §5.3): a run belongs to an assistant answer but not to the request that
+// Deep research jobs (DESIGN.md §5): a run belongs to an assistant answer but not to the request that
 // started it. It keeps going when the browser goes away, saves a checkpoint after the plan and after
 // every sub-question, and can be resumed after a stop, a budget limit, a plan review or a restart.
 // The report is written into a canvas document; the answer in the chat is its short direct answer.

@@ -1,4 +1,4 @@
-// Mistral API adapter (La Plateforme, api.mistral.ai; official SDK). DESIGN.md §3.4.
+// Mistral API adapter (La Plateforme, api.mistral.ai; official SDK). DESIGN.md §1.4.
 // Chat Completions with tools, images and reasoning. The models endpoint reports what each model
 // can do (chat, tools, vision, reasoning) and its context length; it lists every alias of a model
 // as its own entry, so aliases are folded into one model, named by its "-latest" alias when it has one.

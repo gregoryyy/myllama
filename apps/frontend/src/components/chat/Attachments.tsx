@@ -1,4 +1,4 @@
-// Attached files (DESIGN.md §5.1): upload, chips with status, and a viewer for what the model reads.
+// Attached files (DESIGN.md §3): upload, chips with status, and a viewer for what the model reads.
 import { formatTokens, type AttachmentRef, type UploadInfo } from "@myllama/core";
 import { Markdown } from "@myllama/markdown";
 import { useQuery } from "@tanstack/react-query";

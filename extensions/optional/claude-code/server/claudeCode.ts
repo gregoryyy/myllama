@@ -1,5 +1,5 @@
 // Claude subscription provider: runs Claude through the Claude Agent SDK, which uses the local Claude Code
-// login (claude.ai subscription) instead of an API key. DESIGN.md §3.5.
+// login (claude.ai subscription) instead of an API key. DESIGN.md §1.5.
 //
 // Chat mode: no built-in tools, no MCP servers of the user's, no user/project settings or CLAUDE.md, and
 // myllama's own system prompt instead of Claude Code's. myllama's tools (library, skills, MCP servers…)

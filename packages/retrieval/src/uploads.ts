@@ -1,4 +1,4 @@
-// Uploaded files (DESIGN.md §5.1): stored once per content (sha256) in data/files/, extracted once to
+// Uploaded files (DESIGN.md §3): stored once per content (sha256) in data/files/, extracted once to
 // markdown with page markers. PDF and Office files go to the Python worker when it runs (tables,
 // OCR); otherwise a TypeScript fallback reads the text (PDF text layer, Word, HTML, plain text).
 // Images are kept as they are and sent to models that can see.

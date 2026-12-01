@@ -1,4 +1,4 @@
-// Built-in tools and the approval flow (DESIGN.md §5.5). The tool loop itself lives in chat.ts; this
+// Built-in tools and the approval flow (DESIGN.md §8). The tool loop itself lives in chat.ts; this
 // module defines what each tool does. Policies come from config.yaml `tools:` (auto | ask | deny).
 import { randomUUID } from "node:crypto";
 import type { AttachmentRef, ToolDef, ToolInfo, ToolPolicy, WebSource } from "@myllama/core";

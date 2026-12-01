@@ -1,4 +1,4 @@
-// Chats (DESIGN.md §4, §6): conversations, sending and the reply loop, tools and their policies, the
+// Chats (DESIGN.md §2, §11): conversations, sending and the reply loop, tools and their policies, the
 // context meter and compaction. Last in the list: it uses what the other features set up, and steps
 // into them only through the hook bus.
 import type { AppInfo, ConversationDetail } from "@myllama/core";

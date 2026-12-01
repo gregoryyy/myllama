@@ -1,4 +1,4 @@
-// Hands-free listening (DESIGN.md §4.7, M24): the microphone stays open, and speech detection decides
+// Hands-free listening (DESIGN.md §2.7, M24): the microphone stays open, and speech detection decides
 // when you start and stop talking. Each stretch of speech becomes a WAV recording (16 kHz mono, with a
 // moment from before you started, so the first word isn't cut) for whisper.cpp on this computer.
 // Detection compares the loudness with the room's noise floor, which it keeps learning. While an

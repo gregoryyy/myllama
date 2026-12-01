@@ -1,4 +1,4 @@
-// Skills page (DESIGN.md §6.4): every skill the models can load — myllama's own, each project's,
+// Skills page (DESIGN.md §11.4): every skill the models can load — myllama's own, each project's,
 // and Claude Code's — with a switch, its size, when it was last used, and its instructions (edited
 // in place when the skill is myllama's or a project's; Claude's are read-only here).
 import { formatTokens, type SkillDetail, type SkillInfo } from "@myllama/core";

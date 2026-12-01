@@ -1,4 +1,4 @@
-// Shared streaming-safe markdown renderer (chat now; canvas and editor preview later). DESIGN.md §4.6.
+// Shared streaming-safe markdown renderer (chat now; canvas and editor preview later). DESIGN.md §2.6.
 // Raw HTML in the source is never rendered: react-markdown escapes it unless rehype-raw is added, and it isn't.
 import "katex/dist/katex.min.css";
 import { isValidElement, memo, useMemo, useState, type ReactElement, type ReactNode } from "react";

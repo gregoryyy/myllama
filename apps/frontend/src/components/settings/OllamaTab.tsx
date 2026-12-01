@@ -1,4 +1,4 @@
-// Settings → Local models (DESIGN.md §3.2, M7): everything you'd otherwise do with the ollama CLI.
+// Settings → Local models (DESIGN.md §1.2, M7): everything you'd otherwise do with the ollama CLI.
 // Running models with memory use and Unload; Pull with live progress (keeps going if you leave the
 // page), also GGUF models from Hugging Face (M25); installed models with Load, Duplicate, Rename,
 // Create variant (Modelfile) and Delete.

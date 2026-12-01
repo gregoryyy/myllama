@@ -1,4 +1,4 @@
-// Agent mode (DESIGN.md §3.5): per chat, Claude Code or Codex work in a folder with their own tools —
+// Agent mode (DESIGN.md §1.5): per chat, Claude Code or Codex work in a folder with their own tools —
 // reading runs, edits and commands ask in the answer (or edits are accepted). The header control
 // picks the folder and how much needs approval.
 import type { AgentApprovals, AgentSettings } from "@myllama/core";

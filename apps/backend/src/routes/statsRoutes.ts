@@ -1,4 +1,4 @@
-// Statistics endpoints (DESIGN.md §6.6, §9).
+// Statistics endpoints (DESIGN.md §11.6, §9).
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { activePath, type StatsFilter } from "@myllama/core";

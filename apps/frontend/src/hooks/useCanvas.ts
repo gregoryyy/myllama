@@ -1,4 +1,4 @@
-// Canvas documents of a chat (DESIGN.md §7.2): which are open, the active one, layout, live streaming
+// Canvas documents of a chat (DESIGN.md §12.2): which are open, the active one, layout, live streaming
 // content, and the actions that open, close and create documents.
 import { nodeText, type Conversation, type DocType, type MessageNode } from "@myllama/core";
 import { useQueryClient } from "@tanstack/react-query";

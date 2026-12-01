@@ -1,6 +1,6 @@
-// Ollama model management (DESIGN.md §3.2, M7).
+// Ollama model management (DESIGN.md §1.2, M7).
 
-// ---------- Ollama model management (DESIGN.md §3.2, M7) ----------
+// ---------- Ollama model management (DESIGN.md §1.2, M7) ----------
 
 export interface OllamaInstalled {
   name: string;

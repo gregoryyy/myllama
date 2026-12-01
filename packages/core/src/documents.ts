@@ -1,6 +1,6 @@
-// Canvas documents (DESIGN.md §7.2).
+// Canvas documents (DESIGN.md §12.2).
 
-// ---------- canvas documents (DESIGN.md §7.2) ----------
+// ---------- canvas documents (DESIGN.md §12.2) ----------
 
 /**
  * notebook: Markdown with ```python cells that run in the canvas (the notebook extension, M19).

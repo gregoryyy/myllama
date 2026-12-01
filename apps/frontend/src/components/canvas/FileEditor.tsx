@@ -1,4 +1,4 @@
-// A prompt file in the markdown editor (DESIGN.md §7.1): loads it, autosaves 1s after the last edit
+// A prompt file in the markdown editor (DESIGN.md §12.1): loads it, autosaves 1s after the last edit
 // (atomic write on the server), reloads silently on outside edits when nothing is unsaved, and shows
 // a conflict banner with a diff (Keep mine / Take theirs) otherwise. Earlier saves can be restored.
 import type { FileVersion, RawFile } from "@myllama/core";

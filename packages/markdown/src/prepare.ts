@@ -1,5 +1,5 @@
 // Text preparation for streaming markdown: math delimiter normalization, partial-markdown repair,
-// and splitting into top-level blocks so only the growing block re-renders. DESIGN.md §4.6.
+// and splitting into top-level blocks so only the growing block re-renders. DESIGN.md §2.6.
 import { Lexer } from "marked";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;

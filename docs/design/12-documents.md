@@ -1,8 +1,8 @@
-# 7. Documents and editing
+# 12. Documents and editing
 
 Part of the [design](../DESIGN.md).
 
-## 7.1 Markdown editor
+## 12.1 Markdown editor
 
 One editor component (`packages/editor`, CodeMirror 6) is used everywhere a markdown file is edited:
 global and project `AGENTS.md`, prompt modules, `SKILL.md` files, project documents, the canvas's
@@ -10,7 +10,7 @@ edit mode, and the chat-level system prompt. The same component in YAML mode, wi
 validation, edits the config files.
 
 - **Modes:** Source · Split (live preview, scroll-synced) · Preview. The preview uses the shared
-  renderer (§4.6), so it matches the chat exactly.
+  renderer (§2.6), so it matches the chat exactly.
 - **Frontmatter:** folded by default; validated against the schema for that file type (prompt
   module, skill, project doc), with errors inline.
 - **Token count:** live count for the file and the current selection, for the model that will use it,
@@ -28,7 +28,7 @@ validation, edits the config files.
 - Markdown source is the single source of truth, so files stay clean for git and other tools.
   There is no WYSIWYG mode; adding one (Milkdown/TipTap) is an open question (GAPS.md).
 
-## 7.2 Canvas for generated documents
+## 12.2 Canvas for generated documents
 
 Long-form outputs (reports, specs, letters, code files, diagrams, HTML pages) live in a canvas
 next to the chat instead of scrolling away in the stream. Both you and the model can edit them,
@@ -41,7 +41,7 @@ and every change is a version.
   other value is `off`) the system prompt describes `<document title type>`, `<document id base>`
   (full rewrite) and `<edit document base><find/><replace/></edit>`. A streaming parser
   (`packages/documents/src/docstream.ts`) splits them from the chat text as the answer streams.
-  Deep research reports (§5.3) always open in the canvas.
+  Deep research reports (§5) always open in the canvas.
 - You click **Open in canvas** on a message or code block, run `/canvas [title]`, or create a new document.
 
 **Types:** markdown, code (any language, Shiki-highlighted), mermaid, HTML (previewed in a sandboxed
@@ -122,7 +122,7 @@ notebook, a local copy of Pyodide (offline), the `run_python` tool and backgroun
 M19, later); `create_document` / `update_document` as tools (with a `baseVersion` check that returns
 the current text), an "ask" value for `canvas.auto`.
 
-## 7.3 Project documents
+## 12.3 Project documents
 
 Projects hold documents as well as prompts: reference material, drafts, outputs to keep.
 
@@ -132,7 +132,7 @@ Projects hold documents as well as prompts: reference material, drafts, outputs 
 - **Save to project** from the canvas or any assistant message.
 - **Add to project** on an attachment chip in a chat.
 - **Link from the library:** pick library files; they are referenced, not copied, and stay in sync.
-- **New document:** opens the editor (§7.1) on a new `.md` file.
+- **New document:** opens the editor (§12.1) on a new `.md` file.
 
 **Storage.** Everything lives in `projects/<slug>/docs/`. Markdown documents are `.md` files with
 frontmatter (`title`, `context`, `source`, `document`); other text files keep their settings in

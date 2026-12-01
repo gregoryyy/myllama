@@ -549,7 +549,7 @@ export function ensureDataDir(): void {
   mkdirSync(DATA_DIR, { recursive: true });
 }
 
-/** Global system prompt (DESIGN.md §6.1). Read on every send so external edits apply immediately. */
+/** Global system prompt (DESIGN.md §11.1). Read on every send so external edits apply immediately. */
 export function readGlobalAgentsMd(): string | null {
   const path = join(HOME, "AGENTS.md");
   if (!existsSync(path)) return null;

@@ -116,12 +116,12 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  // ----- context meter, compaction (DESIGN.md §6.2, §6.5)
+  // ----- context meter, compaction (DESIGN.md §11.2, §11.5)
   context: (body: ContextRequest, signal?: AbortSignal) => request<ContextView>("/api/context", { ...json("POST", body), signal }),
   compact: (conversationId: string, body: Omit<CompactBody, "conversationId">) =>
     request<{ node: MessageNode }>(`/api/conversations/${conversationId}/compact`, json("POST", body)),
 
-  // ----- projects (DESIGN.md §6.3)
+  // ----- projects (DESIGN.md §11.3)
   projects: () => request<ProjectSummary[]>("/api/projects"),
   project: (id: string) => request<ProjectDetail>(`/api/projects/${id}`),
   createProject: (body: { name: string; description?: string }) => request<ProjectDetail>("/api/projects", json("POST", body)),
@@ -130,13 +130,13 @@ export const api = {
   addModule: (id: string, title: string) => request<{ file: string; project: ProjectDetail }>(`/api/projects/${id}/modules`, json("POST", { title })),
   deleteModule: (id: string, file: string) => request<ProjectDetail>(`/api/projects/${id}/modules/${encodeURIComponent(file)}`, { method: "DELETE" }),
 
-  // ----- editable prompt files (DESIGN.md §7.1)
+  // ----- editable prompt files (DESIGN.md §12.1)
   file: (path: string) => request<RawFile>(`/api/files/raw?path=${encodeURIComponent(path)}`),
   saveFile: (path: string, text: string, baseHash?: string) => request<RawFile>(`/api/files/raw?path=${encodeURIComponent(path)}`, json("PUT", { text, baseHash })),
   fileVersions: (path: string) => request<FileVersion[]>(`/api/files/versions?path=${encodeURIComponent(path)}`),
   fileVersion: (path: string, id: number) => request<{ text: string; hash: string }>(`/api/files/versions/${id}?path=${encodeURIComponent(path)}`),
 
-  // ----- canvas documents (DESIGN.md §7.2)
+  // ----- canvas documents (DESIGN.md §12.2)
   documents: (conversationId: string) => request<CanvasDocument[]>(`/api/conversations/${conversationId}/documents`),
   document: (id: string, leaf?: string | null) => request<DocumentView>(`/api/documents/${id}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`),
   documentVersion: (id: string, versionId: string) => request<{ version: DocumentVersionMeta; content: string }>(`/api/documents/${id}/versions/${versionId}`),
@@ -153,7 +153,7 @@ export const api = {
   exportUrl: (id: string, format: "md" | "html" | "docx" | "file", opts: { version?: string; inline?: boolean } = {}) =>
     `/api/documents/${id}/export?format=${format}${opts.version ? `&version=${opts.version}` : ""}${opts.inline ? "&inline=1" : ""}`,
 
-  // ----- project documents (DESIGN.md §7.3)
+  // ----- project documents (DESIGN.md §12.3)
   projectDocs: (id: string) => request<ProjectDoc[]>(`/api/projects/${id}/docs`),
   newProjectDoc: (id: string, body: { title: string; content?: string; context?: DocContextMode }) =>
     request<{ files: string[]; errors: string[]; docs: ProjectDoc[] }>(`/api/projects/${id}/docs`, json("POST", body)),
@@ -168,14 +168,14 @@ export const api = {
     request<ProjectDoc[]>(`/api/projects/${id}/docs/${encodeURIComponent(file)}`, json("PATCH", { context })),
   deleteProjectDoc: (id: string, file: string) => request<ProjectDoc[]>(`/api/projects/${id}/docs/${encodeURIComponent(file)}`, { method: "DELETE" }),
 
-  // ----- usage statistics (DESIGN.md §6.6)
+  // ----- usage statistics (DESIGN.md §11.6)
   statsOverview: (f: StatsFilter, stackBy: "provider" | "model" = "provider") => request<StatsOverview>(`/api/stats/overview?${statsQuery(f)}&stackBy=${stackBy}`),
   conversationStats: (id: string, leaf?: string | null) => request<ConversationStats>(`/api/stats/conversations/${id}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`),
   statsExportUrl: (f: StatsFilter, format: "csv" | "json") => `/api/stats/export?${statsQuery(f)}&format=${format}`,
   budgets: () => request<BudgetStatus[]>("/api/stats/budgets"),
   saveBudgets: (budgets: BudgetConfig[]) => request<BudgetStatus[]>("/api/stats/budgets", json("PUT", { budgets })),
 
-  // ----- Ollama model management (DESIGN.md §3.2)
+  // ----- Ollama model management (DESIGN.md §1.2)
   ollamaModels: () => request<OllamaInstalled[]>("/api/ollama/models"),
   ollamaRunning: () => request<OllamaRunning[]>("/api/ollama/ps"),
   ollamaShow: (name: string) => request<OllamaModelDetail>(`/api/ollama/show?name=${encodeURIComponent(name)}`),
@@ -190,7 +190,7 @@ export const api = {
   ollamaLoad: (name: string) => request<{ ok: boolean }>("/api/ollama/load", json("POST", { name })),
   ollamaUnload: (name: string) => request<{ ok: boolean }>("/api/ollama/unload", json("POST", { name })),
 
-  // ----- uploads (DESIGN.md §5.1)
+  // ----- uploads (DESIGN.md §3)
   uploadFiles: (files: File[]) => {
     const form = new FormData();
     for (const f of files) form.append("file", f);
@@ -201,7 +201,7 @@ export const api = {
   uploadRawUrl: (sha: string) => `/api/uploads/${sha}/raw`,
   worker: () => request<WorkerStatus>("/api/worker"),
 
-  // ----- tools (DESIGN.md §5.5)
+  // ----- tools (DESIGN.md §8)
   tools: () => request<ToolInfo[]>("/api/tools"),
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
   approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
@@ -227,19 +227,19 @@ export const api = {
     request<{ model: string; suggestions: PseudonymSuggestion[] }>("/api/pseudonyms/suggest", json("POST", source)),
 
 
-  // ----- agent mode (DESIGN.md §3.5)
+  // ----- agent mode (DESIGN.md §1.5)
   agentFolder: (path: string) => request<{ cwd: string }>("/api/agent/folder", json("POST", { path })),
   agentChoose: () => request<{ cwd: string | null }>("/api/agent/choose", { method: "POST" }),
   agentRecent: () => request<string[]>("/api/agent/recent"),
 
-  // ----- MCP servers (DESIGN.md §5.5)
+  // ----- MCP servers (DESIGN.md §8)
   mcp: () => request<McpStatus>("/api/mcp"),
   mcpReload: () => request<McpStatus>("/api/mcp/reload", { method: "POST" }),
   mcpRestart: (name: string) => request<McpStatus>(`/api/mcp/${encodeURIComponent(name)}/restart`, { method: "POST" }),
   mcpSetEnabled: (name: string, enabled: boolean) => request<McpStatus>(`/api/mcp/${encodeURIComponent(name)}/enabled`, json("PUT", { enabled })),
   mcpAdd: (text: string) => request<{ added: string[]; status: McpStatus }>("/api/mcp/servers", json("POST", { json: text })),
 
-  // ----- skills (DESIGN.md §6.4)
+  // ----- skills (DESIGN.md §11.4)
   skills: (projectId?: string | null) => request<SkillInfo[]>(`/api/skills${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
   skill: (name: string, projectId?: string | null) =>
     request<SkillDetail>(`/api/skills/${encodeURIComponent(name)}${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
@@ -248,7 +248,7 @@ export const api = {
   setSkillEnabled: (name: string, enabled: boolean) => request<SkillInfo[]>(`/api/skills/${encodeURIComponent(name)}/enabled`, json("PUT", { enabled })),
   createSkill: (body: { name: string; description: string; projectId: string | null }) => request<{ name: string; file: string }>("/api/skills", json("POST", body)),
 
-  // ----- library (DESIGN.md §5.4)
+  // ----- library (DESIGN.md §6)
   libraryStatus: () => request<LibraryStatus>("/api/library/status"),
   libraryFiles: (q: { root?: string; status?: string; q?: string } = {}) =>
     request<LibraryFileInfo[]>(`/api/library/files?${new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString()}`),

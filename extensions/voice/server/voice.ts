@@ -1,4 +1,4 @@
-// Voice (DESIGN.md §4.7): dictation. The browser records, this turns the recording into text with
+// Voice (DESIGN.md §2.7): dictation. The browser records, this turns the recording into text with
 // whisper.cpp on this machine (ffmpeg converts it first), so nothing you say leaves the computer.
 // With a Silero VAD model next to the Whisper model, whisper skips silence and noise (M24).
 // Reading answers aloud happens in the browser with the system voices, or with Kokoro's neural voices

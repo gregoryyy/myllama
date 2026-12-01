@@ -1,4 +1,4 @@
-// Side-by-side comparison in a chat (DESIGN.md §4.4): when a message is sent with Compare on, the
+// Side-by-side comparison in a chat (DESIGN.md §2.4): when a message is sent with Compare on, the
 // composer's model answers as usual and, once its answer exists, the other models answer the same
 // message in parallel; that message's versions then show in columns. Split out of ChatView.
 import type { ConversationDetail, Effort, MessageNode, ModelInfo } from "@myllama/core";

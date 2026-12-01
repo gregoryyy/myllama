@@ -83,7 +83,7 @@ export type ChatStore = Pick<
 >;
 
 /** The Python worker, for extensions that run models in it. */
-/** The document library (DESIGN.md §5.4): its files and their extracted text, read-only. */
+/** The document library (DESIGN.md §6): its files and their extracted text, read-only. */
 export type LibraryAccess = Pick<Library, "files" | "file" | "fileText" | "status" | "search">;
 
 export type WorkerAccess = Pick<Worker, "addExtras" | "addRuntime" | "status" | "ready" | "tts" | "voices" | "speak">;

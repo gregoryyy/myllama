@@ -370,7 +370,7 @@ interface AssistantProps {
   /** a call waiting for your approval */
   approval?: { id: string; callId: string } | null;
   onApprove?: (id: string, ok: boolean) => void;
-  /** every call behind this answer (DESIGN.md §6.6), from the chat's stats */
+  /** every call behind this answer (DESIGN.md §11.6), from the chat's stats */
   calls?: ConversationStats["perNode"][string];
   onOpenDocument?: (ref: DocumentRef) => void;
   onOpenInCanvas?: () => void;

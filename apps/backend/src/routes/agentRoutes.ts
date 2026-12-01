@@ -1,4 +1,4 @@
-// Agent mode helpers (DESIGN.md §3.5): check a working folder, pick one with the macOS folder dialog,
+// Agent mode helpers (DESIGN.md §1.5): check a working folder, pick one with the macOS folder dialog,
 // and the folders used recently.
 import { execFile } from "node:child_process";
 import type { Hono } from "hono";

@@ -109,7 +109,7 @@ export function ChatView({
   const files = useAttachments();
   const [viewing, setViewing] = useState<{ sha: string; name: string } | null>(null);
 
-  // ----- canvas (DESIGN.md §7.2): open documents are stored with the chat and go into its context
+  // ----- canvas (DESIGN.md §12.2): open documents are stored with the chat and go into its context
   const [composerFocus, setComposerFocus] = useState(0);
   const canvas = useCanvas({ conversationId, conversation, setActionError });
   const { openDocs, canvasHidden, setCanvasHidden, activeDoc, setActiveDoc, layout, setLayout, liveDocs, setLiveDocs, docFocus, openDoc, closeDoc, newDocument, openAnswerInCanvas, codeActions } = canvas;

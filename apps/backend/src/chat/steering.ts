@@ -1,4 +1,4 @@
-// Steering a running answer (DESIGN.md §4.3): messages you send while an answer is being written join
+// Steering a running answer (DESIGN.md §2.3): messages you send while an answer is being written join
 // that answer instead of waiting for it. Each running answer has an inbox; the reply takes what's in it
 // at the next point the model can use it: between tool rounds, after a tool call of an agent (Claude's
 // PostToolUse hook), or when the model would stop (Claude's Stop hook, or another round for the others).

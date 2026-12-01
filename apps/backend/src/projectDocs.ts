@@ -1,4 +1,4 @@
-// Project documents (DESIGN.md §7.3): text files in projects/<id>/docs/. Markdown files carry their
+// Project documents (DESIGN.md §12.3): text files in projects/<id>/docs/. Markdown files carry their
 // settings in frontmatter (title, context, source, document); other text files keep theirs in
 // project.yaml under `docs:`. Context modes: pinned (every turn), manual (@-mention), off.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";

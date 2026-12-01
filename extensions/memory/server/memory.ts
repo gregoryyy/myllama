@@ -1,4 +1,4 @@
-// Memory (DESIGN.md §6.7): what chats are told about you, in plain Markdown files you can edit.
+// Memory (DESIGN.md §11.7): what chats are told about you, in plain Markdown files you can edit.
 // ~/.myllama/memory.md goes into every chat; a project's memory.md into that project's chats. Each
 // memory is a bullet line. You add to them by hand (Settings → Memory, the project's settings, or
 // `/remember` in the composer), and models that call tools add with `remember`.

@@ -1,4 +1,4 @@
-// Context meter (DESIGN.md §6.2): a ring in the composer (share of the window the next send will use,
+// Context meter (DESIGN.md §11.2): a ring in the composer (share of the window the next send will use,
 // amber near the auto-compact threshold, red when it won't fit) and a panel with the breakdown per
 // segment, the exact request ("View context") and "Compact now".
 import { formatTokens, type ChatMessage, type ContextSegment, type ContextView, type ConversationStats } from "@myllama/core";

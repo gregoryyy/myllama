@@ -1,4 +1,4 @@
-// Markdown editing commands for the toolbar and shortcuts (DESIGN.md §7.1).
+// Markdown editing commands for the toolbar and shortcuts (DESIGN.md §12.1).
 import { EditorSelection, type ChangeSpec, type EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 

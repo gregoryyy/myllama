@@ -1,8 +1,8 @@
-# 3. Endpoints (providers)
+# 1. Endpoints (providers)
 
 Part of the [design](../DESIGN.md).
 
-## 3.1 Unified provider interface
+## 1.1 Unified provider interface
 
 All providers implement one interface and emit one normalized event stream, so the UI and the tool
 loop never branch on provider.
@@ -37,7 +37,7 @@ interface ModelInfo {
 
 Model references are `provider:model` strings everywhere (config files, UI, slash commands).
 
-## 3.2 Ollama (local)
+## 1.2 Ollama (local)
 
 Talks to `OLLAMA_HOST` (default `http://127.0.0.1:11434`) using the native API, not the OpenAI shim,
 so thinking, tool calls, `keep_alive` and capabilities are all available.
@@ -77,7 +77,7 @@ them without access.
 *Not built:* library search in the pull dialog (Ollama has no public API for it), push; image models
 (Ollama doesn't serve them over its API yet, ROAD.md M36).
 
-## 3.3 Anthropic API
+## 1.3 Anthropic API
 
 Official `@anthropic-ai/sdk`, Messages API, streaming always.
 
@@ -95,7 +95,7 @@ Official `@anthropic-ai/sdk`, Messages API, streaming always.
 - Handle `stop_reason: "refusal"` (show it in the bubble, offer retry on another model) and enable
   server-side `fallbacks: "default"` with a toggle in Settings.
 
-## 3.4 OpenAI API
+## 1.4 OpenAI API
 
 Official `openai` SDK, Responses API, streaming.
 
@@ -107,7 +107,7 @@ Official `openai` SDK, Responses API, streaming.
 - Also usable for **any OpenAI-compatible server** (LM Studio, vLLM, OpenRouter, llama.cpp) by
   adding another `openai`-type provider with a different `baseUrl` (Chat Completions mode).
 
-## 3.4a Mistral API
+## 1.4a Mistral API
 
 Official `@mistralai/mistralai` SDK, Chat Completions, streaming (`mistral.ts`; provider type
 `mistral`, key `${keychain:mistral}`, optional `baseUrl` such as `https://api.eu.mistral.ai`).
@@ -124,7 +124,7 @@ Official `@mistralai/mistralai` SDK, Chat Completions, streaming (`mistral.ts`; 
 - Tested against a fake server (request shape, thinking/tool-call streaming, alias folding, the
   effort retry, a rejected key); not yet against the live API.
 
-## 3.5 Claude Code, Codex and Mistral Vibe subscriptions
+## 1.5 Claude Code, Codex and Mistral Vibe subscriptions
 
 These reuse the user's own logged-in CLI, so usage counts against their subscription instead of
 API billing. Since M35 they are provider extensions in `extensions/optional/`, added by the user
@@ -190,7 +190,7 @@ restart) and Codex chat, follow-up, retry and agent edits.
 shipping a product that offers others a claude.ai / ChatGPT login. Check the current Anthropic and
 OpenAI consumer terms before relying on this; the providers are off by default and enabled per-user.
 
-## 3.7 OpenAI-compatible endpoint for other apps (M26)
+## 1.7 OpenAI-compatible endpoint for other apps (M26)
 
 The `openai` extension serves `GET /v1/models` and `POST /v1/chat/completions` in OpenAI's format at
 `http://localhost:<port>/v1`, so an editor or a script uses myllama's models with its own key.
@@ -210,7 +210,7 @@ The `openai` extension serves `GET /v1/models` and `POST /v1/chat/completions` i
 *Not built:* myllama's own tools for these requests (skills, the library, web search), the Responses
 API, embeddings.
 
-## 3.6 Effort / thinking mapping
+## 1.6 Effort / thinking mapping
 
 The composer shows one effort control; each adapter maps it.
 

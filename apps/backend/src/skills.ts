@@ -1,4 +1,4 @@
-// Skills (DESIGN.md §6.4): folders with SKILL.md (frontmatter name + description) and optional
+// Skills (DESIGN.md §11.4): folders with SKILL.md (frontmatter name + description) and optional
 // resources — the same format as Claude Code / Agent Skills, so existing skills work unchanged.
 // Only a one-line index goes into the context; the model loads a skill's body when it needs it.
 import { cpSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";

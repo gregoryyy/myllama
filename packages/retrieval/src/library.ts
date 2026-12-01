@@ -1,4 +1,4 @@
-// The library (DESIGN.md §5.4): documents in configured folders, indexed for search. Files are read
+// The library (DESIGN.md §6): documents in configured folders, indexed for search. Files are read
 // in place (never copied), extracted with the same pipeline as uploads, chunked by page and heading,
 // embedded with a local Ollama model, and stored in FTS5 (keywords) and sqlite-vec (meaning).
 // Search fuses both rankings with reciprocal rank fusion.

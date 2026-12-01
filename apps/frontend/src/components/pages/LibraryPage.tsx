@@ -1,4 +1,4 @@
-// Library page (DESIGN.md §5.4): folders to index, index status, a test search that shows what the
+// Library page (DESIGN.md §6): folders to index, index status, a test search that shows what the
 // model would get (with scores), the indexed files, and a viewer that citations open at the page.
 import { formatTokens, libraryUrl, type LibraryHit, type LibraryStatus, type ModelInfo } from "@myllama/core";
 import { Markdown } from "@myllama/markdown";

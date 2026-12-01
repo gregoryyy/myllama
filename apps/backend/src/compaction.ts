@@ -1,4 +1,4 @@
-// Compaction (DESIGN.md §6.5): summarize the history up to a cut point (the last N turns stay verbatim).
+// Compaction (DESIGN.md §11.5): summarize the history up to a cut point (the last N turns stay verbatim).
 // The summary is stored as a `summary` node hanging off the last summarized node; nothing is deleted,
 // so the original messages stay visible and branches made before the compaction are unaffected.
 import {

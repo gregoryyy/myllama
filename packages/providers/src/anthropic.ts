@@ -1,4 +1,4 @@
-// Anthropic Messages API adapter (official SDK, streaming). DESIGN.md §3.3.
+// Anthropic Messages API adapter (official SDK, streaming). DESIGN.md §1.3.
 //
 // - Thinking: adaptive with display "summarized" (so reasoning streams visibly) on models that support
 //   it; depth via output_config.effort. Current models can't turn thinking off, so they offer no "off"

@@ -1,6 +1,6 @@
-// Files editable in the app (DESIGN.md §7.1).
+// Files editable in the app (DESIGN.md §12.1).
 
-// ---------- editable files (DESIGN.md §7.1) ----------
+// ---------- editable files (DESIGN.md §12.1) ----------
 
 export interface RawFile {
   /** relative to the myllama home */

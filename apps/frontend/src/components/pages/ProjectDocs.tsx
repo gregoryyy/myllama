@@ -1,4 +1,4 @@
-// Project documents (DESIGN.md §7.3): reference material, drafts and saved canvas documents in
+// Project documents (DESIGN.md §12.3): reference material, drafts and saved canvas documents in
 // projects/<id>/docs/. Each has a context mode: pinned (in every chat of the project), manual (only
 // when @-mentioned, e.g. "@notes"), off.
 import { formatTokens, type DocContextMode, type ModelInfo, type ProjectDoc } from "@myllama/core";

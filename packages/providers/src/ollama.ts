@@ -1,4 +1,4 @@
-// Ollama adapter over the native HTTP API (not the OpenAI shim). DESIGN.md §3.2.
+// Ollama adapter over the native HTTP API (not the OpenAI shim). DESIGN.md §1.2.
 import type {
   ChatEvent,
   ChatRequest,
@@ -107,7 +107,7 @@ export class OllamaProvider implements Provider {
         const caps = new Set(m.capabilities ?? []);
         const contextWindow = await this.contextWindow(m.name, m.modified_at);
         const thinking = caps.has("thinking");
-        // Ollama's think flag is on/off for most models: a toggle, not levels (DESIGN.md §3.6)
+        // Ollama's think flag is on/off for most models: a toggle, not levels (DESIGN.md §1.6)
         const effortLevels: Effort[] = thinking ? ["off", "high"] : [];
         return {
           ref: `ollama:${m.name}`,

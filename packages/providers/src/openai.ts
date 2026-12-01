@@ -1,4 +1,4 @@
-// OpenAI adapter (official SDK). DESIGN.md §3.4.
+// OpenAI adapter (official SDK). DESIGN.md §1.4.
 // - api "responses" (default for api.openai.com): Responses API, reasoning.effort + reasoning summaries.
 // - api "chat": Chat Completions, for OpenAI-compatible servers (LM Studio, vLLM, llama.cpp, OpenRouter…).
 // The models endpoint reports no context window or reasoning support, so those come from heuristics
