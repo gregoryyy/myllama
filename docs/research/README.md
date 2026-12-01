@@ -20,6 +20,7 @@ worked on:
 | [agent-memory.md](agent-memory.md) | Plan and milestones of the agent-memory extension | Q1, Q2 |
 | [estimates.md](estimates.md) | Milestone size estimates against actual build times with Claude Code, and a correction factor | – |
 | [memeval.md](memeval.md) | First memory evaluation (M38): memory against long context on LongMemEval, with calibration | Q1, Q2 |
+| [memory-updates.md](memory-updates.md) | Updating agent memory from new facts and handling contradictions: systems, methods, benchmarks (2024–2026), with recommendations for M39 and later | Q1, Q2 |
 | [literature.md](literature.md) | The papers, how they relate, and where each is used | Q1–Q3 |
 | [pdf-extraction.md](pdf-extraction.md) | PDF text extraction engines | Q3 (input) |
 | [open-source-licensing.md](open-source-licensing.md) | Licensing of the core and the extensions | — |

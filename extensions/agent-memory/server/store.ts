@@ -99,6 +99,9 @@ const STOP = new Set(
 );
 
 export const canonical = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+const SELF = new Set(["user", "the user", "me", "i", "myself", "you"]);
+/** A name as memory keeps it: the user is always "the user", whoever writes, so their facts meet in one entity. */
+export const selfName = (s: string) => (SELF.has(canonical(s)) ? "the user" : s.replace(/\s+/g, " ").trim());
 export const normRel = (s: string) =>
   canonical(s)
     .replace(/[^\p{L}\p{N}]+/gu, "_")
@@ -134,6 +137,9 @@ export function ftsQuery(text: string): string | null {
 }
 
 type Row = Record<string, unknown>;
+
+/** An item with the day it became true, so updates can be ordered and days counted. */
+export const dated = (i: Pick<Item, "text" | "validFrom" | "createdAt">) => `${i.text} (${(i.validFrom ?? i.createdAt).slice(0, 10)})`;
 
 export class AgentMemory implements MemoryBackend {
   readonly name = "sqlite";
@@ -194,7 +200,7 @@ export class AgentMemory implements MemoryBackend {
 
   /** The entity a chat means by this name or id (an alias match, case-insensitively), or null. */
   find(ref: string, w: Where): Entity | null {
-    const s = ref.trim();
+    const s = selfName(ref);
     if (/^e_[0-9a-f]{8}$/.test(s)) return this.entity(s);
     const v = this.visible(w, "e");
     const r = this.db
@@ -223,7 +229,7 @@ export class AgentMemory implements MemoryBackend {
     const id = newId("e");
     const at = now();
     const p = this.placed(opts.scope, w);
-    const display = name.replace(/\s+/g, " ").trim();
+    const display = selfName(name);
     this.db
       .prepare("INSERT INTO amem_entity (id, scope, project_id, conversation_id, type, name, canonical, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, p.scope, p.projectId, p.conversationId, normRel(opts.type || "thing") || "thing", display, canonical(display), opts.summary ?? null, at, at);
@@ -283,17 +289,31 @@ export class AgentMemory implements MemoryBackend {
     this.index(id, text);
     for (const e of about) this.link(id, "about", e.id, w, a.source ?? "model_inferred");
     this.evidence(id, w, a.quote, a.nodeId);
-    if (a.replaces) {
-      const old = this.item(a.replaces);
-      if (old && (old.status === "active" || old.status === "probation")) {
-        // stays searchable: recall with as_of still finds what was true before the correction
-        this.db.prepare("UPDATE amem_item SET status = 'superseded', superseded_by = ?, valid_to = ? WHERE id = ?").run(id, at, old.id);
-        this.log("supersede", old.id, w, { by: id });
-      }
-    }
+    if (a.replaces) this.supersede(a.replaces, id, w, at);
     this.log("memorize", id, w, { kind, scope: p.scope, about: about.map((e) => e.id) });
     this.changed();
     return { item: this.item(id)!, added: true, about };
+  }
+
+  /** Mark an item as replaced by a newer one; it stays searchable with as_of (what was true before). */
+  supersede(oldId: string, byId: string, w: Where, at = now()): boolean {
+    const old = this.item(oldId);
+    if (!old || (old.status !== "active" && old.status !== "probation") || oldId === byId) return false;
+    this.db.prepare("UPDATE amem_item SET status = 'superseded', superseded_by = ?, valid_to = ? WHERE id = ?").run(byId, at, oldId);
+    this.log("supersede", oldId, w, { by: byId });
+    this.changed();
+    return true;
+  }
+
+  /** Undo a supersede or forget: the item is current again. */
+  restore(id: string, w: Where): boolean {
+    const n = Number(this.db.prepare("UPDATE amem_item SET status = 'active', superseded_by = NULL, valid_to = NULL WHERE id = ? AND status IN ('superseded', 'archived')").run(id).changes);
+    if (!n) return false;
+    const it = this.item(id)!;
+    this.index(id, it.text);
+    this.log("restore", id, w);
+    this.changed();
+    return true;
   }
 
   private link(src: string, rel: string, dst: string, w: Where, source: Source): void {
@@ -586,7 +606,7 @@ export class AgentMemory implements MemoryBackend {
     const out = edges.filter((x) => x.src === e.id).map((x) => `${x.rel} → ${x.dstName}`);
     const inn = edges.filter((x) => x.dst === e.id).map((x) => `${x.srcName} —${x.rel}→ ${e.name}`);
     if (out.length || inn.length) lines.push(`  ${[...out, ...inn].slice(0, 12).join("; ")}`);
-    for (const i of items) lines.push(`  - ${i.text} [${i.id}]`);
+    for (const i of items) lines.push(`  - ${dated(i)} [${i.id}]`);
     return lines.join("\n");
   }
 
@@ -618,7 +638,7 @@ export class AgentMemory implements MemoryBackend {
     const loose: string[] = [];
     for (const i of found.items) {
       if (shown.has(i.id)) continue;
-      const line = `- ${i.text} [${i.id}]`;
+      const line = `- ${dated(i)} [${i.id}]`;
       const tk = estimateTokens(line);
       if (used + tk > budget) break;
       used += tk;

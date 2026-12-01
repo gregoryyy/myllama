@@ -52,6 +52,34 @@ export class Memory {
     return true;
   }
 
+  /** Put `text` in place of the line that reads `line` (case aside), keeping its bullet. False when it is gone. */
+  replace(projectId: string | null, line: string, text: string): boolean {
+    return this.rewrite(projectId, line, text.replace(/\s+/g, " ").trim() || null);
+  }
+
+  /** Take out the line that reads `line` (case aside). False when it is gone. */
+  remove(projectId: string | null, line: string): boolean {
+    return this.rewrite(projectId, line, null);
+  }
+
+  private rewrite(projectId: string | null, line: string, next: string | null): boolean {
+    const { abs } = this.file(projectId);
+    if (!existsSync(abs)) return false;
+    const want = line.replace(/\s+/g, " ").trim().toLowerCase();
+    const lines = readFileSync(abs, "utf8").split("\n");
+    const at = lines.findIndex((l) => {
+      const m = /^(\s*(?:[-*+]|\d+[.)])\s+)?(.*)$/.exec(l)!;
+      return m[2]!.replace(/\s+/g, " ").trim().toLowerCase() === want;
+    });
+    if (at < 0) return false;
+    const bullet = /^\s*(?:[-*+]|\d+[.)])\s+/.exec(lines[at]!)?.[0] ?? "- ";
+    if (next) lines[at] = `${bullet}${next}`;
+    else lines.splice(at, 1);
+    writeFileSync(abs, lines.join("\n"));
+    this.onChange?.();
+    return true;
+  }
+
   /** The memory block for a chat (null when there's nothing to tell). */
   block(projectId: string | null): { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null {
     const all = this.items(null);

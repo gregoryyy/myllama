@@ -1,19 +1,32 @@
 // Agent memory (docs/research/agent-memory.md, milestone A): a long-term store of items, entities,
 // relations and typed attributes; a budgeted card of what this turn's message touches (the `context`
 // hook's `recalled` part, after the stable prefix), and tools the model writes and reads it with.
-// memory.md (the `memory` extension) stays the core memory, sent whole.
-//   GET  /api/ext/agent-memory               entities, items, relations and the log
-//   GET  /api/ext/agent-memory/evidence/:id   where a record came from
-//   POST /api/ext/agent-memory/forget/:id     archive a record
+// memory.md (the `memory` extension) stays the core memory, sent whole. After each answer a local
+// model suggests memories from the turn (M39, extract.ts); they wait in the inbox (proposals.ts).
+//   GET  /api/ext/agent-memory                        entities, items, relations and the log
+//   GET  /api/ext/agent-memory/evidence/:id            where a record came from
+//   POST /api/ext/agent-memory/forget/:id              archive a record
+//   GET  /api/ext/agent-memory/proposals               suggestions (?status=pending, ?conversationId=)
+//   GET  /api/ext/agent-memory/proposals/turns/:cid    a chat's suggestions counted by answer
+//   POST /api/ext/agent-memory/proposals/:id/accept    {text?, keep?: "new" | "both"}
+//   POST /api/ext/agent-memory/proposals/:id/reject    (a contradiction: keep the old memory)
+//   POST /api/ext/agent-memory/proposals/:id/undo      take back a kept suggestion
+//   POST /api/ext/agent-memory/proposals/accept-all    every pending one that isn't a contradiction
+//   GET  /api/ext/agent-memory/extraction              the queue (?wait=1: when it's empty)
 import { defineExtension, type BuiltIn, type ExtensionContext } from "@myllama/extension-api/server";
+import type { Hono } from "hono";
 import { HttpError, withErrors } from "@myllama/extension-api/http";
 import type { MemoryBackend, Where } from "./backend.ts";
-import { AgentMemory, ITEM_KINDS, SEED_RELATIONS, isoDate } from "./store.ts";
+import { Extractor } from "./extract.ts";
+import { Proposals, type ProposalStatus } from "./proposals.ts";
+import { AgentMemory, ITEM_KINDS, SEED_RELATIONS, dated, isoDate } from "./store.ts";
 
 /** tokens the per-turn card may use */
 export const CARD_BUDGET = 1500;
 
 let backend: MemoryBackend;
+let proposals: Proposals | null = null;
+let extractor: Extractor | null = null;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : typeof v === "string" && v.trim() ? [v.trim()] : []);
 const whereOf = (tc: { projectId?: string | null; conversationId?: string }): Where => ({ projectId: tc.projectId ?? null, conversationId: tc.conversationId ?? null });
@@ -95,7 +108,7 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
           const r = get().recall(query, whereOf(tc), { kind: args.kind, limit: typeof args.limit === "number" ? args.limit : 10, asOf });
           const lines = [
             ...r.entities.map((e) => `- ${e.name} (${e.type}) [${e.id}]${e.summary ? `: ${e.summary}` : ""}`),
-            ...r.items.map((i) => `- ${i.text} [${i.id}]${i.status === "superseded" ? " (later corrected)" : ""}`),
+            ...r.items.map((i) => `- ${dated(i)} [${i.id}]${i.status === "superseded" ? " (later corrected)" : ""}`),
           ];
           return { content: lines.length ? lines.join("\n") : "Nothing in memory matches.", summary: `Recalled “${query}” · ${r.items.length + r.entities.length}` };
         } catch (e) {
@@ -253,6 +266,12 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
 export default defineExtension({
   init(ctx) {
     backend = createBackend(ctx);
+    // suggestions need the built-in store (a library backend would bring its own write path)
+    if (backend instanceof AgentMemory) {
+      const file = () => ctx.provided("memoryFile");
+      proposals = new Proposals(ctx.db, backend, () => ctx.broadcast({ type: "memory_changed" }), file);
+      extractor = new Extractor(ctx, backend, proposals, file);
+    }
   },
   hooks: (ctx) => ({
     context: (s) => {
@@ -262,6 +281,11 @@ export default defineExtension({
       } catch {
         return null; // a broken memory store shouldn't stop the chat
       }
+    },
+    after_answer: ({ conversation, nodeId, text }) => {
+      const cfg = ctx.config();
+      // queued, not awaited: the answer is saved and shown first
+      if (extractor && cfg.memoryEnabled && cfg.memoryExtract.enabled && text.trim()) extractor.enqueue(conversation, nodeId, text);
     },
     offer_tools: (s) => {
       if (!ctx.config().memoryEnabled) return;
@@ -281,8 +305,57 @@ export default defineExtension({
       if (!name) throw new HttpError(404, "nothing to forget");
       return c.json({ forgot: name });
     });
+    mountProposalRoutes(app);
     app.get("/", (c) => get(c, null));
     app.get("/evidence/:id", (c) => evidence(c, null));
     app.post("/forget/:id", (c) => forget(c, null));
   },
 });
+
+const STATUSES: ProposalStatus[] = ["pending", "accepted", "rejected"];
+
+/** The inbox's endpoints. */
+function mountProposalRoutes(app: Hono): void {
+  const need = () => {
+    if (!proposals || !extractor) throw new HttpError(404, `the ${backend.name} backend takes no suggestions`);
+    return { proposals, extractor };
+  };
+  const list = withErrors<null>(async (c) => {
+    const { proposals: p, extractor: x } = need();
+    const status = c.req.query("status");
+    return c.json({
+      proposals: p.list({ status: STATUSES.includes(status as ProposalStatus) ? (status as ProposalStatus) : undefined, conversationId: c.req.query("conversationId") || undefined, nodeId: c.req.query("nodeId") || undefined }),
+      pending: p.pendingCount(),
+      extraction: x.status(),
+    });
+  });
+  const turns = withErrors<null>(async (c) => c.json({ turns: need().proposals.byTurn(c.req.param("cid") ?? "") }));
+  const act = withErrors<"accept" | "reject" | "undo">(async (c, what) => {
+    const { proposals: p } = need();
+    const id = c.req.param("id") ?? "";
+    if (!p.get(id)) throw new HttpError(404, "no such suggestion");
+    if (what === "accept") {
+      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; keep?: unknown };
+      return c.json(p.accept(id, { text: typeof body.text === "string" ? body.text : undefined, keep: body.keep === "both" ? "both" : body.keep === "new" ? "new" : undefined }));
+    }
+    return c.json(what === "reject" ? p.reject(id) : p.undo(id));
+  });
+  const acceptAll = withErrors<null>(async (c) => {
+    const { proposals: p } = need();
+    const pending = p.list({ status: "pending", limit: 1000 }).filter((x) => x.bearing !== "contradicts");
+    for (const x of pending) p.accept(x.id);
+    return c.json({ accepted: pending.length });
+  });
+  const extraction = withErrors<null>(async (c) => {
+    const { extractor: x } = need();
+    if (c.req.query("wait")) await Promise.race([x.settled(), new Promise((r) => setTimeout(r, 10 * 60_000))]);
+    return c.json(x.status());
+  });
+  app.get("/proposals", (c) => list(c, null));
+  app.get("/proposals/turns/:cid", (c) => turns(c, null));
+  app.post("/proposals/accept-all", (c) => acceptAll(c, null));
+  app.post("/proposals/:id/accept", (c) => act(c, "accept"));
+  app.post("/proposals/:id/reject", (c) => act(c, "reject"));
+  app.post("/proposals/:id/undo", (c) => act(c, "undo"));
+  app.get("/extraction", (c) => extraction(c, null));
+}

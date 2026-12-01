@@ -167,6 +167,9 @@ importers:
       '@myllama/extension-api':
         specifier: workspace:*
         version: link:../../packages/extension-api
+      '@myllama/privacy':
+        specifier: workspace:*
+        version: link:../../packages/privacy
       '@myllama/ui':
         specifier: workspace:*
         version: link:../../packages/ui

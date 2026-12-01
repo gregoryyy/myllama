@@ -52,6 +52,8 @@ export interface ProviderType {
 /** The settings an extension can read (config.yaml, as myllama read it). */
 export interface HostConfig {
   memoryEnabled: boolean;
+  /** memories suggested after each answer (M39): which wait in the inbox, and the model (null: pick a local one) */
+  memoryExtract: { enabled: boolean; confirm: "all" | "inferred" | "none"; model: string | null };
   /** dictation: the whisper.cpp model (null: look for one) and the spoken language */
   voice: { model: string | null; language: string };
   /** how each tool runs: on its own, after asking, or never (config.yaml tools:) */
@@ -277,7 +279,20 @@ export interface SeedQuestion {
   children?: SeedQuestion[];
 }
 
+/** memory.md and a project's memory.md, line by line (the `memory` extension), for memory suggestions (M39) */
+export interface MemoryFileAccess {
+  /** the remembered lines: for all chats (null) or a project's */
+  items(projectId: string | null): string[];
+  /** put `text` in place of the line that reads `line` (case aside); false when that line is gone */
+  replace(projectId: string | null, line: string, text: string): boolean;
+  /** take out the line that reads `line`; false when it is gone */
+  remove(projectId: string | null, line: string): boolean;
+  /** add a line (as /remember does); false when it is there already */
+  add(projectId: string | null, line: string): boolean;
+}
+
 export interface Provided {
+  memoryFile: MemoryFileAccess;
   research: ResearchRunner;
   researchWorkspace: ResearchWorkspace;
   rdf: RdfParser;

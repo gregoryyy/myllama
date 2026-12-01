@@ -130,6 +130,18 @@ export const ConfigSchema = z.looseObject({
         .boolean()
         .default(true)
         .meta({ title: "Use memory", description: "Chats get what's in ~/.myllama/memory.md (and a project's memory.md), and models can add to it with the remember tool." }),
+      suggest: z
+        .boolean()
+        .default(true)
+        .meta({ title: "Suggest memories", description: "After each answer a local model picks what's worth keeping from the turn (facts, preferences, decisions, dates) for agent memory; they wait on the Memory graph page." }),
+      confirm: z
+        .enum(["all", "inferred", "none"])
+        .default("all")
+        .meta({ title: "Confirm suggestions", description: "all: every suggestion waits for you; inferred: what you said yourself is kept at once; none: kept at once. Contradictions always wait." }),
+      suggestModel: z
+        .string()
+        .optional()
+        .meta({ title: "Model for suggestions", description: "A local model; empty: the chat's model when it's local, else a small local one.", widget: "model" }),
     })
     .prefault({})
     .meta({ title: "Memory" }),
@@ -281,6 +293,13 @@ export interface ProviderConfig {
 
 export type { Budget };
 
+/** Memories suggested after each answer (M39): on or off, which wait for you, and the model. */
+export interface MemoryExtractConfig {
+  enabled: boolean;
+  confirm: "all" | "inferred" | "none";
+  model: string | null;
+}
+
 export interface CompactionConfig {
   auto: boolean;
   threshold: number;
@@ -302,6 +321,8 @@ export interface AppConfig {
   canvasAuto: boolean;
   /** memory files go into chats, and models may add to them */
   memoryEnabled: boolean;
+  /** memories suggested after each answer (M39) */
+  memoryExtract: MemoryExtractConfig;
   /** dictation: the whisper.cpp model (null: look for one) and the spoken language */
   voice: { model: string | null; language: string };
   /** limits for agents, workflows and chats (M22) */
@@ -383,6 +404,7 @@ function derive(
     userName: cfg.user.name ?? null,
     canvasAuto: cfg.canvas.auto === "auto",
     memoryEnabled: cfg.memory.enabled !== false,
+    memoryExtract: { enabled: cfg.memory.suggest, confirm: cfg.memory.confirm, model: cfg.memory.suggestModel?.trim() || null },
     voice: { model: cfg.voice.model?.trim() || null, language: cfg.voice.language.trim() || "auto" },
     disabledFeatures: cfg.features.disabled,
     launchToken: process.env.MYLLAMA_LAUNCH_TOKEN === "off" ? false : cfg.security.launchToken,
