@@ -736,6 +736,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M42 ✓ | Knowledge graph in chats: what a message names comes with what the graph knows; library searches use the graph's other names | M15, M37 | ~1 day | with the Library on, a model that calls no tools answers from the graph part, and a search for an abbreviation finds passages that only use the long form |
 | M43 | Entities in answers and one extraction: names the graph knows are marked in answers (description and sources on hover, the graph around it on click); chats, attachments and canvas documents feed the graph through the extraction M39 builds | M42, M39 | ~1 week | an answer naming two entities shows both with their sources; a fact stated in a chat shows in the graph after confirmation, without a second extractor |
 | M44 | Model-kept wiki (moved out of M16): one Markdown page per important entity, updated from new sources with citations, versioned like canvas documents | M16, M42 | ~1 week | a project's wiki page for an entity gains a cited paragraph after a new file mentions it, and an edit of yours survives the next update |
+| M45 | Personal assistant: privacy kept under close control, answers it can explain, strict answers from a domain knowledge graph and ontology; integrations as extensions | M16, M17, M42, M30, M34 | 2–3 weeks | an assistant answers a domain question only from the graph and ontology, says which entities, relations and sources it used and what it didn't send online, and refuses what the graph can't support; one integration is added as an extension without core changes |
 
 ### M28 Security review and hardening
 
@@ -954,6 +955,20 @@ had to call itself; models without tools never saw it, and library search didn't
 
 M43 follows M39, so the graph and memory share one extraction from conversations instead of two.
 
+### M45 Personal assistant
+
+The direction the milestones before it serve: an assistant for one person that keeps close control of
+their data and can explain itself.
+- **Privacy under control:** what leaves the machine is decided by the user's rules and shown per
+  answer (masking, local models first, M30's coverage), not left to the model.
+- **Explains itself:** each answer can say what it used (entities, relations, documents, memory),
+  what it inferred, and what it left out and why.
+- **Strict answers from a domain graph:** for a domain with an ontology (M16), answers come from the
+  knowledge graph and its sources, and a question the graph can't support is answered as such instead
+  of guessed.
+- **Integrations as extensions:** mail, calendar, notes or a domain system are added as extensions
+  (M34) with their own data access and privacy rules, not built into the core.
+
 ## 5. Order (2026-11-29)
 
 The milestones in four phases. Each is released as its own version when it is done; a phase is one
@@ -966,12 +981,13 @@ is the documents and code analysis since v0.5.1).
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
 | 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction and M43 entities in answers, then M16 ontologies ✓, M17 the research workspace, M44 the wiki, M40 episodes and M41 forgetting, with M27 the deal-room template as their test case | v0.7.0–v0.7.8 |
-| 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them | v0.8.0–v0.8.4 |
+| 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them, then M45 the personal assistant | v0.8.0–v0.8.5 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
 M34 comes first so that M19, M25 and M26 are built as extensions. M35 follows it because it is the step that lets the core be published under a permissive license. M16 is in phase 2 because M27
 uses its ontology. M26 opens the API to other apps before the security review in phase 4, so it
-brings its own keys per client and the launch token from M28 with it. M37 opens phase 2 because its
+brings its own keys per client and the launch token from M28 with it. M45 closes phase 3 because it
+needs M30's privacy coverage and phase 2's graph and research work. M37 opens phase 2 because its
 store serves M15–M17, and M38 follows at once so the later memory work is measured.
 
 ## 6. Research questions and where they are worked on (2026-11-29)
