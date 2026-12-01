@@ -8,10 +8,10 @@ import type { Entity, GraphStore, Mention, Relation } from "./store.ts";
 /** A library file's name for citations. */
 export type FileName = (fileId: number) => string;
 
-/** "[name, p. 3](/library/f/12?page=3)" for a mention. */
-export function sourceLink(m: Pick<Mention, "fileId" | "page">, fileName: FileName): string {
+/** "[name, p. 3](/library/f/12?page=3&q=…)" for a mention: the link opens the file at the quote. */
+export function sourceLink(m: Pick<Mention, "fileId" | "page" | "quote">, fileName: FileName): string {
   const name = fileName(m.fileId).replace(/[[\]]/g, "");
-  return `[${name}${m.page ? `, p. ${m.page}` : ""}](${libraryUrl(m.fileId, m.page ?? undefined)})`;
+  return `[${name}${m.page ? `, p. ${m.page}` : ""}](${libraryUrl(m.fileId, m.page ?? undefined, m.quote)})`;
 }
 
 /** The distinct places (file and page) an entity or relation was found, at most `max`. */

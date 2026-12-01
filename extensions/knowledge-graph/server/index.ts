@@ -19,7 +19,7 @@ import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import { defineExtension, type BuiltIn, type ExtensionContext } from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
-import { ExtractionRuns } from "./job.ts";
+import { ExtractionRuns, pendingUpdates } from "./job.ts";
 import { glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle, type FileName } from "./outputs.ts";
 import { GraphStore, type Mention } from "./store.ts";
 
@@ -44,10 +44,11 @@ function fileNamer(ctx: Pick<ExtensionContext, "library">): FileName {
 function cite(m: Mention, name: FileName, sources: WebSource[]): number {
   const src: WebSource = {
     title: `${name(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`,
-    url: libraryUrl(m.fileId, m.page),
+    url: libraryUrl(m.fileId, m.page, m.quote),
     snippet: m.quote,
   };
-  let n = sources.findIndex((s) => s.url === src.url && s.title === src.title) + 1;
+  // one source per file and page: the first quote found there is where its link opens
+  let n = sources.findIndex((s) => s.title === src.title && s.url.split("?")[0] === src.url.split("?")[0]) + 1;
   if (!n) {
     sources.push(src);
     n = sources.length;
@@ -158,6 +159,13 @@ export function graphTools(ctx: Pick<ExtensionContext, "library">, get: () => Gr
   ];
 }
 
+const Update = z.object({
+  model: z.string().max(200).optional(),
+  /** also the library files not in the graph yet */
+  includeNew: z.boolean().optional(),
+  /** read every file in the graph again from the start (after a new schema or model) */
+  all: z.boolean().optional(),
+});
 const Run = z.object({
   fileIds: z.array(z.number().int()).min(1).max(5000),
   model: z.string().max(200).optional(),
@@ -263,6 +271,28 @@ export default defineExtension({
         }
       }),
     );
+    // update: drop files gone from the library, read changed and unfinished ones (and new ones, or all again)
+    app.get(
+      "/updates",
+      route(async () => pendingUpdates(store, ctx.library)),
+    );
+    app.post(
+      "/update",
+      route(async (c) => {
+        const body = await parse(c, Update);
+        if (runs.running()) throw new HttpError(409, "an extraction is already running");
+        const u = pendingUpdates(store, ctx.library);
+        for (const id of u.removed) store.forgetFile(id);
+        const fileIds = [...(body.all ? [...u.current, ...u.changed, ...u.unfinished] : [...u.changed, ...u.unfinished]), ...(body.includeNew ? u.fresh : [])];
+        if (u.removed.length) ctx.broadcast({ type: "graph_changed" });
+        if (!fileIds.length) return { removed: u.removed.length, run: null };
+        try {
+          return { removed: u.removed.length, run: await runs.start({ fileIds, model: body.model, force: body.all }) };
+        } catch (e) {
+          throw new HttpError(409, (e as Error).message);
+        }
+      }),
+    );
     app.post(
       "/stop",
       route(async () => {
@@ -308,7 +338,7 @@ export default defineExtension({
         const withFile = (m: Mention) => ({
           ...m,
           file: n(m.fileId),
-          url: libraryUrl(m.fileId, m.page),
+          url: libraryUrl(m.fileId, m.page, m.quote),
         });
         return {
           entity: e,

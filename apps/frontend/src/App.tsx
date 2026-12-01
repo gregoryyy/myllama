@@ -187,7 +187,7 @@ export function App() {
           ) : route.page === "skills" ? (
             <SkillsPage name={route.name} />
           ) : route.page === "library" ? (
-            <LibraryPage fileId={route.fileId} page={route.page_} models={models.data ?? []} />
+            <LibraryPage fileId={route.fileId} page={route.page_} quote={route.quote} models={models.data ?? []} />
           ) : route.page === "project" ? (
             <ProjectPage projectId={route.projectId} view={route.view} models={models.data ?? []} defaultModel={info.data?.defaultModel ?? null} />
           ) : (

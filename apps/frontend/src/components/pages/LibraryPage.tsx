@@ -1,6 +1,6 @@
 // Library page (DESIGN.md §5.4): folders to index, index status, a test search that shows what the
 // model would get (with scores), the indexed files, and a viewer that citations open at the page.
-import { formatTokens, type LibraryHit, type LibraryStatus, type ModelInfo } from "@myllama/core";
+import { formatTokens, libraryUrl, type LibraryHit, type LibraryStatus, type ModelInfo } from "@myllama/core";
 import { Markdown } from "@myllama/markdown";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { api } from "../../api.ts";
 import { navigate } from "../../router.ts";
 import { formatBytes, modelLabel } from "../../util.ts";
 import { btn, input } from "../ui/ui.tsx";
+import { findQuote, highlight } from "./findQuote.ts";
 
 
 function hitLabel(h: Pick<LibraryHit, "rel" | "pageFrom" | "pageTo">): string {
@@ -16,8 +17,8 @@ function hitLabel(h: Pick<LibraryHit, "rel" | "pageFrom" | "pageTo">): string {
   return h.pageTo && h.pageTo !== h.pageFrom ? `${name}, pp. ${h.pageFrom}–${h.pageTo}` : `${name}, p. ${h.pageFrom}`;
 }
 
-export function LibraryPage({ fileId, page, models }: { fileId: number | null; page: number | null; models: ModelInfo[] }) {
-  if (fileId) return <LibraryFile id={fileId} page={page} />;
+export function LibraryPage({ fileId, page, quote = null, models }: { fileId: number | null; page: number | null; quote?: string | null; models: ModelInfo[] }) {
+  if (fileId) return <LibraryFile id={fileId} page={page} quote={quote} />;
   return <LibraryHome models={models} />;
 }
 
@@ -186,10 +187,10 @@ function TestSearch() {
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="text-neutral-400">[{i + 1}]</span>
                 <a
-                  href={`/library/f/${h.fileId}${h.pageFrom ? `?page=${h.pageFrom}` : ""}`}
+                  href={libraryUrl(h.fileId, h.pageFrom, h.text)}
                   onClick={(e) => {
                     e.preventDefault();
-                    navigate(`/library/f/${h.fileId}${h.pageFrom ? `?page=${h.pageFrom}` : ""}`);
+                    navigate(libraryUrl(h.fileId, h.pageFrom, h.text));
                   }}
                   className="font-medium hover:underline"
                 >
@@ -260,22 +261,30 @@ function Files() {
   );
 }
 
-/** A library file's extracted text, opened at a page (where citations point). */
-function LibraryFile({ id, page }: { id: number; page: number | null }) {
+/** A library file's extracted text, opened at a page and at the quote a link names (where citations point). */
+function LibraryFile({ id, page, quote }: { id: number; page: number | null; quote: string | null }) {
   const info = useQuery({ queryKey: ["library", "file", id], queryFn: () => api.libraryFile(id) });
   const text = useQuery({ queryKey: ["library", "fileText", id], queryFn: () => api.libraryFileText(id) });
   const ref = useRef<HTMLDivElement>(null);
   // page markers → visible page headings with anchors
   const md = useMemo(() => (text.data ?? "").replace(/<!-- page (\d+) -->/g, (_m, n: string) => `\n\n###### Page ${n}\n\n`), [text.data]);
+  const [missed, setMissed] = useState(false);
   useEffect(() => {
-    if (!page || !text.data) return;
+    if ((!page && !quote) || !text.data) return;
     const t = setTimeout(() => {
-      const el = [...(ref.current?.querySelectorAll("h6") ?? [])].find((h) => h.textContent?.trim() === `Page ${page}`);
-      el?.scrollIntoView({ block: "start" });
+      const el = page ? [...(ref.current?.querySelectorAll("h6") ?? [])].find((h) => h.textContent?.trim() === `Page ${page}`) : undefined;
       el?.classList.add("bg-amber-100", "dark:bg-amber-900/40");
+      const r = quote && ref.current ? findQuote(ref.current, quote, el) : null;
+      setMissed(!!quote && !r);
+      highlight(r);
+      if (r) (r.startContainer.parentElement ?? el)?.scrollIntoView({ block: "center" });
+      else el?.scrollIntoView({ block: "start" });
     }, 50);
-    return () => clearTimeout(t);
-  }, [page, text.data]);
+    return () => {
+      clearTimeout(t);
+      highlight(null);
+    };
+  }, [page, quote, text.data]);
   const f = info.data;
   return (
     <div ref={ref} className="h-full overflow-y-auto">
@@ -306,6 +315,7 @@ function LibraryFile({ id, page }: { id: number; page: number | null }) {
           </div>
         )}
         {text.isError && <p className="text-sm text-neutral-500">{f?.status === "error" ? f.error : "Not indexed yet."}</p>}
+        {missed && <p className="text-xs text-neutral-500">The quoted passage wasn't found in this text{page ? `; showing page ${page}` : ""}.</p>}
         {text.data && <Markdown text={md} className="answer" />}
       </div>
     </div>

@@ -62,7 +62,26 @@ export interface LibraryHit {
   distance?: number;
 }
 
-/** Where a library citation points: the in-app viewer of a file, at a page. */
-export function libraryUrl(fileId: number, page?: number | null): string {
-  return `/library/f/${fileId}${page ? `?page=${page}` : ""}`;
+/** The start of a quote, as the file viewer looks for it: page markers, ellipses and Markdown signs out, at most `max` characters, cut at a word. */
+export function quoteKey(text: string, max = 100): string {
+  const t = text
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/…|\.\.\./g, " ")
+    .replace(/[*_`#>|~[\]()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const sp = cut.lastIndexOf(" ");
+  return sp > max / 2 ? cut.slice(0, sp) : cut;
+}
+
+/** Where a library citation points: the in-app viewer of a file, at a page, and at a quote when one is given (`q`). */
+export function libraryUrl(fileId: number, page?: number | null, quote?: string | null): string {
+  const q = new URLSearchParams();
+  if (page) q.set("page", String(page));
+  const key = quote ? quoteKey(quote) : "";
+  if (key) q.set("q", key);
+  const s = q.toString();
+  return `/library/f/${fileId}${s ? `?${s}` : ""}`;
 }

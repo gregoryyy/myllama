@@ -39,6 +39,7 @@ body {
 ::highlight(ml-blue) { background-color: rgb(56 189 248 / 0.32); }
 ::highlight(ml-pink) { background-color: rgb(236 72 153 / 0.26); }
 ::highlight(ml-purple) { background-color: rgb(139 92 246 / 0.28); }
+::highlight(ml-quote) { background-color: rgb(251 191 36 / 0.45); }
 
 .thinking-text {
   @apply whitespace-pre-wrap text-sm leading-6 text-neutral-500 dark:text-neutral-400;

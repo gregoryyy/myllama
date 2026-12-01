@@ -16,7 +16,7 @@ export type Route =
   | { page: "ext"; path: string; search: URLSearchParams }
   | { page: "search" }
   | { page: "skills"; name: string | null }
-  | { page: "library"; fileId: number | null; page_: number | null };
+  | { page: "library"; fileId: number | null; page_: number | null; /** a quote to find and highlight (?q=) */ quote: string | null };
 
 export function useRoute(): Route {
   // the query matters too (/library/f/3?page=2)
@@ -32,8 +32,9 @@ export function useRoute(): Route {
   if (skills) return { page: "skills", name: skills[1] ? decodeURIComponent(skills[1]) : null };
   const lib = /^\/library(?:\/f\/(\d+))?\/?$/.exec(path);
   if (lib) {
-    const pg = Number(new URLSearchParams(location.search).get("page"));
-    return { page: "library", fileId: lib[1] ? Number(lib[1]) : null, page_: Number.isFinite(pg) && pg > 0 ? pg : null };
+    const qs = new URLSearchParams(location.search);
+    const pg = Number(qs.get("page"));
+    return { page: "library", fileId: lib[1] ? Number(lib[1]) : null, page_: Number.isFinite(pg) && pg > 0 ? pg : null, quote: qs.get("q") || null };
   }
   const doc = /^\/d\/([\w-]+)\/?$/.exec(path);
   if (doc) return { page: "document", documentId: doc[1]! };
