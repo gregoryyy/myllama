@@ -88,9 +88,43 @@ haystack (`_s`, ~115k tokens, which wouldn't fit the 32k context control), and e
 - **Ask for confidence separately from abstention** (failure 5), e.g. "confidence that the answer is
   correct", so an honest "I don't know" isn't scored as a confident miss.
 
+## M39: memories suggested after each answer (2026-12-01)
+
+The same 30 questions (seed "m38") for qwen3.8:27b-mlx in the memory condition, with M39's extraction
+on and every suggestion kept at once (`--suggest on`, the harness's default, sets `memory.confirm: none`; the default
+`all` would hold them in the inbox). Same judge. The memory of each question is dumped to
+`out/memory/` this time.
+
+| qwen3.8:27b, memory | Accuracy | Knowledge update | Temporal reasoning | Mean confidence | ECE | Brier | Model writes | Suggestions kept |
+|---|---|---|---|---|---|---|---|---|
+| M38 (the model saves) | 30% | 47% | 13% | 37% | 0.29 | 0.24 | 58 | – |
+| M39 (suggestions too) | **57%** | **73%** | **40%** | 69% | 0.24 | 0.29 | 36 | 461 |
+
+- **No loss; memory almost doubles.** 17 of 30 right instead of 9. Of the gap between no history
+  (13%) and the context control (93%), less than half is left, against four fifths in M38.
+  At 30 questions, 27 points is above the noise of about 20.
+- **Failure 1 is gone.** Every question kept between 7 and 28 suggestions (about 15 on average),
+  whether the answer was right or wrong; the model still saved something itself in only 20 of 30.
+  441 of the 461 rest on the user's own words, 93 were updates of an earlier memory, and 13 retired
+  one that a later session showed out of date.
+- **All four abstentions right**, as in M38.
+- **Confidence rose with accuracy** (37% to 69%), so ECE improved a little while Brier got worse:
+  more answers are now confident and wrong (nine of the 13 wrong ones at 65 or more).
+- **Most facts carry the run's date, not the session's** (298 of 344 kept items). The harness states
+  the session date only in a session's first message, and the extractor sees one exchange at a
+  time, so later turns fall back to the day of the run. Temporal reasoning, still the weakest type,
+  would gain from the session date on every turn: in the harness, a dated chat; in myllama, the
+  date a conversation says it is set in. Not a problem in normal use, where the day of the turn is
+  the right one.
+- **Failure 4 remains**: 13 of 30 answers repeat themselves after a tool round (the longest 2,926
+  characters, no runaway this time).
+- About six hours for the run, as M38 (one extraction per turn, two model calls, in the
+  background of the replay).
+
 ## Running it again
 
 `just memeval --models ollama:llama3.1:8b,ollama:qwen3.8:27b-mlx --per-type 15` reproduces this run
 (about seven hours, mostly qwen3.8 replaying chats). Results go to `.instances/memeval/run/`:
-`answers.jsonl`, `judged.jsonl` and `report.md`; an interrupted run continues where it stopped. The
-dataset is `longmemeval_oracle.json` in `~/.cache/longmemeval/`.
+`answers.jsonl`, `judged.jsonl` and `report.md`; an interrupted run continues where it stopped.
+Suggestions are on by default since M39; `--suggest off` repeats M38's memory condition, and
+`--models ollama:qwen3.8:27b-mlx --conditions memory` M39's run. The dataset is `longmemeval_oracle.json` in `~/.cache/longmemeval/`.

@@ -11,6 +11,45 @@ their own changes.
 
 ---
 
+## v0.7.8 — Memories suggested after each answer (M39)
+
+**Timestamp** 20261201 22:45 on Day 5
+
+**New**
+- **Suggested memories:** after each answer a second pass reads what you said and suggests what to
+  remember: facts, preferences, decisions, values of things and relations between them, each with
+  your words it rests on and the date it became true. They wait in an **inbox** at the top of the
+  Memory graph page, and a chip in the answer's action row shows the ones from that turn. Keep,
+  edit or drop each, or keep all.
+- **Checked against what memory holds:** a suggestion says when it updates or contradicts a memory
+  in agent memory or a line of memory.md. Keeping an update retires the old one (its history is
+  kept); a contradiction asks which to keep. A separate check lists memories the turn shows are out
+  of date ("No longer true: …"), so a move retires the old address even when the chat model already
+  saved the new one.
+- **Settings → General → Memory:** suggestions on or off, which ones wait for you (all, only
+  inferred ones, none), and the model that reads the turns (a local one).
+- "me", "I" and "you" in memories are one thing, the user; dates show on recalled facts.
+- `memeval --suggest on|off`; the memory of each question is dumped next to the answers.
+
+**Deviations**
+- Gate: every suggestion waits for confirmation by default, not only inferred ones (your choice);
+  `memory.confirm` changes it. Contradictions and memory.md changes always wait.
+- The out-of-date check is a second model call: asked in one prompt with extraction, qwen3.8
+  returned nothing for it.
+- No second extractor for the knowledge graph: M43 takes the suggestions you keep.
+
+**Insights**
+- The eval did what M38 asked of it: memory with suggestions scores 57% instead of 30% on the same
+  30 LongMemEval questions (knowledge update 73%, temporal reasoning 40%), and no question is left
+  with nothing saved. Most of what remains is dates: a turn whose date isn't stated falls back to
+  the day it is read.
+- Quotes keep extraction honest: a suggestion counts as yours only when its quote is found in your
+  message; 441 of the 461 kept in the eval were.
+- llama3.1:8b is not reliable at saying what is out of date; qwen3.8 is, with an occasional false
+  alarm (a visit still planned flagged as past).
+
+---
+
 ## v0.7.7 — Web pages read as their main text
 
 **New**

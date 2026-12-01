@@ -782,7 +782,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M36 | Images: text-to-image and image-to-image with Ollama image models (moved out of M25) | M25, Ollama serving image models over its API | 3–5 days | an image generated and then edited shows in the chat and the canvas, with versions |
 | M37 ✓ | Agent memory, store: a memory graph with sources and history, a recall card per turn, memory tools, a `MemoryBackend` interface | DESIGN.md §3.4a, M21 | ~1.5 weeks | a fact stated in one chat is recalled in another, and a corrected fact keeps its history |
 | M38 ✓ | Memory evaluation: a test set run through the API, a long-context control, a confidence estimate per answer | M37, M26 | ~1 week | the set runs unattended and reports accuracy and calibration per answer, with memory on and off |
-| M39 | Memory extraction: facts proposed after each answer, held for confirmation, contradictions to an inbox | M37, M38, M15 | ~1.5 weeks | a fact stated in passing is proposed, confirmed in the inbox and recalled later, and M38 shows no loss |
+| M39 ✓ | Memory extraction: facts proposed after each answer, held for confirmation, contradictions to an inbox | M37, M38, M15 | ~1.5 weeks | a fact stated in passing is proposed, confirmed in the inbox and recalled later, and M38 shows no loss |
 | M40 | Episodes and reflection: summaries of compacted and finished chats, lessons drawn from them | M39 | ~1 week | a new chat in a project is told what was decided last time |
 | M41 | Forgetting and export: decay, forgetting that follows sources, export of the store | M39 | ~4 days | deleting a chat removes what only it supported; the store exports as JSON-LD |
 | M42 ✓ | Knowledge graph in chats: what a message names comes with what the graph knows; library searches use the graph's other names | M15, M37 | ~1 day | with the Library on, a model that calls no tools answers from the graph part, and a search for an abbreviation finds passages that only use the long form |
@@ -983,6 +983,13 @@ with the history in context and without it, and reports accuracy and calibration
 in [research/memeval.md](research/memeval.md): qwen3.8:27b gets 93% with the history in context and
 30% with memory, because the model saves facts in too few chats. That makes extraction by the system
 (M39) and a date on every saved fact the next steps.
+
+M39 is built (PR #17): after each answer a second pass suggests memories from the user's words, checked
+against memory.md and agent memory (updates, contradictions, what is out of date), held in an inbox
+until you keep them. As built in [research/agent-memory.md](research/agent-memory.md). With every
+suggestion kept, the same questions score 57% with memory instead of 30%
+([research/memeval.md](research/memeval.md)); temporal reasoning (40%) is what's left, mostly
+because a replayed turn without its session date gets the day of the run.
 
 ---
 
