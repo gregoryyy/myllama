@@ -20,6 +20,9 @@ function useLive(keys: string[][]) {
 
 const KEYS = [["kg"], ["kg-files"], ["kg-merges"], ["kg-entities"]];
 
+/** A small turning ring, for work that has started but shows no progress yet. */
+const Spinner = () => <span aria-hidden className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-70" />;
+
 export function GraphPage() {
   useLive(KEYS);
   const overview = useQuery({ queryKey: ["kg"], queryFn: api.overview });
@@ -64,55 +67,26 @@ function Extract() {
   const [model, setModel] = useState("");
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const r = run.data;
   const running = r?.status === "running";
   const shown = (files.data?.files ?? []).filter((f) => !filter.trim() || `${f.rel} ${f.title ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()));
   const start = async () => {
     setError(null);
+    setStarting(true);
     try {
       await api.run({ fileIds: [...picked], model: model || undefined });
-      void qc.invalidateQueries({ queryKey: ["kg"] });
+      await qc.refetchQueries({ queryKey: ["kg"] });
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setStarting(false);
     }
   };
   const toggle = (id: number) => setPicked((p) => (p.has(id) ? new Set([...p].filter((x) => x !== id)) : new Set([...p, id])));
   return (
     <section className={`${box} flex flex-col gap-3 p-4`}>
       <h2 className="font-medium">Extract from library files</h2>
-      {r && r.status !== "idle" && (
-        <div className="rounded-lg bg-neutral-50 p-3 text-sm dark:bg-neutral-900">
-          {running ? (
-            <>
-              <div className="flex items-center gap-2">
-                <span className="flex-1">
-                  File {r.fileIndex} of {r.files}: {r.file} — part {r.piece} of {r.pieces}
-                </span>
-                <button type="button" className={btn} onClick={() => void api.stop()}>
-                  Stop
-                </button>
-              </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded bg-neutral-200 dark:bg-neutral-800">
-                <div
-                  className="h-full bg-neutral-700 dark:bg-neutral-300"
-                  style={{
-                    width: `${r.total ? Math.round((r.done / r.total) * 100) : 0}%`,
-                  }}
-                />
-              </div>
-            </>
-          ) : (
-            <div>
-              {r.status === "done" ? "Finished" : r.status === "stopped" ? "Stopped (extracting again continues where it stopped)" : `Stopped: ${r.note ?? "error"}`} — {r.done}{" "}
-              parts
-            </div>
-          )}
-          <div className="mt-1 text-xs text-neutral-500">
-            {r.model} · {r.added.entities} new entities, {r.added.relations} new relations
-            {r.errors.length ? ` · ${r.errors.length} error${r.errors.length === 1 ? "" : "s"}: ${r.errors.at(-1)}` : ""}
-          </div>
-        </div>
-      )}
       {files.data && !files.data.files.length && <p className="text-sm text-neutral-500">Nothing indexed yet: add folders on the Library page first.</p>}
       {!!files.data?.files.length && (
         <>
@@ -167,12 +141,49 @@ function Extract() {
                 ))}
               </select>
             </label>
-            <button type="button" className={primary} disabled={!picked.size || running} onClick={() => void start()}>
-              Extract from {picked.size} file{picked.size === 1 ? "" : "s"}
+            <button type="button" className={`${primary} flex items-center gap-2`} disabled={!picked.size || running || starting} onClick={() => void start()}>
+              {starting && <Spinner />}
+              {starting ? "Starting…" : running ? "Extracting…" : `Extract from ${picked.size} file${picked.size === 1 ? "" : "s"}`}
             </button>
           </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
         </>
+      )}
+      {/* under the button, where the eye is after a click */}
+      {r && r.status !== "idle" && (
+        <div className="rounded-lg bg-neutral-50 p-3 text-sm dark:bg-neutral-900">
+          {running ? (
+            <>
+              <div className="flex items-center gap-2">
+                <Spinner />
+                <span className="flex-1">
+                  {r.done ? `File ${r.fileIndex} of ${r.files}: ${r.file} — part ${Math.min(r.piece + 1, r.pieces)} of ${r.pieces}` : `Reading the first part${r.file ? ` of ${r.file}` : ""}; loading the model can take a minute…`}
+                </span>
+                <button type="button" className={btn} onClick={() => void api.stop()}>
+                  Stop
+                </button>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded bg-neutral-200 dark:bg-neutral-800">
+                <div
+                  className={`h-full bg-neutral-700 dark:bg-neutral-300 ${r.done ? "" : "animate-pulse"}`}
+                  style={{
+                    width: r.done ? `${Math.round((r.done / Math.max(1, r.total)) * 100)}%` : "30%",
+                  }}
+                />
+              </div>
+            </>
+          ) : (
+            <div>
+              {r.status === "done" && !r.done
+                ? "Nothing new to read: the picked files are already in the graph. Remove a file to read it again."
+                : `${r.status === "done" ? "Finished" : r.status === "stopped" ? "Stopped (extracting again continues where it stopped)" : `Stopped: ${r.note ?? "error"}`} — ${r.done} part${r.done === 1 ? "" : "s"}`}
+            </div>
+          )}
+          <div className="mt-1 text-xs text-neutral-500">
+            {r.model} · {r.added.entities} new entities, {r.added.relations} new relations
+            {r.errors.length ? ` · ${r.errors.length} error${r.errors.length === 1 ? "" : "s"}: ${r.errors.at(-1)}` : ""}
+          </div>
+        </div>
       )}
     </section>
   );
