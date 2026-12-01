@@ -21,6 +21,7 @@
     "@myllama/common": "workspace:*",
     "@myllama/core": "workspace:*",
     "@myllama/extension-api": "workspace:*",
+    "@myllama/markdown": "workspace:*",
     "@myllama/privacy": "workspace:*",
     "@myllama/stats": "workspace:*",
     "@myllama/ui": "workspace:*",

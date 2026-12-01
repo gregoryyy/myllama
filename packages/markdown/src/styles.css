@@ -237,3 +237,41 @@
   outline-offset: 1px;
   border-radius: 2px;
 }
+
+/* Footnotes (GFM): small numbers in the text, the notes under a rule at the end (the wiki's sources, M44) */
+[data-footnote-ref] {
+  font-size: 0.75em;
+  text-decoration: none;
+  padding: 0 0.1em;
+  color: var(--mdl-muted);
+}
+/* two footnotes in a row read "1,2", not "12" */
+sup:has(> [data-footnote-ref]) + sup:has(> [data-footnote-ref])::before {
+  content: ",";
+  font-size: 0.75em;
+  color: var(--mdl-muted);
+}
+section[data-footnotes] {
+  margin-top: 1.5em;
+  border-top: 1px solid var(--mdl-border);
+  font-size: 0.85em;
+  color: var(--mdl-muted);
+}
+section[data-footnotes] > h2 {
+  font-size: 0.8em;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0.8em 0 0.4em;
+}
+section[data-footnotes] ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+section[data-footnotes] p {
+  margin: 0.15em 0;
+}
+[data-footnote-backref] {
+  text-decoration: none;
+  margin-left: 0.3em;
+}

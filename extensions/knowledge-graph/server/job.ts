@@ -1,11 +1,10 @@
 // The extraction run (ROAD.md M15): library files, piece by piece, in the background. One run at a
 // time; it can be stopped, keeps a time budget, and a new run continues each file where it stopped.
 import { createHash } from "node:crypto";
-import type { ChatEvent, ChatRequest, ModelInfo, Usage } from "@myllama/core";
+import type { ModelInfo } from "@myllama/core";
 import type { ExtensionContext } from "@myllama/extension-api/server";
 import { pickDetectionModel } from "@myllama/privacy/nameFinder";
-import { privacyChat } from "@myllama/privacy/pseudonyms";
-import { usageEvent } from "@myllama/stats/usage";
+import { askText, modelCall } from "./ask.ts";
 import { around, extractionPrompt, findQuote, occurrences, pageAt, parseExtraction, pieces, type Piece } from "./extract.ts";
 import { namedIn } from "./context.ts";
 import { vaultSha } from "./vault.ts";
@@ -110,8 +109,6 @@ const IDLE: RunState = {
   note: null,
 };
 
-type Chat = (req: ChatRequest, signal: AbortSignal) => AsyncIterable<ChatEvent>;
-
 /** What one piece adds to the graph: entities found in it by name, relations between them. */
 export function ingest(
   store: GraphStore,
@@ -192,6 +189,8 @@ export class ExtractionRuns {
     private readonly open: (graph: string) => GraphStore,
     /** a run started on a graph with a model (the graph records it) */
     private readonly onStart?: (graph: string, modelRef: string) => void,
+    /** a run ended, however (the wiki follows what it added, M44) */
+    private readonly onEnd?: (graph: string) => void,
   ) {}
 
   status(): RunState {
@@ -217,7 +216,7 @@ export class ExtractionRuns {
     if (this.running()) throw new Error("an extraction is already running");
     const ref = req.model || (await this.defaultModel())?.ref;
     if (!ref) throw new Error("no local model to extract with; pull one in Settings → Models or choose a model");
-    const rm = await this.ctx.models.resolve(ref);
+    const m = await modelCall(this.ctx, ref);
     const graph = req.graph ?? "library";
     const store = this.open(graph);
     const library = req.fileIds.map((id) => this.ctx.library.file(id)).filter((f) => f && f.status === "indexed");
@@ -257,10 +256,6 @@ export class ExtractionRuns {
     };
     this.changed(true);
     this.onStart?.(graph, ref);
-    const local = this.ctx.models.billing(rm.providerId) === "local";
-    // online models see names masked, as in chats (masking decides per provider)
-    const chat: Chat = local ? (r, s) => rm.provider.chat(r, s) : privacyChat(this.ctx.privacy.forRequest(null, rm.providerId), (r, s) => rm.provider.chat(r, s));
-    const opts = this.ctx.models.options(ref);
     const schema = store.schema();
     const schemaOnly = {
       classes: new Set(schema.filter((t) => t.kind === "class").map((t) => t.name)),
@@ -287,19 +282,19 @@ export class ExtractionRuns {
         for (let p = t.from; p < t.pieces.length; p++) {
           if (signal.aborted) return "stopped";
           if (Date.now() > deadline) return "the time budget is used up";
-          if (!local) {
-            const blocked = this.ctx.budgets.blocked(rm.providerId, null);
+          if (!m.local) {
+            const blocked = this.ctx.budgets.blocked(m.rm.providerId, null);
             if (blocked) return blocked;
           }
           const piece = t.pieces[p]!;
           try {
-            const reply = await this.ask(chat, rm, ref, extractionPrompt(
+            const reply = await askText(this.ctx, m, extractionPrompt(
                 piece.text,
                 schema,
                 f.title ?? f.rel,
                 // an imported vocabulary's terms this piece names (M16): their names and types steer the model
                 namedIn(store, piece.text, 20).filter((e) => e.imported),
-              ), opts, signal);
+              ), signal);
             const added = ingest(store, f.id, t.text, piece, reply, schemaOnly);
             this.state.added.entities += added.entities;
             this.state.added.relations += added.relations;
@@ -331,49 +326,9 @@ export class ExtractionRuns {
         this.state.finishedAt = new Date().toISOString();
         this.abort = null;
         this.changed(true);
+        this.onEnd?.(graph);
       });
     return this.state;
-  }
-
-  private async ask(
-    chat: Chat,
-    rm: { modelId: string; providerId: string; model: ModelInfo },
-    ref: string,
-    prompt: string,
-    opts: { numCtx?: number; keepAlive?: string },
-    signal: AbortSignal,
-  ): Promise<string> {
-    let text = "";
-    let usage: Usage | null = null;
-    for await (const ev of chat(
-      {
-        model: rm.modelId,
-        messages: [{ role: "user", content: prompt }],
-        effort: "off",
-        options: { temperature: 0, numCtx: opts.numCtx, maxOutputTokens: 4096 },
-        keepAlive: opts.keepAlive,
-      },
-      signal,
-    )) {
-      if (ev.type === "text_delta") text += ev.text;
-      else if (ev.type === "usage") usage = ev.usage;
-      else if (ev.type === "done" && ev.stopReason === "error") throw new Error(ev.error ?? "the model failed");
-    }
-    if (usage)
-      this.ctx.chats.insertUsage(
-        usageEvent(
-          {
-            provider: rm.providerId,
-            modelRef: ref,
-            kind: "extraction",
-            billing: this.ctx.models.billing(rm.providerId),
-            contextWindow: rm.model.contextWindow,
-          },
-          usage,
-          { contextUsedAtSend: usage.inputTokens },
-        ),
-      );
-    return text;
   }
 
   /** Tell the browser (at most twice a second while running). */

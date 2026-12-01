@@ -238,6 +238,9 @@ importers:
       '@myllama/extension-api':
         specifier: workspace:*
         version: link:../../packages/extension-api
+      '@myllama/markdown':
+        specifier: workspace:*
+        version: link:../../packages/markdown
       '@myllama/privacy':
         specifier: workspace:*
         version: link:../../packages/privacy
