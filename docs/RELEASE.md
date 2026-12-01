@@ -11,7 +11,7 @@ their own changes.
 
 ---
 
-## Unreleased — Web pages read as their main text
+## v0.7.7 — Web pages read as their main text
 
 **New**
 - **Pages are read as their main text** in Markdown: headings, lists, tables and code kept; menus,
