@@ -77,6 +77,28 @@ relations from library files and ties each to where it was found.
     as sources of their own. Only for a graph that has entities already, texts of 200 characters or
     more, and a text not read before as it is (its hash is kept on the source). They queue until no
     extraction runs.
+- **The wiki** (M44, `server/wiki.ts`, `wikiText.ts`, `wikiRoutes.ts`): a page per important entity
+  of a graph, kept as a canvas document (markdown, no chat), so versions, the diff and editing come
+  from the canvas. `kg_wiki` (myllama's database) maps graph and entity to the document, says whether
+  you added or removed the page, and lists the excerpts the page has read (source and a hash of the
+  quote, so re-extraction doesn't count a quote twice).
+  - Which pages: `important()`, the entities mentioned in at least two sources, most mentioned
+    first, at most 25; plus the ones you add, less the ones you remove. A merge moves the folded
+    entity's page to the kept one when that has none.
+  - What a page reads: the entity's mentions and its relations', windows on one passage of a source
+    counted once (word triples, half shared), cut to whole sentences, at most 12 per update.
+  - Writing: one prompt per page (the entity, its relations, the page so far, numbered excerpts)
+    asks for JSON paragraphs with a section and `[n]` markers. Paragraphs without a valid marker
+    are dropped. `addToPage` inserts them under their section (or a new one at the end, or the
+    opening) and turns markers into footnotes numbered after the page's own, with the source's
+    link and quote at the end; no existing line is changed, so your edits stay. Each update is a
+    model version with a note ("wiki: 2 paragraphs from 1 source").
+  - When: `ExtractionRuns` reports the end of a run, `fromChat` its graph; the wiki queues the
+    graph and updates it once no extraction runs, with the graph's model (else the default local
+    one). `POST /wiki/update` does it now.
+  - Shown on the Knowledge graph page (that graph's wiki), as a project's **Wiki** view (its graph,
+    else the default), and as **Make a wiki page** on an entity. Footnotes render as GFM footnotes
+    (the Markdown renderer keeps `#` links in the page).
 - **Links to the text:** every source link carries the start of its quote (`libraryUrl(file, page,
   quote)` → `/library/f/12?page=3&q=…`, ≤ 100 characters without Markdown signs). The library's file
   viewer finds it in the rendered text, comparing without spaces, Markdown signs or case and preferring
@@ -116,8 +138,8 @@ relations from library files and ties each to where it was found.
   that each file is in that folder, is myllama's (`myllama: knowledge-graph` in its front matter) or
   new, and is unchanged since the proposal.
 
-*Not built:* extraction from attachments, canvas documents or chats (library files only); M13's
-detector finding spans first (the model names them, and grounding checks them); embedding
-similarity in entity resolution (with M31's vectors); a project's own graph (one graph is used in
-chats); ontology datatype properties and reasoning beyond the hierarchy (domain and range, equivalent
-classes, restrictions); the model-kept wiki (ROAD.md M44).
+*Not built:* reading a chat's conversation itself (only confirmed facts, attachments and canvas
+documents, M43); M13's detector finding spans first (the model names them, and grounding checks
+them); embedding similarity in entity resolution (with M31's vectors); ontology datatype properties
+and reasoning beyond the hierarchy (domain and range, equivalent classes, restrictions); a lint for
+the wiki (contradicting or outdated paragraphs, pages nothing links to).

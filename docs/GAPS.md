@@ -21,7 +21,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 | G9 | Knowledge graph scope | decided |
 | G10 | Entity types | answered |
 | G11 | What "perform graph" means | open |
-| G12 | LLMWiki as a tool or a pattern | proposed |
+| G12 | LLMWiki as a tool or a pattern | answered (M44) |
 | G13 | Code that runs on this machine | open |
 | G14 | "Find the best" in context management | open |
 | G15 | Workflow format | answered |
@@ -121,9 +121,10 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 
 ### G12 LLMWiki as a tool or a pattern
 - **Question:** Integrate a specific tool, or build the pattern of a wiki the model keeps up to date?
-- **Status:** proposed
-- **Answer proposed:** the pattern: one Markdown page per important entity, versioned like canvas
-  documents, never overwriting the user's edits.
+- **Status:** answered (M44)
+- **Answer:** the pattern, built in M44: one Markdown page per important entity, versioned as a
+  canvas document, updated only by adding cited paragraphs, so the user's edits are never
+  overwritten.
 
 ### G14 "Find the best" in context management
 - **Question:** The idea was cut off: the best model for a step, the best passages to pull, the best
