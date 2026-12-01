@@ -11,6 +11,37 @@ their own changes.
 
 ---
 
+## v0.7.9 — Names in answers, and the graph fed from chats (M43)
+
+**Timestamp** 20261201 23:03 on Day 5
+
+**New**
+- **Names in answers:** what the knowledge graph knows is underlined where an answer first names it.
+  Hovering shows its type, description, where it was found and its relations; a click opens the
+  graph around it in the canvas, next to the chat. Names in code, links and math are left alone,
+  and a name is found however the answer spells it ("Zürich" for "Zurich").
+- **Chats feed the graph:** a memory suggestion you keep (v0.7.8) goes into the graph as things and
+  relations, cited to the chat. The documents attached to a message and the canvas documents an
+  answer writes are read by the graph's own extraction, each as a source of its own that links back
+  to the chat or the document.
+- A chat uses its project's graph, else the default one.
+
+**Deviations**
+- No second extractor reads chats for the graph: it takes what you confirm in memory, as planned in
+  M39, so a fact said in passing reaches the graph only once you keep it.
+- Chats feed only a graph that already has entities, so a graph nobody built isn't started from a
+  chat; texts under 200 characters and unchanged documents aren't read.
+- A chat, an attachment or a canvas document gets a negative file id, so places, citations and
+  exports needed no change beyond the link and the name.
+
+**Insights**
+- Matching names in the browser missed what the server's accent folding found; letting the server
+  return the words it matched fixed it without a second matcher.
+- llama3.1:8b reads a short note into the graph in under half a minute, but makes "Harbour Lights"
+  and "Harbour Lights project" two things; the merge suggestions are where that gets cleaned up.
+
+---
+
 ## v0.7.8 — Memories suggested after each answer (M39)
 
 **Timestamp** 20261201 22:45 on Day 5
