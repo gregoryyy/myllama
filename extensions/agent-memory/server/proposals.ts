@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentMemory, ItemKind, Scope, Source, Where } from "./store.ts";
 
-export type ProposalKind = "item" | "relation" | "value";
+export type ProposalKind = "item" | "relation" | "value" | "retire";
 export type ProposalStatus = "pending" | "accepted" | "rejected";
 /** how a suggestion stands to what memory holds: new, a later state of it, or in conflict with it */
 export type Bearing = "new" | "updates" | "contradicts";
@@ -26,6 +26,11 @@ export interface RelationData {
   srcType?: string;
   dstType?: string;
 }
+/** a kept memory the turn shows is no longer true: `text` as it reads, `by` the memory that replaces it, if any */
+export interface RetireData {
+  text: string;
+  by: string | null;
+}
 export interface ValueData {
   entity: string;
   entityType?: string;
@@ -33,10 +38,37 @@ export interface ValueData {
   value: string;
 }
 
+/** A line of memory.md (or a project's) that a suggestion updates or contradicts. */
+export interface FileLine {
+  projectId: string | null;
+  line: string;
+}
+
+interface Common {
+  source: Source;
+  bearing: Bearing;
+  /** what it is set against: an item (i_…) or a memory.md line (md_…, see `line`) */
+  against: string | null;
+  /** for a memory.md line: which file, and the line as it read */
+  line?: FileLine | null;
+  /** more memories it makes out of date (an update only): retired when it is accepted */
+  others?: Array<{ id: string; line?: FileLine | null }>;
+  quote: string | null;
+  date: string | null;
+}
 export type Suggestion =
-  | { kind: "item"; data: ItemData; source: Source; bearing: Bearing; against: string | null; quote: string | null; date: string | null }
-  | { kind: "relation"; data: RelationData; source: Source; bearing: Bearing; against: string | null; quote: string | null; date: string | null }
-  | { kind: "value"; data: ValueData; source: Source; bearing: Bearing; against: string | null; quote: string | null; date: string | null };
+  | ({ kind: "item"; data: ItemData } & Common)
+  | ({ kind: "relation"; data: RelationData } & Common)
+  | ({ kind: "value"; data: ValueData } & Common)
+  | ({ kind: "retire"; data: RetireData } & Common);
+
+/** What the memory extension offers for memory.md (absent when it is off). */
+export interface MemoryFile {
+  items(projectId: string | null): string[];
+  replace(projectId: string | null, line: string, text: string): boolean;
+  remove(projectId: string | null, line: string): boolean;
+  add(projectId: string | null, line: string): boolean;
+}
 
 export type Proposal = Suggestion & {
   id: string;
@@ -61,7 +93,7 @@ CREATE TABLE IF NOT EXISTS amem_proposal (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL, source TEXT NOT NULL,
   bearing TEXT NOT NULL, against TEXT, quote TEXT, date TEXT, label TEXT NOT NULL, against_label TEXT,
   conversation_id TEXT, node_id TEXT, project_id TEXT, auto INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL, decided_at TEXT, result_id TEXT);
+  created_at TEXT NOT NULL, decided_at TEXT, result_id TEXT, line TEXT, others TEXT, retired TEXT);
 CREATE INDEX IF NOT EXISTS amem_proposal_by_status ON amem_proposal(status, created_at);
 CREATE INDEX IF NOT EXISTS amem_proposal_by_chat ON amem_proposal(conversation_id, node_id);
 `;
@@ -72,6 +104,7 @@ const now = () => new Date().toISOString();
 /** The line a suggestion shows as. */
 export function labelOf(s: Suggestion): string {
   if (s.kind === "item") return s.data.text;
+  if (s.kind === "retire") return `No longer true: ${s.data.text}`;
   if (s.kind === "relation") return `${s.data.src} —${s.data.rel}→ ${s.data.dst}`;
   return `${s.data.entity}: ${s.data.key} = ${s.data.value}`;
 }
@@ -88,6 +121,8 @@ export class Proposals {
     private readonly db: DatabaseSync,
     private readonly mem: AgentMemory,
     private readonly onChange?: () => void,
+    /** memory.md, when the memory extension is on */
+    private readonly file: () => MemoryFile | undefined = () => undefined,
   ) {
     db.exec(SCHEMA);
   }
@@ -112,6 +147,8 @@ export class Proposals {
       createdAt: r.created_at as string,
       decidedAt: (r.decided_at as string | null) ?? null,
       resultId: (r.result_id as string | null) ?? null,
+      line: r.line ? (JSON.parse(r.line as string) as FileLine) : null,
+      others: r.others ? JSON.parse(r.others as string) : [],
     } as Proposal;
   }
 
@@ -121,10 +158,10 @@ export class Proposals {
   }
 
   /** What the store holds for the record a suggestion is set against, as a line. */
-  private againstLabel(id: string | null): string | null {
-    if (!id) return null;
-    if (id.startsWith("i_")) return this.mem.item(id)?.text ?? null;
-    return null;
+  private againstLabel(s: Pick<Suggestion, "against" | "line" | "others">): string | null {
+    const one = (id: string, line?: FileLine | null) => (line ? `${line.line} (${line.projectId ? "project memory" : "memory.md"})` : id.startsWith("i_") ? (this.mem.item(id)?.text ?? null) : null);
+    const all = [...(s.against ? [one(s.against, s.line)] : []), ...(s.others ?? []).map((o) => one(o.id, o.line))].filter(Boolean);
+    return all.length ? all.join("; ") : null;
   }
 
   /** Keep a suggestion: pending, or applied at once when `keep` (a contradiction always waits). */
@@ -132,10 +169,10 @@ export class Proposals {
     const id = `p_${randomBytes(4).toString("hex")}`;
     this.db
       .prepare(
-        `INSERT INTO amem_proposal (id, kind, status, data, source, bearing, against, quote, date, label, against_label, conversation_id, node_id, project_id, created_at)
-         VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO amem_proposal (id, kind, status, data, source, bearing, against, quote, date, label, against_label, conversation_id, node_id, project_id, created_at, line, others)
+         VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, s.kind, JSON.stringify(s.data), s.source, s.bearing, s.against, s.quote, s.date, labelOf(s), this.againstLabel(s.against), w.conversationId, w.nodeId, w.projectId, now());
+      .run(id, s.kind, JSON.stringify(s.data), s.source, s.bearing, s.against, s.quote, s.date, labelOf(s), this.againstLabel(s), w.conversationId, w.nodeId, w.projectId, now(), s.line ? JSON.stringify(s.line) : null, s.others?.length ? JSON.stringify(s.others) : null);
     if (keep && s.bearing !== "contradicts") {
       this.db.prepare("UPDATE amem_proposal SET auto = 1 WHERE id = ?").run(id);
       return this.accept(id);
@@ -184,15 +221,47 @@ export class Proposals {
     if (p.status !== "pending") return p;
     const w: Where = { projectId: p.projectId, conversationId: p.conversationId };
     const resultId = this.apply(p, w, opts);
-    this.db.prepare("UPDATE amem_proposal SET status = 'accepted', decided_at = ?, result_id = ?, label = ? WHERE id = ?").run(now(), resultId, p.kind === "item" && opts.text?.trim() ? opts.text.trim() : p.label, id);
+    const retired = p.bearing === "updates" ? this.retire(p.others ?? [], resultId, w) : [];
+    this.db
+      .prepare("UPDATE amem_proposal SET status = 'accepted', decided_at = ?, result_id = ?, label = ?, retired = ? WHERE id = ?")
+      .run(now(), resultId, p.kind === "item" && opts.text?.trim() ? opts.text.trim() : p.label, retired.length ? JSON.stringify(retired) : null, id);
     this.onChange?.();
     return this.get(id)!;
   }
 
+  /** The other memories an accepted update makes out of date: items superseded, memory.md lines taken out. Returns the lines taken out, for undo. */
+  private retire(others: Array<{ id: string; line?: FileLine | null }>, by: string, w: Where): FileLine[] {
+    const out: FileLine[] = [];
+    for (const o of others) {
+      if (o.line) {
+        if (this.file()?.remove(o.line.projectId, o.line.line)) out.push(o.line);
+      } else if (o.id.startsWith("i_") && by.startsWith("i_")) this.mem.supersede(o.id, by, w);
+    }
+    return out;
+  }
+
+  /** Retire a memory: a memory.md line comes out, an item is superseded (or archived when nothing replaces it). */
+  private retireOne(p: Proposal & { kind: "retire" }, w: Where): string {
+    if (p.line) {
+      if (!this.file()?.remove(p.line.projectId, p.line.line)) throw new Error("that line isn't in memory.md any more");
+      return `mdrm:${JSON.stringify(p.line)}`;
+    }
+    const id = p.against ?? "";
+    const by = p.data.by && this.mem.item(p.data.by)?.status === "active" ? p.data.by : null;
+    if (by ? !this.mem.supersede(id, by, w) : !this.mem.forget(id, w)) throw new Error("that memory isn't current any more");
+    return id;
+  }
+
   private apply(p: Proposal, w: Where, opts: { text?: string; keep?: "new" | "both" }): string {
+    if (p.kind === "retire") return this.retireOne(p, w);
     const base = { source: p.source, quote: p.quote, validFrom: p.date ?? undefined };
+    if (p.kind === "item" && p.line && (p.bearing === "updates" || (p.bearing === "contradicts" && opts.keep !== "both"))) {
+      // the old one is a line of memory.md: the new wording takes its place there (dates and history stay with agent memory's own records)
+      const text = opts.text?.trim() || p.data.text;
+      if (this.file()?.replace(p.line.projectId, p.line.line, text)) return `md:${JSON.stringify({ ...p.line, text })}`;
+    }
     if (p.kind === "item") {
-      const replaces = p.against && (p.bearing === "updates" || (p.bearing === "contradicts" && opts.keep !== "both")) ? p.against : null;
+      const replaces = p.against?.startsWith("i_") && (p.bearing === "updates" || (p.bearing === "contradicts" && opts.keep !== "both")) ? p.against : null;
       const r = this.mem.memorize({ ...base, text: opts.text?.trim() || p.data.text, kind: p.data.kind, about: p.data.about, scope: p.data.scope, importance: p.data.importance, replaces, nodeId: p.nodeId }, w);
       if (p.bearing === "contradicts" && opts.keep === "both" && p.against && this.mem.item(p.against)) this.mem.relate({ src: r.item.id, rel: "contradicts", dst: p.against, source: p.source }, w);
       return r.item.id;
@@ -218,7 +287,18 @@ export class Proposals {
     const p = this.get(id);
     if (!p) throw new Error("no such suggestion");
     if (p.status !== "accepted") return p;
-    if (p.resultId && !p.resultId.includes("#")) this.mem.forget(p.resultId, { projectId: p.projectId, conversationId: p.conversationId });
+    const retired = (this.db.prepare("SELECT retired FROM amem_proposal WHERE id = ?").get(id) as Row).retired as string | null;
+    for (const l of retired ? (JSON.parse(retired) as FileLine[]) : []) this.file()?.add(l.projectId, l.line);
+    if (p.kind === "retire") {
+      if (p.resultId?.startsWith("mdrm:")) {
+        const l = JSON.parse(p.resultId.slice(5)) as FileLine;
+        this.file()?.add(l.projectId, l.line);
+      } else if (p.resultId) this.mem.restore(p.resultId, { projectId: p.projectId, conversationId: p.conversationId });
+    } else if (p.resultId?.startsWith("md:")) {
+      // put the memory.md line back as it read
+      const r = JSON.parse(p.resultId.slice(3)) as FileLine & { text: string };
+      this.file()?.replace(r.projectId, r.text, r.line);
+    } else if (p.resultId && !p.resultId.includes("#")) this.mem.forget(p.resultId, { projectId: p.projectId, conversationId: p.conversationId });
     this.db.prepare("UPDATE amem_proposal SET status = 'rejected', decided_at = ? WHERE id = ?").run(now(), id);
     this.onChange?.();
     return this.get(id)!;

@@ -268,8 +268,9 @@ export default defineExtension({
     backend = createBackend(ctx);
     // suggestions need the built-in store (a library backend would bring its own write path)
     if (backend instanceof AgentMemory) {
-      proposals = new Proposals(ctx.db, backend, () => ctx.broadcast({ type: "memory_changed" }));
-      extractor = new Extractor(ctx, backend, proposals);
+      const file = () => ctx.provided("memoryFile");
+      proposals = new Proposals(ctx.db, backend, () => ctx.broadcast({ type: "memory_changed" }), file);
+      extractor = new Extractor(ctx, backend, proposals, file);
     }
   },
   hooks: (ctx) => ({

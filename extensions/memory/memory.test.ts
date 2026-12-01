@@ -21,4 +21,15 @@ describe("memory", () => {
     expect(block.text).toContain("## This project\n- Budget is €2,000");
     expect(m.block(null)!.text).not.toContain("This project");
   });
+
+  it("replaces a line in place, keeping its bullet, and says when it is gone", () => {
+    const home = mkdtempSync(join(tmpdir(), "myllama-mem-"));
+    const m = new Memory(home);
+    m.add("Lives in Freiburg", null);
+    m.add("Prefers trains", null);
+    expect(m.replace(null, "lives in  freiburg", "Lives in Basel since November 2026")).toBe(true);
+    expect(m.items(null)).toEqual(["Lives in Basel since November 2026", "Prefers trains"]);
+    expect(readFileSync(join(home, "memory.md"), "utf8")).toContain("- Lives in Basel since November 2026\n- Prefers trains\n");
+    expect(m.replace(null, "Lives in Freiburg", "x")).toBe(false);
+  });
 });

@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { AgentMemory, ftsQuery, isoDate, typedValue } from "./server/store.ts";
 import { memoryTools } from "./server/index.ts";
-import { extractPrompt, keepsAtOnce, parseExtraction, quoteFrom, tooShort, type Turn } from "./server/extract.ts";
+import { extractPrompt, fileLines, keepsAtOnce, outdatedPrompt, parseOutdated, parseExtraction, quoteFrom, tooShort, type Turn } from "./server/extract.ts";
 import { Proposals } from "./server/proposals.ts";
 
 const chatA = { projectId: "trip", conversationId: "c1" };
@@ -202,6 +202,105 @@ describe("memory suggestions (M39)", () => {
     const kept = p.accept(x.id, { keep: "both" });
     expect(m.item(old.id)!.status).toBe("active");
     expect(m.edgesOf(kept.resultId!).map((e) => e.rel)).toContain("contradicts");
+  });
+
+  it("checks memory.md lines too: an accepted update rewrites the line, undo puts it back", () => {
+    const lines: Record<string, string[]> = { all: ["Lives in Freiburg (Germany); moved there in March.", "Prefers trains"] };
+    const file = {
+      items: (pid: string | null) => lines[pid ?? "all"] ?? [],
+      replace: (pid: string | null, line: string, text: string) => {
+        const l = lines[pid ?? "all"] ?? [];
+        const at = l.findIndex((x) => x.toLowerCase() === line.toLowerCase());
+        if (at < 0) return false;
+        l[at] = text;
+        return true;
+      },
+      remove: (pid: string | null, line: string) => {
+        const l = lines[pid ?? "all"] ?? [];
+        const at = l.findIndex((x) => x.toLowerCase() === line.toLowerCase());
+        if (at >= 0) l.splice(at, 1);
+        return at >= 0;
+      },
+      add: (pid: string | null, line: string) => !!(lines[pid ?? "all"] ??= []).push(line),
+    };
+    const known = fileLines(file, null);
+    expect(known.map((k) => k.id)).toEqual(fileLines(file, null).map((k) => k.id)); // stable ids
+    expect(extractPrompt(turn, known)[1]!.content).toContain(`[${known[0]!.id}] (memory.md, undated) Lives in Freiburg`);
+    const db = new DatabaseSync(":memory:");
+    const m = new AgentMemory(db);
+    const p = new Proposals(db, m, undefined, () => file);
+    const [s] = parseExtraction(`{"memories":[{"text":"The user lives in Basel since November 2026.","said_by":"user","quote":"I moved to Freiburg","existing":"${known[0]!.id}","relation":"updates"}]}`, turn, known.map((k) => k.id));
+    const x = p.add({ ...s!, line: known[0]!.line }, { ...chatB, nodeId: "n3" }, false);
+    expect(x.againstLabel).toBe("Lives in Freiburg (Germany); moved there in March. (memory.md)");
+    const done = p.accept(x.id);
+    expect(lines.all).toEqual(["The user lives in Basel since November 2026.", "Prefers trains"]);
+    expect(m.recall("Basel", chatB).items).toEqual([]); // the fact lives where the old one lived
+    p.undo(done.id);
+    expect(lines.all![0]).toBe("Lives in Freiburg (Germany); moved there in March.");
+    // the line was edited meanwhile: the fact goes to agent memory instead
+    const y = p.add({ ...s!, line: { projectId: null, line: "gone" } }, { ...chatB, nodeId: "n4" }, false);
+    expect(p.accept(y.id).resultId).toMatch(/^i_/);
+  });
+
+  it("lets one update retire several memories, and drops what is already kept word for word", () => {
+    const lines: Record<string, string[]> = { all: ["Lives in Freiburg.", "Moved from Freiburg to Basel.", "Prefers trains"] };
+    const find = (line: string) => lines.all!.findIndex((x) => x.toLowerCase() === line.toLowerCase());
+    const file = {
+      items: () => lines.all!,
+      replace: (_: string | null, line: string, text: string) => find(line) >= 0 && !!lines.all!.splice(find(line), 1, text),
+      remove: (_: string | null, line: string) => find(line) >= 0 && !!lines.all!.splice(find(line), 1),
+      add: (_: string | null, line: string) => !!lines.all!.push(line),
+    };
+    const known = fileLines(file, null);
+    const [a, b] = known.map((k) => k.id);
+    const reply = `{"memories":[{"text":"The user lives in Zurich.","existing":["${a}","${b}","i_nope"],"relation":"updates"},{"text":"prefers  trains","existing":"${known[2]!.id}","relation":"new"}]}`;
+    const found = parseExtraction(reply, turn, known);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ against: a, others: [{ id: b }] });
+    const db = new DatabaseSync(":memory:");
+    const m = new AgentMemory(db);
+    const p = new Proposals(db, m, undefined, () => file);
+    const s = { ...found[0]!, line: known[0]!.line, others: [{ id: b!, line: known[1]!.line }] };
+    const x = p.add(s, { ...chatB, nodeId: "n5" }, false);
+    expect(x.againstLabel).toBe("Lives in Freiburg. (memory.md); Moved from Freiburg to Basel. (memory.md)");
+    const done = p.accept(x.id);
+    expect(lines.all).toEqual(["The user lives in Zurich.", "Prefers trains"]);
+    p.undo(done.id);
+    expect(lines.all!.slice().sort()).toEqual(["Lives in Freiburg.", "Moved from Freiburg to Basel.", "Prefers trains"]);
+  });
+
+  it("retires what the turn shows is no longer true, even when the new fact is kept already", () => {
+    const lines: Record<string, string[]> = { all: ["Lives in Freiburg."] };
+    const file = {
+      items: () => lines.all!,
+      replace: () => false,
+      remove: (_: string | null, line: string) => lines.all!.includes(line) && !!lines.all!.splice(lines.all!.indexOf(line), 1),
+      add: (_: string | null, line: string) => !!lines.all!.push(line),
+    };
+    const db = new DatabaseSync(":memory:");
+    const m = new AgentMemory(db);
+    const p = new Proposals(db, m, undefined, () => file);
+    const stale = m.memorize({ text: "The user lives in Freiburg, Germany." }, chatB).item;
+    const zurich = m.memorize({ text: "The user moved to Zurich." }, chatB).item;
+    const known = [...fileLines(file, null), { id: stale.id, text: stale.text, date: null }, { id: zurich.id, text: zurich.text, date: null }];
+    const md = known[0]!.id;
+    expect(outdatedPrompt(turn, known)[1]!.content).toContain(`[${md}] Lives in Freiburg.`);
+    expect(parseExtraction(`{"memories":[{"text":"The user moved to Zurich.","relation":"same","existing":"${zurich.id}"}]}`, turn, known)).toEqual([]);
+    const reply = `{"outdated":[{"id":"${md}","by":"${zurich.id}","quote":"I moved to Freiburg"},{"id":"${stale.id}","by":"${zurich.id}"},{"id":"${stale.id}"},{"id":"i_unknown"},{"id":"${zurich.id}"}]}`;
+    const found = parseOutdated(reply, turn, known, [zurich.id]);
+    expect(found.map((s) => [s.kind, s.against])).toEqual([["retire", md], ["retire", stale.id]]);
+    const [a, b] = found.map((s) => p.add({ ...s, line: s.against === md ? known[0]!.line : null }, { ...chatB, nodeId: "n6" }, false));
+    expect(a!.label).toBe("No longer true: Lives in Freiburg.");
+    // a memory.md line is never taken out without asking
+    expect([keepsAtOnce("none", { ...found[0]!, line: known[0]!.line }), keepsAtOnce("none", found[1]!)]).toEqual([false, true]);
+    const ra = p.accept(a!.id);
+    const rb = p.accept(b!.id);
+    expect(lines.all).toEqual([]);
+    expect(m.item(stale.id)).toMatchObject({ status: "superseded", supersededBy: zurich.id });
+    p.undo(ra.id);
+    p.undo(rb.id);
+    expect(lines.all).toEqual(["Lives in Freiburg."]);
+    expect(m.item(stale.id)!.status).toBe("active");
   });
 
   it("dates what the card recalls", () => {

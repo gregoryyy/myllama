@@ -12,7 +12,7 @@ export interface Overview {
 /** A suggested memory (M39): a fact, a relation or a value found in a turn. */
 export interface Proposal {
   id: string;
-  kind: "item" | "relation" | "value";
+  kind: "item" | "relation" | "value" | "retire";
   status: "pending" | "accepted" | "rejected";
   data: { text?: string; kind?: string; scope?: string };
   source: "user_said" | "model_inferred" | "reflection" | "imported";

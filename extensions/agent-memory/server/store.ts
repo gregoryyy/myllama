@@ -289,17 +289,31 @@ export class AgentMemory implements MemoryBackend {
     this.index(id, text);
     for (const e of about) this.link(id, "about", e.id, w, a.source ?? "model_inferred");
     this.evidence(id, w, a.quote, a.nodeId);
-    if (a.replaces) {
-      const old = this.item(a.replaces);
-      if (old && (old.status === "active" || old.status === "probation")) {
-        // stays searchable: recall with as_of still finds what was true before the correction
-        this.db.prepare("UPDATE amem_item SET status = 'superseded', superseded_by = ?, valid_to = ? WHERE id = ?").run(id, at, old.id);
-        this.log("supersede", old.id, w, { by: id });
-      }
-    }
+    if (a.replaces) this.supersede(a.replaces, id, w, at);
     this.log("memorize", id, w, { kind, scope: p.scope, about: about.map((e) => e.id) });
     this.changed();
     return { item: this.item(id)!, added: true, about };
+  }
+
+  /** Mark an item as replaced by a newer one; it stays searchable with as_of (what was true before). */
+  supersede(oldId: string, byId: string, w: Where, at = now()): boolean {
+    const old = this.item(oldId);
+    if (!old || (old.status !== "active" && old.status !== "probation") || oldId === byId) return false;
+    this.db.prepare("UPDATE amem_item SET status = 'superseded', superseded_by = ?, valid_to = ? WHERE id = ?").run(byId, at, oldId);
+    this.log("supersede", oldId, w, { by: byId });
+    this.changed();
+    return true;
+  }
+
+  /** Undo a supersede or forget: the item is current again. */
+  restore(id: string, w: Where): boolean {
+    const n = Number(this.db.prepare("UPDATE amem_item SET status = 'active', superseded_by = NULL, valid_to = NULL WHERE id = ? AND status IN ('superseded', 'archived')").run(id).changes);
+    if (!n) return false;
+    const it = this.item(id)!;
+    this.index(id, it.text);
+    this.log("restore", id, w);
+    this.changed();
+    return true;
   }
 
   private link(src: string, rel: string, dst: string, w: Where, source: Source): void {

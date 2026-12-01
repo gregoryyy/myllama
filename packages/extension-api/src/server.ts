@@ -279,7 +279,20 @@ export interface SeedQuestion {
   children?: SeedQuestion[];
 }
 
+/** memory.md and a project's memory.md, line by line (the `memory` extension), for memory suggestions (M39) */
+export interface MemoryFileAccess {
+  /** the remembered lines: for all chats (null) or a project's */
+  items(projectId: string | null): string[];
+  /** put `text` in place of the line that reads `line` (case aside); false when that line is gone */
+  replace(projectId: string | null, line: string, text: string): boolean;
+  /** take out the line that reads `line`; false when it is gone */
+  remove(projectId: string | null, line: string): boolean;
+  /** add a line (as /remember does); false when it is there already */
+  add(projectId: string | null, line: string): boolean;
+}
+
 export interface Provided {
+  memoryFile: MemoryFileAccess;
   research: ResearchRunner;
   researchWorkspace: ResearchWorkspace;
   rdf: RdfParser;

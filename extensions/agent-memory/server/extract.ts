@@ -3,10 +3,11 @@
 // each with the user's words it rests on and the date it became true. It sees what memory already
 // holds on the subject, so it can say that a suggestion updates or contradicts a memory.
 // Suggestions go to the inbox (proposals.ts); runs are queued one at a time, in the background.
+import { createHash } from "node:crypto";
 import { nodeText, type ChatEvent, type ChatMessage, type Conversation } from "@myllama/core";
 import type { ExtensionContext } from "@myllama/extension-api/server";
 import { pickDetectionModel } from "@myllama/privacy/nameFinder";
-import type { Bearing, Proposals, Suggestion } from "./proposals.ts";
+import type { Bearing, FileLine, MemoryFile, Proposals, Suggestion } from "./proposals.ts";
 import { ITEM_KINDS, isoDate, normRel, selfName, type AgentMemory, type ItemKind, type Scope, type Where } from "./store.ts";
 
 /** One exchange, as the extractor reads it. */
@@ -23,11 +24,21 @@ export interface Known {
   id: string;
   text: string;
   date: string | null;
+  /** a line of memory.md (or the project's), sent with every chat */
+  line?: FileLine;
+}
+
+/** The lines of memory.md that a chat gets (the user's, and its project's), as known memories with ids. */
+export function fileLines(file: MemoryFile | undefined, projectId: string | null, max = 60): Known[] {
+  if (!file) return [];
+  const id = (pid: string | null, line: string) => `md_${createHash("sha1").update(`${pid ?? ""}\n${line.toLowerCase()}`).digest("hex").slice(0, 8)}`;
+  const of = (pid: string | null) => file.items(pid).map((line) => ({ id: id(pid, line), text: line, date: null, line: { projectId: pid, line } }));
+  return [...(projectId ? of(projectId) : []), ...of(null)].slice(0, max);
 }
 
 const USER_MAX = 6000;
 const ANSWER_MAX = 3000;
-const LIMITS = { memories: 8, values: 6, relations: 6 };
+const LIMITS = { memories: 8, values: 6, relations: 6, outdated: 6 };
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -42,7 +53,7 @@ export function extractPrompt(turn: Turn, known: Known[]): ChatMessage[] {
     `Each memory is one self-contained sentence that makes sense without the chat: names instead of pronouns, "the user" for the user, absolute dates instead of "yesterday" or "next week". The exchange happened on ${turn.date}; if the conversation states its own date, use that one.`,
     "",
     "Answer with JSON only, in this shape:",
-    '{"memories":[{"text":"…","kind":"fact|preference|profile|decision","about":["names of what it is about"],"said_by":"user|inferred","quote":"the user\'s exact words it rests on","date":"YYYY-MM-DD it became true, if known","scope":"user|project","existing":"the id of a memory below it concerns, or null","relation":"new|same|updates|contradicts","importance":5}],',
+    '{"memories":[{"text":"…","kind":"fact|preference|profile|decision","about":["names of what it is about"],"said_by":"user|inferred","quote":"the user\'s exact words it rests on","date":"YYYY-MM-DD it became true, if known","scope":"user|project","existing":"the id of a memory below it concerns (a list of ids when it makes several out of date), or null","relation":"new|same|updates|contradicts","importance":5}],',
     ' "values":[{"entity":"…","entity_type":"contract","key":"end_date","value":"2026-12-31","quote":"…"}],',
     ' "relations":[{"src":"…","rel":"works_at","dst":"…","single":true,"quote":"…"}]}',
     "",
@@ -52,12 +63,40 @@ export function extractPrompt(turn: Turn, known: Known[]): ChatMessage[] {
       : "scope: user.",
     "values: typed facts about a thing (dates as YYYY-MM-DD, amounts with their currency). relations: lower_snake_case; single when it holds one value at a time (lives_in, works_at).",
   ].join("\n");
-  const memory = known.length ? known.map((k) => `- [${k.id}]${k.date ? ` (${k.date})` : ""} ${k.text}`).join("\n") : "(nothing yet)";
-  const user = `Memories already kept on this subject:\n${memory}\n\nThe exchange:\n\nUser: ${clip(turn.user, USER_MAX)}\n\nAssistant: ${clip(turn.answer, ANSWER_MAX)}`;
+  const memory = known.length ? known.map((k) => `- [${k.id}]${k.line ? ` (${k.line.projectId ? "project memory" : "memory.md"}, undated)` : k.date ? ` (${k.date})` : ""} ${k.text}`).join("\n") : "(nothing yet)";
+  const user = `Memories already kept (memory.md lines go with every chat; the dated ones were recalled for this exchange):\n${memory}\n\nThe exchange:\n\nUser: ${clip(turn.user, USER_MAX)}\n\nAssistant: ${clip(turn.answer, ANSWER_MAX)}`;
   return [
     { role: "system", content: system },
     { role: "user", content: user },
   ];
+}
+
+/**
+ * The second question, on its own because small models skip it when it is one part of a bigger task:
+ * which kept memories can't be true any more after what the user said? (Also when the newer fact is
+ * kept already, e.g. by the chat model's own `remember` while answering.)
+ */
+export function outdatedPrompt(turn: Turn, known: Known[]): ChatMessage[] {
+  const system = [
+    "You keep a long-term memory for the user and check it for memories that are out of date.",
+    "Read what the user just said and the memories. List each memory that can't be true any more: an old address after a move, a job the user left, a plan that changed, a date that moved. Judge by what the user said and by the newer memories.",
+    "A memory that is still true stays, and so does one about something that happened (a visit, a trip, a past decision), even if things have changed since.",
+    'Answer with JSON only: {"outdated":[{"id":"…","by":"the id of the memory that replaces it, or null","quote":"the user\'s words that show it, or null"}]}. Most of the time nothing is out of date: {"outdated":[]}.',
+  ].join("\n");
+  const memories = known.map((k) => `- [${k.id}]${k.line ? "" : k.date ? ` (${k.date})` : ""} ${k.text}`).join("\n");
+  return [
+    { role: "system", content: system },
+    { role: "user", content: `Memories:\n${memories}\n\nThe user just said (on ${turn.date}):\n${clip(turn.user, USER_MAX)}` },
+  ];
+}
+
+/** The memories a reply to outdatedPrompt retires: known ones only, none twice, none another suggestion already replaces. */
+export function parseOutdated(text: string, turn: Turn, kept: Array<Pick<Known, "id" | "text">>, taken: Iterable<string> = []): Suggestion[] {
+  const j = jsonOf(text);
+  if (!j) return [];
+  const known = new Map(kept.map((k) => [k.id, k.text]));
+  const seen = new Set(taken);
+  return list(j.outdated, LIMITS.outdated).flatMap((r) => outdatedOf(r, turn, known, seen) ?? []);
 }
 
 const squash = (s: string) =>
@@ -111,18 +150,20 @@ function grounding(r: Raw, turn: Turn): { quote: string | null; source: "user_sa
   return { quote: from ? raw : null, source: said ? "user_said" : "model_inferred", date };
 }
 
-function memoryOf(r: Raw, turn: Turn, known: Set<string>): Suggestion | null {
+function memoryOf(r: Raw, turn: Turn, known: Map<string, string>): Suggestion | null {
   const text = str(r.text);
   if (!text || text.length > 400) return null;
+  // already kept word for word (the chat model may have saved it while answering)
+  if ([...known.values()].some((k) => squash(k) === squash(text))) return null;
   let bearing = (["new", "updates", "contradicts", "same"].includes(str(r.relation)) ? str(r.relation) : "new") as Bearing | "same";
-  const existing = str(r.existing);
-  const against = known.has(existing) ? existing : null;
+  const ids = [...new Set((Array.isArray(r.existing) ? r.existing : [r.existing]).map(str).filter((id) => known.has(id)))];
+  const against = ids[0] ?? null;
   if (!against && bearing !== "new") bearing = "new";
   if (bearing === "same") return null;
   const kind: ItemKind = ITEM_KINDS.includes(str(r.kind) as ItemKind) ? (str(r.kind) as ItemKind) : "fact";
   const scope: Scope = turn.inProject && str(r.scope) === "project" ? "project" : "user";
   const imp = typeof r.importance === "number" ? Math.round(Math.min(10, Math.max(1, r.importance))) : 5;
-  return { kind: "item", data: { text, kind, about: strs(r.about), scope, importance: imp }, bearing, against: bearing === "new" ? null : against, ...grounding(r, turn) };
+  return { kind: "item", data: { text, kind, about: strs(r.about), scope, importance: imp }, bearing, against: bearing === "new" ? null : against, ...(bearing === "updates" && ids.length > 1 ? { others: ids.slice(1).map((id) => ({ id })) } : {}), ...grounding(r, turn) };
 }
 
 function valueOf(r: Raw, turn: Turn): Suggestion | null {
@@ -141,11 +182,20 @@ function relationOf(r: Raw, turn: Turn): Suggestion | null {
   return { kind: "relation", data: { src, rel, dst, single: r.single === true, srcType: str(r.src_type) || undefined, dstType: str(r.dst_type) || undefined }, bearing: "new", against: null, ...grounding(r, turn) };
 }
 
+/** A kept memory the turn shows is no longer true (not one a suggested memory already updates). */
+function outdatedOf(r: Raw, turn: Turn, known: Map<string, string>, taken: Set<string>): Suggestion | null {
+  const id = str(r.id);
+  if (!known.has(id) || taken.has(id)) return null;
+  taken.add(id);
+  const by = str(r.by);
+  return { kind: "retire", data: { text: known.get(id) ?? id, by: known.has(by) && by !== id ? by : null }, bearing: "updates", against: id, ...grounding(r, turn) };
+}
+
 /** The suggestions in a model's reply: checked, without repeats, at most a few of each kind. */
-export function parseExtraction(text: string, turn: Turn, knownIds: Iterable<string>): Suggestion[] {
+export function parseExtraction(text: string, turn: Turn, kept: Array<string | Pick<Known, "id" | "text">>): Suggestion[] {
   const j = jsonOf(text);
   if (!j) return [];
-  const known = new Set(knownIds);
+  const known = new Map(kept.map((k) => (typeof k === "string" ? [k, ""] : [k.id, k.text])));
   const out: Suggestion[] = [];
   const seen = new Set<string>();
   const push = (s: Suggestion | null) => {
@@ -164,6 +214,8 @@ export function parseExtraction(text: string, turn: Turn, knownIds: Iterable<str
 /** Whether a suggestion is kept without asking, by Settings → Memory → Confirm suggestions. */
 export function keepsAtOnce(confirm: "all" | "inferred" | "none", s: Suggestion): boolean {
   if (s.bearing === "contradicts") return false;
+  // memory.md is the user's own file: no line of it is taken out without asking
+  if (s.kind === "retire" && s.line) return false;
   if (confirm === "none") return true;
   return confirm === "inferred" && s.source === "user_said";
 }
@@ -189,6 +241,7 @@ export class Extractor {
     private readonly ctx: ExtensionContext,
     private readonly mem: AgentMemory,
     private readonly proposals: Proposals,
+    private readonly file: () => MemoryFile | undefined = () => undefined,
   ) {}
 
   enqueue(conversation: Conversation, nodeId: string, answer: string): void {
@@ -258,10 +311,24 @@ export class Extractor {
     const w: Where = { projectId: job.conversation.projectId ?? null, conversationId: job.conversation.id };
     const ref = await this.model(node.modelRef ?? null);
     if (!ref) throw new Error("no local model to suggest memories with");
-    const known = this.mem.recall(`${user}\n${job.answer.slice(0, 1500)}`, w, { limit: 12 }).items.map((i) => ({ id: i.id, text: i.text, date: (i.validFrom ?? i.createdAt).slice(0, 10) }));
-    const reply = await this.ask(ref, extractPrompt(turn, known));
-    const found = parseExtraction(reply, turn, known.map((k) => k.id));
-    for (const s of found) this.proposals.add(s, { ...w, nodeId: job.nodeId }, keepsAtOnce(cfg.memoryExtract.confirm, s));
+    const known = this.known(user, job.answer, w);
+    const found = parseExtraction(await this.ask(ref, extractPrompt(turn, known)), turn, known);
+    if (known.length) {
+      const taken = found.flatMap((s) => [...(s.against ? [s.against] : []), ...(s.others ?? []).map((o) => o.id)]);
+      found.push(...parseOutdated(await this.ask(ref, outdatedPrompt(turn, known)), turn, known, taken));
+    }
+    const lines = new Map(known.flatMap((k) => (k.line ? [[k.id, k.line] as const] : [])));
+    const placed = found.map((s) => ({ ...s, line: s.against ? (lines.get(s.against) ?? null) : null, others: s.others?.map((o) => ({ id: o.id, line: lines.get(o.id) ?? null })) }));
+    for (const s of placed) this.proposals.add(s, { ...w, nodeId: job.nodeId }, keepsAtOnce(cfg.memoryExtract.confirm, s));
+  }
+
+  /** What memory holds that the turn may touch: memory.md's lines, what recall finds, and the user's own facts (an old address doesn't share words with the new one). */
+  private known(user: string, answer: string, w: Where): Known[] {
+    const dated = (i: { id: string; text: string; validFrom: string | null; createdAt: string }): Known => ({ id: i.id, text: i.text, date: (i.validFrom ?? i.createdAt).slice(0, 10) });
+    const me = this.mem.find("the user", w);
+    const items = [...this.mem.recall(`${user}\n${answer.slice(0, 1500)}`, w, { limit: 12 }).items, ...(me ? this.mem.itemsAbout(me.id, w, 12) : [])];
+    const seen = new Set<string>();
+    return [...fileLines(this.file(), w.projectId), ...items.filter((i) => !seen.has(i.id) && seen.add(i.id)).map(dated)];
   }
 
   private async ask(ref: string, messages: ChatMessage[]): Promise<string> {

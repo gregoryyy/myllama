@@ -5,7 +5,7 @@ import { IconCheck, IconPencil, IconX } from "@myllama/ui/icons";
 import { btnSm, input } from "@myllama/ui/ui";
 import { api, type Proposal } from "./api.ts";
 
-const KIND: Record<Proposal["kind"], string> = { item: "fact", relation: "relation", value: "value" };
+const KIND: Record<Proposal["kind"], string> = { item: "fact", relation: "relation", value: "value", retire: "outdated" };
 
 export function SuggestionRow({ p, onDone, compact }: { p: Proposal; onDone: () => void; compact?: boolean }) {
   const [editing, setEditing] = useState(false);
@@ -30,7 +30,7 @@ export function SuggestionRow({ p, onDone, compact }: { p: Proposal; onDone: () 
           <span className={`flex-1 ${p.status === "rejected" ? "text-neutral-400 line-through" : ""}`}>{p.label}</span>
         )}
       </div>
-      {p.bearing !== "new" && p.againstLabel && (
+      {p.kind !== "retire" && p.bearing !== "new" && p.againstLabel && (
         <p className="ml-[4.5rem] text-xs text-neutral-500">
           {p.bearing === "updates" ? "replaces" : "contradicts"}: <span className="text-neutral-700 dark:text-neutral-300">{p.againstLabel}</span>
         </p>
@@ -52,6 +52,7 @@ export function SuggestionRow({ p, onDone, compact }: { p: Proposal; onDone: () 
         )}
         {p.status === "pending" && p.bearing !== "contradicts" && (
           <>
+            {p.kind === "retire" && p.againstLabel?.endsWith("(memory.md)") && <span>takes the line out of memory.md</span>}
             {p.kind === "item" && !editing && (
               <button type="button" className={btnSm} title="Correct the wording, then accept" aria-label="Edit" onClick={() => setEditing(true)}>
                 <IconPencil size={13} />
