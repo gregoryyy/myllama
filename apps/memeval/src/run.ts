@@ -25,6 +25,8 @@ const { values: a } = parseArgs({
     out: { type: "string", default: join(ROOT, ".instances/memeval/run") },
     port: { type: "string", default: "7431" },
     "num-ctx": { type: "string", default: "32768" },
+    /** memory suggestions after each answer (M39), kept without asking; off: only what the model saves */
+    suggest: { type: "string", default: "on" },
   },
 });
 if (!a.models) throw new Error("--models is required, e.g. --models ollama:llama3.1:8b");
@@ -38,7 +40,17 @@ const judgedFile = join(a.out!, "judged.jsonl");
 const readRows = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Row) : []);
 
 /** Replay the history as chats (one per session), then ask in a new chat. */
-async function withMemory(base: string, model: string, q: Question): Promise<{ text: string; memorized: number }> {
+/** What memory holds after the replay, kept next to the answers (out/memory/<question>.json). */
+async function settleAndDump(base: string, model: string, q: Question): Promise<number | undefined> {
+  if (a.suggest !== "on") return undefined;
+  await fetch(`${base}/api/ext/agent-memory/extraction?wait=1`);
+  const [mem, sug] = await Promise.all([fetch(`${base}/api/ext/agent-memory`).then((r) => r.json()), fetch(`${base}/api/ext/agent-memory/proposals`).then((r) => r.json())]);
+  mkdirSync(join(a.out!, "memory"), { recursive: true });
+  writeFileSync(join(a.out!, "memory", `${model.replace(/[^\w.-]+/g, "_")}-${q.question_id}.json`), JSON.stringify({ memory: mem, suggestions: sug }, null, 1));
+  return (sug as { proposals: Array<{ status: string }> }).proposals.filter((p) => p.status === "accepted").length;
+}
+
+async function withMemory(base: string, model: string, q: Question): Promise<{ text: string; memorized: number; kept?: number }> {
   let memorized = 0;
   for (const [i, session] of q.haystack_sessions.entries()) {
     let conversationId: string | undefined;
@@ -50,23 +62,24 @@ async function withMemory(base: string, model: string, q: Question): Promise<{ t
       memorized += r.tools.filter((t) => t === "memorize" || t === "remember").length;
     }
   }
+  const kept = await settleAndDump(base, model, q);
   const r = await send(base, { text: questionPrompt(q), modelRef: model, effort: "off", tools: [] });
   if (r.error && !r.text) throw new Error(r.error);
-  return { text: r.text, memorized };
+  return { text: r.text, memorized, kept };
 }
 
 async function answer(model: string, q: Question, condition: Condition): Promise<Row> {
   const started = Date.now();
   const row = { model, condition, questionId: q.question_id, type: q.question_type, abstention: isAbstention(q) };
   try {
-    const opts = { home: join(a.out!, "home"), port: Number(a.port), model, memory: condition === "memory", numCtx: Number(a["num-ctx"]) };
+    const opts = { home: join(a.out!, "home"), port: Number(a.port), model, memory: condition === "memory", suggest: condition === "memory" && a.suggest === "on", numCtx: Number(a["num-ctx"]) };
     const got = await withInstance(opts, async (base) => {
       if (condition === "memory") return withMemory(base, model, q);
       const r = await send(base, { text: condition === "context" ? contextPrompt(q) : questionPrompt(q), modelRef: model, effort: "off", tools: [] });
       if (r.error && !r.text) throw new Error(r.error);
-      return { text: r.text, memorized: undefined };
+      return { text: r.text, memorized: undefined, kept: undefined };
     });
-    return { ...row, ...parseConfidence(got.text), seconds: Math.round((Date.now() - started) / 1000), ...(got.memorized !== undefined ? { memorized: got.memorized } : {}) };
+    return { ...row, ...parseConfidence(got.text), seconds: Math.round((Date.now() - started) / 1000), ...(got.memorized !== undefined ? { memorized: got.memorized } : {}), ...(got.kept !== undefined ? { kept: got.kept } : {}) };
   } catch (err) {
     return { ...row, answer: "", confidence: null, seconds: Math.round((Date.now() - started) / 1000), error: (err as Error).message };
   }

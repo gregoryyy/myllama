@@ -52,6 +52,8 @@ export interface ProviderType {
 /** The settings an extension can read (config.yaml, as myllama read it). */
 export interface HostConfig {
   memoryEnabled: boolean;
+  /** memories suggested after each answer (M39): which wait in the inbox, and the model (null: pick a local one) */
+  memoryExtract: { enabled: boolean; confirm: "all" | "inferred" | "none"; model: string | null };
   /** dictation: the whisper.cpp model (null: look for one) and the spoken language */
   voice: { model: string | null; language: string };
   /** how each tool runs: on its own, after asking, or never (config.yaml tools:) */

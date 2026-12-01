@@ -19,6 +19,8 @@ export interface Row {
   seconds: number;
   /** memory writes the model made while the history was replayed */
   memorized?: number;
+  /** memories suggested after the replayed answers and kept (M39) */
+  kept?: number;
   error?: string;
   /** the judge's verdict (judged.jsonl) */
   correct?: boolean | null;

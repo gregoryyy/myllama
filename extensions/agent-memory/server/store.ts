@@ -99,6 +99,9 @@ const STOP = new Set(
 );
 
 export const canonical = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+const SELF = new Set(["user", "the user", "me", "i", "myself", "you"]);
+/** A name as memory keeps it: the user is always "the user", whoever writes, so their facts meet in one entity. */
+export const selfName = (s: string) => (SELF.has(canonical(s)) ? "the user" : s.replace(/\s+/g, " ").trim());
 export const normRel = (s: string) =>
   canonical(s)
     .replace(/[^\p{L}\p{N}]+/gu, "_")
@@ -134,6 +137,9 @@ export function ftsQuery(text: string): string | null {
 }
 
 type Row = Record<string, unknown>;
+
+/** An item with the day it became true, so updates can be ordered and days counted. */
+export const dated = (i: Pick<Item, "text" | "validFrom" | "createdAt">) => `${i.text} (${(i.validFrom ?? i.createdAt).slice(0, 10)})`;
 
 export class AgentMemory implements MemoryBackend {
   readonly name = "sqlite";
@@ -194,7 +200,7 @@ export class AgentMemory implements MemoryBackend {
 
   /** The entity a chat means by this name or id (an alias match, case-insensitively), or null. */
   find(ref: string, w: Where): Entity | null {
-    const s = ref.trim();
+    const s = selfName(ref);
     if (/^e_[0-9a-f]{8}$/.test(s)) return this.entity(s);
     const v = this.visible(w, "e");
     const r = this.db
@@ -223,7 +229,7 @@ export class AgentMemory implements MemoryBackend {
     const id = newId("e");
     const at = now();
     const p = this.placed(opts.scope, w);
-    const display = name.replace(/\s+/g, " ").trim();
+    const display = selfName(name);
     this.db
       .prepare("INSERT INTO amem_entity (id, scope, project_id, conversation_id, type, name, canonical, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, p.scope, p.projectId, p.conversationId, normRel(opts.type || "thing") || "thing", display, canonical(display), opts.summary ?? null, at, at);
@@ -586,7 +592,7 @@ export class AgentMemory implements MemoryBackend {
     const out = edges.filter((x) => x.src === e.id).map((x) => `${x.rel} → ${x.dstName}`);
     const inn = edges.filter((x) => x.dst === e.id).map((x) => `${x.srcName} —${x.rel}→ ${e.name}`);
     if (out.length || inn.length) lines.push(`  ${[...out, ...inn].slice(0, 12).join("; ")}`);
-    for (const i of items) lines.push(`  - ${i.text} [${i.id}]`);
+    for (const i of items) lines.push(`  - ${dated(i)} [${i.id}]`);
     return lines.join("\n");
   }
 
@@ -618,7 +624,7 @@ export class AgentMemory implements MemoryBackend {
     const loose: string[] = [];
     for (const i of found.items) {
       if (shown.has(i.id)) continue;
-      const line = `- ${i.text} [${i.id}]`;
+      const line = `- ${dated(i)} [${i.id}]`;
       const tk = estimateTokens(line);
       if (used + tk > budget) break;
       used += tk;

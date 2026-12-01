@@ -177,6 +177,61 @@ Design rules:
 - Gate: the turn shows "3 suggested memories". By default nothing becomes active without approval,
   until extraction proves reliable.
 
+*As built (2026-12-01, branch feat/m39-memory-extraction).*
+- **Trigger:** `after_answer` queues the turn and returns at once. `Extractor` (`server/extract.ts`)
+  works through the queue one turn at a time. It skips a turn when memory or suggestions are off, or
+  when the user's message is under 12 characters.
+- **Model:**
+  - `memory.suggestModel` when set (it must be local);
+  - else the chat's model when it is local;
+  - else `pickDetectionModel`'s small local one.
+  - It runs at temperature 0 with effort off. Online models are never used, so nothing is masked.
+- **One call per turn:**
+  - The prompt holds the user's message, the answer (cut to 3,000 characters), the turn's date, and
+    up to 12 memories that recall finds for the turn, with their ids and dates.
+  - The reply is JSON: `memories` (text, kind, about, said_by, quote, date, scope, existing,
+    relation, importance), `values` (typed attributes) and `relations`.
+  - `relation` sets each memory against the known ones:
+    - `same` is dropped;
+    - `updates` replaces the old memory when accepted;
+    - `contradicts` waits for a choice;
+    - `new` is everything else.
+- **Checks** (`parseExtraction`):
+  - A quote counts only if it is found in the user's message (after normalizing case, quotes and
+    spaces). Only then is a suggestion `user_said`. A quote found only in the answer is kept as
+    evidence but makes the suggestion `model_inferred`; a quote found nowhere is dropped.
+  - An `existing` id the model wasn't shown makes the suggestion `new`.
+  - Dates must be `YYYY-MM-DD`. Repeats in one reply are dropped.
+  - At most 8 memories, 6 values and 6 relations per turn.
+  - "user", "me", "I" become "the user" (`selfName`, in the store too, so the model's own tools and
+    the extractor meet in one entity).
+- **The inbox** (`server/proposals.ts`, table `amem_proposal`):
+  - Suggestions are held there, not as `probation` items, because relations and values have no
+    status.
+  - `accept` applies a suggestion through the store: `memorize` with `replaces`, `relate`, or
+    `setAttr`. The suggestion's date becomes `valid_from`; its quote and node become the evidence.
+  - A contradiction can be resolved three ways: keep the new one (replace the old), keep both
+    (linked `contradicts`), or keep the old one (`reject`).
+  - `undo` forgets what a suggestion became.
+- **Confirm:** `memory.confirm` decides what waits:
+  - `all`, the default, holds everything;
+  - `inferred` keeps `user_said` at once;
+  - `none` keeps everything at once (the memory evaluation runs this way).
+  - Contradictions always wait.
+- **Dates in recall:** the card and `recall` show each item with the day it became true
+  ("… (2026-11-17)"). This answers M38's failure 2.
+- **UI:**
+  - A chip in the answer's action row ("2 suggested", or "3 kept") opens that turn's suggestions.
+  - The Memory graph page starts with the inbox: contradictions first, **Accept all**, recently
+    decided with **Undo**, and the queue's state and last error.
+- **Not built:**
+  - Entities are not canonicalized beyond alias matching and "the user".
+  - Lines in memory.md are not checked for contradictions. In the live test the model trusted a
+    stale memory.md line ("Lives in Freiburg") over the newer agent memory ("lives in Basel", dated).
+    See RELEASE.md.
+  - Values and relations are not set against existing ones: a new value closes the old one, as
+    `set_attr` always does.
+
 **M40. Episodes, context card and reflection** (~1 week)
 - `before_compact` and a finished chat each produce an episode: a P2 thread summary linked to its
   nodes and its entities.

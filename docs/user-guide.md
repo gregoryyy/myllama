@@ -880,6 +880,26 @@ them, the matching ones are added as **Recalled memory**, within a small budget,
 look further with `recall`. The **Memory graph** page lists what is kept (things, relations, facts),
 each with when and where it came from, and **Forget** archives one.
 
+**Suggested memories.** You don't have to ask. After each answer a local model reads the turn and
+suggests what's worth keeping: a fact you mentioned in passing ("I moved to Basel two weeks ago"), a
+preference, a decision, a date or an amount. Each suggestion says whether you said it or the model
+inferred it, quotes your words, and is dated by when it became true ("since 2026-11-17"), so later
+chats can tell what is current. The answer shows "2 suggested" in its action row; open it to
+**Accept**, correct the wording first (pencil), or turn a suggestion down. The same list waits at the
+top of the Memory graph page, with **Accept all**.
+
+A suggestion can also be set against what memory already holds:
+- **replaces:** things changed (you moved, a deadline moved). Accepting it retires the old memory,
+  which stays in the history.
+- **contradicts:** the two disagree and it isn't clear which is right. You choose: **Use the new
+  one**, **Keep both** (linked as contradicting), or **Keep the old one**.
+
+Kept suggestions can be taken back with **Undo**. Settings → General → Memory has the switches:
+**Suggest memories** (on by default), **Confirm suggestions** (*all* wait for you by default;
+*inferred* keeps what you said yourself at once; *none* keeps everything at once) and the **model**
+(by default the chat's model when it's local, else a small local one; suggestions never use an online
+model). Contradictions always wait for you.
+
 Memory is sent to online models like the rest of the chat, masked if the chat masks names.
 
 ### The context meter

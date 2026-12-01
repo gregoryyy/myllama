@@ -13,6 +13,8 @@ export interface InstanceOptions {
   port: number;
   model: string;
   memory: boolean;
+  /** memories suggested after each answer and kept without asking (M39) */
+  suggest: boolean;
   /** Ollama's context for the model; the history plus the answer must fit */
   numCtx: number;
 }
@@ -22,6 +24,8 @@ const config = (o: InstanceOptions) => `defaults:
   effort: off
 memory:
   enabled: ${o.memory}
+  suggest: ${o.suggest}
+  confirm: none
 extraction:
   worker: off
 canvas:

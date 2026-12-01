@@ -2,6 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { AgentMemory, ftsQuery, isoDate, typedValue } from "./server/store.ts";
 import { memoryTools } from "./server/index.ts";
+import { extractPrompt, keepsAtOnce, parseExtraction, quoteFrom, tooShort, type Turn } from "./server/extract.ts";
+import { Proposals } from "./server/proposals.ts";
 
 const chatA = { projectId: "trip", conversationId: "c1" };
 const chatB = { projectId: null, conversationId: "c2" };
@@ -18,6 +20,9 @@ describe("agent memory store", () => {
     expect(m.find("Hotel Adlon", chatB)).toBeNull();
     // a project write from a chat without a project lands in the user's memory
     expect(m.resolve("Lisbon", chatB, { scope: "project" }).scope).toBe("user");
+    // the user is one entity whoever names them
+    expect(m.resolve("me", chatB).id).toBe(m.resolve("User", chatB).id);
+    expect(m.resolve("I", chatB).id).toBe(g.id);
   });
 
   it("memorizes once, links what it is about, supersedes corrections", () => {
@@ -109,5 +114,99 @@ describe("agent memory tools", () => {
     expect((await tools.query_memory!.run({}, tc)).isError).toBe(true);
     const offTools = memoryTools(() => m, () => false);
     expect(offTools[0]!.unavailable?.()).toMatch(/turned off/);
+  });
+});
+
+describe("memory suggestions (M39)", () => {
+  const inbox = () => {
+    const db = new DatabaseSync(":memory:");
+    const m = new AgentMemory(db);
+    return { m, p: new Proposals(db, m) };
+  };
+  const turn: Turn = { user: "By the way, I moved to Freiburg in March and my lease with Haus & Co ends on 31 December 2026.", answer: "Noted — Freiburg is a lovely city.", date: "2026-11-30", inProject: false };
+
+  it("asks with what memory holds, and the turn's date", () => {
+    const msgs = extractPrompt(turn, [{ id: "i_00000001", text: "The user lives in Munich.", date: "2025-02-01" }]);
+    expect(msgs[0]!.content).toContain("happened on 2026-11-30");
+    expect(msgs[1]!.content).toContain("[i_00000001] (2025-02-01) The user lives in Munich.");
+    expect(msgs[1]!.content).toContain("User: By the way");
+  });
+
+  it("checks quotes: the user's words, the answer's, or made up", () => {
+    expect(quoteFrom("I moved to  Freiburg", turn)).toBe("user");
+    expect(quoteFrom("“lovely city”", turn)).toBe("answer");
+    expect(quoteFrom("I moved to Berlin", turn)).toBeNull();
+  });
+
+  it("parses a reply: grounds sources, drops repeats and unknown ids, skips what memory already says", () => {
+    const reply = `<think>hm</think>\`\`\`json
+{"memories":[
+ {"text":"The user moved to Freiburg in March 2026.","kind":"fact","about":["the user","Freiburg"],"said_by":"user","quote":"I moved to Freiburg in March","date":"2026-03-01","existing":"i_00000001","relation":"updates","importance":7},
+ {"text":"The user moved to Freiburg in March 2026.","said_by":"user","quote":"I moved to Freiburg"},
+ {"text":"The user likes Freiburg.","said_by":"user","quote":"I love Freiburg","existing":"i_99999999","relation":"contradicts"},
+ {"text":"The user lives in Munich.","existing":"i_00000001","relation":"same"}],
+ "values":[{"entity":"lease with Haus & Co","entity_type":"contract","key":"End date","value":"2026-12-31","quote":"ends on 31 December 2026"}],
+ "relations":[{"src":"the user","rel":"lives in","dst":"Freiburg","single":true,"quote":"moved to Freiburg"},{"src":"x","rel":"about","dst":"y"}]}
+\`\`\``;
+    const s = parseExtraction(reply, turn, ["i_00000001"]);
+    expect(s.map((x) => x.kind)).toEqual(["item", "item", "value", "relation"]);
+    const [moved, likes, lease, lives] = s;
+    expect(moved).toMatchObject({ bearing: "updates", against: "i_00000001", source: "user_said", date: "2026-03-01", data: { importance: 7, scope: "user" } });
+    // a made-up quote can't make it the user's words; an unknown id makes it new
+    expect(likes).toMatchObject({ bearing: "new", against: null, source: "model_inferred", quote: null });
+    expect(lease).toMatchObject({ data: { key: "end_date", value: "2026-12-31", entityType: "contract" }, source: "user_said" });
+    expect(lives).toMatchObject({ data: { src: "the user", rel: "lives_in", single: true } });
+    expect(moved!.kind === "item" && moved!.data.about).toEqual(["the user", "Freiburg"]);
+    expect(parseExtraction("nothing to keep here", turn, [])).toEqual([]);
+  });
+
+  it("keeps at once only what Settings say, and never a contradiction", () => {
+    const said = parseExtraction('{"memories":[{"text":"a b c","said_by":"user","quote":"I moved to Freiburg"}]}', turn, [])[0]!;
+    const inferred = { ...said, source: "model_inferred" as const };
+    expect([keepsAtOnce("all", said), keepsAtOnce("inferred", said), keepsAtOnce("inferred", inferred), keepsAtOnce("none", inferred)]).toEqual([false, true, false, true]);
+    expect(keepsAtOnce("none", { ...said, bearing: "contradicts" })).toBe(false);
+    expect(tooShort("thanks!")).toBe(true);
+  });
+
+  it("holds suggestions in the inbox; accepting applies them, an update supersedes, undo forgets", () => {
+    const { m, p } = inbox();
+    const old = m.memorize({ text: "The user lives in Munich.", about: ["the user"] }, chatB).item;
+    const where = { ...chatB, nodeId: "n1" };
+    const s = parseExtraction(
+      `{"memories":[{"text":"The user lives in Freiburg.","about":["the user"],"said_by":"user","quote":"I moved to Freiburg","date":"2026-03-01","existing":"${old.id}","relation":"updates"}],"values":[{"entity":"Haus & Co lease","key":"end_date","value":"2026-12-31"}]}`,
+      turn,
+      [old.id],
+    );
+    const [moved, lease] = s.map((x) => p.add(x, where, false));
+    expect(moved!.status).toBe("pending");
+    expect(moved!.againstLabel).toBe("The user lives in Munich.");
+    expect(p.pendingCount()).toBe(2);
+    expect(m.recall("Freiburg", chatB).items).toEqual([]);
+    const done = p.accept(moved!.id);
+    expect(done.status).toBe("accepted");
+    expect(m.item(old.id)!.status).toBe("superseded");
+    expect(m.item(done.resultId!)!).toMatchObject({ source: "user_said", validFrom: "2026-03-01T00:00:00.000Z" });
+    expect(m.evidenceOf(done.resultId!)[0]).toMatchObject({ node_id: "n1", quote: "I moved to Freiburg" });
+    p.reject(lease!.id);
+    expect(p.byTurn("c2")).toEqual({ n1: { pending: 0, kept: 1, rejected: 1 } });
+    p.undo(done.id);
+    expect(m.item(done.resultId!)!.status).toBe("archived");
+  });
+
+  it("asks about a contradiction even when suggestions are kept at once; both can stay, linked", () => {
+    const { m, p } = inbox();
+    const old = m.memorize({ text: "The project deadline is 1 March." }, chatB).item;
+    const s = parseExtraction(`{"memories":[{"text":"The project deadline is 1 April.","existing":"${old.id}","relation":"contradicts"}]}`, turn, [old.id])[0]!;
+    const x = p.add(s, { ...chatB, nodeId: "n2" }, true);
+    expect(x.status).toBe("pending");
+    const kept = p.accept(x.id, { keep: "both" });
+    expect(m.item(old.id)!.status).toBe("active");
+    expect(m.edgesOf(kept.resultId!).map((e) => e.rel)).toContain("contradicts");
+  });
+
+  it("dates what the card recalls", () => {
+    const m = fresh();
+    m.memorize({ text: "The user moved to Freiburg.", about: ["Freiburg"], validFrom: "2026-03-01" }, chatB);
+    expect(m.card("Freiburg", chatB)!.text).toContain("The user moved to Freiburg. (2026-03-01)");
   });
 });

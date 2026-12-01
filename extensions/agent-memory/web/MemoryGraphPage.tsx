@@ -1,11 +1,11 @@
 // Agent memory (sidebar → Memory graph): what long-term memory holds — the things it knows about with
 // their values, the relations between them, the facts, and the log of what was read and written.
-// Read-only apart from Forget; the model writes it with its memory tools.
+// The model writes it with its memory tools, and suggests memories after answers (the inbox on top).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { IconSearch, IconX } from "@myllama/ui/icons";
-import { onServerEvent } from "@myllama/ui/events";
 import { api } from "./api.ts";
+import { Inbox } from "./Inbox.tsx";
 
 const day = (iso: string) => iso.slice(0, 10);
 const box = "rounded-xl border border-neutral-200 dark:border-neutral-800";
@@ -14,7 +14,6 @@ export function MemoryGraphPage() {
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({ queryKey: ["agent-memory"], queryFn: api.overview });
   const [filter, setFilter] = useState("");
-  useEffect(() => onServerEvent((e) => e.type === "memory_changed" && void qc.invalidateQueries({ queryKey: ["agent-memory"] })), [qc]);
   const q = filter.trim().toLowerCase();
   const has = (s: string) => !q || s.toLowerCase().includes(q);
   const forget = async (id: string) => {
@@ -44,11 +43,12 @@ export function MemoryGraphPage() {
           <IconSearch size={14} className="text-neutral-400" />
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" aria-label="Filter memory" className="flex-1 bg-transparent outline-none" />
         </label>
+        {data?.backend === "sqlite" && <Inbox />}
         {isLoading && <p className="text-sm text-neutral-500">Loading…</p>}
         {error && <p className="text-sm text-red-600">{(error as Error).message}</p>}
         {data && !data.entities.length && !data.items.length && (
           <div className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-500 dark:border-neutral-700">
-            Nothing in long-term memory yet. Models that call tools add to it with memorize, relate and set_attr.
+            Nothing in long-term memory yet. Accepted suggestions land here, and models that call tools add to it with memorize, relate and set_attr.
           </div>
         )}
         {!!entities.length && (
@@ -102,7 +102,7 @@ export function MemoryGraphPage() {
                 <div key={i.id} className="group flex items-center gap-2 px-4 py-1.5">
                   <span className="w-20 shrink-0 text-xs text-neutral-500">{i.kind}</span>
                   <span className="flex-1">{i.text}</span>
-                  <span className="text-xs text-neutral-400" title={i.source}>{day(i.createdAt)}</span>
+                  <span className="text-xs text-neutral-400" title={`${i.source === "user_said" ? "you said" : i.source.replace("_", " ")}; saved ${day(i.createdAt)}`}>{day(i.validFrom ?? i.createdAt)}</span>
                   {forgetButton(i.id)}
                 </div>
               ))}

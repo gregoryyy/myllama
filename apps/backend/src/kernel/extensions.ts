@@ -56,7 +56,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
     id,
     home: HOME,
     dataDir: DATA_DIR,
-    config: () => ({ memoryEnabled: settings.config.memoryEnabled, voice: settings.config.voice, toolPolicies: settings.config.toolPolicies, port: settings.config.port }),
+    config: () => ({ memoryEnabled: settings.config.memoryEnabled, memoryExtract: settings.config.memoryExtract, voice: settings.config.voice, toolPolicies: settings.config.toolPolicies, port: settings.config.port }),
     broadcast,
     secrets: { resolve: (ref) => secrets.resolve(ref).value, set: (name, value) => secrets.set(name, value) },
     chats: k.store,
