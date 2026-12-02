@@ -12,6 +12,7 @@ import { mountSettingsRoutes } from "../routes/settingsRoutes.ts";
 import { mountStatsRoutes } from "../routes/statsRoutes.ts";
 import { mountUploadRoutes } from "../routes/uploadRoutes.ts";
 import { inside, runShell, walk, workspaceTools } from "@myllama/agents/workspace";
+import { skillScriptTool } from "@myllama/agents/sandbox";
 import { readFileSync, realpathSync } from "node:fs";
 import { checkCall } from "@myllama/agents/guardrails";
 import type { RuleFiring } from "@myllama/core";
@@ -107,7 +108,8 @@ export const agentsFeature: Feature = {
   id: "agents",
   title: "Subscriptions and agent mode",
   // agent mode for any model that calls tools: the chat's folder as a workspace (M22)
-  tools: () => workspaceTools(),
+  // the workspace tools, and skill scripts in the sandbox (M32)
+  tools: () => [...workspaceTools(), skillScriptTool()],
   // guardrails (M22): the folder, commands and hosts, for myllama's tools in every chat
   hooks: (k) => ({
     before_tool: ({ conversation, call }) => {

@@ -36,6 +36,10 @@ export interface ProjectDetail extends ProjectSummary {
   mask?: boolean;
   /** new chats in this project search the library */
   library?: boolean;
+  /** skills turned off or on in this project, over the global switches (M32) */
+  skills?: { off: string[]; on: string[] };
+  /** …only in these library folders (absolute paths, M31) */
+  libraryFolders?: string[];
   /** what summaries of this project's chats must keep, how long they may be, which model writes them */
   summary?: SummaryPrefs;
   /** how this project's chats get their documents, and how many tokens a turn may pull */
@@ -53,6 +57,8 @@ export interface ProjectPatch {
   pseudonymize?: boolean | null;
   mask?: boolean | null;
   library?: boolean | null;
+  skills?: { off: string[]; on: string[] } | null;
+  libraryFolders?: string[] | null;
   summary?: { keep?: string | null; maxWords?: number | null; model?: string | null } | null;
   retrieval?: { mode?: RetrievalMode; budget?: number } | null;
 }
@@ -69,8 +75,8 @@ export interface SummaryPrefs {
 
 // ---------- project documents (DESIGN.md §12.3) ----------
 
-/** pinned: in every turn; manual: only when @-mentioned; off: never sent. ("indexed" arrives with RAG, M9.) */
-export type DocContextMode = "pinned" | "manual" | "off";
+/** pinned: in every turn; manual: only when @-mentioned; indexed: searched with the library (M31); off: never sent. */
+export type DocContextMode = "pinned" | "manual" | "indexed" | "off";
 
 export interface ProjectDoc {
   /** file name in the project's docs/ folder */

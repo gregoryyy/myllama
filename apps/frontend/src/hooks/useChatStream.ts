@@ -25,7 +25,7 @@ export interface Live {
   /** auto compaction running before this answer */
   compacting?: boolean;
   tools?: ToolCallRecord[];
-  approval?: { id: string; callId: string } | null;
+  approval?: { id: string; callId: string; remember?: boolean } | null;
   /** messages you added while it ran, which it took (steering), at the text length then */
   steers?: Array<{ text: string; at: number }>;
 }
@@ -150,7 +150,7 @@ export function useChatStream(o: {
               if (!l) return l;
               const list = l.tools ?? [];
               const tools = list.some((t) => t.id === ev.call.id) ? list.map((t) => (t.id === ev.call.id ? ev.call : t)) : [...list, ev.call];
-              const approval = ev.approval ? { id: ev.approval.id, callId: ev.call.id } : l.approval?.callId === ev.call.id ? null : l.approval;
+              const approval = ev.approval ? { id: ev.approval.id, callId: ev.call.id, remember: ev.approval.remember } : l.approval?.callId === ev.call.id ? null : l.approval;
               return { ...l, tools, approval };
             });
             break;

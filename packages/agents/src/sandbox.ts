@@ -1,0 +1,121 @@
+// Skill scripts in a sandbox (ROAD.md M32, GAPS.md G13): a skill's script runs only in agent mode,
+// in the chat's folder, after you allow it, under macOS's sandbox-exec with a profile that denies the
+// network and allows writing only in that folder and the temporary folders. Reading is allowed (the
+// interpreters need their own files); what a script prints goes back to the model.
+import { spawn } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname } from "node:path";
+import type { BuiltIn, ToolContext } from "@myllama/tools/tools";
+
+const SANDBOX = "/usr/bin/sandbox-exec";
+const MAX_OUT = 20_000;
+
+/** How each kind of script is run. */
+const INTERPRETER: Record<string, string[]> = {
+  ".py": ["python3"],
+  ".sh": ["/bin/sh"],
+  ".bash": ["/bin/bash"],
+  ".js": ["node"],
+  ".mjs": ["node"],
+  ".ts": ["node"],
+  ".rb": ["ruby"],
+};
+
+export const sandboxAvailable = () => process.platform === "darwin" && existsSync(SANDBOX);
+
+const quote = (p: string) => `"${p.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
+/** The sandbox profile: everything a process may do, but no network, and writes only in these folders. */
+export function sandboxProfile(writable: string[]): string {
+  const dirs = [...new Set(writable.flatMap((d) => [d, existsSync(d) ? realpathSync(d) : d]))];
+  return [
+    "(version 1)",
+    "(allow default)",
+    "(deny network*)",
+    "(deny file-write*)",
+    `(allow file-write* ${dirs.map((d) => `(subpath ${quote(d)})`).join(" ")} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (subpath "/dev/fd") (literal "/dev/tty"))`,
+  ].join("\n");
+}
+
+/** Run argv inside the sandbox in `cwd`; output (stdout and stderr), the exit code. */
+export function runSandboxed(
+  argv: string[],
+  cwd: string,
+  o: { timeoutSec: number; signal?: AbortSignal; env?: Record<string, string> },
+): Promise<{ out: string; code: number | null; timedOut: boolean }> {
+  const writable = [cwd, tmpdir(), "/private/tmp", "/private/var/folders"];
+  return new Promise((done) => {
+    const child = spawn(SANDBOX, ["-p", sandboxProfile(writable), ...argv], { cwd, env: { ...process.env, MYLLAMA_SANDBOX: "1", ...o.env } });
+    let out = "";
+    let timedOut = false;
+    const add = (c: Buffer) => {
+      out += c.toString();
+      if (out.length > MAX_OUT * 2) out = out.slice(-MAX_OUT * 2);
+    };
+    child.stdout.on("data", add);
+    child.stderr.on("data", add);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, o.timeoutSec * 1000);
+    const onAbort = () => child.kill("SIGKILL");
+    o.signal?.addEventListener("abort", onAbort);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      o.signal?.removeEventListener("abort", onAbort);
+      done({ out, code, timedOut });
+    });
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      done({ out: e.message, code: null, timedOut: false });
+    });
+  });
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** The tool: a skill's script, run in the chat's folder inside the sandbox (asks first). */
+export function skillScriptTool(): BuiltIn {
+  return {
+    local: true,
+    defaultPolicy: "ask",
+    info: {
+      name: "run_skill_script",
+      title: "Run skill scripts",
+      description: "In agent mode, the model runs a script that comes with a skill, in the chat's folder, in a sandbox without network (asks first).",
+    },
+    def: {
+      name: "run_skill_script",
+      description:
+        "Run a script that comes with a skill (a file listed by load_skill, e.g. scripts/fill.py) in the working folder. It runs in a sandbox: no network, and it can only write in the working folder. Output and exit code come back.",
+      parameters: {
+        type: "object",
+        properties: {
+          skill: { type: "string" },
+          script: { type: "string", description: "the script's path inside the skill" },
+          args: { type: "array", items: { type: "string" }, description: "arguments for the script" },
+          timeout: { type: "number", description: "seconds, at most 600 (default 120)" },
+        },
+        required: ["skill", "script"],
+      },
+    },
+    async run(args, ctx: ToolContext) {
+      const cwd = ctx.workspace?.cwd;
+      if (!cwd) return { content: "Skill scripts run only in agent mode, in the chat's folder.", summary: "No working folder", isError: true };
+      if (!sandboxAvailable()) return { content: "Skill scripts need macOS's sandbox (sandbox-exec), which isn't here.", summary: "No sandbox", isError: true };
+      const at = ctx.skills?.scriptPath?.(str(args.skill), str(args.script), ctx.projectId);
+      if (!at?.ok) return { content: at?.text ?? "Skills aren't available.", summary: "Script not found", isError: true };
+      const interp = INTERPRETER[extname(at.path).toLowerCase()];
+      if (!interp) return { content: `${str(args.script)} isn't a script myllama can run (${Object.keys(INTERPRETER).join(", ")}).`, summary: "Not a script", isError: true };
+      const extra = Array.isArray(args.args) ? args.args.map(String) : [];
+      const t = Math.min(600, Math.max(1, Number(args.timeout) || 120));
+      const r = await runSandboxed([...interp, at.path, ...extra], realpathSync(cwd), { timeoutSec: t, signal: ctx.signal, env: { MYLLAMA_SKILL: str(args.skill), SKILL_DIR: at.dir } });
+      let out = r.out;
+      if (out.length > MAX_OUT) out = `… (${out.length - MAX_OUT} characters cut)\n${out.slice(-MAX_OUT)}`;
+      const code = r.timedOut ? `stopped after ${t} s` : `exit ${r.code}`;
+      const label = `${str(args.skill)}/${str(args.script)}`;
+      return { content: `$ ${label} ${extra.join(" ")}\n${out}\n(${code}, sandboxed: no network, writes only in the working folder)`, summary: `Ran ${label} in the sandbox · ${code}`, isError: r.timedOut || (r.code !== 0 && r.code !== null) };
+    },
+  };
+}

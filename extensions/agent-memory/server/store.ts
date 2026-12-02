@@ -139,6 +139,8 @@ export function ftsQuery(text: string): string | null {
 type Row = Record<string, unknown>;
 
 /** An item with the day it became true, so updates can be ordered and days counted. */
+/** Days until an unused memory counts half as much: 30, doubled by each use (at most six), as in spaced repetition (M41). */
+export const halfLife = (uses: number) => 30 * 2 ** Math.min(6, Math.max(0, uses));
 export const dated = (i: Pick<Item, "text" | "validFrom" | "createdAt">) => `${i.text} (${(i.validFrom ?? i.createdAt).slice(0, 10)})`;
 
 export class AgentMemory implements MemoryBackend {
@@ -278,6 +280,9 @@ export class AgentMemory implements MemoryBackend {
       .get(text, p.scope, p.projectId, p.conversationId) as Row | undefined;
     if (dup) {
       for (const e of about) this.link(dup.id as string, "about", e.id, w, a.source ?? "model_inferred");
+      // said again in another chat: that chat supports it too (deleting one chat keeps it, M41)
+      const had = this.db.prepare("SELECT 1 FROM amem_evidence WHERE record_id = ? AND conversation_id IS ?").get(dup.id as string, w.conversationId);
+      if (!had) this.evidence(dup.id as string, w, a.quote, a.nodeId);
       return { item: this.itemRow(dup), added: false, about };
     }
     const id = newId("i");
@@ -307,6 +312,9 @@ export class AgentMemory implements MemoryBackend {
 
   /** Undo a supersede or forget: the item is current again. */
   restore(id: string, w: Where): boolean {
+    // an archived item's links were closed when it was archived (at its valid_to): they open again
+    const was = this.db.prepare("SELECT status, valid_to FROM amem_item WHERE id = ?").get(id) as Row | undefined;
+    if (was?.status === "archived" && was.valid_to) this.db.prepare("UPDATE amem_edge SET valid_to = NULL WHERE (src = ? OR dst = ?) AND valid_to = ?").run(id, id, was.valid_to as string);
     const n = Number(this.db.prepare("UPDATE amem_item SET status = 'active', superseded_by = NULL, valid_to = NULL WHERE id = ? AND status IN ('superseded', 'archived')").run(id).changes);
     if (!n) return false;
     const it = this.item(id)!;
@@ -456,13 +464,20 @@ export class AgentMemory implements MemoryBackend {
     return r ? this.itemRow(r) : null;
   }
 
-  // ---------- forgetting (archived, never deleted here: milestone D decides what goes)
+  // ---------- forgetting: archived here (restorable); deleting a chat removes for good (forgetting.ts, M41)
 
-  forget(id: string, w: Where): string | null {
+  /** Archive a record. `cascade` (default): what rests only on an item (a lesson `because` of it) goes too; fading doesn't cascade. */
+  forget(id: string, w: Where, why?: string, cascade = true): string | null {
     const at = now();
     if (id.startsWith("i_")) {
+      // what rests only on this (a lesson `because` of episodes) goes with it: read before the links close
+      const leaning = this.db.prepare("SELECT DISTINCT src FROM amem_edge WHERE rel = 'because' AND dst = ? AND valid_to IS NULL").all(id) as Array<{ src: string }>;
       if (!Number(this.db.prepare("UPDATE amem_item SET status = 'archived', valid_to = ? WHERE id = ? AND status IN ('active', 'probation')").run(at, id).changes)) return null;
       this.db.prepare("UPDATE amem_edge SET valid_to = ? WHERE (src = ? OR dst = ?) AND valid_to IS NULL").run(at, id, id);
+      for (const { src } of cascade ? leaning : []) {
+        const still = this.db.prepare("SELECT 1 FROM amem_edge WHERE rel = 'because' AND src = ? AND valid_to IS NULL").get(src);
+        if (!still) this.forget(src, w, `rested on ${id}`);
+      }
     } else if (id.startsWith("e_")) {
       if (!Number(this.db.prepare("UPDATE amem_entity SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'active'").run(at, id).changes)) return null;
       this.db.prepare("UPDATE amem_edge SET valid_to = ? WHERE (src = ? OR dst = ?) AND valid_to IS NULL").run(at, id, id);
@@ -472,7 +487,7 @@ export class AgentMemory implements MemoryBackend {
     } else return null;
     const name = this.nameOf(id);
     this.index(id, null);
-    this.log("forget", id, w);
+    this.log("forget", id, w, why ? { why } : undefined);
     this.changed();
     return name;
   }
@@ -503,7 +518,7 @@ export class AgentMemory implements MemoryBackend {
         if (!r) continue;
         const it = this.itemRow(r);
         const age = (nowMs - Date.parse((r.last_access as string | null) ?? it.createdAt)) / 86_400_000;
-        const recency = 0.5 + 0.5 * Math.exp((-Math.LN2 * age) / 30);
+        const recency = 0.5 + 0.5 * Math.exp((-Math.LN2 * age) / halfLife(Number(r.uses ?? 0)));
         const importance = 0.5 + it.importance / 10;
         items.push({ ...it, score: (rel.get(id) ?? 0) * recency * importance });
       } else if (id.startsWith("e_")) {
@@ -615,6 +630,10 @@ export class AgentMemory implements MemoryBackend {
     const s = this.scopeOf(id);
     if (!s) return false;
     return s.scope === "user" || (s.scope === "project" && s.projectId === w.projectId) || (s.scope === "chat" && s.conversationId === w.conversationId);
+  }
+  /** Items the model was given (found by query_memory): each use doubles how long they take to fade. */
+  used(ids: string[]): void {
+    this.touch(ids);
   }
   private touch(ids: string[]): void {
     const at = now();

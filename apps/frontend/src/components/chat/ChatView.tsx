@@ -31,6 +31,7 @@ import { Canvas, type SelectionActions } from "../canvas/Canvas.tsx";
 import { ChatToolsMenu } from "./ChatToolsMenu.tsx";
 import { BranchDivider } from "./BranchDivider.tsx";
 import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx";
+import { usePickSources } from "../../hooks/usePickSources.ts";
 import { IconLayers } from "../ui/icons.tsx";
 import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
 import { useExtensionChat } from "../../extensions.ts";
@@ -102,6 +103,7 @@ export function ChatView({
   const { projectId, pendingSystem, pendingAgent, pendingPrivacy, agent, systemPrompt, saveSystemPrompt } = cs;
   const skillsQ = useQuery({ queryKey: ["skills", "chat", projectId], queryFn: () => api.skills(projectId), staleTime: 60_000 });
   const workflowsQ = useQuery({ queryKey: ["workflows", projectId], queryFn: () => api.workflows(projectId), staleTime: 60_000 });
+  const pick = usePickSources(projectId, skillsQ.data);
   const [systemOpen, setSystemOpen] = useState(false);
   // the workspace pane beside an agent chat (M22)
   const [workspaceShown, setWorkspaceShown] = useState(false);
@@ -203,6 +205,7 @@ export function ChatView({
                 ...pendingPrivacy,
                 // the chat's library setting (otherwise the project's default applies)
                 ...(cs.pendingLibrary !== null ? { library: cs.pendingLibrary } : {}),
+                ...(cs.pendingFolders?.length ? { libraryFolders: cs.pendingFolders } : {}),
               }),
         },
       },
@@ -312,9 +315,9 @@ export function ChatView({
                 })()}
                 steers={l ? l.steers : steerMarks(n.content)}
                 approval={l?.approval}
-                onApprove={(id, ok) => {
+                onApprove={(id, ok, remember) => {
                   setLive((x) => (x ? { ...x, approval: null } : x));
-                  void api.approveTool(id, ok).catch((err: Error) => setActionError(err.message));
+                  void api.approveTool(id, ok, remember).catch((err: Error) => setActionError(err.message));
                 }}
                 onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
                 onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
@@ -394,6 +397,9 @@ export function ChatView({
       hasAttachments={files.ready.length > 0}
       skills={skillsQ.data?.filter((s) => s.enabled)}
       workflows={workflowsQ.data?.filter((w) => !w.error)}
+      pick={pick}
+      onAttachResource={async (server, uri) => files.addUpload(await api.mcpAttachResource(server, uri))}
+      onPrompt={async (server, name, args) => (await api.mcpPrompt(server, name, args)).text}
       tools={
         <ChatToolsMenu
           tc={tc}
@@ -442,7 +448,7 @@ export function ChatView({
         onToggleCanvas: () => setCanvasHidden((h) => !h),
         onNew: () => void newDocument({ title: "Untitled", type: "markdown", content: "" }),
       }}
-      privacy={{ value: cs.privacyValue, projectDefault: cs.projectPrivacy, onChange: cs.savePrivacy, localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama" }}
+      privacy={{ value: cs.privacyValue, projectDefault: cs.projectPrivacy, onChange: cs.savePrivacy, localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama", ownFileTools: chatModels.find((m) => m.ref === modelRef)?.provider === "codex" }}
       agent={{ value: agent, onChange: cs.saveAgent, supported: tc.agentCapable(modelRef) }}
       workspace={{ shown: workspaceShown, onToggle: () => setWorkspaceShown((v) => !v) }}
       systemPrompt={{ value: systemPrompt, onClick: () => setSystemOpen(true) }}

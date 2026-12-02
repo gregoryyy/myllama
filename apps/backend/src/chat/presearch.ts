@@ -18,6 +18,8 @@ export interface Presearch {
 export async function presearch(args: {
   message: string;
   library: Library | null;
+  /** the chat's search scope (M31): its folders, indexed project documents, long attachments */
+  libraryScope?: { library: boolean; folders: string[]; scopes: string[] };
   web: SearchSettings | null;
   pseudo: NameMap | null;
   send: (e: ServerChatEvent) => Promise<void>;
@@ -32,7 +34,7 @@ export async function presearch(args: {
     const query = args.message.slice(0, 2000);
     await send({ type: "search", status: "searching", query, provider: "Library" });
     try {
-      const hits = await args.library.search(query, { signal });
+      const hits = await args.library.search(query, { signal, ...(args.libraryScope ?? {}) });
       libSources = hits.map(hitSource);
       sources = { type: "sources", query, provider: "Library", results: [...libSources] };
       await send({ type: "search", status: "done", query, provider: "Library", results: sources.results });

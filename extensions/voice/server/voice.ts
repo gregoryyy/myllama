@@ -145,13 +145,18 @@ export class Voice {
     return model && /\.en[.-]|\.en\.bin$/.test(basename(model)) ? "en" : this.config().language;
   }
 
-  transcribe(audio: Uint8Array, ext: string): Promise<Transcript> {
-    const job = this.queue.then(() => this.run(audio, ext));
+  /** Why dictation can't run here (null: it can). */
+  problem(): string | null {
+    return this.setup().problem;
+  }
+
+  transcribe(audio: Uint8Array, ext: string, timeoutMs = 300_000): Promise<Transcript> {
+    const job = this.queue.then(() => this.run(audio, ext, timeoutMs));
     this.queue = job.catch(() => undefined);
     return job;
   }
 
-  private async run(audio: Uint8Array, ext: string): Promise<Transcript> {
+  private async run(audio: Uint8Array, ext: string, timeoutMs: number): Promise<Transcript> {
     const s = this.setup();
     if (s.problem) throw new HttpError(503, s.problem);
     const dir = mkdtempSync(join(tmpdir(), "myllama-voice-"));
@@ -160,12 +165,12 @@ export class Voice {
       const input = join(dir, `in.${/^[a-z0-9]{1,5}$/.test(ext) ? ext : "webm"}`);
       const wav = join(dir, "speech-16k.wav");
       writeFileSync(input, audio);
-      await run(s.ffmpeg!, ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", input, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav], 60_000);
+      await run(s.ffmpeg!, ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", input, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav], Math.max(60_000, timeoutMs / 5));
       const threads = String(Math.max(1, Math.min(8, cpus().length - 1)));
       // Silero VAD: whisper only hears the parts with speech, so silence doesn't turn into "Thank you."
       const vad = findVadModel(this.modelDirs);
       const vadArgs = vad ? ["--vad", "-vm", vad] : [];
-      const out = await run(s.whisper!, ["-m", s.model!, "-f", wav, "-l", this.language(s.model), "-t", threads, "-nt", "-np", "-sns", ...vadArgs], 300_000);
+      const out = await run(s.whisper!, ["-m", s.model!, "-f", wav, "-l", this.language(s.model), "-t", threads, "-nt", "-np", "-sns", ...vadArgs], timeoutMs);
       return { text: cleanTranscript(out), model: basename(s.model!), ms: Math.round(performance.now() - t0) };
     } catch (err) {
       throw err instanceof HttpError ? err : new HttpError(500, `Couldn't transcribe the recording: ${(err as Error).message}`);

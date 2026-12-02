@@ -78,7 +78,7 @@ export const api = {
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
   patchConversation: (
     id: string,
-    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; retrieval?: RetrievalMode | null; tags?: string[]; color?: ChatColor | null },
+    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; libraryFolders?: string[] | null; retrieval?: RetrievalMode | null; tags?: string[]; color?: ChatColor | null },
   ) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
@@ -204,7 +204,11 @@ export const api = {
   // ----- tools (DESIGN.md §10)
   tools: () => request<ToolInfo[]>("/api/tools"),
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
-  approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
+  mcpSignOut: (name: string) => request<McpStatus>(`/api/mcp/${encodeURIComponent(name)}/signout`, { method: "POST" }),
+  mcpAttachResource: (server: string, uri: string) => request<UploadInfo & { name: string }>(`/api/mcp/${encodeURIComponent(server)}/resources/attach`, json("POST", { uri })),
+  mcpPrompt: (server: string, prompt: string, args: Record<string, string>) =>
+    request<{ text: string; description?: string }>(`/api/mcp/${encodeURIComponent(server)}/prompts/${encodeURIComponent(prompt)}`, json("POST", { arguments: args })),
+  approveTool: (id: string, approve: boolean, remember?: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve, remember })),
 
   // ----- pseudonymization (privacy)
   setMaskPatterns: (p: MaskPatterns) => request<PseudonymsView>("/api/pseudonyms/patterns", json("PUT", p)),
@@ -246,6 +250,9 @@ export const api = {
   claudeSkills: () => request<SkillInfo[]>("/api/skills/claude"),
   importSkill: (name: string) => request<SkillInfo[]>("/api/skills/import", json("POST", { name })),
   setSkillEnabled: (name: string, enabled: boolean) => request<SkillInfo[]>(`/api/skills/${encodeURIComponent(name)}/enabled`, json("PUT", { enabled })),
+  /** a project's own switch for a skill (M32); reset: back to the global switch */
+  setProjectSkill: (projectId: string, name: string, s: { enabled: boolean } | { reset: true }) =>
+    request<SkillInfo[]>(`/api/skills/${encodeURIComponent(name)}/enabled`, json("PUT", { projectId, ...s })),
   createSkill: (body: { name: string; description: string; projectId: string | null }) => request<{ name: string; file: string }>("/api/skills", json("POST", body)),
 
   // ----- library (DESIGN.md §5)
@@ -255,6 +262,7 @@ export const api = {
   libraryFile: (id: number) => request<LibraryFileInfo>(`/api/library/files/${id}`),
   libraryFileText: (id: number) => fetch(`/api/library/files/${id}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
   libraryReveal: (id: number) => request<{ ok: boolean }>(`/api/library/files/${id}/reveal`, { method: "POST" }),
+  libraryFolders: () => request<Array<{ path: string; root: string; rel: string; files: number }>>("/api/library/folders"),
   libraryQuery: (query: string, k = 8) => request<LibraryHit[]>("/api/library/query", json("POST", { query, k })),
   libraryReindex: (full = false) => request<LibraryStatus>("/api/library/reindex", json("POST", { full })),
   librarySetRoots: (roots: LibraryRootConfig[]) => request<LibraryStatus>("/api/library/roots", json("PUT", { roots })),

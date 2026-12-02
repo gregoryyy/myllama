@@ -18,6 +18,7 @@ import {
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import { calibrationKey, type previousSample } from "../context.ts";
 import { documentChanged } from "../routes/documentRoutes.ts";
+import { sampler } from "./sampling.ts";
 import { goalNote, overBudget, parseGoal } from "@myllama/agents/guardrails";
 import { costOf } from "@myllama/stats/pricing";
 import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
@@ -57,6 +58,8 @@ export interface RoundsTurn {
   skillsByTool: boolean;
   pseudo: NameMap | null;
   retrieval: RetrievalScope | null;
+  /** what library_search may return (M31) */
+  libraryScope: { library: boolean; folders: string[]; scopes: string[] } | null;
   workspace: { cwd: string } | null;
   inbox: SteerInbox | null;
   /** the user's message, for `/goal` */
@@ -168,7 +171,10 @@ export class RoundLoop {
       attachments: t.attachments,
       sources: this.toolSources,
       retrieval: turn.retrieval ?? undefined,
+      libraryScope: turn.libraryScope ?? undefined,
       workspace: turn.workspace ?? undefined,
+      // an MCP tool's server may ask this chat's model for an answer (M32)
+      sample: sampler({ conversationId: conversation.id, rm: turn.rm, pseudo: turn.pseudo, writer: this.writer, send, signal: turn.signal }),
     };
     // agents and goals work in more rounds than a chat answer (M22); a goal can bring its own budget
     const goal = parseGoal(turn.userText);
@@ -181,7 +187,8 @@ export class RoundLoop {
     const agentProvider = AGENT_PROVIDERS.has(turn.providerType ?? "");
     this.hostTools = agentProvider && t.toolDefs.length ? { defs: t.toolDefs, run: (call: ToolCall) => runToolCall(this.tools, call) } : undefined;
     this.agentRows = new AgentRows(this.tools);
-    this.agent = agentProvider && conversation.agent ? this.agentRows.request(conversation.agent) : undefined;
+    // with our workspace tools offered, the agent's own file tools are off: what it reads is masked (M30)
+    this.agent = agentProvider && conversation.agent ? { ...this.agentRows.request(conversation.agent), ...(turn.workspace ? { ownTools: false } : {}) } : undefined;
     this.modelChat = this.ruledChat();
     this.usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: rm.providerId, modelRef: rm.ref, billing: providers.billingOf(rm.providerId), contextWindow: rm.model.contextWindow };
     this.tools.delegate = (task, sig) => this.delegate(task, sig);

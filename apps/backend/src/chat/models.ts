@@ -1,5 +1,5 @@
 // What a chat turn works with: the services it needs (ChatCtx) and the model it runs on.
-import { clampEffort, parseModelRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
+import { clampEffort, parseModelRef, type AttachmentRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
 import type { HookBus } from "@myllama/kernel/hooks";
 import type { Scratch } from "@myllama/retrieval/scratch";
 import type { Workflows } from "@myllama/agents/workflows";
@@ -26,6 +26,18 @@ export const AGENT_MAX_ROUNDS = 40;
 
 /** Providers that run their own tool loop: myllama's tools go to them as host tools. */
 export const AGENT_PROVIDERS = new Set(["claude-code", "codex", "vibe"]);
+/** agents whose own file tools can be turned off, so what they read in a masking chat is masked (M30); Codex's can't */
+export const MASKING_AGENTS = new Set(["claude-code", "vibe"]);
+
+/**
+ * The folder myllama's workspace tools work in this turn (M22), or null: models that run our tool loop
+ * and call tools, and agents whose own file tools are turned off because the chat masks (M30).
+ */
+export function workspaceFor(o: { agent: { cwd: string } | null | undefined; providerType: string; masking: boolean; callsTools: boolean }): { cwd: string } | null {
+  if (!o.agent) return null;
+  if (AGENT_PROVIDERS.has(o.providerType)) return o.masking && MASKING_AGENTS.has(o.providerType) ? { cwd: o.agent.cwd } : null;
+  return o.callsTools ? { cwd: o.agent.cwd } : null;
+}
 
 export interface ChatCtx {
   store: Store;
@@ -89,6 +101,50 @@ export function chatLibrary(ctx: Pick<ChatCtx, "projects" | "library">, conv: Pi
   const on = asked ?? conv.library ?? project?.library === true;
   return on && ctx.library.status().indexed > 0;
 }
+
+/** What a chat's searches may return (M31): the library (its folders), a project's indexed documents, long attachments. */
+export interface LibraryScope {
+  /** the library's own folders */
+  library: boolean;
+  /** only these library folders (none: all) */
+  folders: string[];
+  /** "project:<id>" (indexed documents), "att:<sha>" (an attachment too long to send whole) */
+  scopes: string[];
+}
+
+/**
+ * A chat's search scope for this turn. A project's indexed documents and the chat's long attachments
+ * are registered with the library here (indexed in the background the first time), so they're found
+ * by library_search and the automatic search even with the Library switch off.
+ */
+export function libraryScope(
+  ctx: Pick<ChatCtx, "projects" | "library" | "projectDocs" | "uploads">,
+  conv: Pick<Conversation, "projectId" | "libraryFolders">,
+  o: { library: boolean; attachments: AttachmentRef[]; inlineLimit: number },
+): LibraryScope {
+  const project = conv.projectId && ctx.projects.exists(conv.projectId) ? ctx.projects.get(conv.projectId) : null;
+  const scopes: string[] = [];
+  if (project) {
+    const docs = ctx.projectDocs.indexed(project.id);
+    ctx.library.syncScope(`project:${project.id}`, docs);
+    if (docs.length) scopes.push(`project:${project.id}`);
+  }
+  for (const a of o.attachments) {
+    if (a.kind !== "document" || (a.tokens ?? 0) <= o.inlineLimit || scopes.includes(`att:${a.sha}`)) continue;
+    ctx.library.syncScope(`att:${a.sha}`, [{ path: ctx.uploads.blobPath(a.sha, a.name), rel: a.name }]);
+    scopes.push(`att:${a.sha}`);
+  }
+  return { library: o.library, folders: chatFolders(ctx, conv), scopes };
+}
+
+/** The library folders a chat searches and reads (M31): its own, else its project's; none: all. */
+export function chatFolders(ctx: Pick<ChatCtx, "projects">, conv: Pick<Conversation, "projectId" | "libraryFolders">): string[] {
+  const project = conv.projectId && ctx.projects.exists(conv.projectId) ? ctx.projects.get(conv.projectId) : null;
+  return conv.libraryFolders ?? project?.libraryFolders ?? [];
+}
+
+/** The search options for a scope (nothing when it allows nothing). */
+export const searchIn = (s: LibraryScope) => ({ library: s.library, folders: s.folders, scopes: s.scopes });
 
 export function nodeEffort(node: MessageNode): Effort | undefined {
   if (node.effort) return node.effort;

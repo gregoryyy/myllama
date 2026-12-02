@@ -10,7 +10,9 @@ import { FileEditor } from "../canvas/FileEditor.tsx";
 import { IconChevronLeft, IconGear, IconPlus, IconSearch, IconTrash } from "../ui/icons.tsx";
 import { ModelPicker } from "../chat/ModelPicker.tsx";
 import { ProjectDocs } from "./ProjectDocs.tsx";
+import { ProjectSkills } from "./ProjectSkills.tsx";
 import { extensions } from "../../extensions.ts";
+import { FolderScope } from "../chat/Tools.tsx";
 
 const AGENTS = "AGENTS.md";
 
@@ -251,6 +253,11 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
             <input type="checkbox" checked={!!p.library} onChange={(e) => void apply(() => api.patchProject(projectId, { library: e.target.checked }))} />
             <span className="text-neutral-500">use the library</span>
           </label>
+          {p.library && (
+            <div title="The library folders new chats search (M31); each chat can change it">
+              <FolderScope chosen={p.libraryFolders ?? []} onChange={(f) => void apply(() => api.patchProject(projectId, { libraryFolders: f.length ? f : null }))} />
+            </div>
+          )}
           <label className="flex items-center gap-1.5" title="New chats mask emails, phone numbers and other identifiers before sending to online models">
             <input type="checkbox" checked={!!p.mask} onChange={(e) => void apply(() => api.patchProject(projectId, { mask: e.target.checked }))} />
             <span className="text-neutral-500">mask identifiers</span>
@@ -258,6 +265,8 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
         </section>
 
         <ContextSection p={p} models={models} onPatch={(patch) => void apply(() => api.patchProject(projectId, patch))} />
+
+        <ProjectSkills projectId={projectId} />
 
         <section>
           <div className="mb-2 flex items-baseline gap-2">

@@ -49,6 +49,8 @@ const ReplyOptions = {
     .optional(),
   researchClarify: z.boolean().optional(),
   library: z.boolean().optional(),
+  /** a new chat's library folders (M31) */
+  libraryFolders: z.array(z.string().min(1).max(1000)).max(50).optional(),
   tools: ToolsField,
 };
 
@@ -71,7 +73,7 @@ const SendBody = z.object({
 const EditBody = z.object({ ...ReplyOptions, conversationId: z.string(), text: z.string().min(1).max(1_000_000), modelRef: z.string().min(3), attachments: AttachmentsField });
 const RetryBody = z.object({ ...ReplyOptions, conversationId: z.string(), modelRef: z.string().min(3).optional() });
 const BranchBody = z.object({ conversationId: z.string() });
-const ApprovalBody = z.object({ approve: z.boolean() });
+const ApprovalBody = z.object({ approve: z.boolean(), remember: z.boolean().optional() });
 const SteerBody = z.object({ text: z.string().trim().min(1).max(100_000) });
 const PatchConversation = z
   .object({
@@ -84,6 +86,7 @@ const PatchConversation = z
     pseudonymize: z.boolean().nullable().optional(),
     mask: z.boolean().nullable().optional(),
     library: z.boolean().nullable().optional(),
+    libraryFolders: z.array(z.string().min(1).max(1000)).max(50).nullable().optional(),
     retrieval: z.enum(["eager", "lazy", "hybrid"]).nullable().optional(),
     tags: z.array(z.string().max(60)).max(20).optional(),
     color: z.enum(["yellow", "green", "blue", "pink", "purple"]).nullable().optional(),
@@ -130,6 +133,7 @@ async function userTurn(
       mask: args.mask ?? null,
       // a new chat's library choice is its setting
       library: args.library ?? null,
+      libraryFolders: args.libraryFolders?.length ? args.libraryFolders : null,
     });
   }
   const userNode = store.insertNode({ conversationId: conversation.id, parentId: args.parentId, role: "user", content: [{ type: "text", text: args.text }, ...attachmentParts] });
@@ -225,7 +229,7 @@ export const handlePatchConversation = withErrors<ChatCtx>(async (c, { store, pr
 
 export const handleApproval = withErrors<ChatCtx>(async (c) => {
   const body = await parse(c, ApprovalBody);
-  return answerApproval(c.req.param("id")!, body.approve) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
+  return answerApproval(c.req.param("id")!, body.approve, body.remember === true) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
 });
 
 /** A message for a running answer: it joins that answer (or its research job) instead of waiting. */

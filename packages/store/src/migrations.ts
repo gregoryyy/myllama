@@ -303,5 +303,12 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE usage_events ADD COLUMN client TEXT;
   `,
+  // v25 (M31): library files that belong to a project (its indexed documents) or to an attachment, not
+  // to a library folder; a chat's library folders (JSON list of paths, NULL: its project's, else all)
+  `
+  ALTER TABLE library_files ADD COLUMN scope TEXT;
+  CREATE INDEX library_files_scope ON library_files (scope);
+  ALTER TABLE conversations ADD COLUMN library_folders TEXT;
+  `,
 ];
 

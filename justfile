@@ -115,6 +115,12 @@ unslop *FILES:
 memeval *ARGS:
     @cd "{{justfile_directory()}}/apps/memeval" && ../backend/node_modules/.bin/tsx src/run.ts {{ARGS}}
 
+# Retrieval eval (M31): 30 questions over the docs at a git ref, the library search with and without
+# each reranker. Needs Ollama with an embedding model; the report goes to .instances/rageval/run/report.md.
+# Example: `just rageval --rerank off,BAAI/bge-reranker-v2-m3`
+rageval *ARGS:
+    @cd "{{justfile_directory()}}/apps/rageval" && ../backend/node_modules/.bin/tsx src/run.ts {{ARGS}}
+
 # --- Instances --------------------------------------------------------------------------------------
 # A separate myllama with its own data folder, so testing never touches ~/.myllama. The server port
 # is 7331 + OFFSET, the UI 5173 + OFFSET. API keys go to a file in the instance's folder, not the

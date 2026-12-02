@@ -51,11 +51,16 @@ export function useAttachments() {
     );
   }, []);
 
+  /** a file already on the server (an MCP resource read for you, M32) */
+  const addUpload = useCallback((info: UploadInfo & { name: string }) => {
+    setFiles((cur) => [...cur, { id: `${Date.now()}-${Math.random()}`, name: info.name, info, status: info.status, error: info.error ?? undefined }]);
+  }, []);
+
   const remove = (id: string) => setFiles((cur) => cur.filter((f) => f.id !== id));
   const clear = () => setFiles([]);
   const ready = files.filter((f) => f.info && f.status !== "error").map((f) => ({ sha: f.info!.sha, name: f.name }));
   const busy = files.some((f) => f.status === "uploading");
-  return { files, add, remove, clear, ready, busy };
+  return { files, add, addUpload, remove, clear, ready, busy };
 }
 
 function icon(name: string, kind?: string): string {

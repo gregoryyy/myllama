@@ -4,9 +4,10 @@ myllama is a chat app that runs on your own computer. It puts every model you us
 local models through Ollama, the Claude, ChatGPT/Codex and Mistral plans you already pay for, and
 the Anthropic, OpenAI and Mistral APIs. Around the chat it adds what you need for real work:
 projects with their own instructions and documents, web search and deep research with checked
-citations, a searchable library of your own files and a knowledge graph built from it, a canvas for
-documents, tools, agents that work in a folder, privacy masking for online models, and an honest
-account of what every answer cost.
+citations, a searchable library of your own files and a knowledge graph built from it (with a wiki
+the model keeps), long-term memory that suggests what to remember and recalls it when it matters, a
+canvas for documents, tools, agents that work in a folder, privacy masking for online models (also
+in images), and an honest account of what every answer cost.
 
 This guide is ordered by topic: what you want to do, and what myllama offers for it. Each topic ends
 with its limits. For installing, see the [README](../README.md); for every setting and file format,
@@ -142,7 +143,8 @@ logged in"). You can switch model at any point in a chat.
 
 **Settings → Local models** manages Ollama: see what's loaded, pull new models (also GGUF models
 from Hugging Face: paste the repository, pick a size), load or unload them, and make variants (for
-example with a larger context).
+example with a larger context). **Search Ollama** and **Search Hugging Face** next to the two pull
+fields open the model search on the site, for what you typed.
 
 ### Chatting through your plans
 
@@ -413,7 +415,12 @@ Attach files with the paperclip, by dropping them, or by pasting (screenshots wo
 text and tables with page markers (scanned pages are read with macOS text recognition); Word,
 PowerPoint, Excel and HTML become Markdown; images go to models that can see. Click a file chip to
 see exactly what the model gets. A very long document is cut at a page boundary, and models that call
-tools can read the rest page by page.
+tools can read the rest page by page. It is also indexed like a library file, for this chat only, so
+the passages a question needs are found in it even with the Library switch off.
+
+**Sound files** you attach (WAV, MP3, M4A, OGG, FLAC, Opus) are transcribed on your Mac with Whisper,
+the same whisper.cpp and model as dictation, and the model gets the words, marked as a transcript.
+Without dictation set up (Settings → Voice), the file stays a sound file the model can't hear.
 
 ### The library
 
@@ -423,10 +430,20 @@ nothing is copied. Each file is split into passages and indexed twice, by keywor
 would get.
 
 With **Library** on in a chat, models that call tools search it themselves; others get the best
-passages with your message. Citations name the **file and page**, and open the file's text at the
+passages with your message. A small model on your Mac then rereads the best 30 passages and puts the
+ones that answer the question first (Settings → Library → **Reranker**; the first use installs it,
+about 1 GB with PyTorch). On a 30-question test it brought the right passage into the top five for 87% of the
+questions instead of 77%, and to the top for 63% instead of 43%, for under a second per search. Citations name the **file and page**, and open the file's text at the
 passage, highlighted (or at the page, if the passage can't be found in it).
 The Library switch belongs to the chat and is remembered; a project can turn it on for all its new
 chats.
+
+Below the switch, **All folders** opens the library's folders: tick one or more, and the chat
+searches only there (a folder includes its subfolders). A project can choose the folders for its new
+chats on its page, next to *use the library*.
+
+A project's documents can be set to **indexed** (the mode next to each document): they aren't sent
+whole, but searched like the library in the project's chats, also with the Library switch off.
 
 ![The Library page: one indexed folder with 4 files and 5 passages, the embedding model, a search box to try, and the file list with pages, passages and the extractor used](images/library.png)
 
@@ -964,6 +981,24 @@ suggestions, marked "drawn from your chats", with the episode they rest on; a ke
 it. Episodes and reflection use the same local model and the same switches as suggestions; an
 episode is never suggested for replacing or retiring, since it records what happened.
 
+**Fading, forgetting and export.** A fact that goes unused fades: it counts for its importance,
+halved every 30 days since it was last used, and each use (in Recalled memory, or found with
+`query_memory`) doubles that time. Once a day, facts that have faded far enough (about two and a
+half months unused for a fact of middling importance) are **archived**: no longer recalled, but
+listed under **Archived** on the Memory graph page with **Restore**. Profile facts and preferences
+never fade. Forgetting a memory (× on the page, or the model's `forget`) archives it too, with the
+lessons and decisions that rest only on it.
+
+**Deleting a chat** removes for good what only that chat supported: facts, relations and values
+said only there, its episode, its suggestions, and its facts in the knowledge graph (things only it
+mentioned go too). What another chat also said stays, and so do messages a branch of the chat still
+shows. A fact the deleted chat had replaced becomes current again. memory.md isn't touched: you edit
+it yourself.
+
+**Export** (bottom of the Memory graph page): **JSON** is everything, archived facts included, with
+the chat each came from; **JSON-LD** is what is current, as linked data (schema.org and PROV terms)
+for other tools.
+
 Memory is sent to online models like the rest of the chat, masked if the chat masks names.
 
 ### The context meter
@@ -1041,15 +1076,35 @@ answer stops calling tools after eight rounds.
 A skill is a folder with instructions for a kind of task (the format Claude Code uses). Only a
 one-line index of your skills goes with each message; when a request matches, the model loads the
 skill, and the files it refers to, as it needs them. You can also start a message with
-`/skill name`. The **Skills** page lists them with how often they're used; you can write new ones
-in the editor or import yours from Claude Code. myllama keeps its own skills, apart from those you
-use for coding.
+`/skill name`, or name it anywhere with `@name` (typing `@` lists your skills). The **Skills** page
+lists them with how often they're used; you can write new ones in the editor or import yours from
+Claude Code. myllama keeps its own skills, apart from those you use for coding.
+
+A project's page lists the skills too, with a switch each: a skill turned off there is off in that
+project's chats only, and one turned on there works there even when it's off on the Skills page.
+
+Some skills come with scripts (a Python file that fills a form, say). In agent mode the model can run
+them in the chat's folder, after you allow each run, in a sandbox on your Mac: no internet, and it
+can write only in that folder.
 
 ### MCP servers
 
 MCP servers add tools: a file system, your notes, an issue tracker. Set them up in Settings → MCP
 (paste your Claude Desktop configuration, or edit `mcp.yaml`). Each server shows its status, tools
 and log; switch it on for a chat in the Tools menu. Their tools ask first by default.
+
+A server can also offer **resources** (documents, records) and **prompts** (ready-made requests).
+Type `@` in the message box to attach a resource: it is read and sent like an attached file. Type `/`
+to start from a server's prompt: it asks for what the prompt needs, then puts its text in the box
+for you to edit.
+
+Servers on the web that need an account show **Sign in** in Settings → MCP: it opens the service's
+own sign-in page in your browser, which sends you back to myllama. The sign-in is kept in the
+Keychain; **Sign out** forgets it.
+
+While one of its tools runs, a server may ask for a model answer (sampling). The chat shows the
+request with **Allow**, **Allow for this chat** and **Deny**; your chat's model answers, masked like
+the chat.
 
 ### APIs
 
@@ -1140,8 +1195,11 @@ leaves your machine, and put the real values back in the answer:
   other forms it's written in. "Anna Schmidt" and "Frau Schmidt" both become `[PERSON_1]`, the same
   placeholder every time.
 - **Identifiers:** email addresses, phone numbers, IBANs and card numbers (checked by their
-  checksums), optionally IP addresses, and your own patterns (e.g. a customer number). The same
-  value always gets the same placeholder, however it's written.
+  checksums), street addresses (German, English and French forms, with postcode and town when they
+  follow), birth dates (only next to "born", "geb.", "Geburtsdatum", "né le" and the like, so other
+  dates stay), optionally IP addresses, and your own patterns (e.g. a customer number). The same
+  value always gets the same placeholder, however it's written: "3 May 1985" and "03.05.1985" are
+  one `[BIRTHDATE_1]`.
 
 ![The Mask menu in a chat's header with the Names switch (2 names from your list) and the Identifiers switch (email addresses, phone numbers, IBANs, card numbers) both on](images/mask-menu.png)
 
@@ -1151,6 +1209,17 @@ The switches can be set per chat and as defaults per project. Masking covers eve
 chat: messages, history, instructions, memory, attachments, documents, library passages, tool
 results, summaries, deep research and citation checks. Tools on your machine get the real values; web
 searches and MCP servers get placeholders. **View context** shows exactly what is sent.
+
+**Images** (a photo or scan of a letter, a screenshot) are read on your Mac with its built-in text
+recognition. The words that would be masked in text (names on your list, names found, identifiers)
+are painted black, and the model gets that copy. An image that can't be read (the Python worker isn't
+running, or this isn't a Mac) stays on your machine, and the model is told an image was held back.
+
+**Agent mode:** in a chat that masks, Claude Code and Vibe work in the folder through myllama's file
+tools (list, read, search, write, edit, run a command), so what they read is masked; their own file
+tools, and Claude Code's project instructions file, are turned off for that chat. Codex's own tools
+can't be turned off: what Codex reads goes to OpenAI as it is, and the Mask menu says so. Models that
+call tools always use myllama's file tools.
 
 ![View context for a masked chat: the user's message is sent as 'Draft a short email to [PERSON_1] at [ORG_1] ([EMAIL_1], [PHONE_1])' and the earlier answer also uses [PERSON_1]](images/view-context.png)
 
@@ -1273,10 +1342,12 @@ myllama, which the row says.
 │ settings, stats  │   live updates │  privacy masking         │       (your plans, local programs)
 └──────────────────┘                │  tools, MCP, skills      │ ──▶ Anthropic / OpenAI / Mistral APIs
                                     │  library index, research │ ──▶ web search provider
+                                    │  memory, knowledge graph │
                                     │  SQLite in ~/.myllama    │
                                     └────────────┬─────────────┘
                                                  │
-                                    extraction worker (Python): PDF tables, Office, OCR
+                                    Python worker: PDF tables, Office, OCR,
+                                    names, voices, blacking out images
 ```
 
 - **One server, one database.** The server holds all state in a SQLite file and serves the page.
@@ -1290,8 +1361,12 @@ myllama, which the row says.
   everything that goes through it is covered, and answers are restored on the way back.
 - **Context is assembled, not accumulated.** Each request is rebuilt from its parts, so the meter,
   **View context** and compaction all describe exactly what is sent.
-- **Features as extensions.** Voice, memory, notes, research, the knowledge graph and the
-  subscription providers are packages in `extensions/` that use a fixed extension API, so each can
+- **Memory and the graph learn from your chats, with your say.** What a local model suggests from a
+  chat waits in an inbox until you keep it; a kept fact goes into memory and, as a cited source,
+  into the knowledge graph. Both point back to the chat it came from, so deleting a chat takes along
+  what only it supported.
+- **Features as extensions.** Voice, memory, agent memory, notes, research, the knowledge graph,
+  templates and the subscription providers are packages in `extensions/` that use a fixed extension API, so each can
   be turned off ([extensions.md](extensions.md)).
 - **Files over forms.** Settings, prompts and skills are text files, edited in place with comments
   kept, so you can version them, share them or edit them anywhere.
@@ -1300,11 +1375,14 @@ myllama, which the row says.
 
 ## 20. What's planned
 
-The milestones are in [ROAD.md](ROAD.md) §5. Next are memory that the system extracts itself, with
-an inbox to confirm facts, and ontologies, Obsidian vaults and a research workspace on top of the
-knowledge graph, with a deal-room template as their test case. After that: privacy for images and
-addresses, retrieval quality, image generation and polish, and last a security review and a check
-against the live provider APIs.
+The milestones are in [ROAD.md](ROAD.md) §5. The v0.7 line built long-term memory (suggested facts,
+episodes, fading and forgetting), the knowledge graph's ontologies, vaults, wiki and its place in
+chats, the research workspace and the deal-room template. The v0.8 line started with privacy for
+images, addresses and agents. Next: better library search (a reranker, folder scopes, searchable
+project documents and long attachments, audio transcripts), MCP and skills completed, everyday
+polish, image generation once Ollama serves image models, services the model learns to call, and a
+personal assistant that answers strictly from your knowledge graph. Last come a security review and
+a check against the live provider APIs.
 
 ---
 

@@ -15,6 +15,9 @@ import { EFFORTS, type ConfigFileName, type Effort, type SettingsOp } from "@myl
 import { DATA_DIR, HOME } from "@myllama/common/paths";
 import type { Budget } from "@myllama/stats/stats";
 
+/** cross-encoders the worker can rerank library hits with (M31): "off" or a Hugging Face model */
+export const RERANKERS = ["off", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", "BAAI/bge-reranker-v2-m3"] as const;
+
 export { DATA_DIR, HOME };
 
 // ---------- schemas ----------
@@ -91,6 +94,14 @@ export const ConfigSchema = z.looseObject({
         .meta({ title: "Library folders", description: "Folders whose documents are indexed for search. Edit them on the Library page." }),
       embedModel: z.string().optional().meta({ title: "Embedding model", description: "An Ollama embedding model, e.g. ollama:qwen3-embedding:0.6b. Default: the first one installed. Changing it rebuilds the index." }),
       topK: z.number().int().min(1).max(40).default(8).meta({ title: "Passages per search" }),
+      rerank: z
+        .enum(RERANKERS)
+        .default("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
+        .meta({
+          title: "Reranker",
+          description:
+            "A cross-encoder in the Python worker reads the question with each of the best 30 passages and puts the ones that answer it first: on the retrieval eval, the right passage in the top five went from 77% to 87%. mmarco-mMiniLMv2 (471 MB, ~0.7 s a search) is as good as bge-reranker-v2-m3 (2.27 GB, ~3 s). Installs PyTorch and downloads the model on first use.",
+        }),
     })
     .prefault({})
     .meta({ title: "Library" }),
@@ -339,7 +350,7 @@ export interface AppConfig {
   workerEnabled: boolean;
   toolPolicies: Record<string, "auto" | "ask" | "deny">;
   skills: { claude: "top" | "all" | "off"; disabled: string[] };
-  library: { roots: Array<{ path: string; name?: string; include?: string[]; exclude?: string[] }>; embedModel: string | null; topK: number };
+  library: { roots: Array<{ path: string; name?: string; include?: string[]; exclude?: string[] }>; embedModel: string | null; topK: number; rerank: (typeof RERANKERS)[number] };
   inlineShare: number;
   providers: ProviderConfig[];
   modelOverrides: Record<string, ModelOverride>;
@@ -415,7 +426,7 @@ function derive(
     workerEnabled: cfg.extraction.worker === "auto",
     toolPolicies: cfg.tools,
     skills: { claude: cfg.skills.claude, disabled: cfg.skills.disabled },
-    library: { roots: cfg.library.roots, embedModel: cfg.library.embedModel ?? null, topK: cfg.library.topK },
+    library: { roots: cfg.library.roots, embedModel: cfg.library.embedModel ?? null, topK: cfg.library.topK, rerank: cfg.library.rerank },
     inlineShare: cfg.extraction.inlineShare,
     compaction: { auto: cfg.compaction.auto, threshold: cfg.compaction.threshold, keepTurns: cfg.compaction.keepTurns, model: cfg.compaction.model ?? null },
     providers,

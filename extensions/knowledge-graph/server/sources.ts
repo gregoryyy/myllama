@@ -62,6 +62,22 @@ export class Sources {
     return s;
   }
 
+  /** The id of a source, if it has one. */
+  idOf(key: string): number | null {
+    return ((this.db.prepare("SELECT id FROM kg_sources WHERE key = ?").get(key) as Row | undefined)?.id as number | undefined) ?? null;
+  }
+
+  /** Sources of a kind, by key (to find those whose chat is gone). */
+  keys(kind: SourceKind): string[] {
+    return (this.db.prepare("SELECT key FROM kg_sources WHERE kind = ?").all(kind) as Row[]).map((r) => r.key as string);
+  }
+
+  /** Drop a source (its mentions are taken out of the graphs first). */
+  remove(id: number): void {
+    this.db.prepare("DELETE FROM kg_sources WHERE id = ?").run(id);
+    this.cache.delete(id);
+  }
+
   /** The text last read from a source (by its hash), so an unchanged document isn't read again. */
   readSha(id: number): string | null {
     return ((this.db.prepare("SELECT sha FROM kg_sources WHERE id = ?").get(id) as Row | undefined)?.sha as string | null) ?? null;

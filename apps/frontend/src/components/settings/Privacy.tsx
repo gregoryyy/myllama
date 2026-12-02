@@ -103,6 +103,7 @@ export function PrivacyMenu({
   conversationId: string | null;
   /** the chosen model runs locally (nothing to protect) */
   localModel: boolean;
+  /** agent mode with an agent that reads files with its own tools, unmasked (Codex, M30) */
   agent: boolean;
   disabled?: boolean;
 }) {
@@ -149,8 +150,8 @@ export function PrivacyMenu({
       {open && (
         <div className={`absolute ${alignLeft ? "left-0" : "right-0"} top-8 z-30 flex w-[24rem] max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}>
           <div className="text-xs text-neutral-500">
-            Replaced by placeholders before anything goes to an online model (Claude, OpenAI, Codex), including attachments, documents and tool results; answers
-            show the real values. Local models get the text as it is.
+            Replaced by placeholders before anything goes to an online model (Claude, OpenAI, Codex), including attachments, documents and tool results, and
+            blacked out in images (an image that can&apos;t be read stays here); answers show the real values. Local models get everything as it is.
           </div>
           <PrivacySwitch
             title="Names"
@@ -175,7 +176,10 @@ export function PrivacyMenu({
           </button>
           {(namesOn || maskOn) && localModel && <div className="text-xs text-amber-700 dark:text-amber-400">The chosen model runs locally, so nothing is masked for it.</div>}
           {(namesOn || maskOn) && agent && (
-            <div className="text-xs text-amber-700 dark:text-amber-400">In agent mode, files the agent reads itself go to the model unchanged.</div>
+            <div className="text-xs text-amber-700 dark:text-amber-400">
+              Codex reads the folder with its own tools, which can't be turned off: what it reads goes to the model unmasked. Claude Code, Vibe and models
+              that call tools read it through myllama&apos;s tools, masked.
+            </div>
           )}
           {conversationId &&
             (finding ? (
@@ -443,6 +447,8 @@ const PATTERN_LABEL: Array<[keyof Omit<MaskPatterns, "custom">, string, string]>
   ["iban", "IBANs", "checked by their checksum → [IBAN_1]"],
   ["card", "Card numbers", "checked by the Luhn checksum → [CARD_1]"],
   ["ip", "IP addresses", "192.168.1.20 → [IP_1]"],
+  ["address", "Street addresses", "Musterstraße 12, 79098 Freiburg · 221B Baker Street · 12 rue de la Paix → [ADDRESS_1]"],
+  ["birthdate", "Birth dates", "born 3 May 1985, geb. 03.05.1985, né le 3 mai 1985 → [BIRTHDATE_1]; other dates stay"],
 ];
 
 function patternCount(p: MaskPatterns): number {

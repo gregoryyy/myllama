@@ -14,7 +14,17 @@ interface SettingsLike {
   apply(file: "config", ops: Array<{ path: string[]; value: unknown }>): void;
 }
 
-export function mountSkillRoutes(app: Hono, deps: { skills: Skills; store: Store; settings: SettingsLike; projectExists: (id: string) => boolean }) {
+export function mountSkillRoutes(
+  app: Hono,
+  deps: {
+    skills: Skills;
+    store: Store;
+    settings: SettingsLike;
+    projectExists: (id: string) => boolean;
+    /** a project's own switch for a skill: on, off, or null for the global one (M32) */
+    setProjectSkill?: (projectId: string, name: string, on: boolean | null) => void;
+  },
+) {
   const { skills, store, settings } = deps;
   const withUsage = (list: SkillInfo[]): SkillInfo[] => {
     const usage = store.skillUsage();
@@ -41,9 +51,17 @@ export function mountSkillRoutes(app: Hono, deps: { skills: Skills; store: Store
   });
 
   app.put("/api/skills/:name/enabled", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { enabled?: boolean } | null;
-    if (typeof body?.enabled !== "boolean") return c.json({ error: "enabled must be true or false" }, 400);
+    const body = (await c.req.json().catch(() => null)) as { enabled?: boolean; projectId?: string; reset?: boolean } | null;
+    if (typeof body?.enabled !== "boolean" && !body?.reset) return c.json({ error: "enabled must be true or false" }, 400);
     const name = c.req.param("name");
+    // in a project (M32): the project's own switch; `reset` goes back to the global one
+    if (body.projectId) {
+      const pid = project(body.projectId);
+      if (!pid || !deps.setProjectSkill) return c.json({ error: "project not found" }, 404);
+      deps.setProjectSkill(pid, name, body.reset ? null : body.enabled!);
+      skills.invalidate();
+      return c.json(withUsage(skills.list(pid)));
+    }
     const off = new Set(settings.config.skills.disabled);
     if (body.enabled) off.delete(name);
     else off.add(name);

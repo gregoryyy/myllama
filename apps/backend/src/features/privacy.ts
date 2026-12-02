@@ -3,6 +3,7 @@
 // worker or a local model.
 import { broadcast } from "@myllama/kernel/events";
 import type { Feature } from "../kernel/feature.ts";
+import { ImageRedactor } from "@myllama/privacy/images";
 import { DbRegistry } from "@myllama/privacy/masking";
 import { DbFoundStore, modelDetector, NameFinder, pickDetectionModel, workerDetector, type Detector } from "@myllama/privacy/nameFinder";
 import { mountPseudonymRoutes } from "../routes/pseudonymRoutes.ts";
@@ -25,6 +26,15 @@ export function privacyFeature(): Feature {
         (conversationId) => broadcast({ type: "names_found", conversationId }),
       );
       pseudonyms.watch();
+      // images: names blacked out by the worker's text recognition, or held back (M30)
+      pseudonyms.redactor = new ImageRedactor({
+        available: async () => {
+          await k.worker.settled(10_000);
+          return k.worker.redact;
+        },
+        words: (data) => k.worker.ocrWords(data),
+        blackOut: (data, boxes) => k.worker.blackOut(data, boxes),
+      });
       // GLiNER is installed and loaded in the worker only when chosen
       const extras = () => (k.settings.config.nameDetection.setting === "worker" ? ["ner"] : []);
       k.worker.addExtras(extras);

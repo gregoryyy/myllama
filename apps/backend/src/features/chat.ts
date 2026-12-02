@@ -64,7 +64,7 @@ export function chatFeature(): Feature {
       };
     },
     routes(app, k) {
-      const { store, providers, settings } = k;
+      const { store, providers, settings, hooks } = k;
       app.get("/api/info", async (c) => {
         const info: AppInfo = {
           version: k.version,
@@ -109,7 +109,13 @@ export function chatFeature(): Feature {
         return c.json(detail);
       });
       app.patch("/api/conversations/:id", (c) => handlePatchConversation(c, ctx));
-      app.delete("/api/conversations/:id", (c) => (store.deleteConversation(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not found" }, 404)));
+      app.delete("/api/conversations/:id", async (c) => {
+        const conv = store.getConversation(c.req.param("id"));
+        if (!conv || !store.deleteConversation(conv.id)) return c.json({ error: "not found" }, 404);
+        // memory and the graph let go of what only this chat supported (M41)
+        await hooks.emit("conversation_deleted", { conversationId: conv.id, projectId: conv.projectId ?? null });
+        return c.body(null, 204);
+      });
       app.get("/api/conversations/:id/usage", (c) => c.json(store.usageTotals(c.req.param("id"))));
       app.post("/api/messages", (c) => handleSend(c, ctx));
       app.post("/api/nodes/:id/edit", (c) => handleEdit(c, ctx));

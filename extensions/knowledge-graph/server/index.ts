@@ -44,6 +44,17 @@ let graphs: Graphs;
 let runs: ExtractionRuns;
 let feed: ChatFeed | null = null;
 let wiki: Wiki | null = null;
+let sources: Sources | null = null;
+
+/** A deleted chat's facts leave every graph, with what only they supported (M41); wiki pages keep their text. */
+function forgetChat(ctx: ExtensionContext, conversationId: string): boolean {
+  const id = sources?.idOf(`chat:${conversationId}`) ?? null;
+  if (id == null || !sources) return false;
+  for (const g of graphs.list()) graphs.store(g.id).forgetFile(id);
+  sources.remove(id);
+  ctx.broadcast({ type: "graph_changed" });
+  return true;
+}
 /** the graph chats use (with the Library on) */
 const chatStore = () => graphs.store(graphs.defaultId());
 
@@ -321,8 +332,17 @@ const MarksBody = z.object({
 export default defineExtension({
   init(ctx) {
     graphs = new Graphs(ctx.db, ctx.dataDir, new GraphStore(ctx.db));
-    const sources = new Sources(ctx.db);
-    useSources(sources);
+    const src = new Sources(ctx.db);
+    sources = src;
+    useSources(src);
+    // chats deleted while this was off leave the graph now
+    setTimeout(() => {
+      try {
+        for (const key of src.keys("chat")) if (!ctx.chats.getConversation(key.slice(5))) forgetChat(ctx, key.slice(5));
+      } catch (e) {
+        console.warn(`[knowledge-graph] ${(e as Error).message}`);
+      }
+    }, 0);
     // deep research starts from a part of a graph (M17)
     ctx.provide("knowledgeGraph", {
       basis: (question, o) => basisFor(ctx, question, o.projectId, o.choice ?? "default"),
@@ -371,9 +391,10 @@ export default defineExtension({
       name: () => fileNamer(ctx),
       busy: () => runs.running(),
     });
-    feed = new ChatFeed(ctx, runs, sources, (pid) => writableGraph(ctx, pid));
+    feed = new ChatFeed(ctx, runs, src, (pid) => writableGraph(ctx, pid));
   },
   hooks: (ctx) => ({
+    conversation_deleted: ({ conversationId }) => void forgetChat(ctx, conversationId),
     // with the library on, a chat can also answer from the graph (when there is one)
     offer_tools: (s) => {
       if (!s.want.has("library_search") || !chatStore().stats().entities) return;

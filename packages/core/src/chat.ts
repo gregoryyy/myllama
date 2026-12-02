@@ -149,6 +149,12 @@ export interface AgentRequest {
   approve(call: ToolCall, prompt: { title?: string; description?: string }): Promise<boolean>;
   /** myllama's guardrails: why this call may not run (null: it may) */
   guard?(call: ToolCall): Promise<string | null> | string | null;
+  /**
+   * false: the agent's own file and shell tools are off, and it works through the host tools
+   * (list_files, read_file…), whose results are masked: a chat that masks (M30). Agents that can't
+   * turn theirs off (Codex) ignore it.
+   */
+  ownTools?: boolean;
 }
 
 /** A chat's agent mode settings (stored on the conversation). */
@@ -671,6 +677,8 @@ export interface Conversation {
   mask?: boolean | null;
   /** search the library when answering; null: the project's default (off outside projects) */
   library?: boolean | null;
+  /** only these library folders (absolute paths, M31); null: the project's, else the whole library */
+  libraryFolders?: string[] | null;
   /** how documents reach the model; null: the project's default (eager outside projects) */
   retrieval?: RetrievalMode | null;
   /** your tags (M23) */
@@ -757,7 +765,7 @@ export type ServerChatEvent =
   | { type: "document"; status: "streaming" | "done"; document: CanvasDocument; version: DocumentVersionMeta; ref?: DocumentRef; content?: string }
   | { type: "document_delta"; documentId: string; text: string }
   /** a tool call started, finished, or waits for your approval */
-  | { type: "tool"; call: ToolCallRecord; approval?: { id: string } }
+  | { type: "tool"; call: ToolCallRecord; approval?: { id: string; /** "Allow for this chat" is offered (MCP sampling, M32) */ remember?: boolean } }
   /** the history is being compacted before this answer (auto compaction) */
   | { type: "compaction"; status: "running" | "done" | "error"; node?: MessageNode; error?: string }
   /** a steering message reached the model (POST /api/nodes/:id/steer) */

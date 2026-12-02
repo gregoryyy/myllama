@@ -21,22 +21,39 @@ export function libraryFeature(): Feature {
         config: () => k.settings.config,
         cacheDir: join(DATA_DIR, "files"),
         expand: (q) => k.hooks.expandQuery(q),
+        // a cross-encoder in the worker (M31): installed and loaded only when chosen
+        rerank: async (query, texts, model, labels) => {
+          await k.worker.settled(10_000);
+          if (!k.worker.rerank) throw new Error("the worker can't rerank");
+          return (await k.worker.rerankScores(query, texts, model, labels)).scores;
+        },
       });
+      const extras = () => (k.settings.config.library.rerank !== "off" ? ["rerank"] : []);
+      k.worker.addExtras(extras);
+      let extrasKey = extras().join(",");
       k.library = library;
       library.start();
-      // folders or the embedding model edited in config.yaml: rescan
-      let key = JSON.stringify(k.settings.config.library);
+      // folders or the embedding model edited in config.yaml: rescan (the reranker needs no rescan)
+      const indexKey = () => JSON.stringify({ ...k.settings.config.library, rerank: undefined });
+      let key = indexKey();
       k.settings.on("change", () => {
-        const next = JSON.stringify(k.settings.config.library);
+        const next = indexKey();
         if (next !== key) {
           key = next;
           library.start();
+        }
+        // a reranker chosen or dropped: restart the worker with or without PyTorch
+        const ex = extras().join(",");
+        if (ex !== extrasKey) {
+          extrasKey = ex;
+          k.worker.restart();
         }
       });
     },
     tools: () => [
       {
         local: true,
+        // ready() also counts a project's indexed documents and long attachments (M31)
         unavailable: () => (library.ready() ? undefined : "nothing indexed yet (add folders on the Library page)"),
         info: { name: "library_search", title: "Library", description: "The model searches your indexed document folders and cites file and page." },
         def: {
@@ -48,7 +65,8 @@ export function libraryFeature(): Feature {
         async run(args, ctx) {
           const query = str(args.query);
           if (!query) return { content: "Missing query.", summary: "Library search without a query", isError: true };
-          const hits = await library.search(query, { signal: ctx.signal });
+          // the chat's scope (M31): its folders, its project's indexed documents, its long attachments
+          const hits = await library.search(query, { signal: ctx.signal, ...(ctx.libraryScope ?? {}) });
           const lines: string[] = [];
           for (const h of hits) {
             const src = hitSource(h);

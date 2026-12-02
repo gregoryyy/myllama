@@ -5,7 +5,11 @@
 // model suggests memories from the turn (M39, extract.ts); they wait in the inbox (proposals.ts).
 //   GET  /api/ext/agent-memory                        entities, items, relations and the log
 //   GET  /api/ext/agent-memory/evidence/:id            where a record came from
-//   POST /api/ext/agent-memory/forget/:id              archive a record
+//   POST /api/ext/agent-memory/forget/:id              archive a record (and what rests only on it)
+//   GET  /api/ext/agent-memory/archived                archived items, with why (M41)
+//   POST /api/ext/agent-memory/restore/:id             make an archived item current again
+//   POST /api/ext/agent-memory/decay                   archive what has faded now (also daily)
+//   GET  /api/ext/agent-memory/export?format=json      everything as JSON (format=jsonld: what is current, as JSON-LD)
 //   GET  /api/ext/agent-memory/proposals               suggestions (?status=pending, ?conversationId=)
 //   GET  /api/ext/agent-memory/proposals/turns/:cid    a chat's suggestions counted by answer
 //   POST /api/ext/agent-memory/proposals/:id/accept    {text?, keep?: "new" | "both"}
@@ -21,6 +25,7 @@ import { HttpError, withErrors } from "@myllama/extension-api/http";
 import type { MemoryBackend, Where } from "./backend.ts";
 import { Episodes } from "./episodes.ts";
 import { Extractor } from "./extract.ts";
+import { Forgetting } from "./forgetting.ts";
 import { Proposals, factsOf, type ProposalStatus } from "./proposals.ts";
 import { AgentMemory, ITEM_KINDS, SEED_RELATIONS, dated, isoDate } from "./store.ts";
 
@@ -31,6 +36,9 @@ let backend: MemoryBackend;
 let proposals: Proposals | null = null;
 let extractor: Extractor | null = null;
 let episodes: Episodes | null = null;
+let forgetting: Forgetting | null = null;
+let fading: ReturnType<typeof setInterval> | null = null;
+const DAY_MS = 86_400_000;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : typeof v === "string" && v.trim() ? [v.trim()] : []);
 const whereOf = (tc: { projectId?: string | null; conversationId?: string }): Where => ({ projectId: tc.projectId ?? null, conversationId: tc.conversationId ?? null });
@@ -110,6 +118,7 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
         const asOf = isoDate(args.as_of);
         try {
           const r = get().recall(query, whereOf(tc), { kind: args.kind, limit: typeof args.limit === "number" ? args.limit : 10, asOf });
+          get().used?.(r.items.map((i) => i.id));
           const lines = [
             ...r.entities.map((e) => `- ${e.name} (${e.type}) [${e.id}]${e.summary ? `: ${e.summary}` : ""}`),
             ...r.items.map((i) => `- ${dated(i)} [${i.id}]${i.status === "superseded" ? " (later corrected)" : ""}`),
@@ -283,9 +292,26 @@ export default defineExtension({
       // what happened in a chat, once it is compacted or has gone quiet (M40)
       episodes = new Episodes(ctx, backend, proposals);
       episodes.start();
+      // forgetting (M41): chats deleted while this was off go now; what has faded is archived daily
+      const f = new Forgetting(ctx.db, backend, () => ctx.broadcast({ type: "memory_changed" }));
+      forgetting = f;
+      setTimeout(() => {
+        try {
+          for (const cid of f.orphans((id) => !!ctx.chats.getConversation(id))) f.forgetChat(cid);
+          f.decay();
+        } catch (e) {
+          console.warn(`[agent-memory] forgetting: ${(e as Error).message}`);
+        }
+      }, 0);
+      fading = setInterval(() => f.decay(), DAY_MS);
+      fading.unref?.();
     }
   },
-  stop: () => episodes?.stop(),
+  stop: () => {
+    episodes?.stop();
+    if (fading) clearInterval(fading);
+    fading = null;
+  },
   hooks: (ctx) => ({
     context: (s) => {
       if (!ctx.config().memoryEnabled) return null;
@@ -302,6 +328,10 @@ export default defineExtension({
     },
     // the part of a chat about to be summarized gets its episode first (queued, not awaited)
     before_compact: ({ conversationId }) => episodes?.enqueue(conversationId),
+    // a deleted chat takes along what only it supported (M41); messages a branch still shows stay
+    conversation_deleted: ({ conversationId }) => {
+      if (forgetting) forgetting.forgetChat(conversationId, keptByBranches(ctx, conversationId));
+    },
     offer_tools: (s) => {
       if (!ctx.config().memoryEnabled) return;
       for (const t of memoryTools(() => backend, () => true)) s.want.add(t.def.name);
@@ -321,6 +351,7 @@ export default defineExtension({
       return c.json({ forgot: name });
     });
     mountProposalRoutes(app);
+    mountForgettingRoutes(app);
     app.get("/", (c) => get(c, null));
     app.get("/evidence/:id", (c) => evidence(c, null));
     app.post("/forget/:id", (c) => forget(c, null));
@@ -391,4 +422,41 @@ function mountProposalRoutes(app: Hono): void {
 function needEpisodes(): { episodes: Episodes } {
   if (!episodes) throw new HttpError(404, `the ${backend.name} backend keeps no episodes`);
   return { episodes };
+}
+
+/** A deleted chat's messages that living branches still show: node id → the branch. */
+export function keptByBranches(ctx: Pick<ExtensionContext, "chats">, conversationId: string): Map<string, string> {
+  const kept = new Map<string, string>();
+  for (const c of ctx.chats.listConversations()) {
+    if (!c.branchedFrom || c.id === conversationId) continue;
+    for (const n of ctx.chats.ancestors(c.branchedFrom)) if (n.conversationId === conversationId && !kept.has(n.id)) kept.set(n.id, c.id);
+  }
+  return kept;
+}
+
+/** Archive, restore, decay and export (M41). */
+function mountForgettingRoutes(app: Hono): void {
+  const need = () => {
+    if (!forgetting) throw new HttpError(404, `the ${backend.name} backend has no archive`);
+    return forgetting;
+  };
+  const archived = withErrors<null>(async (c) => c.json({ archived: need().archived() }));
+  const restore = withErrors<null>(async (c) => {
+    need();
+    if (!(backend as AgentMemory).restore(c.req.param("id") ?? "", { projectId: null, conversationId: null })) throw new HttpError(404, "nothing archived with that id");
+    return c.json({ restored: true });
+  });
+  const decay = withErrors<null>(async (c) => c.json({ archived: need().decay() }));
+  const exportStore = withErrors<null>(async (c) => {
+    const f = need();
+    const ld = c.req.query("format") === "jsonld";
+    const day = new Date().toISOString().slice(0, 10);
+    c.header("Content-Disposition", `attachment; filename="agent-memory-${day}.${ld ? "jsonld" : "json"}"`);
+    c.header("Content-Type", ld ? "application/ld+json" : "application/json");
+    return c.body(JSON.stringify(ld ? f.toJsonLd() : f.toJson(), null, 2));
+  });
+  app.get("/archived", (c) => archived(c, null));
+  app.post("/restore/:id", (c) => restore(c, null));
+  app.post("/decay", (c) => decay(c, null));
+  app.get("/export", (c) => exportStore(c, null));
 }

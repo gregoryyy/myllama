@@ -3,13 +3,166 @@
 One entry per tagged version, newest first. Each lists what's new, where the build departed from the
 plan in [ROAD.md](ROAD.md) and [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
 v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M24, v0.5.x =
-the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5, v0.7.x = phase 2.
+the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5, v0.7.x = phase 2, v0.8.x = phase 3.
 
 Releases ending in `.0` start a line of work and carry a longer overview of it: what the line is
 for, how it was built, where it departed from the plan and what it taught. Patch releases list
 their own changes.
 
 ---
+
+## v0.8.2 — MCP resources, prompts, sampling and sign-in; skills per project; sandboxed skill scripts (M32)
+
+**Timestamp** 20261202 15:35 on Day 6
+
+**New**
+- **MCP resources and prompts in the composer:** `@` lists the resources of your MCP servers (with
+  your skills and project documents); a picked resource is read and attached like a file. `/` lists
+  their prompts; one that needs arguments asks for them, then puts its text in the box.
+- **Sampling:** while one of its tools runs, an MCP server can ask for a model answer. The chat shows
+  the request (Allow, Allow for this chat, Deny); the chat's model answers, masked like the chat.
+- **Sign-in for MCP servers on the web:** a server that needs an account shows **Sign in** in
+  Settings → MCP; the service's own page signs you in and sends you back. The sign-in is kept in the
+  Keychain; **Sign out** forgets it.
+- **Skills per project:** a project's page switches each skill on or off for its chats, over the
+  switch on the Skills page.
+- **`@skill`:** naming a skill anywhere in a message loads it, like `/skill`.
+- **Skill scripts:** in agent mode, the model can run a skill's scripts in the chat's folder, after
+  you allow each run, in a macOS sandbox without network that can write only in that folder.
+  GAPS.md G13 (code that runs on this machine) is answered this way.
+
+**Deviations**
+- Resources are attached as files instead of being mentioned in the text, so they show as chips and
+  can be opened like any attachment.
+- A prompt's text replaces the message for you to edit before sending, rather than being sent at once.
+- Sampling answers only during one of the server's tool calls in a chat (there is no chat to answer
+  in otherwise); "Allow for this chat" lasts until myllama restarts.
+- `run_command` stays outside the sandbox (its guardrails and approval apply); only skill scripts
+  are sandboxed.
+- Sampling wasn't tried with a live model yet: Ollama was busy with another evaluation. It is tested
+  against the real MCP test server and the approval flow.
+
+**Insights**
+- The SDK's example server with its demo OAuth provider made the whole sign-in testable on this
+  machine: discovery, client registration, the browser's round trip and the token exchange.
+- The launch token's cookie is SameSite, so a provider's redirect arrives without it: the callback
+  is exempt and checks its own one-time state instead.
+- sandbox-exec's "allow everything, deny network and writes" profile is enough for scripts that
+  need their interpreter's files, and its denials are plain EPERM errors the model can read.
+## v0.8.1 — A reranker, folder scopes, indexed documents and transcribed audio (M31)
+
+**Timestamp** 20261202 13:00 on Day 6
+
+**New**
+- **Reranker:** a small cross-encoder on your Mac rereads the library's best 30 passages and puts
+  the ones that answer first. On a 30-question test over myllama's own docs, the right passage was in
+  the top five for 87% of the questions instead of 77%, and first for 63% instead of 43%, in under a
+  second a search. Settings → Library → Reranker (mmarco-mMiniLMv2 by default, bge-reranker-v2-m3 as
+  the stronger, slower choice).
+- **Folders:** a chat can search only some of the library's folders (Tools → Library), and a project
+  can choose them for its new chats.
+- **Indexed project documents:** a document set to "indexed" isn't sent whole; its passages are found
+  like the library's, in the project's chats, also with the Library switch off.
+- **Long attachments** are indexed for their chat, so the part a question needs is found, not only
+  the first pages.
+- **Sound files you attach** are transcribed on your Mac with the dictation Whisper; the model gets
+  the words.
+- **Retrieval eval:** `just rageval` asks 30 questions of the docs at a git ref and compares the
+  search with and without each reranker ([research/rageval.md](research/rageval.md)).
+
+**Deviations**
+- The reranker reads each passage in windows instead of its first 512 tokens: cut, it moved no more
+  right passages into the top five than the fused order did.
+- The small reranker, not the large one, is the default: as good on the eval, five times faster.
+- Project documents and attachments join the library's index under a scope instead of getting their
+  own search tool; `library_search` and the automatic search take the chat's scope.
+- Vectors for agent memory and embedding similarity for graph merges, which ROAD had put in M31, are
+  not in it.
+
+**Insights**
+- A reranker that can't see the end of a passage is worse than none for questions whose answer is
+  there: windows, not a bigger model, made the gain.
+- Half precision on the Mac's GPU ranked exactly as full precision did, three times faster.
+- Mixing the reranker's order with the fused order gave most of the gain back.
+
+## v0.8.0 — Privacy for images, addresses, birth dates and agents (M30)
+
+**Timestamp** 20261202 10:30 on Day 6
+
+### The v0.8 line
+
+v0.8 is phase 3 of ROAD.md §5: the everyday tool. It makes what phase 2 built safe and pleasant to
+use day to day, and ends in the personal assistant (M45), which answers from your knowledge graph and
+explains what it used and what it didn't send online.
+
+**The plan.** M30 opens the line because M45 needs masking that covers everything a chat sends.
+Next come M31 (retrieval quality, with a reranker and an eval), M32 (MCP and skills complete), M33
+(everyday polish), M36 (images, once Ollama serves image models), M46 (API integrations learned
+once), then M45: v0.8.1–v0.8.6.
+
+**What this release found.** Masking text was the easy part. The gaps were the things that aren't
+text: an image of a letter, and files an agent reads with its own tools. Both are now closed where
+the platform allows it, and the remaining gap (Codex's own tools) is shown, not hidden.
+
+### v0.8.0 itself
+
+**New**
+- **Images in chats that mask** are read on your Mac (Live Text). Names on your list, names found
+  and identifiers are blacked out, and the model gets that copy. An image that can't be read stays
+  on your machine, and the model is told it was held back.
+- **Street addresses** (German, English, French; with postcode and town, also across a line break)
+  and **birth dates** (only next to "born", "geb.", "né le"…, so other dates stay) are masked, on by
+  default, with switches in Settings → Privacy.
+- **Agents in chats that mask:** Claude Code and Vibe read and change the folder through myllama's
+  file tools, which mask what they return; their own tools, and Claude Code's CLAUDE.md, are off for
+  that chat. Codex's tools can't be turned off, and the Mask menu says what it reads goes out as it is.
+- The Python worker can read an image's words with their boxes and paint boxes black
+  (`/ocr-words`, `/redact`); extensions' providers see `agent.ownTools`.
+
+**Deviations**
+- Vibe's own tools can be turned off (`--disabled-tools`), so only Codex keeps the gap ROAD expected
+  for both.
+- Images are blacked out word by word from text recognition; faces and handwriting nobody can read
+  aren't covered. Without macOS text recognition, images are held back rather than sent.
+- Not tried against a real online model or a live Claude Code or Vibe session: the letter went
+  through the real worker and masking into a stand-in provider that recorded what it got.
+
+**Insights**
+- Live Text found every word when run directly and nothing inside the worker, because the worker
+  ran it on a background thread. It now runs on the event loop's thread, and an empty result falls
+  back to Vision's line boxes, so a silent failure can't let a name through.
+- A birth date cue has to stop at a sentence end: "Sie ist am 12.03.1990 geboren. Termin am
+  12.03.2026" masked both dates until it did.
+
+## v0.7.12 — Fading, forgetting with a chat, and export (M41)
+
+**Timestamp** 20261202 08:10 on Day 6
+
+**New**
+- **Fading:** facts that go unused fade into an **Archived** list on the Memory graph page, where
+  they can be restored. Each use keeps a fact twice as long; profile facts and preferences never
+  fade.
+- **Forgetting follows what rests on it:** forgetting a memory archives the lessons and decisions
+  drawn only from it. Restoring brings back its links.
+- **Deleting a chat** removes for good what only it supported: its facts, relations, values,
+  episode and suggestions, and its facts in the knowledge graph. What another chat also said, and
+  what a branch still shows, stays; a fact it had replaced is current again.
+- **Export** of agent memory as JSON (everything, with sources) and JSON-LD (what is current, as
+  linked data).
+- Extensions hear when a chat is deleted (`conversation_deleted` hook).
+
+**Deviations**
+- Deleting a chat deletes rather than archives: it's how you take something out of memory for good.
+  memory.md is left alone.
+- Links between records (`about`, `because`) go with their ends, not with the chat they were made
+  in, so a lesson keeps its other episodes.
+- No import yet; the graph already had its Turtle and JSON-LD export.
+
+**Insights**
+- A fact said in a second chat had been saved once, with the first chat as its only source, so
+  deleting that chat would have taken it. A repeat now records the second chat too.
+- Archiving closed a memory's links and restoring didn't reopen them: a restored fact was no longer
+  "about" anything. Restore now reopens the links closed with it.
 
 ## v0.7.11 — Episodes, last time in a project, and reflection (M40)
 

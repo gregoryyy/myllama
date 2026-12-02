@@ -21,6 +21,10 @@ export interface MaskPatterns {
   iban: boolean;
   card: boolean;
   ip: boolean;
+  /** street addresses (German, English and French forms), with postcode and town when they follow (M30) */
+  address: boolean;
+  /** dates next to "born", "geb.", "né le"…: other dates stay (M30) */
+  birthdate: boolean;
   /** your own: a label (gives the placeholder, e.g. CUSTOMER_NUMBER_1) and a regular expression */
   custom: Array<{ label: string; regex: string }>;
 }
@@ -64,6 +68,22 @@ export interface PseudonymSuggestion {
   known: boolean;
 }
 
+/** Something an MCP server offers to read (M32). */
+export interface McpResourceInfo {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+}
+
+/** A prompt an MCP server offers, filled in with its arguments (M32). */
+export interface McpPromptInfo {
+  name: string;
+  title?: string;
+  description?: string;
+  arguments: Array<{ name: string; description?: string; required: boolean }>;
+}
+
 /** One MCP server from ~/.myllama/mcp.yaml (DESIGN.md §10). */
 export interface McpServerInfo {
   name: string;
@@ -77,6 +97,13 @@ export interface McpServerInfo {
   /** default approval for its tools */
   policy: ToolPolicy;
   tools: Array<{ name: string; fullName: string; description: string; policy: ToolPolicy }>;
+  /** what it offers to attach (@) and to start a message with (/), M32 */
+  resources?: McpResourceInfo[];
+  prompts?: McpPromptInfo[];
+  /** an HTTP server that needs you to sign in (OAuth, M32): where to */
+  signIn?: { url: string } | null;
+  /** signed in with OAuth (tokens kept in the Keychain) */
+  signedIn?: boolean;
   /** the last lines the server wrote to stderr */
   stderr: string[];
 }
@@ -97,6 +124,8 @@ export interface SkillDetail extends SkillInfo {
 }
 
 export interface SkillInfo {
+  /** set by the project, over the global switch (M32) */
+  projectSwitch?: "on" | "off";
   /** GET /api/skills/claude: a copy is already in ~/.myllama/skills */
   imported?: boolean;
   name: string;

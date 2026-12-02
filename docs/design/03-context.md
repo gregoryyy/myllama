@@ -107,7 +107,13 @@ settings; the sidebar opens the chats.
   `~/.myllama/skills` without dot files, caches or symlinks; `read_skill_file` maps a path into
   another copy of the skill folder, such as the Claude Code one it came from, onto the copy).
 - Skills page: list, search, switches, token size, last used. Switches live in `config.yaml`
-  `skills.disabled` (global, not per project); uses are counted in `skill_usage` (migration v10).
+  `skills.disabled`; uses are counted in `skill_usage` (migration v10).
+- **Per project (M32):** `project.yaml` `skills: {off: [...], on: [...]}` turns a skill off for the
+  project's chats, or on although it is off globally (`Skills.load` applies them; the project page
+  lists its skills with the switches and a reset to the global one).
+- **`@skill` (M32):** `@name` anywhere in a message, for an enabled skill of that name, puts the
+  skill in front of the message like `/skill name` (`skillMentions`, `userMessage`); the composer's
+  `@` offers the skills. A skill's scripts can run in agent mode, sandboxed (10-tools.md).
 - Verified: `spec-gist` from `~/.claude/skills`, unchanged, loaded and followed with its lens files
   by qwen3.6 (tools) and by Haiku on the subscription (`LOAD_SKILL`).
 
@@ -121,8 +127,19 @@ local `remember` tool (`{fact, scope: all | project}`, policy `auto`, real value
 `/remember text` in the composer and `POST /api/ext/memory` add a line; the editor opens both files
 (Settings → Memory, project settings). Lines are de-duplicated case-insensitively.
 
-*Not built:* memory from past chats without being asked (ChatGPT's "reference chat history"), and a
-per-chat switch.
+**Agent memory** (the `agent-memory` extension, M37–M41, v0.7 line) sits next to memory.md, which
+stays the core memory sent whole. It is a store of things, relations, typed values and facts, each
+with its sources and history (scoped to the user, a project or a chat), and each turn gets a
+budgeted **Recalled memory** card of what the message touches (the `context` hook's `recalled`
+part, after the stable prefix). Models that call tools use `memorize`, `recall`, `relate`,
+`set_attr`, `query_memory` and `forget`. After each answer a local model suggests memories from the
+user's words, checked against memory.md and the store, into an inbox (M39); quiet and compacted
+chats get episodes, and a project's new chat starts with "Last time in this project" (M40); unused
+facts fade into an archive, deleting a chat removes what only it supported, and the store exports
+as JSON and JSON-LD (M41). Design and measurements: [research/agent-memory.md](../research/agent-memory.md),
+[research/memeval.md](../research/memeval.md).
+
+*Not built:* a per-chat switch for memory.md.
 
 ## 3.5 Compaction
 

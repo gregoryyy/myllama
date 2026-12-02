@@ -35,5 +35,14 @@ flowchart LR
   page boundary and the `read_attachment` tool reads the rest.
 - The file chip shows type, pages, tokens and "inline" vs "indexed"; click opens the extracted text.
 
-*Not built:* audio transcription (whisper.cpp), a conversation-scoped index for large attachments
-(with `file_search`), OCR or captioning of images through a local vision model for models without vision.
+**Audio and long attachments (M31).** A sound file attached through the upload route is transcribed
+in the background by the voice extension's whisper.cpp (`Provided.transcriber`, the dictation model
+and Silero VAD, up to 30 minutes per file); the transcript is the upload's text (`<sha>.md`,
+extractor `whisper.cpp (<model>)`) and goes to the model as `<attachment kind="transcript">`. Files
+a tool makes (`text_to_speech`) aren't transcribed. Without a transcriber the file stays a sound
+file; a failed transcription is noted on the upload and the message still goes. A document
+attachment longer than the inline limit is indexed like a library file in the scope `att:<sha>`
+(`libraryScope` in `chat/models.ts`), so `library_search` and the automatic search find its passages
+in the chat that has it, also with the Library switch off; no separate `file_search`.
+
+*Not built:* OCR or captioning of images through a local vision model for models without vision.

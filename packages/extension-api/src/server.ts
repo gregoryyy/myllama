@@ -311,8 +311,17 @@ export interface MemoryFileAccess {
   add(projectId: string | null, line: string): boolean;
 }
 
+/** Speech to text on this machine (the voice extension's whisper.cpp), for audio attachments (M31). */
+export interface Transcriber {
+  /** null when it can run, else why not */
+  problem(): string | null;
+  /** a sound file's words; `timeoutMs` for long recordings */
+  transcribe(path: string, o?: { timeoutMs?: number }): Promise<{ text: string; model: string; ms: number }>;
+}
+
 export interface Provided {
   memoryFile: MemoryFileAccess;
+  transcriber: Transcriber;
   research: ResearchRunner;
   researchWorkspace: ResearchWorkspace;
   rdf: RdfParser;

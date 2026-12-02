@@ -44,6 +44,15 @@ export function HuggingFacePull({ onPull, busy }: { onPull: (name: string) => vo
         <button type="submit" disabled={!repo.trim() || looking} className={btn}>
           {looking ? "Looking…" : "Look up"}
         </button>
+        <a
+          href={`https://huggingface.co/models?library=gguf&sort=trending${repo.trim() ? `&search=${encodeURIComponent(repo.trim().replace(/^(https?:\/\/)?(www\.)?(huggingface\.co|hf\.co)\//, ""))}` : ""}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="self-center text-sm text-neutral-500 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 dark:decoration-neutral-600 dark:hover:text-neutral-200"
+          title="Find GGUF models on huggingface.co (searches for what you typed)"
+        >
+          Search Hugging Face ↗
+        </a>
       </form>
       {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
       {found && (
