@@ -4,9 +4,10 @@ myllama is a chat app that runs on your own computer. It puts every model you us
 local models through Ollama, the Claude, ChatGPT/Codex and Mistral plans you already pay for, and
 the Anthropic, OpenAI and Mistral APIs. Around the chat it adds what you need for real work:
 projects with their own instructions and documents, web search and deep research with checked
-citations, a searchable library of your own files and a knowledge graph built from it, a canvas for
-documents, tools, agents that work in a folder, privacy masking for online models, and an honest
-account of what every answer cost.
+citations, a searchable library of your own files and a knowledge graph built from it (with a wiki
+the model keeps), long-term memory that suggests what to remember and recalls it when it matters, a
+canvas for documents, tools, agents that work in a folder, privacy masking for online models (also
+in images), and an honest account of what every answer cost.
 
 This guide is ordered by topic: what you want to do, and what myllama offers for it. Each topic ends
 with its limits. For installing, see the [README](../README.md); for every setting and file format,
@@ -1321,10 +1322,12 @@ myllama, which the row says.
 │ settings, stats  │   live updates │  privacy masking         │       (your plans, local programs)
 └──────────────────┘                │  tools, MCP, skills      │ ──▶ Anthropic / OpenAI / Mistral APIs
                                     │  library index, research │ ──▶ web search provider
+                                    │  memory, knowledge graph │
                                     │  SQLite in ~/.myllama    │
                                     └────────────┬─────────────┘
                                                  │
-                                    extraction worker (Python): PDF tables, Office, OCR
+                                    Python worker: PDF tables, Office, OCR,
+                                    names, voices, blacking out images
 ```
 
 - **One server, one database.** The server holds all state in a SQLite file and serves the page.
@@ -1338,8 +1341,12 @@ myllama, which the row says.
   everything that goes through it is covered, and answers are restored on the way back.
 - **Context is assembled, not accumulated.** Each request is rebuilt from its parts, so the meter,
   **View context** and compaction all describe exactly what is sent.
-- **Features as extensions.** Voice, memory, notes, research, the knowledge graph and the
-  subscription providers are packages in `extensions/` that use a fixed extension API, so each can
+- **Memory and the graph learn from your chats, with your say.** What a local model suggests from a
+  chat waits in an inbox until you keep it; a kept fact goes into memory and, as a cited source,
+  into the knowledge graph. Both point back to the chat it came from, so deleting a chat takes along
+  what only it supported.
+- **Features as extensions.** Voice, memory, agent memory, notes, research, the knowledge graph,
+  templates and the subscription providers are packages in `extensions/` that use a fixed extension API, so each can
   be turned off ([extensions.md](extensions.md)).
 - **Files over forms.** Settings, prompts and skills are text files, edited in place with comments
   kept, so you can version them, share them or edit them anywhere.
@@ -1348,11 +1355,14 @@ myllama, which the row says.
 
 ## 20. What's planned
 
-The milestones are in [ROAD.md](ROAD.md) §5. Next are memory that the system extracts itself, with
-an inbox to confirm facts, and ontologies, Obsidian vaults and a research workspace on top of the
-knowledge graph, with a deal-room template as their test case. After that: privacy for images and
-addresses, retrieval quality, image generation and polish, and last a security review and a check
-against the live provider APIs.
+The milestones are in [ROAD.md](ROAD.md) §5. The v0.7 line built long-term memory (suggested facts,
+episodes, fading and forgetting), the knowledge graph's ontologies, vaults, wiki and its place in
+chats, the research workspace and the deal-room template. The v0.8 line started with privacy for
+images, addresses and agents. Next: better library search (a reranker, folder scopes, searchable
+project documents and long attachments, audio transcripts), MCP and skills completed, everyday
+polish, image generation once Ollama serves image models, services the model learns to call, and a
+personal assistant that answers strictly from your knowledge graph. Last come a security review and
+a check against the live provider APIs.
 
 ---
 

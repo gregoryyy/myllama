@@ -24,7 +24,8 @@ flowchart LR
     Priv[Privacy: pseudonyms + masking]
     Router[Provider router]
     Tools[Tool runtime + MCP client]
-    Jobs[Jobs: deep research, library indexing]
+    Jobs[Jobs: deep research, library indexing, graph extraction]
+    Mem[Agent memory + knowledge graph]
     Cfg[Config service: file watcher + schema]
   end
 
@@ -35,7 +36,7 @@ flowchart LR
   end
 
   subgraph Py["py-worker (Python, optional)"]
-    Extract[Extraction, OCR, name detection, voices]
+    Extract[Extraction, OCR, name detection, voices, image redaction]
   end
 
   DB[(SQLite: myllama.db, FTS5, sqlite-vec)]
@@ -51,6 +52,8 @@ flowchart LR
   Jobs --> DB
   Cfg <--> FS
   Jobs --> Lib
+  Mem --> Ctx
+  Mem --> DB
 ```
 
 ### 1.1 Stack
@@ -89,7 +92,10 @@ myllama/
     memeval/             # memory evaluation (M38): LongMemEval questions through /api against fresh
                          # instances, judged and reported (`just memeval`)
   extensions/            # features as packages (M34), each with server/, web/ and its tests:
-    apis/ memory/ notes/ research/ stars/ voice/
+    agent-memory/ apis/ knowledge-graph/ memory/ notebook/ notes/ openai/ rdf/ research/
+    stars/ templates/ voice/
+    optional/            # used at your own risk, linked in with `just extension add`: claude-code/
+                         # codex/ vibe/ pymupdf/
   packages/
     core/                # shared types: messages, events, context, settings, usage
     providers/           # adapters: ollama, anthropic, openai, mistral, claude-code, codex, vibe; hostMcp
@@ -109,7 +115,8 @@ myllama/
     extension-api/       # what an extension may use (M34): manifest, server context, UI slots, HTTP helpers
     ui/                  # browser pieces the app and extensions share: icons, settings kit, requests, events
   services/
-    py-worker/           # FastAPI extraction service (uv project): extraction, OCR, GLiNER, Kokoro
+    py-worker/           # FastAPI service (uv project): extraction, OCR, web pages, GLiNER, Kokoro,
+                         # words in images and blacking them out (M30)
     searxng/             # optional local SearXNG (Docker)
   config.example/        # sample ~/.myllama files
   docs/                  # IDEA, ARCH (this file), DESIGN, ROAD, GAPS, SEC, SDLC, RELEASE, user-guide, static-analysis, images/
@@ -147,7 +154,7 @@ Extensions (§2.1) import `@myllama/extension-api`, `@myllama/ui` and library pa
 | Rules and APIs (M18) | `@myllama/agents/rules` (rule files, matching, commands) + `features/rules.ts` (the hooks), `@myllama/agents/apis` (OpenAPI → tools) + the apis extension |
 | Voice (DESIGN.md §2.7, M24) | the voice extension: `server/voice.ts` (whisper.cpp with Silero VAD, Kokoro status and `POST /api/ext/voice/speak`), worker `tts.py` (Kokoro); `web/listen.ts` (speech detection, WAV), `web/speech.ts` (the sentence reader, system voices and Kokoro, echo check), `web/useConversation.ts`, `web/TalkMode.tsx` |
 | Features (M20) | `features/index.ts` (the list, in start order: core features, then the extensions), `chat.ts`, `rules.ts`, `library.ts`, `privacy.ts`, `tools.ts` (skills, MCP), `simple.ts` (settings and files, projects, canvas, stats, uploads and the worker, chat search, Ollama, agents) |
-| Extensions (M34) | `extensions/apis`, `memory`, `notes` (highlights, notes, tags, Markdown export; M23), `research`, `stars`, `voice`; each `server/index.ts` + `web/index.tsx` |
+| Extensions (M34) | `extensions/agent-memory` (M37–M41), `apis`, `knowledge-graph` (M15–M17, M42–M44), `memory`, `notebook` (M19), `notes` (highlights, notes, tags, Markdown export; M23), `openai` (M26), `rdf`, `research`, `stars`, `templates` (M27), `voice`; each `server/index.ts` + `web/index.tsx` |
 
 `index.ts` builds the kernel (settings, store, providers, projects, documents, stats, the worker,
 uploads, the hook bus, the service registry) and loads the features (§2). The web app mirrors the split: `ChatView.tsx`
@@ -225,6 +232,7 @@ An extension is a package in `extensions/<name>` with a `myllama` field in its `
 
 | Extension | Server | Browser |
 |---|---|---|
+| agent-memory | the memory store (`amem_*` tables: things, relations, values, facts with evidence and history), the recall card (`context`), tools `memorize`, `recall`, `relate`, `set_attr`, `query_memory`, `forget`; suggestions after each answer and their inbox (`after_answer`), episodes and reflection (`before_compact`, an idle sweep), fading and deletion along evidence (`conversation_deleted`, a daily sweep), export as JSON and JSON-LD; a `MemoryBackend` seam for other stores | the Memory graph page with the inbox and the archive, a chip per answer |
 | apis | OpenAPI tools (`extra_tools`, `tool_impl` hooks) | Settings → APIs |
 | memory | `context` and `offer_tools` hooks, `remember` tool | Settings → Memory, a project's memory, `/remember` |
 | notes | highlights, tags, Markdown export | highlighting in answers, the tags menu, the colour dot, the Notes page |
@@ -249,6 +257,23 @@ uses, a note); until the user accepts it in Settings → Providers (`termsAccept
 `PUT /api/providers/:id/terms`), the provider stays unavailable. Their SDKs
 (`@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk`) are dependencies of the extensions only; shared
 parts (the host-tools MCP server, transcripts, stream timing) stay in `@myllama/providers`.
+
+### 2.2 Planned in the v0.8 line
+
+What phase 3 (ROAD.md §5) changes in the structure. The v0.8 and v0.9 lines also tidy the design: the
+concepts each part implements (DESIGN.md, "Concepts it implements") should be visible in the module
+names, the hooks and the UI, so myllama reads as a reference implementation.
+
+| Milestone | Where it goes |
+|---|---|
+| M30 privacy coverage (built, v0.8.0) | `@myllama/privacy/images` and `NameMap.withImages` in the masking wrapper; worker `redact.py` (`/ocr-words`, `/redact`); `AgentRequest.ownTools` for agents that can turn their own file tools off |
+| M31 retrieval quality | a cross-encoder reranker in the worker (an optional `rerank` extra, like GLiNER) after fusion in `Library.search`; folder scopes filtered in SQL before ranking, stored per chat with a project default; project documents and long attachments in the same index, scoped to their project or chat; audio attachments transcribed through the voice extension's whisper.cpp; `apps/rageval`, a 30-question eval over a pinned copy of `docs/` |
+| M32 MCP and skills complete | MCP resources and prompts in the composer, sampling routed to the chat's model, OAuth for HTTP servers; skill switches per project, `@skill`; skill scripts only through the agent terminal and its guardrails (GAPS.md G13) |
+| M33 everyday polish | titles and a proposed next prompt from a small local model, several answers streaming at once, ⌘K in the editor, pasted images, a YAML mode with schema checks |
+| M36 images | an `images` extension (a tool, a composer mode, image documents with versions) once Ollama serves image models; diffusers in the worker as the fallback |
+| M46 API integrations learned once | API profiles as agent-memory entities of type `api` (confirmed in the inbox), offered as tools the way the `apis` extension does; writes and costs go through M22's guardrails, keys through the secrets store |
+| M45 personal assistant | an extension that answers strictly from a domain graph and ontology and says what it used and kept local; integrations (mail, calendar, notes) as extensions with their own access and privacy rules |
+| M28, M29 (v0.9) | the security review SEC.md lists, then a check against the live provider APIs |
 
 ---
 
