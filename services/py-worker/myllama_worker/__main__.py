@@ -1,5 +1,5 @@
 """HTTP service over a Unix socket: GET /health, POST /extract {path}, POST /page {html, url},
-POST /ner {text, labels},
+POST /ner {text, labels}, POST /ocr-words {data} and POST /redact {data, boxes} (images, M30),
 GET /voices and POST /speak {text, voice, speed} (Kokoro).
 
 Started and stopped by the myllama server (uv run python -m myllama_worker --socket PATH).
@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from . import extract as ex
 from . import ner
 from . import page as pg
+from . import redact
 from . import tts
 
 app = FastAPI(title="myllama-worker")
@@ -40,6 +41,15 @@ class SpeakBody(BaseModel):
     speed: float = 1.0
 
 
+class ImageBody(BaseModel):
+    data: str
+
+
+class RedactBody(BaseModel):
+    data: str
+    boxes: list[list[float]]
+
+
 class NerBody(BaseModel):
     text: str
     labels: list[str] = ["person", "organization"]
@@ -48,7 +58,7 @@ class NerBody(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "pid": os.getpid(), **ex.capabilities(), "page": pg.available(), "ner": ner.available(), "tts": tts.available()}
+    return {"ok": True, "pid": os.getpid(), **ex.capabilities(), "page": pg.available(), "ner": ner.available(), "tts": tts.available(), "redact": redact.available()}
 
 
 @app.post("/extract")
@@ -87,6 +97,26 @@ async def find_names(body: NerBody) -> dict:
 
 # speech has its own lock: a sentence shouldn't wait for a long extraction
 _speak_lock = asyncio.Lock()
+
+
+@app.post("/ocr-words")
+async def ocr_words(body: ImageBody) -> dict:
+    """The words in an image (base64) with their boxes in pixels, for blacking out names (M30)."""
+    async with _lock:
+        try:
+            # on the event loop's thread: Live Text returns nothing from a worker thread
+            return redact.words(body.data)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(422, str(e)) from e
+
+
+@app.post("/redact")
+async def redact_image(body: RedactBody) -> dict:
+    """The image with the boxes painted black, as base64 PNG."""
+    try:
+        return {"mime": "image/png", "data": await asyncio.to_thread(redact.black_out, body.data, body.boxes)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(422, str(e)) from e
 
 
 @app.get("/voices")

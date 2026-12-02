@@ -442,7 +442,7 @@ export function ChatView({
         onToggleCanvas: () => setCanvasHidden((h) => !h),
         onNew: () => void newDocument({ title: "Untitled", type: "markdown", content: "" }),
       }}
-      privacy={{ value: cs.privacyValue, projectDefault: cs.projectPrivacy, onChange: cs.savePrivacy, localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama" }}
+      privacy={{ value: cs.privacyValue, projectDefault: cs.projectPrivacy, onChange: cs.savePrivacy, localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama", ownFileTools: chatModels.find((m) => m.ref === modelRef)?.provider === "codex" }}
       agent={{ value: agent, onChange: cs.saveAgent, supported: tc.agentCapable(modelRef) }}
       workspace={{ shown: workspaceShown, onToggle: () => setWorkspaceShown((v) => !v) }}
       systemPrompt={{ value: systemPrompt, onClick: () => setSystemOpen(true) }}

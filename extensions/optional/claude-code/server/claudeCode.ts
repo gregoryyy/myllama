@@ -65,6 +65,10 @@ const AGENT_MAX_TURNS = 200;
  * notebooks, to-do lists, plan mode…) costs ~35k tokens per call in tool definitions; these ~9k.
  */
 export const AGENT_TOOLS = ["Read", "Edit", "Write", "Bash", "Glob", "Grep"];
+/** a chat that masks (M30): the folder only through the host's file tools, which mask what they return */
+const MASKED_AGENT_PROMPT =
+  "In this chat your own file and shell tools are off. Work in the folder only with the host tools list_files, read_file, " +
+  "search_files, write_file, edit_file and run_command: what they return has private names and identifiers replaced by placeholders.";
 const AGENT_PROMPT =
   "You are working in the user's folder from myllama, a local chat app. The user sees your tool calls and approves edits " +
   "and commands. Format replies in Markdown.";
@@ -316,10 +320,15 @@ export class ClaudeCodeProvider implements Provider {
       ...(agent
         ? {
             cwd: agent.cwd,
-            tools: web ? [...AGENT_TOOLS, ...WEB_TOOLS] : AGENT_TOOLS,
-            settingSources: ["project"],
+            // masking (M30): its own tools, and the project's CLAUDE.md, would read files unmasked
+            tools: agent.ownTools === false ? (web ? WEB_TOOLS : []) : web ? [...AGENT_TOOLS, ...WEB_TOOLS] : AGENT_TOOLS,
+            settingSources: agent.ownTools === false ? [] : ["project"],
             permissionMode: agent.approvals === "edits" ? "acceptEdits" : "default",
-            systemPrompt: { type: "preset", preset: "claude_code", append: [AGENT_PROMPT, system || null].filter(Boolean).join("\n\n") },
+            systemPrompt: {
+              type: "preset",
+              preset: "claude_code",
+              append: [AGENT_PROMPT, agent.ownTools === false ? MASKED_AGENT_PROMPT : null, system || null].filter(Boolean).join("\n\n"),
+            },
           }
         : { systemPrompt: [DEFAULT_SYSTEM, web ? WEB_PROMPT : null, system || null].filter(Boolean).join("\n\n") }),
       // host tools approve themselves (chat.ts); the agent's own tools ask the user; chat mode allows web only

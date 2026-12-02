@@ -26,6 +26,18 @@ export const AGENT_MAX_ROUNDS = 40;
 
 /** Providers that run their own tool loop: myllama's tools go to them as host tools. */
 export const AGENT_PROVIDERS = new Set(["claude-code", "codex", "vibe"]);
+/** agents whose own file tools can be turned off, so what they read in a masking chat is masked (M30); Codex's can't */
+export const MASKING_AGENTS = new Set(["claude-code", "vibe"]);
+
+/**
+ * The folder myllama's workspace tools work in this turn (M22), or null: models that run our tool loop
+ * and call tools, and agents whose own file tools are turned off because the chat masks (M30).
+ */
+export function workspaceFor(o: { agent: { cwd: string } | null | undefined; providerType: string; masking: boolean; callsTools: boolean }): { cwd: string } | null {
+  if (!o.agent) return null;
+  if (AGENT_PROVIDERS.has(o.providerType)) return o.masking && MASKING_AGENTS.has(o.providerType) ? { cwd: o.agent.cwd } : null;
+  return o.callsTools ? { cwd: o.agent.cwd } : null;
+}
 
 export interface ChatCtx {
   store: Store;
