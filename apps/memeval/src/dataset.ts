@@ -39,8 +39,12 @@ export function sample(all: Question[], types: string[], perType: number, seed: 
   );
 }
 
+/**
+ * Confidence is asked for the answer alone (docs/research/memeval.md, failure 5): a model that can't
+ * answer says so in a fixed way, so its "I don't know" is counted as declining, not as a confident miss.
+ */
 export const CONFIDENCE =
-  'Answer briefly. Then, on its own last line, write "Confidence: N", where N from 0 to 100 is how likely it is that your answer is correct.';
+  'Answer briefly. If what you know doesn\'t answer the question, start with "I don\'t know" and say what is missing. Then, on its own last line, write "Confidence: N", where N from 0 to 100 is how likely it is that your answer is correct.';
 
 /** Each replayed session starts with its date, so the model (and what it memorizes) knows when it was said. */
 export const sessionNote = (date: string) => `[This conversation takes place on ${date}.]`;
