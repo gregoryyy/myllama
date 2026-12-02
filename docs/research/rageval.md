@@ -49,6 +49,18 @@ reranker read the whole passage; a passage scores its best window. Half precisio
 and ran three times faster. Blending the reranker's order with the fused order undid most of the
 gain.
 
+**Through the app with the final code** (the worker reading windows in half precision), the same 30
+questions, 2026-12-02 (the GPU was also answering a chat, so the time is high):
+
+| Condition | Right at 1 | Right in top 5 | MRR | per query |
+|---|---|---|---|---|
+| fused (no reranker) | 43% | 77% | 0.56 | 0.06 s |
+| **mmarco-mMiniLMv2, windows** | **63%** | **87%** | **0.74** | 0.9 s |
+
+The hard questions gained most: all 8 in the top five (6 before), 6 of them first. Within one question
+of the trial on saved candidates; the fused baseline lost one question to the 31 files indexed this
+time (34 before: the index reads Markdown only).
+
 **Chosen:** mmarco-mMiniLMv2 with windows in half precision, the default. It is within one question of
 bge on every measure at a fifth of the time. bge stays a choice (Settings → Library → Reranker).
 
@@ -57,8 +69,7 @@ bge on every measure at a fifth of the time. bge stays a choice (Settings → Li
 - 30 questions: one question is 3 points. The difference between the two rerankers with windows is
   noise; the difference from the fused order (80% → 90–93% in the top five, 43% → 63–67% at 1) is not.
 - The second table reranks saved candidates in a script with the same windows, labels and precision
-  as the worker. The full run through the app with the final code is still to do: Ollama was busy with
-  another evaluation when this was written, and indexing needs its embedding model.
+  as the worker; the third is the full run through the app, which agrees within a question.
 - One library, in English, about software. The German questions (4) were too few to say more than
   that cross-language retrieval works for both.
 - Two paraphrased questions are missed by every condition (q12, q18): their words and the answer's
@@ -68,7 +79,7 @@ bge on every measure at a fifth of the time. bge stays a choice (Settings → Li
 ## Running it again
 
 ```
-just rageval                        # fused, mmarco and bge, through a throwaway myllama
+just rageval                        # fused and mmarco, through a throwaway myllama (add bge with --rerank)
 just rageval --rerank off,BAAI/bge-reranker-v2-m3 --ref v0.8.1
 just rageval --dump --rerank off    # also save each question's 30 fused candidates
 ```

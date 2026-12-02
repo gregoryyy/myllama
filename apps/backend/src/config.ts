@@ -100,7 +100,7 @@ export const ConfigSchema = z.looseObject({
         .meta({
           title: "Reranker",
           description:
-            "A cross-encoder in the Python worker reads the question with each of the best 30 passages and puts the ones that answer it first: on the retrieval eval, the right passage in the top five went from 80% to 90%. mmarco-mMiniLMv2 (471 MB, ~0.7 s a search) is as good as bge-reranker-v2-m3 (2.27 GB, ~3 s). Installs PyTorch and downloads the model on first use.",
+            "A cross-encoder in the Python worker reads the question with each of the best 30 passages and puts the ones that answer it first: on the retrieval eval, the right passage in the top five went from 77% to 87%. mmarco-mMiniLMv2 (471 MB, ~0.7 s a search) is as good as bge-reranker-v2-m3 (2.27 GB, ~3 s). Installs PyTorch and downloads the model on first use.",
         }),
     })
     .prefault({})

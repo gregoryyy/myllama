@@ -47,6 +47,9 @@ describe("library scopes (M31)", () => {
     // a folder whose name only starts the same isn't inside it
     expect(await lib.search("hotel", { folders: [join(root, "wor")] })).toEqual([]);
     expect(lib.folders().map((f) => f.rel)).toEqual(["", "travel", "work", "work/porto"]);
+    // the reading tools list (and open) only the chat's folders too
+    expect(lib.docList([join(root, "work", "porto")]).map((f) => f.rel)).toEqual(["work/porto/office.md"]);
+    expect(lib.docList().map((f) => f.rel)).toHaveLength(3);
     lib.stopWatching();
   });
 

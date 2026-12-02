@@ -18,8 +18,8 @@ their own changes.
 **New**
 - **Reranker:** a small cross-encoder on your Mac rereads the library's best 30 passages and puts
   the ones that answer first. On a 30-question test over myllama's own docs, the right passage was in
-  the top five for 90% of the questions instead of 80%, and first for 67% instead of 43%, in about
-  0.7 s a search. Settings → Library → Reranker (mmarco-mMiniLMv2 by default, bge-reranker-v2-m3 as
+  the top five for 87% of the questions instead of 77%, and first for 63% instead of 43%, in under a
+  second a search. Settings → Library → Reranker (mmarco-mMiniLMv2 by default, bge-reranker-v2-m3 as
   the stronger, slower choice).
 - **Folders:** a chat can search only some of the library's folders (Tools → Library), and a project
   can choose them for its new chats.
@@ -40,8 +40,6 @@ their own changes.
   own search tool; `library_search` and the automatic search take the chat's scope.
 - Vectors for agent memory and embedding similarity for graph merges, which ROAD had put in M31, are
   not in it.
-- The final end-to-end eval run waits for Ollama, which another evaluation held; the chosen setup
-  was measured on the app's own fused candidates with the same reranking code.
 
 **Insights**
 - A reranker that can't see the end of a passage is worse than none for questions whose answer is

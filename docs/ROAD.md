@@ -831,8 +831,8 @@ they belong to; audio attachments transcribed by whisper. A 30-question eval ove
 measures each change.
 
 M31 is built: a cross-encoder reranks the best 30 fused passages, reading each in windows
-(mmarco-mMiniLMv2 by default; on the eval the right passage in the top five went from 80% to 90%, at 1
-from 43% to 67%); a chat or project can search only some library folders; project documents can be
+(mmarco-mMiniLMv2 by default; on the eval the right passage in the top five went from 77% to 87%, at 1
+from 43% to 63%); a chat or project can search only some library folders; project documents can be
 "indexed"; long attachments are indexed for their chat; sound files you attach are transcribed with
 the dictation Whisper. As built in [design/05-library.md](design/05-library.md) and
 [research/rageval.md](research/rageval.md). Not in it: vectors for agent memory and embedding

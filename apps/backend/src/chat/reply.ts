@@ -45,7 +45,7 @@ import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { activeSearchProvider } from "../search.ts";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent } from "@myllama/stats/usage";
-import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, libraryScope, MAX_TOOL_ROUNDS, resolveModel, workspaceFor, type ChatCtx, type LibraryScope, type ResolvedModel } from "./models.ts";
+import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, chatFolders, libraryScope, MAX_TOOL_ROUNDS, resolveModel, workspaceFor, type ChatCtx, type LibraryScope, type ResolvedModel } from "./models.ts";
 import { WORKSPACE_TOOLS } from "@myllama/agents/workspace";
 import { goalNote, overBudget, parseGoal } from "@myllama/agents/guardrails";
 import { costOf } from "@myllama/stats/pricing";
@@ -428,8 +428,11 @@ class ReplyTurn {
     const pinned = pid ? projectDocs.forContext(pid, null).pinned : [];
     const libraryOn = !!this.args.library;
     if (mode === "eager" && !libraryOn) return null;
+    // the chat's library folders (M31): the documents it lists and reads are those, as for its searches
+    const folders = chatFolders(this.ctx, this.conversation);
+    const inScope = libraryOn ? new Set(library.docList(folders).map((f) => f.id)) : new Set<number>();
     const source = docSource({
-      library: libraryOn ? library : null,
+      library: libraryOn ? { docList: () => library.docList(folders), fileText: (id) => (inScope.has(id) ? library.fileText(id) : null), roots: () => library.roots() } : null,
       projectDocs: mode === "eager" ? [] : pinned.map((d) => ({ file: d.file, title: d.title, text: d.text })),
       attachments: mode === "eager" ? [] : attachments,
       attachmentText: (sha) => uploads.text(sha),

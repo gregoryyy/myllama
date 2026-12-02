@@ -484,13 +484,14 @@ export class Library {
     return r ? toFile(r) : undefined;
   }
 
-  /** Indexed files with their size in tokens (for retrieval handles). */
-  docList(): Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number; title: string | null }> {
+  /** Indexed files with their size in tokens (for retrieval handles); `folders`: only those (M31). */
+  docList(folders: string[] = []): Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number; title: string | null }> {
+    const allow = allowed({ folders })!;
     return this.db
       .prepare(
-        "SELECT f.id, f.rel, f.root, f.pages, f.title, COALESCE(SUM(c.tokens), 0) AS tokens FROM library_files f LEFT JOIN library_chunks c ON c.file_id = f.id WHERE f.status = 'indexed' AND f.scope IS NULL GROUP BY f.id ORDER BY f.rel",
+        `SELECT f.id, f.rel, f.root, f.pages, f.title, COALESCE(SUM(c.tokens), 0) AS tokens FROM library_files f LEFT JOIN library_chunks c ON c.file_id = f.id WHERE f.status = 'indexed' AND ${allow.sql} GROUP BY f.id ORDER BY f.rel`,
       )
-      .all() as Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number; title: string | null }>;
+      .all(...allow.args) as Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number; title: string | null }>;
   }
 
   fileText(id: number): string | null {

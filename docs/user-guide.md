@@ -431,8 +431,8 @@ would get.
 With **Library** on in a chat, models that call tools search it themselves; others get the best
 passages with your message. A small model on your Mac then rereads the best 30 passages and puts the
 ones that answer the question first (Settings → Library → **Reranker**; the first use installs it,
-about 1 GB with PyTorch). On a 30-question test it brought the right passage into the top five for 90% of the
-questions instead of 80%, for about 0.7 s per search. Citations name the **file and page**, and open the file's text at the
+about 1 GB with PyTorch). On a 30-question test it brought the right passage into the top five for 87% of the
+questions instead of 77%, and to the top for 63% instead of 43%, for under a second per search. Citations name the **file and page**, and open the file's text at the
 passage, highlighted (or at the page, if the passage can't be found in it).
 The Library switch belongs to the chat and is remembered; a project can turn it on for all its new
 chats.

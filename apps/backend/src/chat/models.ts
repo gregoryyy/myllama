@@ -134,7 +134,13 @@ export function libraryScope(
     ctx.library.syncScope(`att:${a.sha}`, [{ path: ctx.uploads.blobPath(a.sha, a.name), rel: a.name }]);
     scopes.push(`att:${a.sha}`);
   }
-  return { library: o.library, folders: conv.libraryFolders ?? project?.libraryFolders ?? [], scopes };
+  return { library: o.library, folders: chatFolders(ctx, conv), scopes };
+}
+
+/** The library folders a chat searches and reads (M31): its own, else its project's; none: all. */
+export function chatFolders(ctx: Pick<ChatCtx, "projects">, conv: Pick<Conversation, "projectId" | "libraryFolders">): string[] {
+  const project = conv.projectId && ctx.projects.exists(conv.projectId) ? ctx.projects.get(conv.projectId) : null;
+  return conv.libraryFolders ?? project?.libraryFolders ?? [];
 }
 
 /** The search options for a scope (nothing when it allows nothing). */

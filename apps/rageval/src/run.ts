@@ -15,7 +15,7 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const { values: a } = parseArgs({
   options: {
     ref: { type: "string", default: "v0.8.0" },
-    rerank: { type: "string", default: "off,cross-encoder/mmarco-mMiniLMv2-L12-H384-v1,BAAI/bge-reranker-v2-m3" },
+    rerank: { type: "string", default: "off,cross-encoder/mmarco-mMiniLMv2-L12-H384-v1" },
     embed: { type: "string", default: "ollama:qwen3-embedding:0.6b" },
     k: { type: "string", default: "10" },
     port: { type: "string", default: "7395" },
