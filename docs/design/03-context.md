@@ -121,8 +121,19 @@ local `remember` tool (`{fact, scope: all | project}`, policy `auto`, real value
 `/remember text` in the composer and `POST /api/ext/memory` add a line; the editor opens both files
 (Settings → Memory, project settings). Lines are de-duplicated case-insensitively.
 
-*Not built:* memory from past chats without being asked (ChatGPT's "reference chat history"), and a
-per-chat switch.
+**Agent memory** (the `agent-memory` extension, M37–M41, v0.7 line) sits next to memory.md, which
+stays the core memory sent whole. It is a store of things, relations, typed values and facts, each
+with its sources and history (scoped to the user, a project or a chat), and each turn gets a
+budgeted **Recalled memory** card of what the message touches (the `context` hook's `recalled`
+part, after the stable prefix). Models that call tools use `memorize`, `recall`, `relate`,
+`set_attr`, `query_memory` and `forget`. After each answer a local model suggests memories from the
+user's words, checked against memory.md and the store, into an inbox (M39); quiet and compacted
+chats get episodes, and a project's new chat starts with "Last time in this project" (M40); unused
+facts fade into an archive, deleting a chat removes what only it supported, and the store exports
+as JSON and JSON-LD (M41). Design and measurements: [research/agent-memory.md](../research/agent-memory.md),
+[research/memeval.md](../research/memeval.md).
+
+*Not built:* a per-chat switch for memory.md.
 
 ## 3.5 Compaction
 
