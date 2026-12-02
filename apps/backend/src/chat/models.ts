@@ -1,5 +1,5 @@
 // What a chat turn works with: the services it needs (ChatCtx) and the model it runs on.
-import { clampEffort, parseModelRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
+import { clampEffort, parseModelRef, type AttachmentRef, type Conversation, type Effort, type MessageNode, type ModelInfo, type Provider } from "@myllama/core";
 import type { HookBus } from "@myllama/kernel/hooks";
 import type { Scratch } from "@myllama/retrieval/scratch";
 import type { Workflows } from "@myllama/agents/workflows";
@@ -101,6 +101,44 @@ export function chatLibrary(ctx: Pick<ChatCtx, "projects" | "library">, conv: Pi
   const on = asked ?? conv.library ?? project?.library === true;
   return on && ctx.library.status().indexed > 0;
 }
+
+/** What a chat's searches may return (M31): the library (its folders), a project's indexed documents, long attachments. */
+export interface LibraryScope {
+  /** the library's own folders */
+  library: boolean;
+  /** only these library folders (none: all) */
+  folders: string[];
+  /** "project:<id>" (indexed documents), "att:<sha>" (an attachment too long to send whole) */
+  scopes: string[];
+}
+
+/**
+ * A chat's search scope for this turn. A project's indexed documents and the chat's long attachments
+ * are registered with the library here (indexed in the background the first time), so they're found
+ * by library_search and the automatic search even with the Library switch off.
+ */
+export function libraryScope(
+  ctx: Pick<ChatCtx, "projects" | "library" | "projectDocs" | "uploads">,
+  conv: Pick<Conversation, "projectId" | "libraryFolders">,
+  o: { library: boolean; attachments: AttachmentRef[]; inlineLimit: number },
+): LibraryScope {
+  const project = conv.projectId && ctx.projects.exists(conv.projectId) ? ctx.projects.get(conv.projectId) : null;
+  const scopes: string[] = [];
+  if (project) {
+    const docs = ctx.projectDocs.indexed(project.id);
+    ctx.library.syncScope(`project:${project.id}`, docs);
+    if (docs.length) scopes.push(`project:${project.id}`);
+  }
+  for (const a of o.attachments) {
+    if (a.kind !== "document" || (a.tokens ?? 0) <= o.inlineLimit || scopes.includes(`att:${a.sha}`)) continue;
+    ctx.library.syncScope(`att:${a.sha}`, [{ path: ctx.uploads.blobPath(a.sha, a.name), rel: a.name }]);
+    scopes.push(`att:${a.sha}`);
+  }
+  return { library: o.library, folders: conv.libraryFolders ?? project?.libraryFolders ?? [], scopes };
+}
+
+/** The search options for a scope (nothing when it allows nothing). */
+export const searchIn = (s: LibraryScope) => ({ library: s.library, folders: s.folders, scopes: s.scopes });
 
 export function nodeEffort(node: MessageNode): Effort | undefined {
   if (node.effort) return node.effort;

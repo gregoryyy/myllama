@@ -63,6 +63,48 @@ export interface LibraryConfig {
   roots: Array<{ path: string; name?: string; include?: string[]; exclude?: string[] }>;
   embedModel: string | null;
   topK: number;
+  /** a cross-encoder for the best fused hits (M31), "off" or absent: none */
+  rerank?: string;
+}
+
+/** fused hits the reranker reads; the rest keep their fused order behind them */
+export const RERANK_CANDIDATES = 30;
+
+/** Which passages a search may return (M31). */
+export interface SearchOptions {
+  k?: number;
+  /** whole roots only (the deal-room templates) */
+  roots?: string[];
+  signal?: AbortSignal;
+  /** "off" or a cross-encoder instead of the setting (the retrieval eval) */
+  rerank?: string;
+  /** the library's own files (default true); false: only the scopes below */
+  library?: boolean;
+  /** only these folders of the library (absolute paths, subfolders included) */
+  folders?: string[];
+  /** also these: a project's indexed documents ("project:<id>"), an attachment ("att:<sha>") */
+  scopes?: string[];
+}
+
+/** SQL (over library_files f) for the files a search may return, or null when none. */
+export function allowed(o: Pick<SearchOptions, "library" | "folders" | "scopes">): { sql: string; args: Array<string | number> } | null {
+  const parts: string[] = [];
+  const args: Array<string | number> = [];
+  if (o.library !== false) {
+    if (o.folders?.length) {
+      const one = o.folders.map((p) => {
+        const dir = p.replace(/\/+$/, "");
+        args.push(dir, dir.length + 1, `${dir}/`);
+        return "(f.path = ? OR substr(f.path, 1, ?) = ?)";
+      });
+      parts.push(`(f.scope IS NULL AND (${one.join(" OR ")}))`);
+    } else parts.push("f.scope IS NULL");
+  }
+  if (o.scopes?.length) {
+    parts.push(`f.scope IN (${o.scopes.map(() => "?").join(", ")})`);
+    args.push(...o.scopes);
+  }
+  return parts.length ? { sql: `(${parts.join(" OR ")})`, args } : null;
 }
 
 /** What the library needs from the providers: the models, and where the Ollama providers are. */
@@ -101,6 +143,8 @@ export class Library {
       cacheDir: string;
       /** other names for what a query asks about (the knowledge graph's aliases), searched too */
       expand?: (query: string) => string[];
+      /** a score per passage from a cross-encoder (the worker, M31) */
+      rerank?: (query: string, texts: string[], model: string, labels: string[]) => Promise<number[]>;
     },
   ) {
     const meta = this.meta("embed");
@@ -273,7 +317,7 @@ export class Library {
       }
     }
     // files that are gone (deleted, moved, or their root was removed)
-    const known = this.db.prepare("SELECT id, path FROM library_files").all() as Array<{ id: number; path: string }>;
+    const known = this.db.prepare("SELECT id, path FROM library_files WHERE scope IS NULL").all() as Array<{ id: number; path: string }>;
     for (const f of known) if (!seen.has(f.path)) this.removeFile(f.id);
     await this.indexPending();
     this.state = "idle";
@@ -389,7 +433,9 @@ export class Library {
   }
 
   status(): LibraryStatus {
-    const count = (where: string, ...p: Array<string | number>) => (this.db.prepare(`SELECT COUNT(*) AS n FROM library_files ${where}`).get(...p) as { n: number }).n;
+    // the library's own files (a project's indexed documents and attachments are counted apart)
+    const count = (where: string, ...p: Array<string | number>) =>
+      (this.db.prepare(`SELECT COUNT(*) AS n FROM library_files ${where ? `${where} AND scope IS NULL` : "WHERE scope IS NULL"}`).get(...p) as { n: number }).n;
     const roots = this.roots().map((r) => ({
       ...r,
       exists: existsSync(expandHome(r.path)),
@@ -403,18 +449,18 @@ export class Library {
       indexed: count("WHERE status = 'indexed'"),
       pending: count("WHERE status = 'pending'"),
       errors: count("WHERE status = 'error'"),
-      chunks: (this.db.prepare("SELECT COUNT(*) AS n FROM library_chunks").get() as { n: number }).n,
+      chunks: (this.db.prepare("SELECT COUNT(*) AS n FROM library_chunks c JOIN library_files f ON f.id = c.file_id WHERE f.scope IS NULL").get() as { n: number }).n,
       embedModel: this.embedRef,
       dimensions: this.vecDims,
       vectors: this.d.store.vec && !!this.embedRef && this.hasVecTable(),
       state: this.state,
       current: this.current,
-      recentErrors: (this.db.prepare("SELECT id, rel, error FROM library_files WHERE status = 'error' ORDER BY id DESC LIMIT 10").all() as Array<{ id: number; rel: string; error: string }>).map((r) => ({ ...r })),
+      recentErrors: (this.db.prepare("SELECT id, rel, error FROM library_files WHERE status = 'error' AND scope IS NULL ORDER BY id DESC LIMIT 10").all() as Array<{ id: number; rel: string; error: string }>).map((r) => ({ ...r })),
     };
   }
 
   files(opts: { root?: string; status?: string; q?: string; limit?: number } = {}): LibraryFileInfo[] {
-    const where: string[] = [];
+    const where: string[] = ["scope IS NULL"];
     const params: string[] = [];
     if (opts.root) {
       where.push("root = ?");
@@ -429,7 +475,7 @@ export class Library {
       params.push(`%${opts.q}%`, `%${opts.q}%`);
     }
     return (
-      this.db.prepare(`SELECT * FROM library_files ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY rel LIMIT ${opts.limit ?? 500}`).all(...params) as Row[]
+      this.db.prepare(`SELECT * FROM library_files WHERE ${where.join(" AND ")} ORDER BY rel LIMIT ${opts.limit ?? 500}`).all(...params) as Row[]
     ).map(toFile);
   }
 
@@ -442,7 +488,7 @@ export class Library {
   docList(): Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number; title: string | null }> {
     return this.db
       .prepare(
-        "SELECT f.id, f.rel, f.root, f.pages, f.title, COALESCE(SUM(c.tokens), 0) AS tokens FROM library_files f LEFT JOIN library_chunks c ON c.file_id = f.id WHERE f.status = 'indexed' GROUP BY f.id ORDER BY f.rel",
+        "SELECT f.id, f.rel, f.root, f.pages, f.title, COALESCE(SUM(c.tokens), 0) AS tokens FROM library_files f LEFT JOIN library_chunks c ON c.file_id = f.id WHERE f.status = 'indexed' AND f.scope IS NULL GROUP BY f.id ORDER BY f.rel",
       )
       .all() as Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number; title: string | null }>;
   }
@@ -457,8 +503,38 @@ export class Library {
   // ---------- search
 
   /** Hybrid search: keyword (BM25) and meaning (vectors), fused by reciprocal rank. */
-  async search(query: string, opts: { k?: number; roots?: string[]; signal?: AbortSignal } = {}): Promise<LibraryHit[]> {
+  /**
+   * The best passages for a query: keyword and meaning ranks fused, then (with a reranker) the best
+   * fused ones read by a cross-encoder. `rerank` overrides the setting ("off" or a model; the eval).
+   */
+  async search(query: string, opts: SearchOptions = {}): Promise<LibraryHit[]> {
     const k = opts.k ?? this.d.config().library.topK;
+    const model = opts.rerank ?? this.d.config().library.rerank ?? "off";
+    const fused = await this.fused(query, { ...opts, want: model !== "off" && this.d.rerank ? Math.max(k, RERANK_CANDIDATES) : k });
+    if (model === "off" || !this.d.rerank || fused.length < 2) return fused.slice(0, k);
+    try {
+      const scores = await this.d.rerank(
+        query,
+        fused.map((h) => h.text),
+        model,
+        fused.map((h) => `${h.title ?? h.rel}${h.heading ? ` — ${h.heading}` : ""}`),
+      );
+      return fused
+        .map((h, i) => ({ ...h, fusedRank: i + 1, rerank: Math.round((scores[i] ?? -Infinity) * 1e4) / 1e4 }))
+        .sort((a, b) => b.rerank - a.rerank)
+        .slice(0, k);
+    } catch {
+      return fused.slice(0, k); // the worker can't rerank now: the fused order
+    }
+  }
+
+  /** Keyword (BM25) and meaning (vector) ranks fused with reciprocal rank fusion: the best `want`. */
+  private async fused(query: string, opts: SearchOptions & { want: number }): Promise<LibraryHit[]> {
+    const k = opts.want;
+    const allow = allowed(opts);
+    if (!allow) return [];
+    // a scope narrower than the whole library: candidates are found within it, not filtered afterwards
+    const narrow = opts.library === false || !!opts.folders?.length || !!opts.scopes?.length;
     const ranks = new Map<number, { bm25Rank?: number; vectorRank?: number; distance?: number }>();
     // "RRF" also finds "Reciprocal Rank Fusion": other names as phrases in the keyword search, and
     // next to the query for the meaning search
@@ -466,16 +542,19 @@ export class Library {
     const phrases = other.map((t) => `"${t.replace(/"/g, "").toLowerCase()}"`);
     const fq = [ftsQuery(query), ...phrases].filter(Boolean).join(" OR ") || null;
     if (fq) {
-      const rows = this.db.prepare("SELECT rowid AS id FROM library_fts WHERE library_fts MATCH ? ORDER BY bm25(library_fts, 1.0, 0.6, 0.4) LIMIT 40").all(fq) as Array<{ id: number }>;
+      const rows = this.db
+        .prepare(
+          `SELECT library_fts.rowid AS id FROM library_fts JOIN library_chunks c ON c.id = library_fts.rowid JOIN library_files f ON f.id = c.file_id
+           WHERE library_fts MATCH ? AND ${allow.sql} ORDER BY bm25(library_fts, 1.0, 0.6, 0.4) LIMIT 40`,
+        )
+        .all(fq, ...allow.args) as Array<{ id: number }>;
       rows.forEach((r, i) => ranks.set(r.id, { ...ranks.get(r.id), bm25Rank: i + 1 }));
     }
     if (this.d.store.vec && this.hasVecTable() && this.embedRef) {
       try {
         const e = await this.embed([other.length ? `${query} (${other.join(", ")})` : query], "query", opts.signal);
         if (e && e.ref === this.embedRef && e.vectors[0]?.length === this.vecDims) {
-          const rows = this.db
-            .prepare("SELECT rowid AS id, distance FROM library_vec WHERE embedding MATCH ? AND k = 40 ORDER BY distance")
-            .all(f32(e.vectors[0]!)) as Array<{ id: number; distance: number }>;
+          const rows = narrow ? this.nearestWithin(e.vectors[0]!, allow) : this.nearest(e.vectors[0]!);
           rows.forEach((r, i) => ranks.set(r.id, { ...ranks.get(r.id), vectorRank: i + 1, distance: r.distance }));
         }
       } catch {
@@ -487,12 +566,14 @@ export class Library {
       .sort((a, b) => b.score - a.score);
     const out: LibraryHit[] = [];
     const get = this.db.prepare(
-      "SELECT c.id, c.file_id, c.page_from, c.page_to, c.heading, c.text, f.rel, f.root, f.title FROM library_chunks c JOIN library_files f ON f.id = c.file_id WHERE c.id = ?",
+      "SELECT c.id, c.file_id, c.page_from, c.page_to, c.heading, c.text, f.rel, f.root, f.title, f.scope FROM library_chunks c JOIN library_files f ON f.id = c.file_id WHERE c.id = ?",
     );
     for (const s of scored) {
       if (out.length >= k) break;
       const r = get.get(s.id) as Row | undefined;
       if (!r || (opts.roots?.length && !opts.roots.includes(r.root as string))) continue;
+      // the whole library's nearest neighbours may include a project's or an attachment's passages
+      if (r.scope != null && !opts.scopes?.includes(r.scope as string)) continue;
       out.push({
         chunkId: s.id,
         fileId: r.file_id as number,
@@ -510,6 +591,80 @@ export class Library {
       });
     }
     return out;
+  }
+
+  /** The nearest passages in the whole index (sqlite-vec's KNN), with room for the scoped ones it skips. */
+  private nearest(v: number[]): Array<{ id: number; distance: number }> {
+    const scoped = (this.db.prepare("SELECT COUNT(*) AS n FROM library_chunks c JOIN library_files f ON f.id = c.file_id WHERE f.scope IS NOT NULL").get() as { n: number }).n;
+    return this.db
+      .prepare(`SELECT rowid AS id, distance FROM library_vec WHERE embedding MATCH ? AND k = ${Math.min(40 + scoped, 1000)} ORDER BY distance`)
+      .all(f32(v)) as Array<{ id: number; distance: number }>;
+  }
+
+  /** The nearest passages among those a scope allows: every one of them compared (exact, not approximate). */
+  private nearestWithin(v: number[], allow: { sql: string; args: Array<string | number> }): Array<{ id: number; distance: number }> {
+    return this.db
+      .prepare(
+        `SELECT rowid AS id, vec_distance_cosine(embedding, ?) AS distance FROM library_vec
+         WHERE rowid IN (SELECT c.id FROM library_chunks c JOIN library_files f ON f.id = c.file_id WHERE ${allow.sql}) ORDER BY distance LIMIT 40`,
+      )
+      .all(f32(v), ...allow.args) as Array<{ id: number; distance: number }>;
+  }
+
+  /**
+   * Files that belong to a scope instead of a library folder: a project's indexed documents
+   * ("project:<id>") or a long attachment ("att:<sha>"). Each is indexed like a library file and found
+   * only by searches that allow its scope. Files no longer listed go. Returns how many wait to be indexed.
+   */
+  syncScope(scope: string, files: Array<{ path: string; rel: string }>): { pending: number } {
+    const keep = new Set<string>();
+    const upsert = this.db.prepare(
+      `INSERT INTO library_files (root, path, rel, size, mtime, status, scope) VALUES (?, ?, ?, ?, ?, 'pending', ?)
+       ON CONFLICT(path) DO UPDATE SET root = excluded.root, rel = excluded.rel, size = excluded.size, mtime = excluded.mtime, scope = excluded.scope, status = 'pending', error = NULL
+       WHERE library_files.size != excluded.size OR library_files.mtime != excluded.mtime OR library_files.status = 'error' OR library_files.scope IS NOT excluded.scope`,
+    );
+    let changed = 0;
+    for (const f of files) {
+      let st;
+      try {
+        st = statSync(f.path);
+      } catch {
+        continue;
+      }
+      if (st.size === 0 || st.size > MAX_FILE_BYTES) continue;
+      keep.add(f.path);
+      changed += Number(upsert.run(scope, f.path, f.rel, st.size, st.mtimeMs, scope).changes);
+    }
+    for (const r of this.db.prepare("SELECT id, path FROM library_files WHERE scope = ?").all(scope) as Array<{ id: number; path: string }>) if (!keep.has(r.path)) this.removeFile(r.id);
+    if (changed) this.enqueue(() => this.indexPending());
+    return { pending: (this.db.prepare("SELECT COUNT(*) AS n FROM library_files WHERE scope = ? AND status = 'pending'").get(scope) as { n: number }).n };
+  }
+
+  /** How far the scopes are indexed: files indexed and waiting. */
+  scopeStatus(scopes: string[]): { indexed: number; pending: number } {
+    if (!scopes.length) return { indexed: 0, pending: 0 };
+    const q = `SELECT status, COUNT(*) AS n FROM library_files WHERE scope IN (${scopes.map(() => "?").join(", ")}) GROUP BY status`;
+    const rows = this.db.prepare(q).all(...scopes) as Array<{ status: string; n: number }>;
+    return { indexed: rows.find((r) => r.status === "indexed")?.n ?? 0, pending: rows.find((r) => r.status === "pending")?.n ?? 0 };
+  }
+
+  /** The library's folders: each root and every folder below it that holds an indexed file. */
+  folders(): Array<{ path: string; root: string; rel: string; files: number }> {
+    const out = new Map<string, { path: string; root: string; rel: string; files: number }>();
+    for (const r of this.roots()) out.set(expandHome(r.path), { path: expandHome(r.path), root: r.path, rel: "", files: 0 });
+    for (const f of this.db.prepare("SELECT root, path, rel FROM library_files WHERE scope IS NULL AND status = 'indexed'").all() as Array<{ root: string; path: string; rel: string }>) {
+      const top = expandHome(f.root);
+      out.get(top) && out.get(top)!.files++;
+      const parts = f.rel.split("/").slice(0, -1);
+      for (let i = 1; i <= parts.length; i++) {
+        const rel = parts.slice(0, i).join("/");
+        const path = join(top, rel);
+        const had = out.get(path) ?? { path, root: f.root, rel, files: 0 };
+        had.files++;
+        out.set(path, had);
+      }
+    }
+    return [...out.values()].sort((a, b) => a.path.localeCompare(b.path));
   }
 
   /** Resolves when pending scans and indexing are done (tests, scripts). */

@@ -61,7 +61,8 @@ describe("Uploads", () => {
 
 describe("userMessage", () => {
   const files = {
-    text: (sha: string) => (sha === "big" ? Array.from({ length: 10 }, (_, i) => `<!-- page ${i + 1} -->\n\n${"word ".repeat(400)}`).join("\n\n") : "small text"),
+    text: (sha: string) =>
+      sha === "big" ? Array.from({ length: 10 }, (_, i) => `<!-- page ${i + 1} -->\n\n${"word ".repeat(400)}`).join("\n\n") : sha === "w" ? null : sha === "t" ? "We meet on Friday at nine." : "small text",
     image: () => ({ mime: "image/png", data: "AAAA" }),
   };
   it("puts documents before the text and images as image parts for models that can see", () => {
@@ -79,7 +80,11 @@ describe("userMessage", () => {
     expect(blind.images).toBeUndefined();
     expect(blind.content).toContain("can't see images");
     const heard = userMessage("Transcribe?", [{ sha: "w", name: "talk.wav", mime: "audio/wav", size: 4, kind: "audio" }], { files }).message;
-    expect(heard.content).toContain("[Audio file attached: talk.wav (the model can't listen to it)]");
+    expect(heard.content).toContain("[Audio file attached: talk.wav (the model can't listen to it, and it couldn't be transcribed)]");
+    // a transcribed sound file goes as its words (M31)
+    const said = userMessage("Summarize", [{ sha: "t", name: "memo.m4a", mime: "audio/mp4", size: 4, kind: "audio" }], { files }).message;
+    expect(said.content).toContain('<attachment file="memo.m4a" kind="transcript">\nTranscript of the audio file memo.m4a');
+    expect(said.content).toContain("We meet on Friday at nine.");
   });
 
   it("cuts long documents at a page boundary with a note", () => {

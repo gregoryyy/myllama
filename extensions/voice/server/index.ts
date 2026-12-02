@@ -1,5 +1,7 @@
 // Voice (DESIGN.md §2.7): dictation with whisper.cpp, and Kokoro's voices from the Python worker for
 // reading answers aloud and conversation mode (M24), and the text_to_speech tool (M25).
+import { readFileSync } from "node:fs";
+import { extname } from "node:path";
 import { defineExtension } from "@myllama/extension-api/server";
 import { speechTool } from "./speechTool.ts";
 import { KOKORO_DIR, kokoroFiles, modelDirsFor, mountVoiceRoutes, Voice, type Speaker } from "./voice.ts";
@@ -27,6 +29,11 @@ export default defineExtension({
       speak: async (text, v, speed) => new Uint8Array(Buffer.from((await worker.speak(text, v, speed)).wav, "base64")),
     };
     voice = new Voice(() => ctx.config().voice, modelDirsFor(ctx.home), speaker);
+    // audio attachments are transcribed with the same whisper.cpp (M31)
+    ctx.provide("transcriber", {
+      problem: () => voice.problem(),
+      transcribe: (path, o) => voice.transcribe(new Uint8Array(readFileSync(path)), extname(path).slice(1).toLowerCase() || "wav", o?.timeoutMs),
+    });
   },
   // text_to_speech (M25): offered while Kokoro can speak, so a model can make an audio file on request
   hooks: () => ({

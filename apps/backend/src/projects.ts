@@ -23,6 +23,7 @@ const ProjectYaml = z.looseObject({
   pseudonymize: z.boolean().optional(),
   mask: z.boolean().optional(),
   library: z.boolean().optional(),
+  libraryFolders: z.array(z.string()).optional(),
   summary: z.looseObject({ keep: z.string().max(1000).optional(), maxWords: z.number().int().min(50).max(5000).optional(), model: z.string().optional() }).optional(),
   retrieval: z.looseObject({ mode: z.enum(["eager", "lazy", "hybrid"]).optional(), budget: z.number().int().min(500).max(500_000).optional() }).optional(),
 });
@@ -176,6 +177,7 @@ export class Projects {
       pseudonymize: data.pseudonymize === true,
       mask: data.mask === true,
       library: data.library === true,
+      libraryFolders: data.libraryFolders?.length ? data.libraryFolders : undefined,
       summary: data.summary && (data.summary.keep || data.summary.maxWords || data.summary.model) ? { keep: data.summary.keep, maxWords: data.summary.maxWords, model: data.summary.model } : undefined,
       retrieval: { mode: data.retrieval?.mode ?? "eager", budget: data.retrieval?.budget ?? DEFAULT_RETRIEVAL_BUDGET },
       error,
@@ -235,6 +237,10 @@ export class Projects {
       if (patch[k] === undefined) continue;
       if (patch[k]) doc.set(k, true);
       else doc.delete(k);
+    }
+    if (patch.libraryFolders !== undefined) {
+      if (patch.libraryFolders?.length) doc.set("libraryFolders", patch.libraryFolders);
+      else doc.delete("libraryFolders");
     }
     if (patch.summary !== undefined) {
       if (patch.summary === null) doc.delete("summary");

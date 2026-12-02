@@ -56,10 +56,13 @@ export function useChatSettings(o: {
   const [pendingPrivacy, setPendingPrivacy] = useState<PrivacySwitches>(NO_PRIVACY);
   // the library: per chat, else the project's default (off outside projects)
   const [pendingLibrary, setPendingLibrary] = useState<boolean | null>(null);
+  // …and its folders (M31): per chat, else the project's, else the whole library
+  const [pendingFolders, setPendingFolders] = useState<string[] | null>(null);
   useEffect(() => {
     if (!conversationId) return;
     setPendingPrivacy(NO_PRIVACY);
     setPendingLibrary(null);
+    setPendingFolders(null);
   }, [conversationId]);
   const projectQ = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId!), enabled: !!projectId });
   const privacyValue: PrivacySwitches = conversationId ? { pseudonymize: conversation?.pseudonymize ?? null, mask: conversation?.mask ?? null } : pendingPrivacy;
@@ -78,6 +81,16 @@ export function useChatSettings(o: {
       return;
     }
     const conv = await api.patchConversation(conversationId, { library: v });
+    patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
+  };
+
+  const libraryFolders: string[] = (conversationId ? (conversation?.libraryFolders ?? null) : pendingFolders) ?? projectQ.data?.libraryFolders ?? [];
+  const saveLibraryFolders = async (v: string[]) => {
+    if (!conversationId) {
+      setPendingFolders(v.length ? v : null);
+      return;
+    }
+    const conv = await api.patchConversation(conversationId, { libraryFolders: v.length ? v : null });
     patchDetail(conversationId, (d) => ({ ...d, conversation: conv }));
   };
 
@@ -119,6 +132,9 @@ export function useChatSettings(o: {
     pendingLibrary,
     libraryOn,
     saveLibrary,
+    pendingFolders,
+    libraryFolders,
+    saveLibraryFolders,
     retrieval,
     retrievalOwn,
     saveRetrieval,

@@ -203,6 +203,7 @@ export function ChatView({
                 ...pendingPrivacy,
                 // the chat's library setting (otherwise the project's default applies)
                 ...(cs.pendingLibrary !== null ? { library: cs.pendingLibrary } : {}),
+                ...(cs.pendingFolders?.length ? { libraryFolders: cs.pendingFolders } : {}),
               }),
         },
       },

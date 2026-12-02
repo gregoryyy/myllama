@@ -78,7 +78,7 @@ export const api = {
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
   patchConversation: (
     id: string,
-    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; retrieval?: RetrievalMode | null; tags?: string[]; color?: ChatColor | null },
+    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; libraryFolders?: string[] | null; retrieval?: RetrievalMode | null; tags?: string[]; color?: ChatColor | null },
   ) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
@@ -255,6 +255,7 @@ export const api = {
   libraryFile: (id: number) => request<LibraryFileInfo>(`/api/library/files/${id}`),
   libraryFileText: (id: number) => fetch(`/api/library/files/${id}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
   libraryReveal: (id: number) => request<{ ok: boolean }>(`/api/library/files/${id}/reveal`, { method: "POST" }),
+  libraryFolders: () => request<Array<{ path: string; root: string; rel: string; files: number }>>("/api/library/folders"),
   libraryQuery: (query: string, k = 8) => request<LibraryHit[]>("/api/library/query", json("POST", { query, k })),
   libraryReindex: (full = false) => request<LibraryStatus>("/api/library/reindex", json("POST", { full })),
   librarySetRoots: (roots: LibraryRootConfig[]) => request<LibraryStatus>("/api/library/roots", json("PUT", { roots })),

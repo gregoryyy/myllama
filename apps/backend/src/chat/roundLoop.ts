@@ -57,6 +57,8 @@ export interface RoundsTurn {
   skillsByTool: boolean;
   pseudo: NameMap | null;
   retrieval: RetrievalScope | null;
+  /** what library_search may return (M31) */
+  libraryScope: { library: boolean; folders: string[]; scopes: string[] } | null;
   workspace: { cwd: string } | null;
   inbox: SteerInbox | null;
   /** the user's message, for `/goal` */
@@ -168,6 +170,7 @@ export class RoundLoop {
       attachments: t.attachments,
       sources: this.toolSources,
       retrieval: turn.retrieval ?? undefined,
+      libraryScope: turn.libraryScope ?? undefined,
       workspace: turn.workspace ?? undefined,
     };
     // agents and goals work in more rounds than a chat answer (M22); a goal can bring its own budget

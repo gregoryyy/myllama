@@ -143,7 +143,13 @@ export function userMessage(
       continue;
     }
     if (a.kind === "audio") {
-      blocks.push(`[Audio file attached: ${a.name} (the model can't listen to it)]`);
+      // transcribed when attached (M31): the words go as text
+      const words = opts.files?.text(a.sha);
+      blocks.push(
+        words?.trim()
+          ? `<attachment file="${a.name}" kind="transcript">\nTranscript of the audio file ${a.name} (made on this computer with Whisper; it may mishear names):\n${words.trim()}\n</attachment>`
+          : `[Audio file attached: ${a.name} (the model can't listen to it, and it couldn't be transcribed)]`,
+      );
       continue;
     }
     let body = opts.files?.text(a.sha);

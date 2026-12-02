@@ -65,6 +65,8 @@ const kernel = {
   workflows: new Workflows(),
   provided: {},
 } as Kernel;
+// sound files you attach are transcribed by the voice extension when it runs (M31)
+kernel.uploads.transcriber = () => kernel.provided.transcriber;
 
 const app = new Hono();
 app.use("*", loopbackOnly);
