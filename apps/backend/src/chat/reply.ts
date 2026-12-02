@@ -36,7 +36,7 @@ import {
   heuristicTotal,
   keepsThinking,
   previousSample,
-  skillCommand,
+  skillCommand, skillMentions,
   type Assembled,
   type AssembleArgs,
 } from "../context.ts";
@@ -160,6 +160,12 @@ class ReplyTurn {
     const asked = skillCommand(nodeText(userNode));
     const askedSkill = asked && args.emitUser ? ctx.skills.get(asked.name, this.conversation.projectId) : undefined;
     if (askedSkill?.enabled) store.skillUsed(askedSkill.name);
+    // …and each `@skill` mentioned (M32)
+    if (!asked && args.emitUser)
+      for (const n of skillMentions(nodeText(userNode))) {
+        const s = ctx.skills.get(n, this.conversation.projectId);
+        if (s?.enabled && s.name.toLowerCase() === n.toLowerCase()) store.skillUsed(s.name);
+      }
   }
 
   /** How this answer is made: the model's settings and the choices that apply (tools are added once known). */

@@ -107,7 +107,13 @@ settings; the sidebar opens the chats.
   `~/.myllama/skills` without dot files, caches or symlinks; `read_skill_file` maps a path into
   another copy of the skill folder, such as the Claude Code one it came from, onto the copy).
 - Skills page: list, search, switches, token size, last used. Switches live in `config.yaml`
-  `skills.disabled` (global, not per project); uses are counted in `skill_usage` (migration v10).
+  `skills.disabled`; uses are counted in `skill_usage` (migration v10).
+- **Per project (M32):** `project.yaml` `skills: {off: [...], on: [...]}` turns a skill off for the
+  project's chats, or on although it is off globally (`Skills.load` applies them; the project page
+  lists its skills with the switches and a reset to the global one).
+- **`@skill` (M32):** `@name` anywhere in a message, for an enabled skill of that name, puts the
+  skill in front of the message like `/skill name` (`skillMentions`, `userMessage`); the composer's
+  `@` offers the skills. A skill's scripts can run in agent mode, sandboxed (10-tools.md).
 - Verified: `spec-gist` from `~/.claude/skills`, unchanged, loaded and followed with its lens files
   by qwen3.6 (tools) and by Haiku on the subscription (`LOAD_SKILL`).
 

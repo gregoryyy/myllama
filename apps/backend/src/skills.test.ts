@@ -69,7 +69,10 @@ describe("Skills", () => {
     const r = top.loadText("Gist");
     expect(r.ok && r.text).toContain("# Skill: gist\n\nRead lenses.md first.");
     expect(r.ok && r.text).toContain("- lenses.md");
-    expect(r.ok && r.text).toContain("scripts can't be run here");
+    expect(r.ok && r.text).toContain("scripts can be run only in agent mode");
+    // in agent mode, the skill says how (M32)
+    const agent = top.loadText("Gist", null, true, true);
+    expect(agent.ok && agent.text).toContain("run_skill_script (in a sandbox: no network");
     expect(top.loadText("design")).toMatchObject({ ok: false, text: expect.stringContaining("turned off") });
     expect(top.loadText("nope")).toMatchObject({ ok: false });
     expect(top.readFile("gist", "lenses.md")).toEqual({ ok: true, text: "# Lenses\nvcoo" });

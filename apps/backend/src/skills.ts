@@ -57,6 +57,8 @@ export class Skills {
     private readonly disabled: () => string[],
     private readonly projectDir?: ProjectSkillsDir,
     private readonly onChange?: () => void,
+    /** a project's own switches (project.yaml `skills: {off, on}`, M32): over the global ones, for its chats */
+    private readonly projectSwitches?: (projectId: string) => { off: string[]; on: string[] } | null,
   ) {}
 
   static defaultSources(opts: { claude: "top" | "all" | "off" }): SkillSource[] {
@@ -65,8 +67,17 @@ export class Skills {
     return out;
   }
 
-  /** The skills for a chat: the project's own first, then myllama's, then Claude's (a name is used once). */
+  /** The skills for a chat: the project's own first, then myllama's, then Claude's (a name is used once); the project's switches apply. */
   private load(projectId?: string | null): Loaded[] {
+    const all = this.loadAll(projectId);
+    const sw = projectId ? this.projectSwitches?.(projectId) : null;
+    if (!sw || (!sw.off.length && !sw.on.length)) return all;
+    const off = new Set(sw.off);
+    const on = new Set(sw.on);
+    return all.map((s) => (on.has(s.name) ? { ...s, enabled: true, projectSwitch: "on" as const } : off.has(s.name) ? { ...s, enabled: false, projectSwitch: "off" as const } : s));
+  }
+
+  private loadAll(projectId?: string | null): Loaded[] {
     this.cache ??= this.scan(this.sources());
     if (!projectId || !this.projectDir) return this.cache;
     let own = this.projectCache.get(projectId);
@@ -152,7 +163,8 @@ export class Skills {
   }
 
   /** What load_skill returns: the instructions and the files the skill has. */
-  loadText(name: string, projectId?: string | null, byTool = true): { ok: true; text: string; skill: Loaded } | { ok: false; text: string } {
+  /** `scripts`: the chat can run skill scripts (agent mode, M32) */
+  loadText(name: string, projectId?: string | null, byTool = true, scripts = false): { ok: true; text: string; skill: Loaded } | { ok: false; text: string } {
     const s = this.get(name, projectId);
     if (!s) return { ok: false, text: `There is no skill named "${name}". Skills: ${this.enabled(projectId).map((x) => x.name).join(", ") || "none"}.` };
     if (!s.enabled) return { ok: false, text: `The skill "${s.name}" is turned off.` };
@@ -163,14 +175,31 @@ export class Skills {
             : `when the instructions need one, reply with exactly one line \`READ_SKILL_FILE: ${s.name} <path>\` and nothing else, and you'll get its text`
         }):\n${s.resources.map((r) => `- ${r}`).join("\n")}`
       : "";
-    const note = s.resources.some((r) => /\.(py|sh|js|ts)$/.test(r))
-      ? "\n\nNote: scripts can't be run here. Read them for what they do, and do the steps yourself where you can, or tell the user what to run."
-      : "";
+    const hasScripts = s.resources.some((r) => /\.(py|sh|bash|js|mjs|ts|rb)$/.test(r));
+    const note = !hasScripts
+      ? ""
+      : scripts
+        ? "\n\nScripts can be run with run_skill_script (in a sandbox: no network, writes only in the working folder; the user approves each run)."
+        : "\n\nNote: scripts can be run only in agent mode (a working folder). Read them for what they do, and do the steps yourself where you can, or tell the user what to run.";
     return { ok: true, text: `# Skill: ${s.name}\n\n${s.body}${files}${note}`, skill: s };
   }
 
   /** A text file inside a skill folder (no paths outside it). */
   readFile(name: string, path: string, projectId?: string | null): { ok: boolean; text: string } {
+    const f = this.fileIn(name, path, projectId);
+    if (!f.ok) return f;
+    if (!TEXT_RESOURCE.test(f.path)) return { ok: false, text: `${path} isn't a text file.` };
+    const text = readFileSync(f.path, "utf8");
+    return { ok: true, text: text.length > 60_000 ? `${text.slice(0, 60_000)}\n[truncated]` : text };
+  }
+
+  /** A script inside a skill folder, to run in the sandbox (M32). */
+  scriptPath(name: string, path: string, projectId?: string | null): { ok: true; path: string; dir: string } | { ok: false; text: string } {
+    return this.fileIn(name, path, projectId);
+  }
+
+  /** A file of an enabled skill, by its path in the skill (realpath inside the folder). */
+  private fileIn(name: string, path: string, projectId?: string | null): { ok: true; path: string; dir: string } | { ok: false; text: string } {
     const s = this.get(name, projectId);
     if (!s) return { ok: false, text: `There is no skill named "${name}".` };
     if (!s.enabled) return { ok: false, text: `The skill "${s.name}" is turned off.` };
@@ -187,11 +216,9 @@ export class Skills {
     } catch {
       return { ok: false, text: `${path} isn't in the skill. Files: ${s.resources.join(", ") || "none"}.` };
     }
-    if (!real.startsWith(realpathSync(s.dir) + sep)) return { ok: false, text: "Only files inside the skill folder can be read." };
+    if (!real.startsWith(realpathSync(s.dir) + sep)) return { ok: false, text: "Only files inside the skill folder can be used." };
     if (!statSync(real).isFile()) return { ok: false, text: `${path} is a folder. Files: ${s.resources.filter((r) => r.startsWith(path)).join(", ")}` };
-    if (!TEXT_RESOURCE.test(real)) return { ok: false, text: `${path} isn't a text file.` };
-    const text = readFileSync(real, "utf8");
-    return { ok: true, text: text.length > 60_000 ? `${text.slice(0, 60_000)}\n[truncated]` : text };
+    return { ok: true, path: real, dir: realpathSync(s.dir) };
   }
 
   invalidate(): void {

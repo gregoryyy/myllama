@@ -204,7 +204,11 @@ export const api = {
   // ----- tools (DESIGN.md §10)
   tools: () => request<ToolInfo[]>("/api/tools"),
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
-  approveTool: (id: string, approve: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve })),
+  mcpSignOut: (name: string) => request<McpStatus>(`/api/mcp/${encodeURIComponent(name)}/signout`, { method: "POST" }),
+  mcpAttachResource: (server: string, uri: string) => request<UploadInfo & { name: string }>(`/api/mcp/${encodeURIComponent(server)}/resources/attach`, json("POST", { uri })),
+  mcpPrompt: (server: string, prompt: string, args: Record<string, string>) =>
+    request<{ text: string; description?: string }>(`/api/mcp/${encodeURIComponent(server)}/prompts/${encodeURIComponent(prompt)}`, json("POST", { arguments: args })),
+  approveTool: (id: string, approve: boolean, remember?: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve, remember })),
 
   // ----- pseudonymization (privacy)
   setMaskPatterns: (p: MaskPatterns) => request<PseudonymsView>("/api/pseudonyms/patterns", json("PUT", p)),
@@ -246,6 +250,9 @@ export const api = {
   claudeSkills: () => request<SkillInfo[]>("/api/skills/claude"),
   importSkill: (name: string) => request<SkillInfo[]>("/api/skills/import", json("POST", { name })),
   setSkillEnabled: (name: string, enabled: boolean) => request<SkillInfo[]>(`/api/skills/${encodeURIComponent(name)}/enabled`, json("PUT", { enabled })),
+  /** a project's own switch for a skill (M32); reset: back to the global switch */
+  setProjectSkill: (projectId: string, name: string, s: { enabled: boolean } | { reset: true }) =>
+    request<SkillInfo[]>(`/api/skills/${encodeURIComponent(name)}/enabled`, json("PUT", { projectId, ...s })),
   createSkill: (body: { name: string; description: string; projectId: string | null }) => request<{ name: string; file: string }>("/api/skills", json("POST", body)),
 
   // ----- library (DESIGN.md §5)

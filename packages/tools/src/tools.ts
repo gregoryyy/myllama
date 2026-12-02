@@ -6,8 +6,10 @@ import { pageExcerpt } from "./pageExcerpt.ts";
 
 /** What the skill tools need from the skills store (the backend's Skills). */
 export interface SkillSource {
-  loadText(name: string, projectId?: string | null, byTool?: boolean): { ok: true; text: string; skill: { name: string } } | { ok: false; text: string };
+  loadText(name: string, projectId?: string | null, byTool?: boolean, scripts?: boolean): { ok: true; text: string; skill: { name: string } } | { ok: false; text: string };
   readFile(name: string, path: string, projectId?: string | null): { ok: boolean; text: string };
+  /** a file inside a skill's folder, to run (skill scripts, M32) */
+  scriptPath?(name: string, path: string, projectId?: string | null): { ok: true; path: string; dir: string } | { ok: false; text: string };
 }
 
 export interface ToolContext {
@@ -38,6 +40,12 @@ export interface ToolContext {
   libraryScope?: { library: boolean; folders: string[]; scopes: string[] };
   /** a skill was loaded (usage tracking) */
   onSkill?: (name: string) => void;
+  /** an MCP server asks this chat's model for an answer while its tool runs (sampling, M32): asks you first */
+  sample?: (req: { server: string; messages: Array<{ role: "user" | "assistant"; text: string }>; systemPrompt?: string; maxTokens: number; temperature?: number; signal: AbortSignal }) => Promise<{
+    text: string;
+    model: string;
+    stopReason: "endTurn" | "maxTokens" | "stopSequence";
+  }>;
 }
 
 export interface ToolResult {
@@ -304,7 +312,8 @@ export const BUILT_IN: BuiltIn[] = [
     async run(args, ctx) {
       const name = str(args.name);
       if (!ctx.skills) return { content: "Skills aren't available.", summary: "Skills unavailable", isError: true };
-      const r = ctx.skills.loadText(name, ctx.projectId);
+      // in agent mode the skill says its scripts can be run (in the sandbox, M32)
+      const r = ctx.skills.loadText(name, ctx.projectId, true, !!ctx.workspace);
       if (!r.ok) return { content: r.text, summary: `No skill “${name}”`, isError: true };
       ctx.onSkill?.(r.skill.name);
       return { content: r.text, summary: `Loaded the skill “${r.skill.name}”` };
@@ -409,9 +418,18 @@ export function requestApproval(signal: AbortSignal, timeoutMs = 5 * 60_000): { 
   return { id, decision };
 }
 
-export function answerApproval(id: string, ok: boolean): boolean {
+/** approvals given with "for this chat" (MCP sampling, M32), read once by the asker */
+const remembered = new Set<string>();
+
+/** Whether an approval was given for the rest of the chat (and forget it). */
+export function approvalRemembered(id: string): boolean {
+  return remembered.delete(id);
+}
+
+export function answerApproval(id: string, ok: boolean, remember = false): boolean {
   const f = pending.get(id);
   if (!f) return false;
+  if (ok && remember) remembered.add(id);
   f(ok);
   return true;
 }

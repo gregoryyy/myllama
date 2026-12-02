@@ -342,9 +342,21 @@ function AgentDetails({ call }: { call: ToolCallRecord }) {
 const AGENT_DETAIL = new Set(["Bash", "Edit", "MultiEdit", "Write"]);
 
 /** One tool call in an answer: what it did, and its result on demand. */
-export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRecord; approvalId?: string; onApprove?: (id: string, ok: boolean) => void }) {
+export function ToolCallRow({
+  call,
+  approvalId,
+  remember,
+  onApprove,
+}: {
+  call: ToolCallRecord;
+  approvalId?: string;
+  /** "Allow for this chat" is offered (an MCP server asking for a model answer, M32) */
+  remember?: boolean;
+  onApprove?: (id: string, ok: boolean, remember?: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
   const waiting = !!approvalId && call.status === "running";
+  const sampling = call.name === "mcp_sampling";
   const details = AGENT_DETAIL.has(call.name);
   const label =
     call.summary ??
@@ -368,7 +380,7 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
   return (
     <div className="mb-2 text-sm">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} disabled={!call.result && !details} className="flex min-w-0 items-center gap-1.5 text-neutral-500 hover:text-neutral-800 disabled:hover:text-neutral-500 dark:hover:text-neutral-200">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} disabled={!call.result && !details && !sampling} className="flex min-w-0 items-center gap-1.5 text-neutral-500 hover:text-neutral-800 disabled:hover:text-neutral-500 dark:hover:text-neutral-200">
           <IconTool size={13} className="shrink-0" />
           <span className={`truncate ${call.status === "running" && !waiting ? "animate-pulse" : ""} ${call.status === "error" ? "text-red-600" : ""}`}>
             {waiting ? `Wants to: ${label}` : label}
@@ -381,12 +393,22 @@ export function ToolCallRow({ call, approvalId, onApprove }: { call: ToolCallRec
             <button type="button" onClick={() => onApprove(approvalId!, true)} className="rounded-md bg-neutral-900 px-2 py-0.5 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900">
               Allow
             </button>
+            {remember && (
+              <button type="button" onClick={() => onApprove(approvalId!, true, true)} className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700">
+                Allow for this chat
+              </button>
+            )}
             <button type="button" onClick={() => onApprove(approvalId!, false)} className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700">
               Deny
             </button>
           </span>
         )}
       </div>
+      {sampling && (open || waiting) && (
+        <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-neutral-50 p-2 font-mono text-xs text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-300">
+          {String(call.arguments.prompt ?? "")}
+        </pre>
+      )}
       {details && (open || waiting) && <AgentDetails call={call} />}
       {open && call.result && (
         <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-neutral-50 p-2 font-mono text-xs text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-300">

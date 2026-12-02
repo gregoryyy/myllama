@@ -1076,15 +1076,35 @@ answer stops calling tools after eight rounds.
 A skill is a folder with instructions for a kind of task (the format Claude Code uses). Only a
 one-line index of your skills goes with each message; when a request matches, the model loads the
 skill, and the files it refers to, as it needs them. You can also start a message with
-`/skill name`. The **Skills** page lists them with how often they're used; you can write new ones
-in the editor or import yours from Claude Code. myllama keeps its own skills, apart from those you
-use for coding.
+`/skill name`, or name it anywhere with `@name` (typing `@` lists your skills). The **Skills** page
+lists them with how often they're used; you can write new ones in the editor or import yours from
+Claude Code. myllama keeps its own skills, apart from those you use for coding.
+
+A project's page lists the skills too, with a switch each: a skill turned off there is off in that
+project's chats only, and one turned on there works there even when it's off on the Skills page.
+
+Some skills come with scripts (a Python file that fills a form, say). In agent mode the model can run
+them in the chat's folder, after you allow each run, in a sandbox on your Mac: no internet, and it
+can write only in that folder.
 
 ### MCP servers
 
 MCP servers add tools: a file system, your notes, an issue tracker. Set them up in Settings → MCP
 (paste your Claude Desktop configuration, or edit `mcp.yaml`). Each server shows its status, tools
 and log; switch it on for a chat in the Tools menu. Their tools ask first by default.
+
+A server can also offer **resources** (documents, records) and **prompts** (ready-made requests).
+Type `@` in the message box to attach a resource: it is read and sent like an attached file. Type `/`
+to start from a server's prompt: it asks for what the prompt needs, then puts its text in the box
+for you to edit.
+
+Servers on the web that need an account show **Sign in** in Settings → MCP: it opens the service's
+own sign-in page in your browser, which sends you back to myllama. The sign-in is kept in the
+Keychain; **Sign out** forgets it.
+
+While one of its tools runs, a server may ask for a model answer (sampling). The chat shows the
+request with **Allow**, **Allow for this chat** and **Deny**; your chat's model answers, masked like
+the chat.
 
 ### APIs
 

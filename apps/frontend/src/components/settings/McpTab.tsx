@@ -129,6 +129,9 @@ function ServerCard({ sv, onRun }: { sv: McpServerInfo; onRun: (f: () => Promise
               <span className={`h-2 w-2 rounded-full ${st.dot}`} />
               {st.label}
               {sv.status === "ready" && ` · ${sv.tools.length} tool${sv.tools.length === 1 ? "" : "s"}`}
+              {sv.status === "ready" && !!sv.resources?.length && ` · ${sv.resources.length} resource${sv.resources.length === 1 ? "" : "s"} (@)`}
+              {sv.status === "ready" && !!sv.prompts?.length && ` · ${sv.prompts.length} prompt${sv.prompts.length === 1 ? "" : "s"} (/)`}
+              {sv.signedIn && " · signed in"}
               {sv.version && ` · ${sv.version}`}
             </span>
           </div>
@@ -136,8 +139,22 @@ function ServerCard({ sv, onRun }: { sv: McpServerInfo; onRun: (f: () => Promise
             {sv.transport === "http" ? "HTTP " : ""}
             {sv.target}
           </div>
-          {sv.error && <div className="mt-1 text-sm text-red-600 dark:text-red-400">{sv.error}</div>}
+          {sv.error && !sv.signIn && <div className="mt-1 text-sm text-red-600 dark:text-red-400">{sv.error}</div>}
+          {sv.signIn && (
+            <div className="mt-1 flex items-center gap-2 text-sm">
+              <span className="text-neutral-600 dark:text-neutral-400">This server needs you to sign in.</span>
+              {/* the provider's page, in a new tab; it sends you back to myllama, which starts the server */}
+              <a href={sv.signIn.url} target="_blank" rel="noopener noreferrer" className={`${btn} no-underline`}>
+                Sign in ↗
+              </a>
+            </div>
+          )}
         </div>
+        {sv.signedIn && (
+          <button type="button" className={btn} onClick={() => void onRun(() => api.mcpSignOut(sv.name))}>
+            Sign out
+          </button>
+        )}
         <button type="button" className={btn} disabled={!sv.enabled || sv.status === "starting"} onClick={() => void onRun(() => api.mcpRestart(sv.name))}>
           Restart
         </button>

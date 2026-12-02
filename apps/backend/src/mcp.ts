@@ -1,21 +1,31 @@
 // MCP client (DESIGN.md §10): servers from ~/.myllama/mcp.yaml, in the same shape as Claude
 // Desktop's "mcpServers" (command/args/env for stdio, url/headers for streamable HTTP), so a config
 // can be copied over. Their tools join the tool loop as mcp__<server>__<tool>, asking first unless
-// the server's `policy:` (or a per-tool policy) says otherwise.
+// the server's `policy:` (or a per-tool policy) says otherwise. M32: their resources and prompts are
+// listed for the composer (@ and /), and a server may ask the chat's model for an answer (sampling),
+// with your approval; HTTP servers can sign in with OAuth (mcpAuth.ts).
 import { createHash } from "node:crypto";
 import { existsSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
-import type { McpServerInfo, ToolDef, ToolPolicy } from "@myllama/core";
+import {
+  CreateMessageRequestSchema,
+  PromptListChangedNotificationSchema,
+  ResourceListChangedNotificationSchema,
+  ToolListChangedNotificationSchema,
+  type CreateMessageRequest,
+} from "@modelcontextprotocol/sdk/types.js";
+import type { McpPromptInfo, McpResourceInfo, McpServerInfo, ToolDef, ToolPolicy } from "@myllama/core";
 import { stringify } from "yaml";
 import { z } from "zod";
 import { HOME } from "./config.ts";
 import { editYaml, readYaml, watchFile } from "@myllama/common/yamlFile";
 import type { BuiltIn, ToolResult } from "@myllama/tools/tools";
+import { McpOAuth, type SecretStore } from "./mcpAuth.ts";
 
 export const MCP_FILE = join(HOME, "mcp.yaml");
 
@@ -34,6 +44,8 @@ const ServerSchema = z
     policy: z.enum(["auto", "ask", "deny"]).default("ask"),
     /** seconds per tool call */
     timeout: z.number().positive().max(3600).default(120),
+    /** HTTP: sign in with OAuth when the server asks (M32); false for a server you give a token in headers */
+    oauth: z.boolean().default(true),
   })
   .refine((s) => !!s.command !== !!s.url, "give either command (stdio) or url (HTTP)");
 export type McpServerConfig = z.infer<typeof ServerSchema>;
@@ -50,10 +62,45 @@ interface Running {
   error?: string;
   client?: Client;
   close?: () => Promise<void>;
+  /** OAuth for an HTTP server (M32), and the transport a sign-in finishes on */
+  auth?: McpOAuth;
+  transport?: StreamableHTTPClientTransport;
   tools: Array<{ name: string; fullName: string; description: string; inputSchema: Record<string, unknown> }>;
+  resources: McpResourceInfo[];
+  prompts: McpPromptInfo[];
+  /** tool calls running now (newest last): a sampling request answers in the chat of the latest */
+  active: SamplingContext[];
   stderr: string[];
   startedAt?: string;
   version?: string;
+}
+
+/** Where a server's request for a model answer (sampling) goes: the chat whose tool call is running. */
+export interface SamplingContext {
+  conversationId?: string;
+  sample?: (req: SamplingRequest) => Promise<SamplingAnswer>;
+}
+export interface SamplingRequest {
+  server: string;
+  messages: Array<{ role: "user" | "assistant"; text: string }>;
+  systemPrompt?: string;
+  maxTokens: number;
+  temperature?: number;
+  signal: AbortSignal;
+}
+export interface SamplingAnswer {
+  text: string;
+  model: string;
+  stopReason: "endTurn" | "maxTokens" | "stopSequence";
+}
+
+/** A sampling request's messages as text (images and audio are noted, not passed on). */
+export function samplingMessages(params: CreateMessageRequest["params"]): SamplingRequest["messages"] {
+  return params.messages.map((m) => {
+    const parts = Array.isArray(m.content) ? m.content : [m.content];
+    const text = parts.map((c) => (c.type === "text" ? c.text : `[${c.type} from the server, not passed on]`)).join("\n");
+    return { role: m.role, text };
+  });
 }
 
 /** Tool names providers accept: [A-Za-z0-9_-], at most 64 characters. */
@@ -97,6 +144,8 @@ export class Mcp {
       /** ${keychain:x} / ${env:X} references in env and headers */
       resolve: (ref: string) => string | null;
       onChange?: () => void;
+      /** OAuth for HTTP servers (M32): where tokens are kept, and the callback URL */
+      oauth?: { secrets: SecretStore; callback: string };
     },
   ) {}
 
@@ -131,6 +180,9 @@ export class Mcp {
         key,
         status: "off",
         tools: [],
+        resources: [],
+        prompts: [],
+        active: [],
         stderr: [],
         configError: parsed.success ? undefined : parsed.error.issues.map((i) => `${i.path.join(".") || name}: ${i.message}`).join("; "),
       };
@@ -164,7 +216,21 @@ export class Mcp {
     r.error = undefined;
     r.stderr = [];
     this.changed();
-    const client = new Client({ name: "myllama", version: "0.1" });
+    // sampling: a server may ask the chat's model for an answer, while one of its tools runs (M32)
+    const client = new Client({ name: "myllama", version: "0.1" }, { capabilities: { sampling: {} } });
+    client.setRequestHandler(CreateMessageRequestSchema, async (req, extra) => {
+      const at = r.active.at(-1);
+      if (!at?.sample) throw new Error("myllama answers sampling requests only while one of this server's tools runs in a chat");
+      const a = await at.sample({
+        server: r.name,
+        messages: samplingMessages(req.params),
+        systemPrompt: req.params.systemPrompt,
+        maxTokens: req.params.maxTokens,
+        temperature: req.params.temperature,
+        signal: extra.signal,
+      });
+      return { role: "assistant", content: { type: "text", text: a.text }, model: a.model, stopReason: a.stopReason };
+    });
     try {
       const sub = (v: string) => (v.includes("${") ? (this.opts.resolve(v) ?? "") : v);
       if (c.command) {
@@ -182,7 +248,12 @@ export class Mcp {
         await client.connect(transport, { timeout: 60_000 });
       } else {
         const headers = Object.fromEntries(Object.entries(c.headers).map(([k, v]) => [k, sub(v)]));
-        await client.connect(new StreamableHTTPClientTransport(new URL(c.url!), { requestInit: { headers } }), { timeout: 30_000 });
+        // OAuth unless the config brings its own Authorization header (M32)
+        const oauth = this.opts.oauth && c.oauth && !Object.keys(headers).some((h) => h.toLowerCase() === "authorization") ? this.opts.oauth : null;
+        if (oauth) r.auth ??= new McpOAuth(r.name, oauth.secrets, oauth.callback);
+        const transport = new StreamableHTTPClientTransport(new URL(c.url!), { requestInit: { headers }, ...(oauth ? { authProvider: r.auth } : {}) });
+        r.transport = transport;
+        await client.connect(transport, { timeout: 30_000 });
       }
       r.client = client;
       r.close = () => client.close();
@@ -195,18 +266,25 @@ export class Mcp {
       };
       const v = client.getServerVersion();
       r.version = v ? `${v.name} ${v.version}` : undefined;
+      const caps = client.getServerCapabilities() ?? {};
       await this.refreshTools(r);
+      if (caps.resources) await this.refreshResources(r).catch(() => undefined);
+      if (caps.prompts) await this.refreshPrompts(r).catch(() => undefined);
       r.status = "ready";
       r.startedAt = new Date().toISOString();
-      // tools/list_changed: re-read the list
-      client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
-        await this.refreshTools(r).catch(() => undefined);
-        this.changed();
-      });
+      // */list_changed: re-read the list
+      client.setNotificationHandler(ToolListChangedNotificationSchema, () => this.relist(r, () => this.refreshTools(r)));
+      client.setNotificationHandler(ResourceListChangedNotificationSchema, () => this.relist(r, () => this.refreshResources(r)));
+      client.setNotificationHandler(PromptListChangedNotificationSchema, () => this.relist(r, () => this.refreshPrompts(r)));
     } catch (err) {
       r.status = "error";
       const msg = (err as Error).message;
-      r.error = /ENOENT/.test(msg) ? `${c.command} wasn't found (is it installed and on PATH?)` : msg + (r.stderr.length ? ` — ${r.stderr.at(-1)}` : "");
+      r.error =
+        err instanceof UnauthorizedError && r.auth?.signInUrl
+          ? "Sign in to use this server."
+          : /ENOENT/.test(msg)
+            ? `${c.command} wasn't found (is it installed and on PATH?)`
+            : msg + (r.stderr.length ? ` — ${r.stderr.at(-1)}` : "");
       await client.close().catch(() => undefined);
       r.client = undefined;
     }
@@ -231,13 +309,91 @@ export class Mcp {
     r.tools = out;
   }
 
+  private async relist(_r: Running, refresh: () => Promise<void>): Promise<void> {
+    await refresh().catch(() => undefined);
+    this.changed();
+  }
+
+  /** Resources a server offers (to attach with @); at most 500. */
+  private async refreshResources(r: Running): Promise<void> {
+    const out: McpResourceInfo[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await r.client!.listResources(cursor ? { cursor } : undefined, { timeout: 30_000 });
+      for (const x of page.resources) out.push({ uri: x.uri, name: x.title ?? x.name, description: x.description, mimeType: x.mimeType });
+      cursor = page.nextCursor;
+    } while (cursor && out.length < 500);
+    r.resources = out;
+  }
+
+  /** Prompts a server offers (to start a message with /); at most 200. */
+  private async refreshPrompts(r: Running): Promise<void> {
+    const out: McpPromptInfo[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await r.client!.listPrompts(cursor ? { cursor } : undefined, { timeout: 30_000 });
+      for (const x of page.prompts)
+        out.push({ name: x.name, title: x.title, description: x.description, arguments: (x.arguments ?? []).map((a) => ({ name: a.name, description: a.description, required: !!a.required })) });
+      cursor = page.nextCursor;
+    } while (cursor && out.length < 200);
+    r.prompts = out;
+  }
+
+  private ready(server: string): Running & { client: Client } {
+    const r = this.servers.get(server);
+    if (!r?.client || r.status !== "ready") throw new Error(`the MCP server ${server} isn't running`);
+    return r as Running & { client: Client };
+  }
+
+  /** A resource's content: text, or a file (base64) with its type. */
+  async readResource(server: string, uri: string): Promise<{ name: string; mimeType: string; text?: string; blob?: string }> {
+    const r = this.ready(server);
+    const res = await r.client.readResource({ uri }, { timeout: (r.config?.timeout ?? 120) * 1000 });
+    const name = r.resources.find((x) => x.uri === uri)?.name ?? uri.split("/").filter(Boolean).pop() ?? "resource";
+    const texts = res.contents.flatMap((c) => ("text" in c && typeof c.text === "string" ? [c.text] : []));
+    if (texts.length) return { name, mimeType: res.contents[0]?.mimeType ?? "text/plain", text: texts.join("\n\n") };
+    const b = res.contents.find((c) => "blob" in c && typeof c.blob === "string") as { blob: string; mimeType?: string } | undefined;
+    if (b) return { name, mimeType: b.mimeType ?? "application/octet-stream", blob: b.blob };
+    throw new Error(`${uri} has no content`);
+  }
+
+  /** A prompt filled in with its arguments, as the text of a message (roles marked when there are several). */
+  async getPrompt(server: string, name: string, args: Record<string, string>): Promise<{ text: string; description?: string }> {
+    const r = this.ready(server);
+    const res = await r.client.getPrompt({ name, arguments: args }, { timeout: (r.config?.timeout ?? 120) * 1000 });
+    const one = (c: (typeof res.messages)[number]["content"]) =>
+      c.type === "text" ? c.text : c.type === "resource" && "text" in c.resource ? `<resource uri="${c.resource.uri}">\n${c.resource.text}\n</resource>` : `[${c.type}]`;
+    const many = res.messages.length > 1;
+    const text = res.messages.map((m) => (many ? `${m.role === "user" ? "User" : "Assistant"}: ${one(m.content)}` : one(m.content))).join("\n\n");
+    return { text, description: res.description };
+  }
+
   private async stopOne(r: Running): Promise<void> {
     const close = r.close;
     r.client = undefined;
     r.close = undefined;
     r.status = "off";
     r.tools = [];
+    r.resources = [];
+    r.prompts = [];
     await close?.().catch(() => undefined);
+  }
+
+  /** The provider sent the browser back with a code: finish the sign-in and start the server again. */
+  async finishSignIn(name: string, code: string): Promise<void> {
+    const r = this.servers.get(name);
+    if (!r?.transport || !r.auth) throw new Error(`no sign-in is waiting for ${name}`);
+    await r.transport.finishAuth(code);
+    await this.restart(name);
+  }
+
+  /** Forget a server's tokens and registration (it asks to sign in again). */
+  async signOut(name: string): Promise<boolean> {
+    const r = this.servers.get(name);
+    if (!r?.auth) return false;
+    r.auth.signOut();
+    await this.restart(name);
+    return true;
   }
 
   async restart(name: string): Promise<boolean> {
@@ -296,6 +452,10 @@ export class Mcp {
         version: r.version,
         policy: r.config?.policy ?? "ask",
         tools: r.tools.map((t) => ({ name: t.name, fullName: t.fullName, description: t.description, policy: policies[t.fullName] ?? r.config?.policy ?? "ask" })),
+        resources: r.resources,
+        prompts: r.prompts,
+        signIn: r.auth?.signInUrl ? { url: r.auth.signInUrl } : null,
+        signedIn: r.auth?.signedIn ?? false,
         stderr: r.stderr.slice(-20),
       })),
     };
@@ -340,7 +500,15 @@ export class Mcp {
       run: async (args, ctx): Promise<ToolResult> => {
         const client = r.client;
         if (!client) return { content: `The MCP server ${r.name} isn't running.`, summary: `${r.name} isn't running`, isError: true };
-        const res = await client.callTool({ name: t.name, arguments: args }, undefined, { signal: ctx.signal, timeout: (r.config?.timeout ?? 120) * 1000 });
+        // while it runs, the server may ask this chat's model for an answer
+        const here: SamplingContext = { conversationId: ctx.conversationId, sample: ctx.sample };
+        r.active.push(here);
+        let res;
+        try {
+          res = await client.callTool({ name: t.name, arguments: args }, undefined, { signal: ctx.signal, timeout: (r.config?.timeout ?? 120) * 1000 });
+        } finally {
+          r.active.splice(r.active.indexOf(here), 1);
+        }
         const text = resultText(res as Parameters<typeof resultText>[0]);
         const isError = !!(res as { isError?: boolean }).isError;
         return { content: text, summary: `${r.name} · ${t.name}${isError ? " failed" : ""}`, isError };

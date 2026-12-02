@@ -4,7 +4,7 @@ import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatE
 import { webSearch } from "@myllama/search";
 import type { CanvasWriter } from "@myllama/documents/canvasWriter";
 import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
-import { builtIns, findTool, requestApproval } from "@myllama/tools/tools";
+import { builtIns, findTool, requestApproval, type ToolContext } from "@myllama/tools/tools";
 import { checkCall } from "@myllama/agents/guardrails";
 import type { RetrievalScope } from "@myllama/tools/retrieval";
 import type { ChatCtx, ResolvedModel } from "./models.ts";
@@ -14,6 +14,9 @@ import type { ChatCtx, ResolvedModel } from "./models.ts";
  * read_attachment whenever files are attached and the skill tools when skills are on. Native web
  * search replaces our web_search.
  */
+/** files a skill may run (M32) */
+const SCRIPT = /\.(py|sh|bash|js|mjs|ts|rb)$/i;
+
 export function toolsForTurn(ctx: ChatCtx, rm: ResolvedModel, selected: string[], hasAttachments: boolean, native: boolean, projectId: string | null): ToolDef[] {
   if (!rm.model.capabilities.tools) return [];
   const want = new Set(selected);
@@ -21,6 +24,8 @@ export function toolsForTurn(ctx: ChatCtx, rm: ResolvedModel, selected: string[]
   if (ctx.skills.enabled(projectId).length) {
     want.add("load_skill");
     want.add("read_skill_file");
+    // in agent mode, a skill's scripts can run in the sandbox (M32)
+    if (want.has("run_command") && ctx.skills.enabled(projectId).some((s) => s.resources.some((r) => SCRIPT.test(r)))) want.add("run_skill_script");
   }
   if (native) want.delete("web_search");
   // features add theirs (memory offers remember)
@@ -51,6 +56,8 @@ export interface ToolTurn {
   workspace?: { cwd: string };
   /** hand a step to a helper chat (M21) */
   delegate?: (task: string, signal: AbortSignal) => Promise<{ text: string; steps: string[] }>;
+  /** an MCP server asks for a model answer while its tool runs (M32) */
+  sample?: ToolContext["sample"];
   /** what library_search may return (M31) */
   libraryScope?: { library: boolean; folders: string[]; scopes: string[] };
 }
@@ -109,6 +116,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         workspace: t.workspace,
         libraryScope: t.libraryScope,
         conversationId: t.conversation.id,
+        sample: t.sample,
         saveScratch: (item) => ctx.scratch.save(t.conversation.id, item),
       });
       if (out.pulled) rec.pulled = out.pulled;
