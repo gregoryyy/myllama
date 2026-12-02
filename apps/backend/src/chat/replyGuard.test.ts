@@ -168,4 +168,19 @@ describe("the round loop's reply guard", () => {
     const r = await loop(chat).run();
     expect(textOf(r.parts)).toBe("Let me check.\n\nLet me");
   });
+  it("cuts a reply that writes a paragraph again, as in a short answer loop", async () => {
+    const chat = async function* (): AsyncGenerator<ChatEvent> {
+      for (const t of ["6 women out of 10.\n\nConf", "idence: 90\n\n6 women out of 10.\n\n", "Confidence: 90\n\n6 women.\n\n", "Confidence: 95"]) yield { type: "text_delta", text: t };
+      yield { type: "done", stopReason: "end" };
+    };
+    const r = await loop(chat).run();
+    expect(textOf(r.parts).trim()).toBe("6 women out of 10.\n\nConfidence: 90\n\n6 women out of 10.");
+    expect(r.parts.find((p) => p.type === "rule")).toMatchObject({ firing: { detail: "Cut off: the reply kept repeating itself" } });
+  });
+
+  it("lets code and short lines repeat", () => {
+    const g = new ReplyGuard(100_000);
+    const text = "```ts\nconst a = 1;\n\nconst a = 1;\n```\n\nOK.\n\nOK.\n\nSee the code above.\n\nThen run it.\n\n";
+    expect([...text].map((c) => g.add(c, "text")).filter(Boolean)).toEqual([]);
+  });
 });

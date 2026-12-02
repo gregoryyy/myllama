@@ -121,6 +121,28 @@ on and every suggestion kept at once (`--suggest on`, the harness's default, set
 - About six hours for the run, as M38 (one extraction per turn, two model calls, in the
   background of the replay).
 
+## M47: dates, repeats and declining (2026-12-02)
+
+Three fixes for what the M39 run showed, checked on the first 11 questions of the same sample
+(qwen3.8, memory condition). The full run was stopped there: 30 questions can't separate a change of
+a few points from noise, and the fixes are better checked one by one.
+
+- **Dates.** Of the memories kept after the replay, 94 of 104 (90%) carry the date of the session they
+  came from, against 41 of 344 (12%) in M39. memeval now dates every replayed turn, and extraction uses
+  a date the conversation states ("Today is …", "takes place on …") over the day the message was sent.
+- **Repeats.** A reply that writes a paragraph it already wrote is cut off there, and an answer written
+  again after a tool round is dropped. The longest answer fell from 2,926 to 1,767 characters and the
+  median from 464 to 292, but 5 of 11 answers still give the answer twice before the cut: the guard
+  stops the loop, not its first repetition.
+- **Declining.** The question asks a model that can't answer to start with "I don't know". The report
+  counts those answers in their own column and leaves them out of the confidence bands, ECE and Brier.
+
+No accuracy for M47: too few answers to judge against M39.
+
+`--replay-only` replays the history and counts how the kept memories are dated (`replay.md`), without
+asking or judging: about 13 minutes a question, a check for changes to extraction. For example,
+`just memeval --models ollama:qwen3.8:27b-mlx --replay-only --per-type 3`.
+
 ## Running it again
 
 `just memeval --models ollama:llama3.1:8b,ollama:qwen3.8:27b-mlx --per-type 15` reproduces this run

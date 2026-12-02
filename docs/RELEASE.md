@@ -11,7 +11,7 @@ their own changes.
 
 ---
 
-## v0.8.3 — Answers that keep running, written titles, a proposed next message, ⌘K and YAML (M33)
+## v0.8.4 — Answers that keep running, written titles, a proposed next message, ⌘K and YAML (M33)
 
 **Timestamp** 20261202 17:50 on Day 6
 

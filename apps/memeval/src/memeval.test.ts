@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contextPrompt, questionPrompt, sample, type Question } from "./dataset.ts";
 import { report } from "./report.ts";
-import { declines, isRunaway, judgePrompt, MAX_ANSWER, metrics, parseConfidence, parseVerdict, type Row } from "./score.ts";
+import { declines, factDates, isRunaway, judgePrompt, MAX_ANSWER, metrics, parseConfidence, parseVerdict, type Row } from "./score.ts";
 
 const q = (id: string, type: string): Question => ({
   question_id: id,
@@ -79,5 +79,13 @@ describe("declining (M47)", () => {
     expect([m.declined, m.declinedRight]).toEqual([2, 1]);
     expect(m.bins).toEqual([{ from: 80, to: 90, n: 1, accuracy: 1, confidence: 0.8 }]);
     expect(m.brier).toBeCloseTo(0.04);
+  });
+});
+
+describe("memory dates after a replay (M47)", () => {
+  it("counts memories by where their date came from", () => {
+    const item = (validFrom: string | null, status = "active") => ({ status, validFrom, createdAt: "2026-12-02T12:00:00.000Z" });
+    const got = factDates([item("2023-05-24T00:00:00.000Z"), item(null), item("2026-12-02T00:00:00.000Z"), item("2021-01-01T00:00:00.000Z"), item("2023-05-24T00:00:00.000Z", "retired")], ["2023/05/24 (Wed) 12:00"]);
+    expect(got).toEqual({ session: 1, run: 2, other: 1 });
   });
 });

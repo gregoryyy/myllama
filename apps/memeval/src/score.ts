@@ -116,3 +116,30 @@ export function metrics(rows: Row[]): Metrics {
     bins,
   };
 }
+
+/** A LongMemEval date ("2023/05/24 (Wed) 12:00") as YYYY-MM-DD. */
+export const dayOf = (d: string) => d.slice(0, 10).replace(/\//g, "-");
+
+/** How the memories kept after a replay are dated (M47). */
+export interface FactDates {
+  /** dated on the day of one of the replayed sessions */
+  session: number;
+  /** dated on the day the replay ran: the session's date was lost */
+  run: number;
+  /** another date (one the user's words gave), or none */
+  other: number;
+}
+
+/** Counts the active memories by where their date came from. */
+export function factDates(items: Array<{ status: string; validFrom: string | null; createdAt: string }>, sessionDates: string[]): FactDates {
+  const sessions = new Set(sessionDates.map(dayOf));
+  const out: FactDates = { session: 0, run: 0, other: 0 };
+  for (const i of items) {
+    if (i.status !== "active") continue;
+    const day = (i.validFrom ?? i.createdAt).slice(0, 10);
+    if (sessions.has(day)) out.session++;
+    else if (day === i.createdAt.slice(0, 10)) out.run++;
+    else out.other++;
+  }
+  return out;
+}
