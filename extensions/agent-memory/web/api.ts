@@ -35,6 +35,16 @@ export interface Proposals {
   extraction: { queued: number; running: boolean; lastError: string | null };
 }
 
+/** An item the sweep or a forget archived (M41). */
+export interface Archived {
+  id: string;
+  kind: string;
+  text: string;
+  archivedAt: string | null;
+  /** "faded", "rested on i_…", or null (forgotten by hand or by the model) */
+  why: string | null;
+}
+
 export type TurnCounts = Record<string, { pending: number; kept: number; rejected: number }>;
 
 const base = "/api/ext/agent-memory";
@@ -51,5 +61,8 @@ export const api = {
   accept: (id: string, body: { text?: string; keep?: "new" | "both" } = {}) => request<Proposal>(`${base}/proposals/${id}/accept`, json("POST", body)),
   reject: (id: string) => request<Proposal>(`${base}/proposals/${id}/reject`, json("POST", {})),
   undo: (id: string) => request<Proposal>(`${base}/proposals/${id}/undo`, json("POST", {})),
+  archived: () => request<{ archived: Archived[] }>(`${base}/archived`),
+  restore: (id: string) => request<{ restored: boolean }>(`${base}/restore/${id}`, json("POST", {})),
+  exportUrl: (format: "json" | "jsonld") => `${base}/export?format=${format}`,
   acceptAll: () => request<{ accepted: number }>(`${base}/proposals/accept-all`, json("POST", {})),
 };

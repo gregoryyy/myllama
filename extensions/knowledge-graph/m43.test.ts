@@ -58,4 +58,19 @@ describe("chat facts (M43)", () => {
     expect(z.related).toEqual([{ predicate: "visits", direction: "in", other: "Lena" }]);
     expect(z.names).toEqual(["Zürich", "zurich", "Zurich"].filter((n, i, a) => a.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i));
   });
+
+  it("leave the graph with their chat (M41)", () => {
+    const { store, sources } = fresh();
+    const lib = 7;
+    store.mention({ kind: "entity", targetId: store.resolve("Lisbon", {}).id, fileId: lib, start: 0, end: 6, page: null, quote: "Lisbon" });
+    const chat = sources.get("chat:c9", "chat", "chat “Trip”", "/c/c9");
+    addFacts(store, chat.id, { entities: [{ name: "Lisbon" }, { name: "Lisboa Plaza", type: "Hotel" }], relations: [{ src: "Lisboa Plaza", rel: "located in", dst: "Lisbon" }], quote: "The hotel is the Lisboa Plaza in Lisbon." });
+    expect(sources.idOf("chat:c9")).toBe(chat.id);
+    store.forgetFile(chat.id);
+    sources.remove(chat.id);
+    expect(store.findByName("lisboa plaza")).toBeNull();
+    expect(store.mentionsOf(store.findByName("lisbon")!.id).map((m) => m.fileId)).toEqual([lib]);
+    expect(sources.idOf("chat:c9")).toBeNull();
+    expect(sources.keys("chat")).toEqual([]);
+  });
 });

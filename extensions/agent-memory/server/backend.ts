@@ -25,7 +25,7 @@ export interface MemoryBackend {
   /** read: what goes into a turn's context, within a token budget (null: nothing fits or matches) */
   card(query: string | null | undefined, w: Where, budget?: number, opts?: { preview?: boolean }): CardOut | null;
   /** manage: archive a record; returns its name, or null when there was nothing to forget */
-  forget(id: string, w: Where): string | null;
+  forget(id: string, w: Where, why?: string, cascade?: boolean): string | null;
 
   /** graph (optional): connect two things, one value at a time when `single` */
   relate?(
@@ -42,6 +42,9 @@ export interface MemoryBackend {
     a: { entity?: string; type?: string; rel?: string; target?: string; attr?: string; op?: string; value?: string; asOf?: unknown; limit?: number },
     w: Where,
   ): { kind: string; rows: unknown[]; text: string };
+
+  /** read (optional): these items were given to the model, so they count as used (they fade slower, M41) */
+  used?(ids: string[]): void;
 
   /** for the page (optional) */
   overview?(w: Where | null, limit?: number): unknown;

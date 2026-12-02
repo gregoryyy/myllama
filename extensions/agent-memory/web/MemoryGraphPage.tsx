@@ -1,10 +1,12 @@
 // Agent memory (sidebar → Memory graph): what long-term memory holds — the things it knows about with
 // their values, the relations between them, the facts, and the log of what was read and written.
 // The model writes it with its memory tools, and suggests memories after answers (the inbox on top).
+// What faded or was forgotten is in the archive below; the whole store exports as JSON or JSON-LD (M41).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { IconSearch, IconX } from "@myllama/ui/icons";
+import { IconDownload, IconSearch, IconX } from "@myllama/ui/icons";
 import { api } from "./api.ts";
+import { Archive } from "./Archive.tsx";
 import { Inbox } from "./Inbox.tsx";
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -109,6 +111,7 @@ export function MemoryGraphPage() {
             </div>
           </section>
         )}
+        {data?.backend === "sqlite" && <Archive />}
         {!!data?.log.length && (
           <details className="text-xs text-neutral-500">
             <summary className="cursor-pointer">Log (last {data.log.length})</summary>
@@ -121,7 +124,22 @@ export function MemoryGraphPage() {
             </ul>
           </details>
         )}
-        {data && <p className="text-xs text-neutral-400">Backend: {data.backend}</p>}
+        {data && (
+          <p className="flex items-center gap-2 text-xs text-neutral-400">
+            Backend: {data.backend}
+            {data.backend === "sqlite" && (
+              <span className="ml-auto flex items-center gap-2">
+                <IconDownload size={12} /> Export
+                <a href={api.exportUrl("json")} className="hover:underline" title="Everything, archived included, with where each record came from">
+                  JSON
+                </a>
+                <a href={api.exportUrl("jsonld")} className="hover:underline" title="What is current, as linked data (schema.org, PROV)">
+                  JSON-LD
+                </a>
+              </span>
+            )}
+          </p>
+        )}
       </div>
     </div>
   );
