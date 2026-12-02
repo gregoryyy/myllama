@@ -790,6 +790,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M44 ✓ | Model-kept wiki (moved out of M16): one Markdown page per important entity, updated from new sources with citations, versioned like canvas documents | M16, M42 | ~1 week | a project's wiki page for an entity gains a cited paragraph after a new file mentions it, and an edit of yours survives the next update |
 | M45 | Personal assistant: privacy kept under close control, answers it can explain, strict answers from a domain knowledge graph and ontology; integrations as extensions | M16, M17, M42, M30, M34 | 2–3 weeks | an assistant answers a domain question only from the graph and ontology, says which entities, relations and sources it used and what it didn't send online, and refuses what the graph can't support; one integration is added as an extension without core changes |
 | M46 | API integrations learned once: the first time a service is needed, the model researches its API documentation, writes the integration, tests it and keeps it as a profile in structured memory; later chats use the profile | M37, M39, M32, M22 | ~1.5 weeks | asked for something a new service offers, the model reads its docs, builds and tests the calls (with your approval for anything that writes), saves the profile, and a later chat uses it without reading the docs again |
+| M47 | Memory eval fixes: a date on every replayed turn, a guard against answers that repeat themselves, confidence asked apart from abstention | M38, M39 | 2–3 days | a fact from a replayed session carries that session's date and M38's temporal reasoning score is rerun; no answer in the set repeats its tail or shows `</think>`; an honest "I don't know" isn't scored as a confident miss |
 
 ### M28 Security review and hardening
 
@@ -991,6 +992,20 @@ suggestion kept, the same questions score 57% with memory instead of 30%
 ([research/memeval.md](research/memeval.md)); temporal reasoning (40%) is what's left, mostly
 because a replayed turn without its session date gets the day of the run.
 
+
+### M47 Memory eval fixes
+
+What the M38 and M39 runs left ([research/memeval.md](research/memeval.md)):
+
+- **A date on every turn.** 298 of 344 facts saved in the M39 run carry the day of the run, because
+  memeval gives the session date only in a session's first message. memeval dates every turn, and
+  extraction uses a date the conversation states over today's. Then M38 is rerun to show what the
+  dates cost.
+- **Answers that repeat themselves** (M38's failure 4, still 13 of 30 answers): a cap on output and a
+  check for a repeating tail in the tool loop; stray `</think>` text is stripped.
+- **Confidence apart from abstention** (M38's failure 5): the prompt asks how sure the model is that its
+  answer is right, so an honest abstention isn't scored as a confident miss.
+
 ---
 
 ### M42–M44 The knowledge graph in chats, and its wiki
@@ -1085,7 +1100,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction ✓ and M43 entities in answers ✓, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki ✓, M40 episodes and M41 forgetting, with M27 the deal-room template ✓ as their test case | v0.7.0–v0.7.8 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction ✓ and M43 entities in answers ✓, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki ✓, M47 memory eval fixes, M40 episodes and M41 forgetting, with M27 the deal-room template ✓ as their test case | v0.7.0–v0.7.13 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them, M46 API integrations, then M45 the personal assistant | v0.8.0–v0.8.6 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
