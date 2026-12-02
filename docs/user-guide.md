@@ -965,6 +965,24 @@ suggestions, marked "drawn from your chats", with the episode they rest on; a ke
 it. Episodes and reflection use the same local model and the same switches as suggestions; an
 episode is never suggested for replacing or retiring, since it records what happened.
 
+**Fading, forgetting and export.** A fact that goes unused fades: it counts for its importance,
+halved every 30 days since it was last used, and each use (in Recalled memory, or found with
+`query_memory`) doubles that time. Once a day, facts that have faded far enough (about two and a
+half months unused for a fact of middling importance) are **archived**: no longer recalled, but
+listed under **Archived** on the Memory graph page with **Restore**. Profile facts and preferences
+never fade. Forgetting a memory (× on the page, or the model's `forget`) archives it too, with the
+lessons and decisions that rest only on it.
+
+**Deleting a chat** removes for good what only that chat supported: facts, relations and values
+said only there, its episode, its suggestions, and its facts in the knowledge graph (things only it
+mentioned go too). What another chat also said stays, and so do messages a branch of the chat still
+shows. A fact the deleted chat had replaced becomes current again. memory.md isn't touched: you edit
+it yourself.
+
+**Export** (bottom of the Memory graph page): **JSON** is everything, archived facts included, with
+the chat each came from; **JSON-LD** is what is current, as linked data (schema.org and PROV terms)
+for other tools.
+
 Memory is sent to online models like the rest of the chat, masked if the chat masks names.
 
 ### The context meter
