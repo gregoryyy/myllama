@@ -89,7 +89,15 @@ async function answer(model: string, q: Question, condition: Condition): Promise
 async function judge(q: Question, r: Row): Promise<boolean | null> {
   if (r.error) return null;
   const body = { model: a.judge, stream: false, think: false, options: { temperature: 0, num_predict: 8 }, messages: [{ role: "user", content: judgePrompt(q, r.answer) }] };
-  const res = await fetch(`${OLLAMA}/api/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  // loading the judge next to the answering model can take longer than fetch waits for headers
+  let res: Response | undefined;
+  for (let i = 0; !res; i++) {
+    try {
+      res = await fetch(`${OLLAMA}/api/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    } catch (err) {
+      if (i >= 2) throw err;
+    }
+  }
   if (!res.ok) throw new Error(`judge: HTTP ${res.status} ${await res.text()}`);
   return parseVerdict(((await res.json()) as { message: { content: string } }).message.content);
 }
