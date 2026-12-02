@@ -240,6 +240,17 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
     expect(evs).toContainEqual({ type: "provider_state", state: { sessionId: "s-agent", model: "opus", cwd: "/w" } });
   });
 
+  it("in a chat that masks, works only through the host's file tools, without the project's CLAUDE.md (M30)", async () => {
+    const calls: Call[] = [];
+    const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamText("ok"), result("s-m")], calls) });
+    const hostTools = { defs: [{ name: "read_file", description: "Read a file", parameters: { type: "object", properties: {} } }], run: async () => ({ content: "[PERSON_1] wrote this." }) };
+    await collect(p.chat({ model: "opus", messages: history, hostTools, agent: { cwd: "/w", approvals: "ask", approve: async () => true, ownTools: false } }, new AbortController().signal));
+    const o = calls[0]!.options;
+    expect(o).toMatchObject({ cwd: "/w", tools: [], settingSources: [] });
+    expect(Object.keys(o.mcpServers ?? {})).toHaveLength(1);
+    expect((o.systemPrompt as { append: string }).append).toContain("own file and shell tools are off");
+  });
+
   it("doesn't resume a session from another folder", async () => {
     const calls: Call[] = [];
     const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamText("x"), result("s2")], calls) });

@@ -1159,8 +1159,11 @@ leaves your machine, and put the real values back in the answer:
   other forms it's written in. "Anna Schmidt" and "Frau Schmidt" both become `[PERSON_1]`, the same
   placeholder every time.
 - **Identifiers:** email addresses, phone numbers, IBANs and card numbers (checked by their
-  checksums), optionally IP addresses, and your own patterns (e.g. a customer number). The same
-  value always gets the same placeholder, however it's written.
+  checksums), street addresses (German, English and French forms, with postcode and town when they
+  follow), birth dates (only next to "born", "geb.", "Geburtsdatum", "né le" and the like, so other
+  dates stay), optionally IP addresses, and your own patterns (e.g. a customer number). The same
+  value always gets the same placeholder, however it's written: "3 May 1985" and "03.05.1985" are
+  one `[BIRTHDATE_1]`.
 
 ![The Mask menu in a chat's header with the Names switch (2 names from your list) and the Identifiers switch (email addresses, phone numbers, IBANs, card numbers) both on](images/mask-menu.png)
 
@@ -1170,6 +1173,17 @@ The switches can be set per chat and as defaults per project. Masking covers eve
 chat: messages, history, instructions, memory, attachments, documents, library passages, tool
 results, summaries, deep research and citation checks. Tools on your machine get the real values; web
 searches and MCP servers get placeholders. **View context** shows exactly what is sent.
+
+**Images** (a photo or scan of a letter, a screenshot) are read on your Mac with its built-in text
+recognition. The words that would be masked in text (names on your list, names found, identifiers)
+are painted black, and the model gets that copy. An image that can't be read (the Python worker isn't
+running, or this isn't a Mac) stays on your machine, and the model is told an image was held back.
+
+**Agent mode:** in a chat that masks, Claude Code and Vibe work in the folder through myllama's file
+tools (list, read, search, write, edit, run a command), so what they read is masked; their own file
+tools, and Claude Code's project instructions file, are turned off for that chat. Codex's own tools
+can't be turned off: what Codex reads goes to OpenAI as it is, and the Mask menu says so. Models that
+call tools always use myllama's file tools.
 
 ![View context for a masked chat: the user's message is sent as 'Draft a short email to [PERSON_1] at [ORG_1] ([EMAIL_1], [PHONE_1])' and the earlier answer also uses [PERSON_1]](images/view-context.png)
 

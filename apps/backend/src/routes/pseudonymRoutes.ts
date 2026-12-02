@@ -43,7 +43,7 @@ export function mountPseudonymRoutes(
     const custom = Array.isArray(b.custom)
       ? b.custom.filter((x) => typeof x?.label === "string" && typeof x.regex === "string" && x.label.trim() && x.regex.trim()).slice(0, 50)
       : cur.custom;
-    pseudonyms.setPatterns({ email: flag("email"), phone: flag("phone"), iban: flag("iban"), card: flag("card"), ip: flag("ip"), custom });
+    pseudonyms.setPatterns({ email: flag("email"), phone: flag("phone"), iban: flag("iban"), card: flag("card"), ip: flag("ip"), address: flag("address"), birthdate: flag("birthdate"), custom });
     return c.json(view());
   });
 

@@ -181,7 +181,8 @@ export class RoundLoop {
     const agentProvider = AGENT_PROVIDERS.has(turn.providerType ?? "");
     this.hostTools = agentProvider && t.toolDefs.length ? { defs: t.toolDefs, run: (call: ToolCall) => runToolCall(this.tools, call) } : undefined;
     this.agentRows = new AgentRows(this.tools);
-    this.agent = agentProvider && conversation.agent ? this.agentRows.request(conversation.agent) : undefined;
+    // with our workspace tools offered, the agent's own file tools are off: what it reads is masked (M30)
+    this.agent = agentProvider && conversation.agent ? { ...this.agentRows.request(conversation.agent), ...(turn.workspace ? { ownTools: false } : {}) } : undefined;
     this.modelChat = this.ruledChat();
     this.usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: rm.providerId, modelRef: rm.ref, billing: providers.billingOf(rm.providerId), contextWindow: rm.model.contextWindow };
     this.tools.delegate = (task, sig) => this.delegate(task, sig);

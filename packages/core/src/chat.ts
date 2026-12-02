@@ -149,6 +149,12 @@ export interface AgentRequest {
   approve(call: ToolCall, prompt: { title?: string; description?: string }): Promise<boolean>;
   /** myllama's guardrails: why this call may not run (null: it may) */
   guard?(call: ToolCall): Promise<string | null> | string | null;
+  /**
+   * false: the agent's own file and shell tools are off, and it works through the host tools
+   * (list_files, read_file…), whose results are masked: a chat that masks (M30). Agents that can't
+   * turn theirs off (Codex) ignore it.
+   */
+  ownTools?: boolean;
 }
 
 /** A chat's agent mode settings (stored on the conversation). */

@@ -21,6 +21,10 @@ export interface MaskPatterns {
   iban: boolean;
   card: boolean;
   ip: boolean;
+  /** street addresses (German, English and French forms), with postcode and town when they follow (M30) */
+  address: boolean;
+  /** dates next to "born", "geb.", "né le"…: other dates stay (M30) */
+  birthdate: boolean;
   /** your own: a label (gives the placeholder, e.g. CUSTOMER_NUMBER_1) and a regular expression */
   custom: Array<{ label: string; regex: string }>;
 }

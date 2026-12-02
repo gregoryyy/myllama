@@ -5,7 +5,8 @@ import type { FSWatcher } from "node:fs";
 import { join } from "node:path";
 import type { ChatEvent, ChatMessage, ChatRequest, FoundName, MaskPatterns, PseudonymEntry, PseudonymKind } from "@myllama/core";
 import { HOME } from "@myllama/common/paths";
-import { compileRules, customPrefix, DEFAULT_PATTERNS, maskPatterns, MemoryRegistry, type Rule, type ValueRegistry } from "./masking.ts";
+import type { ImagePart, ImageRedactor } from "./images.ts";
+import { compileRules, customPrefix, DEFAULT_PATTERNS, maskPatterns, MemoryRegistry, patternSpans, type Rule, type ValueRegistry } from "./masking.ts";
 import { MemoryFoundStore, type Detected, type FoundStore, type NameFinder } from "./nameFinder.ts";
 import { editYaml, readYaml, watchFile } from "@myllama/common/yamlFile";
 
@@ -60,6 +61,7 @@ export class NameMap {
   private readonly registry: ValueRegistry;
   private readonly lookup?: (placeholder: string) => string | undefined;
   private readonly detect?: (texts: string[], conversationId: string | null) => Promise<NameMap | null>;
+  private readonly redactor?: () => ImageRedactor | null;
   /** the chat this map is used for (names found are recorded against it) */
   conversationId: string | null = null;
 
@@ -74,12 +76,15 @@ export class NameMap {
       lookup?: (placeholder: string) => string | undefined;
       /** look for names not on the list; a new map when some were found */
       detect?: (texts: string[], conversationId: string | null) => Promise<NameMap | null>;
+      /** blacks out in images what this map masks in text (M30); without one, images are held back */
+      images?: () => ImageRedactor | null;
     } = {},
   ) {
     this.rules = masking?.rules ?? [];
     this.registry = masking?.registry ?? new MemoryRegistry();
     this.lookup = opts.lookup;
     this.detect = opts.detect;
+    this.redactor = opts.images;
     const terms: string[] = [];
     for (const e of entries) {
       if (!e.placeholder) continue;
@@ -124,6 +129,44 @@ export class NameMap {
       this.conversationId,
     );
     return next ? next.scoped(this.conversationId) : this;
+  }
+
+  /** The ranges of a text that pseudonymize would replace: identifiers by pattern and names. */
+  spans(text: string): Array<[number, number]> {
+    const out = this.rules.length ? patternSpans(text, this.rules) : [];
+    if (this.find)
+      for (const x of text.matchAll(this.find)) {
+        const term = x[1]!;
+        if (this.byTerm.has(term.replace(/\s+/g, " ").toLowerCase())) out.push([x.index ?? 0, (x.index ?? 0) + term.length]);
+      }
+    return out;
+  }
+
+  /** This map after looking for new names in one text (an image's). */
+  async prepareText(text: string): Promise<NameMap> {
+    return this.prepare([{ role: "user", content: text }]);
+  }
+
+  /**
+   * Messages whose images are safe to send: names and identifiers blacked out (M30). An image that
+   * can't be read is left out, with a note in its message saying so.
+   */
+  async withImages(list: ChatMessage[]): Promise<ChatMessage[]> {
+    if (!list.some((m) => m.images?.length)) return list;
+    const redactor = this.redactor?.() ?? null;
+    return Promise.all(
+      list.map(async (m) => {
+        if (!m.images?.length) return m;
+        const kept: ImagePart[] = [];
+        const notes: string[] = [];
+        for (const img of m.images) {
+          const r = redactor ? await redactor.redact(img, this) : { image: null, reason: "there is nothing to read images with" };
+          if (r.image) kept.push(r.image);
+          else notes.push(`[Image${img.name ? ` “${img.name}”` : ""} held back for privacy: ${r.reason}.]`);
+        }
+        return { ...m, images: kept, content: notes.length ? `${m.content}\n\n${notes.join("\n")}` : m.content };
+      }),
+    );
   }
 
   /** Identifiers by pattern first (so an email isn't split up by a name in it), then names → [PLACEHOLDER]. */
@@ -220,6 +263,8 @@ export class Pseudonyms {
 
   /** looks for names not on the list (null: detection off) */
   finder: NameFinder | null = null;
+  /** blacks out names in images (the Python worker, M30); null: images are held back */
+  redactor: ImageRedactor | null = null;
 
   /** Which identifiers are masked by pattern (pseudonyms.yaml `patterns:`; defaults when absent). */
   patterns(): MaskPatterns {
@@ -232,7 +277,7 @@ export class Pseudonyms {
             return typeof o?.label === "string" && typeof o.regex === "string" ? [{ label: o.label, regex: o.regex }] : [];
           })
         : [];
-      return { email: flag("email"), phone: flag("phone"), iban: flag("iban"), card: flag("card"), ip: flag("ip"), custom };
+      return { email: flag("email"), phone: flag("phone"), iban: flag("iban"), card: flag("card"), ip: flag("ip"), address: flag("address"), birthdate: flag("birthdate"), custom };
     } catch {
       return { ...DEFAULT_PATTERNS };
     }
@@ -255,7 +300,7 @@ export class Pseudonyms {
     editYaml(this.file, `${HEADER}names: []\n`, (doc) =>
       doc.set(
         "patterns",
-        doc.createNode({ email: p.email, phone: p.phone, iban: p.iban, card: p.card, ip: p.ip, custom: p.custom.map((c) => ({ label: c.label.trim(), regex: c.regex })) }),
+        doc.createNode({ email: p.email, phone: p.phone, iban: p.iban, card: p.card, ip: p.ip, address: p.address, birthdate: p.birthdate, custom: p.custom.map((c) => ({ label: c.label.trim(), regex: c.regex })) }),
       ),
     );
     this.invalidate();
@@ -306,6 +351,7 @@ export class Pseudonyms {
       map = new NameMap(parts.names ? this.entries() : [], { rules: parts.mask ? compileRules(this.patterns()) : [], registry: this.registry }, parts, {
         lookup: parts.names ? (ph) => this.realName(ph) : undefined,
         detect: finder ? async (texts, conversationId) => ((await finder.scan(texts, conversationId)).length ? this.nameMap(parts) : null) : undefined,
+        images: () => this.redactor,
       });
       this.maps.set(key, map);
     }
@@ -477,6 +523,8 @@ export function pseudonymizedChat(
   return async function* (req, signal) {
     // names not on the list are looked for first (when detection is on), so they're masked too
     const m = await map.prepare(req.messages);
+    // images: what is masked in text is blacked out, or the image stays here (M30)
+    const messages = await m.withImages(req.messages);
     const text = m.restorer();
     const thinking = m.restorer();
     const flush = function* (): Generator<ChatEvent> {
@@ -485,7 +533,7 @@ export function pseudonymizedChat(
       const x = text.end();
       if (x) yield { type: "text_delta", text: x };
     };
-    for await (const ev of chat({ ...req, messages: m.messages(req.messages) }, signal)) {
+    for await (const ev of chat({ ...req, messages: m.messages(messages) }, signal)) {
       if (ev.type === "text_delta") {
         const t = text.feed(ev.text);
         if (t) yield { type: "text_delta", text: t };

@@ -113,6 +113,14 @@ describe("Mistral Vibe", () => {
     expect(evs.find((e) => e.type === "provider_state")).toMatchObject({ state: { cwd: folder } });
   });
 
+  it("turns its own tools off in an agent chat that masks (M30)", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "myllama-vibe-masked-"));
+    const v = fakeVibe(() => ({ code: 0, stdout: "ok", export: { session_id: "s-3", outcome: "finished", usage: { prompt_tokens: 5, completion_tokens: 1 } } }));
+    const p = new VibeProvider({ executable: "/bin/vibe", cwd, run: v.run });
+    await collect(p.chat(base({ agent: { cwd: folder, approvals: "ask", approve: async () => true, ownTools: false } }), new AbortController().signal));
+    expect(v.calls[0]!.args).toEqual(expect.arrayContaining(["--approval-policy", "ask", "--disabled-tools", "*"]));
+  });
+
   it("turns a failed run into a plain error", async () => {
     const v = fakeVibe(() => ({ code: 2, stdout: "", export: { outcome: "infrastructure_failure", error: { message: "401 Unauthorized" } } }));
     const p = new VibeProvider({ executable: "/bin/vibe", cwd, run: v.run });

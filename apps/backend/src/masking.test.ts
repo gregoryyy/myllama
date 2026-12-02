@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Store } from "@myllama/store/db";
-import { compileRules, DbRegistry, DEFAULT_PATTERNS, luhn, maskPatterns, MemoryRegistry, validIban } from "@myllama/privacy/masking";
+import { compileRules, dateKey, DbRegistry, DEFAULT_PATTERNS, luhn, maskPatterns, MemoryRegistry, validIban } from "@myllama/privacy/masking";
 import { NameMap } from "@myllama/privacy/pseudonyms";
 
 const mask = (text: string, p = DEFAULT_PATTERNS) => maskPatterns(text, compileRules(p), new MemoryRegistry());
@@ -40,7 +40,40 @@ describe("pattern masking", () => {
     const r = m.restorer();
     expect(["Mail [EMA", "IL_", "1] now"].map((c) => r.feed(c)).join("") + r.end()).toBe("Mail anna@acme.de now");
     // masking with only patterns on still counts
-    expect(new NameMap([], { rules: compileRules(DEFAULT_PATTERNS), registry: new MemoryRegistry() }).size).toBe(4);
+    expect(new NameMap([], { rules: compileRules(DEFAULT_PATTERNS), registry: new MemoryRegistry() }).size).toBe(6);
+  });
+
+  it("masks street addresses in German, English and French, with postcode and town (M30)", () => {
+    expect(mask("Ich wohne in der Musterstraße 12a, 79098 Freiburg im Breisgau.")).toBe("Ich wohne in der [ADDRESS_1].");
+    expect(mask("Lieferung an Karl-Marx-Allee 4 und Hauptstr. 5/7 in Berlin.")).toBe("Lieferung an [ADDRESS_1] und [ADDRESS_2] in Berlin.");
+    expect(mask("Adresse: Am Lindenhof 3, 79098 Freiburg")).toBe("Adresse: [ADDRESS_1]");
+    expect(mask("Alte Landstraße 5 and alte landstraße 5")).toBe("[ADDRESS_1] and alte landstraße 5");
+    expect(mask("Visit 221B Baker Street, London NW1 6XE or 1600 Pennsylvania Avenue NW, Washington, DC 20500.")).toBe("Visit [ADDRESS_1] or [ADDRESS_2].");
+    expect(mask("She lives at 12 Main St., Apt 4B.")).toBe("She lives at [ADDRESS_1].");
+    expect(mask("Rendez-vous au 12 rue de la Paix, 75002 Paris, puis 3 bis avenue Foch.")).toBe("Rendez-vous au [ADDRESS_1], puis [ADDRESS_2].");
+    expect(mask("musterstraße 12 musterstraße 12")).toBe("musterstraße 12 musterstraße 12");
+  });
+
+  it("leaves what only looks like an address alone", () => {
+    const text = "In Spring 2025 we met in Freiburg; chapter 3 covers 12 people, Ring 3 and the Weg 4 sign, on 3 May at 10:30.";
+    expect(mask(text)).toBe(text);
+  });
+
+  it("masks birth dates by their cue, and other dates not (M30)", () => {
+    expect(mask("Max Muster, born on 3 May 1985 in Freiburg; due 3 May 2026.")).toBe("Max Muster, born on [BIRTHDATE_1] in Freiburg; due 3 May 2026.");
+    expect(mask("Geburtsdatum: 03.05.1985 — geb. 3. Mai 1985 — DOB 1985-05-03")).toBe("Geburtsdatum: [BIRTHDATE_1] — geb. [BIRTHDATE_1] — DOB [BIRTHDATE_1]");
+    expect(mask("Sie ist am 12.03.1990 geboren. Termin am 12.03.2026.")).toBe("Sie ist am [BIRTHDATE_1] geboren. Termin am 12.03.2026.");
+    expect(mask("Marie Dupont, née le 4 juillet 1972. Anna Schmidt *12.3.80")).toBe("Marie Dupont, née le [BIRTHDATE_1]. Anna Schmidt *[BIRTHDATE_2]");
+    expect(mask("Born: March 4, 1972")).toBe("Born: [BIRTHDATE_1]");
+    expect(mask("Tasks:\n* 12.03.2026 send the letter")).toBe("Tasks:\n* 12.03.2026 send the letter");
+    expect(dateKey("4. Juli 1972")).toBe("1972-07-04");
+    expect(dateKey("12.3.80")).toBe("1980-03-12");
+  });
+
+  it("masks addresses and birth dates only when they are on", () => {
+    const off = { ...DEFAULT_PATTERNS, address: false, birthdate: false };
+    const text = "Musterstraße 12, born 3 May 1985";
+    expect(mask(text, off)).toBe(text);
   });
 
   it("keeps a value's placeholder in the database across restarts", () => {

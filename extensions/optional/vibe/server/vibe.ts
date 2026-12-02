@@ -284,7 +284,8 @@ function vibeArgs(req: ChatRequest, f: { promptFile: string; outDir: string; sys
     if (thinking) args.push("--thinking", thinking);
   }
   if (req.agent) args.push("--approval-policy", req.agent.approvals === "edits" ? "accept-edits" : "ask");
-  else args.push("--disabled-tools", "*");
+  // chat mode, or a chat that masks (M30): Vibe's own tools are off; the folder through the host's, which mask
+  if (!req.agent || req.agent.ownTools === false) args.push("--disabled-tools", "*");
   if (f.socket) args.push("--agent-socket", f.socket);
   return args;
 }

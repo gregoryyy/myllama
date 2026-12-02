@@ -45,7 +45,7 @@ import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { activeSearchProvider } from "../search.ts";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent } from "@myllama/stats/usage";
-import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, resolveModel, type ChatCtx, type ResolvedModel } from "./models.ts";
+import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, resolveModel, workspaceFor, type ChatCtx, type ResolvedModel } from "./models.ts";
 import { WORKSPACE_TOOLS } from "@myllama/agents/workspace";
 import { goalNote, overBudget, parseGoal } from "@myllama/agents/guardrails";
 import { costOf } from "@myllama/stats/pricing";
@@ -113,10 +113,12 @@ class ReplyTurn {
   /** documents to read by handle this turn, and its reading budget (M21) */
   private retrieval: RetrievalScope | null = null;
 
-  /** agent mode with myllama's own workspace tools (M22): the chat's folder, for models that run our tool loop */
+  /**
+   * agent mode with myllama's own workspace tools (M22): the chat's folder, for models that run our
+   * tool loop, and for agents whose own file tools are turned off because the chat masks (M30)
+   */
   private get workspace(): { cwd: string } | null {
-    const agent = this.args.conversation.agent;
-    return agent && !AGENT_PROVIDERS.has(this.providerType ?? "") && this.args.rm.model.capabilities.tools ? { cwd: agent.cwd } : null;
+    return workspaceFor({ agent: this.args.conversation.agent, providerType: this.providerType ?? "", masking: !!this.pseudo, callsTools: !!this.args.rm.model.capabilities.tools });
   }
   /** agent mode (Claude Code / Codex with their own tools): its context is calibrated apart */
   private readonly agentMode: boolean;

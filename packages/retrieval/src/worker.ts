@@ -195,6 +195,21 @@ export class Worker {
     return socketRequest(this.socket, "POST", "/page", { html, url }, 15_000);
   }
 
+  /** text recognition with word boxes is there (images in masking chats, M30) */
+  get redact(): boolean {
+    return this.ready && !!this.status.capabilities?.redact;
+  }
+
+  /** The words in an image (base64), with their boxes in pixels. */
+  ocrWords(data: string): Promise<{ width: number; height: number; unit: "word" | "line"; words: Array<{ text: string; box: [number, number, number, number]; line: number }> }> {
+    return socketRequest(this.socket, "POST", "/ocr-words", { data }, 2 * 60_000);
+  }
+
+  /** The image with the boxes painted black (base64 PNG). */
+  blackOut(data: string, boxes: Array<[number, number, number, number]>): Promise<{ mime: string; data: string }> {
+    return socketRequest(this.socket, "POST", "/redact", { data, boxes }, 2 * 60_000);
+  }
+
   /** Names in a text (GLiNER). */
   findNames(text: string, labels: string[], threshold: number): Promise<{ entities: Array<{ text: string; label: string; score: number }> }> {
     return socketRequest(this.socket, "POST", "/ner", { text, labels, threshold }, 5 * 60_000);
