@@ -84,10 +84,16 @@ interface Round {
   held: boolean;
   /** literal <think>/</think> taken out of the text */
   tags: ThinkTagFilter;
+  /** text held back while it only repeats what an earlier round said before its tool calls (see echoes) */
+  echo: string | null;
   usage: Usage | undefined;
   stop: StopReason;
   error: string | undefined;
 }
+
+/** an echo shorter than this (in characters) may just be how both rounds begin, so it is kept */
+const ECHO_MIN = 40;
+const squashSpace = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Tools a sub-chat may use: the ones that read, never the ones that write or ask. */
 const SUB_TOOLS = new Set([...RETRIEVAL_TOOLS, "library_search", "web_search", "web_fetch", "calculator", "read_attachment", "list_files", "read_file", "search_files"]);
@@ -118,6 +124,8 @@ export class RoundLoop {
   private finalRound = false;
   private continueFrom: Record<string, unknown> | undefined;
   private breakBeforeText = false;
+  /** what each round that called tools said before its calls: a later round that only says it again is dropped */
+  private readonly saidBefore: string[] = [];
   private thinking = "";
   private usage: Usage | undefined;
   private stopReason: StopReason = "error";
@@ -260,6 +268,7 @@ export class RoundLoop {
     try {
       for (let round = 0; ; round++) {
         const r = await this.callModel(round);
+        await this.endEcho(r);
         await this.recordUsage(round, r.usage);
         this.stopReason = r.stop;
         this.error = r.error;
@@ -275,7 +284,10 @@ export class RoundLoop {
         }
         const results = await this.runCalls(r.calls);
         // text after the tool calls starts a new paragraph, not glued to this round's last sentence
-        if (r.text.trim()) this.breakBeforeText = true;
+        if (r.text.trim()) {
+          this.breakBeforeText = true;
+          this.saidBefore.push(squashSpace(r.text));
+        }
         // steering between rounds rides along with the last tool result (every API accepts that)
         const between = this.takeSteer();
         if (between && results.length) results[results.length - 1] = { ...results.at(-1)!, content: `${results.at(-1)!.content}\n\n${between}` };
@@ -298,7 +310,7 @@ export class RoundLoop {
    * A reply that keeps repeating itself or runs past the length cap is cut off here, with a note.
    */
   private async callModel(round: number): Promise<Round> {
-    const r: Round = { calls: [], raw: undefined, text: "", held: this.skillByText && !this.finalRound, tags: new ThinkTagFilter(), usage: undefined, stop: "error", error: undefined };
+    const r: Round = { calls: [], raw: undefined, text: "", held: this.skillByText && !this.finalRound, tags: new ThinkTagFilter(), echo: this.saidBefore.length ? "" : null, usage: undefined, stop: "error", error: undefined };
     const req: ChatRequest = {
       ...this.request,
       messages: this.messages,
@@ -376,10 +388,35 @@ export class RoundLoop {
     return this.visibleText(r.tags.feed(text), r);
   }
 
+  /**
+   * Text after a tool round that starts by saying again what an earlier round said (some local models
+   * write their whole answer, call a tool, then write it once more): held back while it matches, and
+   * let through from where it says something new.
+   */
+  private echoes(text: string, r: Round): string | null {
+    if (r.echo === null) return text;
+    r.echo += text;
+    const said = squashSpace(r.echo);
+    if (!said || this.saidBefore.some((b) => b.startsWith(said))) return null;
+    const out = r.echo;
+    r.echo = null;
+    return out;
+  }
+
+  /** A round over: text still held as an echo said nothing new, so it is dropped unless it is too short to tell. */
+  private async endEcho(r: Round): Promise<void> {
+    const held = r.echo;
+    r.echo = null;
+    if (held && squashSpace(held).length < ECHO_MIN) await this.visibleText(held, r);
+  }
+
   /** Text without <think> tags: counted by the guard, then relayed (or held back). */
   private async visibleText(text: string, r: Round): Promise<void> {
     if (!text) return;
     this.cut ??= this.replyGuard.add(text, "text");
+    const fresh = r.held ? text : this.echoes(text, r);
+    if (fresh === null) return;
+    text = fresh;
     if (this.breakBeforeText) {
       // what follows a steering message or a tool round starts a new paragraph
       this.breakBeforeText = false;

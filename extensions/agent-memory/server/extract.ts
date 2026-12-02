@@ -14,8 +14,10 @@ import { ITEM_KINDS, isoDate, normRel, selfName, type AgentMemory, type ItemKind
 export interface Turn {
   user: string;
   answer: string;
-  /** the day it happened (YYYY-MM-DD) */
+  /** the day it happened (YYYY-MM-DD): the conversation's own date when it states one, else the day it was sent */
   date: string;
+  /** the date was stated in the conversation, so a memory without its own date gets it */
+  stated?: boolean;
   inProject: boolean;
 }
 
@@ -153,13 +155,30 @@ export function quoteFrom(quote: string, turn: Turn): "user" | "answer" | null {
 type Raw = Record<string, unknown>;
 const list = (v: unknown, n: number): Raw[] => (Array.isArray(v) ? v.filter((x): x is Raw => !!x && typeof x === "object").slice(0, n) : []);
 
+const MONTHS = "january february march april may june july august september october november december".split(" ");
+
+/**
+ * A date the text states as the conversation's own ("Today is 2023/05/20", "[This conversation takes
+ * place on May 20, 2023]"), as YYYY-MM-DD; the last one if several.
+ */
+export function statedDate(text: string): string | null {
+  const re = /\b(?:today is|the date is|takes place on|it is now|as of today,?)\s+(?:\w+day,?\s+)?(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})|(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+),?\s+(\d{4}))/gi;
+  let out: string | null = null;
+  for (const m of text.matchAll(re)) {
+    const [y, mo, d] = m[1] ? [m[1], Number(m[2]), Number(m[3])] : m[4] ? [m[6]!, MONTHS.indexOf(m[4].toLowerCase()) + 1, Number(m[5])] : [m[9]!, MONTHS.indexOf(m[8]!.toLowerCase()) + 1, Number(m[7])];
+    const iso = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    if (mo >= 1 && isoDate(iso)?.slice(0, 10) === iso) out = iso;
+  }
+  return out;
+}
+
 /** quote, source and date, checked against the turn */
 function grounding(r: Raw, turn: Turn): { quote: string | null; source: "user_said" | "model_inferred"; date: string | null } {
   const raw = str(r.quote);
   const from = raw ? quoteFrom(raw, turn) : null;
   const said = from === "user" && str(r.said_by) !== "inferred";
   const d = str(r.date);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(d) && isoDate(d) ? d : null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(d) && isoDate(d) ? d : turn.stated ? turn.date : null;
   return { quote: from ? raw : null, source: said ? "user_said" : "model_inferred", date };
 }
 
@@ -300,7 +319,8 @@ export class Extractor {
     if (!node || !parent || parent.role !== "user") return;
     const user = nodeText(parent);
     if (tooShort(user)) return;
-    const turn: Turn = { user, answer: job.answer, date: parent.createdAt.slice(0, 10), inProject: !!job.conversation.projectId };
+    const stated = this.statedBefore(parent.id);
+    const turn: Turn = { user, answer: job.answer, date: stated ?? parent.createdAt.slice(0, 10), stated: !!stated, inProject: !!job.conversation.projectId };
     const w: Where = { projectId: job.conversation.projectId ?? null, conversationId: job.conversation.id };
     const ref = await memoryModel(this.ctx, node.modelRef ?? null);
     if (!ref) throw new Error("no local model to suggest memories with");
@@ -314,6 +334,15 @@ export class Extractor {
     const lines = new Map(known.flatMap((k) => (k.line ? [[k.id, k.line] as const] : [])));
     const placed = sparingEpisodes(found, known).map((s) => ({ ...s, line: s.against ? (lines.get(s.against) ?? null) : null, others: s.others?.map((o) => ({ id: o.id, line: lines.get(o.id) ?? null })) }));
     for (const s of placed) this.proposals.add(s, { ...w, nodeId: job.nodeId }, keepsAtOnce(cfg.memoryExtract.confirm, s));
+  }
+
+  /** The latest date the user's messages up to this one state as the conversation's own. */
+  private statedBefore(nodeId: string): string | null {
+    for (let n = this.ctx.chats.getNode(nodeId), i = 0; n && i < 200; n = n.parentId ? this.ctx.chats.getNode(n.parentId) : undefined, i++) {
+      const d = n.role === "user" ? statedDate(nodeText(n)) : null;
+      if (d) return d;
+    }
+    return null;
   }
 
   /** What memory holds that the turn may touch: memory.md's lines, what recall finds, and the user's own facts (an old address doesn't share words with the new one). */

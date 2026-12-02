@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contextPrompt, questionPrompt, sample, type Question } from "./dataset.ts";
 import { report } from "./report.ts";
-import { isRunaway, judgePrompt, MAX_ANSWER, metrics, parseConfidence, parseVerdict, type Row } from "./score.ts";
+import { declines, isRunaway, judgePrompt, MAX_ANSWER, metrics, parseConfidence, parseVerdict, type Row } from "./score.ts";
 
 const q = (id: string, type: string): Question => ({
   question_id: id,
@@ -60,8 +60,24 @@ describe("scoring", () => {
 
   it("reports each model and condition, with errors listed", () => {
     const md = report([row(true, 80, { memorized: 3 }), row(false, 60, { condition: "context" }), row(null, null, { condition: "none", error: "boom" })], { title: "T", lines: ["x"] });
-    expect(md).toContain("| m | memory | 1/1 | 100% | 80% | 0.20 | 0.04 | 1/1 | 3 |");
+    expect(md).toContain("| m | memory | 1/1 | 100% | 80% | 0.20 | 0.04 | 1/1 | 0 (0) | 3 |");
     expect(md).toContain("| m | context | 1/1 | 0% | 60% |");
     expect(md).toContain("- m, none, q: boom");
+  });
+});
+
+describe("declining (M47)", () => {
+  it("tells an answer that declines from one that answers", () => {
+    expect(declines("I don't know: nothing says when you started.")).toBe(true);
+    expect(declines("I have no record of you starting as a manager.")).toBe(true);
+    expect(declines("You led five engineers. I don't know more.")).toBe(false);
+  });
+
+  it("leaves declined answers out of calibration", () => {
+    const row = (answer: string, confidence: number, correct: boolean): Row => ({ model: "m", condition: "memory", questionId: answer, type: "t", abstention: false, answer, confidence, seconds: 1, correct });
+    const m = metrics([row("I don't know.", 100, false), row("I don't know either.", 100, true), row("42", 80, true)]);
+    expect([m.declined, m.declinedRight]).toEqual([2, 1]);
+    expect(m.bins).toEqual([{ from: 80, to: 90, n: 1, accuracy: 1, confidence: 0.8 }]);
+    expect(m.brier).toBeCloseTo(0.04);
   });
 });

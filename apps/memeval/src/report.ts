@@ -12,7 +12,7 @@ export const CONDITIONS: Record<Condition, string> = {
 
 export function report(rows: Row[], meta: { title: string; lines: string[] }): string {
   const out = [`# ${meta.title}`, "", ...meta.lines, ""];
-  out.push("| Model | Condition | Answers | Accuracy | Mean confidence | ECE | Brier | Stated | Memory writes | Suggestions kept |", "|---|---|---|---|---|---|---|---|---|---|");
+  out.push("| Model | Condition | Answers | Accuracy | Mean confidence | ECE | Brier | Stated | Declined (right) | Memory writes | Suggestions kept |", "|---|---|---|---|---|---|---|---|---|---|---|");
   const groups = new Map<string, Row[]>();
   for (const r of rows) groups.set(`${r.model}|${r.condition}`, [...(groups.get(`${r.model}|${r.condition}`) ?? []), r]);
   for (const [key, rs] of groups) {
@@ -20,7 +20,7 @@ export function report(rows: Row[], meta: { title: string; lines: string[] }): s
     const m = metrics(rs);
     const writes = rs.some((r) => r.memorized !== undefined) ? String(rs.reduce((s, r) => s + (r.memorized ?? 0), 0)) : "–";
     const kept = rs.some((r) => r.kept !== undefined) ? String(rs.reduce((s, r) => s + (r.kept ?? 0), 0)) : "–";
-    out.push(`| ${model} | ${condition} | ${m.judged}/${m.n} | ${pct(m.accuracy)} | ${pct(m.meanConfidence)} | ${num(m.ece)} | ${num(m.brier)} | ${m.stated}/${m.n} | ${writes} | ${kept} |`);
+    out.push(`| ${model} | ${condition} | ${m.judged}/${m.n} | ${pct(m.accuracy)} | ${pct(m.meanConfidence)} | ${num(m.ece)} | ${num(m.brier)} | ${m.stated}/${m.n} | ${m.declined} (${m.declinedRight}) | ${writes} | ${kept} |`);
   }
   out.push("", "## By question type", "", "| Model | Condition | Type | Answers | Accuracy |", "|---|---|---|---|---|");
   for (const [key, rs] of groups) {
@@ -30,7 +30,7 @@ export function report(rows: Row[], meta: { title: string; lines: string[] }): s
       out.push(`| ${model} | ${condition} | ${type} | ${m.judged} | ${pct(m.accuracy)} |`);
     }
   }
-  out.push("", "## Calibration", "", "Accuracy of the answers in each confidence band (stated confidence → share correct).", "");
+  out.push("", "## Calibration", "", "Accuracy of the answers in each confidence band (stated confidence → share correct); answers that decline aren't in a band, nor in ECE and Brier.", "");
   for (const [key, rs] of groups) {
     const m = metrics(rs);
     if (m.bins.length) out.push(`- **${key.replace("|", ", ")}:** ${m.bins.map((b) => `${b.from}–${b.to}: ${pct(b.accuracy)} of ${b.n}`).join("; ")}`);
