@@ -39,11 +39,44 @@ export function repeatingTail(s: string): { block: string; span: number } | null
   return null;
 }
 
+/** A paragraph this long (with a letter) written a second time, word for word, is a loop… */
+const PARA_MIN = 12;
+const squash = (p: string) => p.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Paragraphs of the visible text, as they complete: a reply that writes one of them again (some local
+ * models answer, add "Confidence: 90", then answer again, a little reworded, for pages) is a loop too
+ * short for repeatingTail. Code blocks don't count: code repeats lines on purpose.
+ */
+class Paragraphs {
+  private readonly seen = new Set<string>();
+  private open = "";
+  private inCode = false;
+
+  /** Feed streamed text; true when a completed paragraph was written before. */
+  add(text: string): boolean {
+    this.open += text;
+    let again = false;
+    let i: number;
+    while ((i = this.open.indexOf("\n\n")) >= 0) {
+      const para = this.open.slice(0, i);
+      this.open = this.open.slice(i + 2);
+      if ((para.match(/^\s*```/gm)?.length ?? 0) % 2 === 1) this.inCode = !this.inCode;
+      const key = squash(para);
+      if (this.inCode || key.length < PARA_MIN || !LETTER.test(key) || key.includes("```")) continue;
+      if (this.seen.has(key)) again = true;
+      this.seen.add(key);
+    }
+    return again;
+  }
+}
+
 /** Counts one reply's streamed text and thinking; says when to cut it off. */
 export class ReplyGuard {
   private total = 0;
   private readonly tails = { text: "", thinking: "" };
   private readonly unchecked = { text: 0, thinking: 0 };
+  private readonly paragraphs = new Paragraphs();
 
   constructor(private readonly maxChars: number) {}
 
@@ -51,6 +84,7 @@ export class ReplyGuard {
   add(text: string, kind: "text" | "thinking"): CutReason | null {
     this.total += text.length;
     if (this.total > this.maxChars) return "length";
+    if (kind === "text" && this.paragraphs.add(text)) return "repeat";
     this.tails[kind] = (this.tails[kind] + text).slice(-TAIL);
     this.unchecked[kind] += text.length;
     if (this.unchecked[kind] < CHECK_EVERY) return null;
