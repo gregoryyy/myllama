@@ -294,6 +294,38 @@ results go to the inbox.
 - `forget` and deleting a chat cascade along evidence.
 - Export the store, and the graph as JSON-LD or Turtle.
 
+*As built (M41, 2026-12-02)*, in `extensions/agent-memory/server/forgetting.ts`:
+- **Decay.** An item's strength is `(0.2 + 0.8 · importance/10) · 2^(−days unused / half-life)`, with
+  a half-life of 30 days doubled by each use (at most six doublings), as in spaced repetition. Uses
+  are the card's items and what `query_memory` returns (`used`, also in `MemoryBackend`); recall's
+  recency uses the same half-life. A sweep at start and once a day archives items below 0.1 (an
+  unused item of importance 5 after ~78 days); profile and preference items never fade. Fading
+  doesn't cascade: a lesson outlives the episodes it was drawn from.
+- **Forget** archives (restorable) and cascades along `because`: an item whose every `because` link
+  pointed to forgotten items is archived with it. Restore reopens the links the archive closed.
+- **Deleting a chat** (a kernel hook, `conversation_deleted`, also run at start for chats deleted
+  while the extension was off) removes for good:
+  - the chat's evidence rows; a message a living branch still shows keeps its evidence, moved to
+    the branch;
+  - every item, relation and attribute left without evidence, the chat's own chat-scoped items,
+    `about`/`because` links with a removed end, and entities nothing that stays refers to;
+  - items drawn from episodes (`because`) only when all their episodes are gone;
+  - the chat's suggestions (a reflection's stays while an episode it cites does), suggestions set
+    against a removed record, the chat's episode rows and its log lines.
+  An item a removed one had superseded is current again. A fact said in two chats has evidence from
+  both (a repeated `memorize` now adds the second chat), so it survives either deletion. The
+  knowledge graph drops the chat's source (`chat:<id>`) from every graph, with what only it
+  mentioned.
+- **Export:** `GET /export?format=json` (everything with evidence, archived and superseded included)
+  and `format=jsonld` (current entities and items; relations and attributes as `m:` properties in
+  `urn:myllama:memory:vocab#`; items with `schema:text`, `schema:about`, dates and
+  `prov:wasDerivedFrom` their chats). It expands to RDF with the `jsonld` library.
+- **Tested** on a test instance: a fact kept from one chat and a decision from another; deleting the
+  first chat removed its fact, entity, relation, its two suggestions and its graph source and entity,
+  and left the decision. The memory page lists the archive with Restore, and both exports download.
+- **Not built:** import of an export; decay of entities and relations (they go with their items or
+  their chat); memory.md lines taken out with their chat.
+
 **Part of M31: Vectors and hybrid retrieval** (~4 days, optional)
 - Embeddings via the py-worker.
 - Results from FTS, graph expansion and vector search are fused with reciprocal rank fusion.

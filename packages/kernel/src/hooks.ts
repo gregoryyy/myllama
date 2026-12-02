@@ -60,6 +60,8 @@ export interface HookMap {
   tool_impl: (s: { name: string }) => BuiltIn | undefined;
   /** before older turns are summarized */
   before_compact: (s: { conversationId: string }) => Promise<void> | void;
+  /** a chat was deleted (or hidden, when branches still use its messages): what only it supported can go */
+  conversation_deleted: (s: { conversationId: string; projectId: string | null }) => Promise<void> | void;
 }
 
 export type HookName = keyof HookMap;
@@ -237,11 +239,11 @@ export class HookBus {
     return out;
   }
 
-  /** Run each in order, awaiting, for its effect (before_compact). Failures are logged, not thrown. */
-  async emit(name: "before_compact", arg: Parameters<HookMap["before_compact"]>[0]): Promise<void> {
+  /** Run each in order, awaiting, for its effect (before_compact, conversation_deleted). Failures are logged, not thrown. */
+  async emit<N extends "before_compact" | "conversation_deleted">(name: N, arg: Parameters<HookMap[N]>[0]): Promise<void> {
     for (const e of this.list(name)) {
       try {
-        await e.fn(arg);
+        await (e.fn as (a: Parameters<HookMap[N]>[0]) => Promise<void> | void)(arg);
       } catch (err) {
         console.warn(`[hooks] ${name} (${e.feature}): ${(err as Error).message}`);
       }

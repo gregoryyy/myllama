@@ -11,6 +11,36 @@ their own changes.
 
 ---
 
+## v0.7.12 — Fading, forgetting with a chat, and export (M41)
+
+**Timestamp** 20261202 08:10 on Day 6
+
+**New**
+- **Fading:** facts that go unused fade into an **Archived** list on the Memory graph page, where
+  they can be restored. Each use keeps a fact twice as long; profile facts and preferences never
+  fade.
+- **Forgetting follows what rests on it:** forgetting a memory archives the lessons and decisions
+  drawn only from it. Restoring brings back its links.
+- **Deleting a chat** removes for good what only it supported: its facts, relations, values,
+  episode and suggestions, and its facts in the knowledge graph. What another chat also said, and
+  what a branch still shows, stays; a fact it had replaced is current again.
+- **Export** of agent memory as JSON (everything, with sources) and JSON-LD (what is current, as
+  linked data).
+- Extensions hear when a chat is deleted (`conversation_deleted` hook).
+
+**Deviations**
+- Deleting a chat deletes rather than archives: it's how you take something out of memory for good.
+  memory.md is left alone.
+- Links between records (`about`, `because`) go with their ends, not with the chat they were made
+  in, so a lesson keeps its other episodes.
+- No import yet; the graph already had its Turtle and JSON-LD export.
+
+**Insights**
+- A fact said in a second chat had been saved once, with the first chat as its only source, so
+  deleting that chat would have taken it. A repeat now records the second chat too.
+- Archiving closed a memory's links and restoring didn't reopen them: a restored fact was no longer
+  "about" anything. Restore now reopens the links closed with it.
+
 ## v0.7.11 — Episodes, last time in a project, and reflection (M40)
 
 **Timestamp** 20261202 04:51 on Day 6
