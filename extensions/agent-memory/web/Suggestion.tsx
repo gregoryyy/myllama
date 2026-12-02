@@ -19,7 +19,7 @@ export function SuggestionRow({ p, onDone, compact }: { p: Proposal; onDone: () 
       })
       .catch((e: Error) => setError(e.message));
   const kind = p.kind === "item" ? (p.data.kind ?? "fact") : KIND[p.kind];
-  const said = p.source === "user_said" ? "you said" : "inferred";
+  const said = p.source === "user_said" ? "you said" : p.source === "reflection" ? "drawn from your chats" : "inferred";
   return (
     <div className="flex flex-col gap-1 py-2 text-sm">
       <div className="flex items-start gap-2">

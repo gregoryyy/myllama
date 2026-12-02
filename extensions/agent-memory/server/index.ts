@@ -13,10 +13,13 @@
 //   POST /api/ext/agent-memory/proposals/:id/undo      take back a kept suggestion
 //   POST /api/ext/agent-memory/proposals/accept-all    every pending one that isn't a contradiction
 //   GET  /api/ext/agent-memory/extraction              the queue (?wait=1: when it's empty)
+//   GET  /api/ext/agent-memory/episodes                what happened in chats (?projectId=), and the queue (M40)
+//   POST /api/ext/agent-memory/episodes/:cid           write a chat's episode now (what it said since the last one)
 import { defineExtension, type BuiltIn, type ExtensionContext } from "@myllama/extension-api/server";
 import type { Hono } from "hono";
 import { HttpError, withErrors } from "@myllama/extension-api/http";
 import type { MemoryBackend, Where } from "./backend.ts";
+import { Episodes } from "./episodes.ts";
 import { Extractor } from "./extract.ts";
 import { Proposals, factsOf, type ProposalStatus } from "./proposals.ts";
 import { AgentMemory, ITEM_KINDS, SEED_RELATIONS, dated, isoDate } from "./store.ts";
@@ -27,6 +30,7 @@ export const CARD_BUDGET = 1500;
 let backend: MemoryBackend;
 let proposals: Proposals | null = null;
 let extractor: Extractor | null = null;
+let episodes: Episodes | null = null;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : typeof v === "string" && v.trim() ? [v.trim()] : []);
 const whereOf = (tc: { projectId?: string | null; conversationId?: string }): Where => ({ projectId: tc.projectId ?? null, conversationId: tc.conversationId ?? null });
@@ -276,8 +280,12 @@ export default defineExtension({
       };
       proposals = new Proposals(ctx.db, backend, () => ctx.broadcast({ type: "memory_changed" }), file, toGraph);
       extractor = new Extractor(ctx, backend, proposals, file);
+      // what happened in a chat, once it is compacted or has gone quiet (M40)
+      episodes = new Episodes(ctx, backend, proposals);
+      episodes.start();
     }
   },
+  stop: () => episodes?.stop(),
   hooks: (ctx) => ({
     context: (s) => {
       if (!ctx.config().memoryEnabled) return null;
@@ -292,6 +300,8 @@ export default defineExtension({
       // queued, not awaited: the answer is saved and shown first
       if (extractor && cfg.memoryEnabled && cfg.memoryExtract.enabled && text.trim()) extractor.enqueue(conversation, nodeId, text);
     },
+    // the part of a chat about to be summarized gets its episode first (queued, not awaited)
+    before_compact: ({ conversationId }) => episodes?.enqueue(conversationId),
     offer_tools: (s) => {
       if (!ctx.config().memoryEnabled) return;
       for (const t of memoryTools(() => backend, () => true)) s.want.add(t.def.name);
@@ -363,4 +373,22 @@ function mountProposalRoutes(app: Hono): void {
   app.post("/proposals/:id/reject", (c) => act(c, "reject"));
   app.post("/proposals/:id/undo", (c) => act(c, "undo"));
   app.get("/extraction", (c) => extraction(c, null));
+  const listEpisodes = withErrors<null>(async (c) => {
+    const { episodes: e } = needEpisodes();
+    if (c.req.query("wait")) await Promise.race([e.settled(), new Promise((r) => setTimeout(r, 10 * 60_000))]);
+    const pid = c.req.query("projectId") || null;
+    const mem = backend as AgentMemory;
+    return c.json({ episodes: mem.itemsOfKind(["episode"], { projectId: pid, conversationId: null }, 100), status: e.status() });
+  });
+  const writeEpisode = withErrors<null>(async (c) => {
+    const { episodes: e } = needEpisodes();
+    return c.json({ written: await e.write(c.req.param("cid") ?? ""), status: e.status() });
+  });
+  app.get("/episodes", (c) => listEpisodes(c, null));
+  app.post("/episodes/:cid", (c) => writeEpisode(c, null));
+}
+
+function needEpisodes(): { episodes: Episodes } {
+  if (!episodes) throw new HttpError(404, `the ${backend.name} backend keeps no episodes`);
+  return { episodes };
 }
