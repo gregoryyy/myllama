@@ -142,7 +142,8 @@ logged in"). You can switch model at any point in a chat.
 
 **Settings → Local models** manages Ollama: see what's loaded, pull new models (also GGUF models
 from Hugging Face: paste the repository, pick a size), load or unload them, and make variants (for
-example with a larger context).
+example with a larger context). **Search Ollama** and **Search Hugging Face** next to the two pull
+fields open the model search on the site, for what you typed.
 
 ### Chatting through your plans
 

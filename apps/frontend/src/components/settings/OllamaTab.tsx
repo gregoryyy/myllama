@@ -114,6 +114,15 @@ export function OllamaTab() {
           <button type="submit" disabled={!pullName.trim() || busy === "pull"} className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
             Pull
           </button>
+          <a
+            href={`https://ollama.com/search${pullName.trim() ? `?q=${encodeURIComponent(pullName.trim().split(":")[0]!)}` : ""}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="self-center text-sm text-neutral-500 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 dark:decoration-neutral-600 dark:hover:text-neutral-200"
+            title="Find models on ollama.com (searches for what you typed)"
+          >
+            Search Ollama ↗
+          </a>
         </form>
         <HuggingFacePull busy={busy === "pull"} onPull={(name) => pull(name)} />
         <div className="mt-2 flex flex-col gap-1.5">
