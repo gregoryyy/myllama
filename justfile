@@ -109,7 +109,8 @@ unslop *FILES:
     @cd "{{justfile_directory()}}" && node utils/unslop.mjs {{FILES}}
 
 # Needs ~/.cache/longmemeval/longmemeval_oracle.json; the report goes to .instances/memeval/run/report.md.
-# Example: `just memeval --models ollama:llama3.1:8b --per-type 5`
+# Example: `just memeval --models ollama:llama3.1:8b --per-type 5`; `--replay-only` replays the history
+# and counts how the kept memories are dated (replay.md), without asking or judging.
 # Memory evaluation (M38): LongMemEval questions with memory on, against a long-context control and no history
 memeval *ARGS:
     @cd "{{justfile_directory()}}/apps/memeval" && ../backend/node_modules/.bin/tsx src/run.ts {{ARGS}}

@@ -10,7 +10,7 @@ import { contextPrompt, DEFAULT_TYPES, isAbstention, load, questionPrompt, sampl
 import { send } from "./client.ts";
 import { withInstance } from "./instance.ts";
 import { CONDITIONS, report } from "./report.ts";
-import { judgePrompt, parseConfidence, parseVerdict, rowKey, type Condition, type Row } from "./score.ts";
+import { factDates, judgePrompt, parseConfidence, parseVerdict, rowKey, type Condition, type Row } from "./score.ts";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../..");
 const { values: a } = parseArgs({
@@ -27,6 +27,8 @@ const { values: a } = parseArgs({
     "num-ctx": { type: "string", default: "32768" },
     /** memory suggestions after each answer (M39), kept without asking; off: only what the model saves */
     suggest: { type: "string", default: "on" },
+    /** replay the history and count how the kept memories are dated; no question, no judge (M47) */
+    "replay-only": { type: "boolean", default: false },
   },
 });
 if (!a.models) throw new Error("--models is required, e.g. --models ollama:llama3.1:8b");
@@ -50,7 +52,49 @@ async function settleAndDump(base: string, model: string, q: Question): Promise<
   return (sug as { proposals: Array<{ status: string }> }).proposals.filter((p) => p.status === "accepted").length;
 }
 
-async function withMemory(base: string, model: string, q: Question): Promise<{ text: string; memorized: number; kept?: number }> {
+/** Replay only: the history in, memory settled, and how what it kept is dated. */
+async function replayOnly(model: string, q: Question) {
+  const started = Date.now();
+  const opts = { home: join(a.out!, "home"), port: Number(a.port), model, memory: true, suggest: a.suggest === "on", numCtx: Number(a["num-ctx"]) };
+  return withInstance(opts, async (base) => {
+    await replay(base, model, q);
+    await settleAndDump(base, model, q);
+    const mem = (await fetch(`${base}/api/ext/agent-memory`).then((r) => r.json())) as { items: Array<{ status: string; validFrom: string | null; createdAt: string }> };
+    return { model, questionId: q.question_id, type: q.question_type, ...factDates(mem.items, q.haystack_dates), seconds: Math.round((Date.now() - started) / 1000) };
+  });
+}
+
+if (a["replay-only"]) {
+  const file = join(a.out!, "replay.jsonl");
+  const rows = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Awaited<ReturnType<typeof replayOnly>>) : [];
+  const have = new Set(rows.map((r) => `${r.model}|${r.questionId}`));
+  for (const model of models)
+    for (const [i, q] of questions.entries()) {
+      if (have.has(`${model}|${q.question_id}`)) continue;
+      const r = await replayOnly(model, q);
+      rows.push(r);
+      appendFileSync(file, `${JSON.stringify(r)}\n`);
+      console.log(`${model} replay ${i + 1}/${questions.length} ${q.question_id}: ${r.session} dated by session, ${r.run} by the run, ${r.other} other; ${r.seconds}s`);
+    }
+  const sum = (k: "session" | "run" | "other") => rows.reduce((t, r) => t + r[k], 0);
+  const md = [
+    "# Memory dates after a replay (M47)",
+    "",
+    `LongMemEval oracle (${a.types}), ${a["per-type"]} questions per type (seed "${a.seed}"), replayed without asking the question; ${new Date().toISOString().slice(0, 10)}.`,
+    "",
+    "| Model | Question | Type | Dated by session | Dated by the run | Other | Seconds |",
+    "|---|---|---|---|---|---|---|",
+    ...rows.map((r) => `| ${r.model} | ${r.questionId} | ${r.type} | ${r.session} | ${r.run} | ${r.other} | ${r.seconds} |`),
+    `| **all** | | | **${sum("session")}** | **${sum("run")}** | **${sum("other")}** | |`,
+    "",
+  ].join("\n");
+  writeFileSync(join(a.out!, "replay.md"), md);
+  console.log(`report: ${join(a.out!, "replay.md")}`);
+  process.exit(0);
+}
+
+/** The history replayed as chats (one per session), every turn dated; the number of memory writes the model made. */
+async function replay(base: string, model: string, q: Question): Promise<number> {
   let memorized = 0;
   for (const [i, session] of q.haystack_sessions.entries()) {
     let conversationId: string | undefined;
@@ -63,6 +107,11 @@ async function withMemory(base: string, model: string, q: Question): Promise<{ t
       memorized += r.tools.filter((t) => t === "memorize" || t === "remember").length;
     }
   }
+  return memorized;
+}
+
+async function withMemory(base: string, model: string, q: Question): Promise<{ text: string; memorized: number; kept?: number }> {
+  const memorized = await replay(base, model, q);
   const kept = await settleAndDump(base, model, q);
   const r = await send(base, { text: questionPrompt(q), modelRef: model, effort: "off", tools: [] });
   if (r.error && !r.text) throw new Error(r.error);
@@ -89,7 +138,15 @@ async function answer(model: string, q: Question, condition: Condition): Promise
 async function judge(q: Question, r: Row): Promise<boolean | null> {
   if (r.error) return null;
   const body = { model: a.judge, stream: false, think: false, options: { temperature: 0, num_predict: 8 }, messages: [{ role: "user", content: judgePrompt(q, r.answer) }] };
-  const res = await fetch(`${OLLAMA}/api/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  // loading the judge next to the answering model can take longer than fetch waits for headers
+  let res: Response | undefined;
+  for (let i = 0; !res; i++) {
+    try {
+      res = await fetch(`${OLLAMA}/api/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    } catch (err) {
+      if (i >= 2) throw err;
+    }
+  }
   if (!res.ok) throw new Error(`judge: HTTP ${res.status} ${await res.text()}`);
   return parseVerdict(((await res.json()) as { message: { content: string } }).message.content);
 }
