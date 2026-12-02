@@ -72,4 +72,36 @@ falling back to the project's default (the project's settings page sets `pseudon
 new chats); the button reads Mask, Names masked, IDs masked or Masked, and is highlighted only when an
 online model is chosen and something would be replaced.
 
-*Not covered:* images, and files an agent (Claude Code, Codex, Vibe) reads itself.
+**Addresses and birth dates (M30).** Two more pattern kinds in `masking.ts`, on by default:
+- `address`: German street names with a street word (Musterstraße, Hauptstr., Karl-Marx-Allee, an
+  optional word before) and a house number; any street name when a German postcode and town follow
+  (Am Lindenhof 3, 79098 Freiburg); English number-first addresses with a street suffix, unit,
+  US state and ZIP or UK postcode; French number-first addresses (rue, avenue, bd…) with a postcode.
+  Postcode and town join the match across a line break, as in a letter's address block.
+- `birthdate`: a date (numeric, ISO, or with a German, English or French month name) counts only with
+  a cue: "born", "birthday", "DOB", "geb.", "geboren", "Geburtsdatum", "née", "naissance" within 18
+  characters before it (not across a sentence end), "geboren"/"born" right after, or a genealogical
+  `*` after a name (not a list bullet). `Rule.valid` now also gets the text after a match. Dates are
+  keyed as yyyy-mm-dd, so different spellings of one date share a placeholder.
+
+**Images (M30).** `NameMap.withImages` runs in `pseudonymizedChat` after name detection, so every
+path that masks (chat, workflows, extensions' `privacyChat`) covers images. `ImageRedactor`
+(`images.ts`) sends the image to the Python worker (`POST /ocr-words`: macOS Live Text word boxes;
+Vision's line boxes when Live Text finds nothing), lays the words out as text, runs name detection on
+it (`prepareText`), takes the spans the map would replace (`NameMap.spans`: patterns, then names) and
+has the worker paint the boxes of the words they touch (`POST /redact`, a PNG). Reading and painting
+are cached by the image and the boxes, since every turn sends a chat's images again. An image that
+can't be read is held back: it is dropped from the request and its message says so. Live Text
+returns nothing off the main thread, so the worker runs it on its event loop's thread. On a test
+letter the redacted copy hid the listed name and its alias, the address block, IBAN, email, phone
+and a name only detection knew, and kept the company, date and invoice number (0.6 s).
+
+**Agent reads (M30).** `AgentRequest.ownTools: false` turns an agent's own file and shell tools off;
+`workspaceFor` then gives it myllama's workspace tools as host tools, whose results are masked
+(`toolRunner.ts`). Claude Code gets `tools: []` (web tools only with native search) and no
+`settingSources`, since the project's CLAUDE.md would be read unmasked; Vibe gets
+`--disabled-tools "*"`. Codex has no way to turn its tools off, so a masking Codex agent chat keeps
+them, and the Mask menu says what it reads goes out unmasked.
+
+*Not covered:* what Codex reads itself; text in images on machines without macOS text recognition
+(held back instead); faces and handwriting nobody can read.

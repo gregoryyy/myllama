@@ -3,13 +3,62 @@
 One entry per tagged version, newest first. Each lists what's new, where the build departed from the
 plan in [ROAD.md](ROAD.md) and [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
 v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M24, v0.5.x =
-the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5, v0.7.x = phase 2.
+the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5, v0.7.x = phase 2, v0.8.x = phase 3.
 
 Releases ending in `.0` start a line of work and carry a longer overview of it: what the line is
 for, how it was built, where it departed from the plan and what it taught. Patch releases list
 their own changes.
 
 ---
+
+## v0.8.0 — Privacy for images, addresses, birth dates and agents (M30)
+
+**Timestamp** 20261202 10:30 on Day 6
+
+### The v0.8 line
+
+v0.8 is phase 3 of ROAD.md §5: the everyday tool. It makes what phase 2 built safe and pleasant to
+use day to day, and ends in the personal assistant (M45), which answers from your knowledge graph and
+explains what it used and what it didn't send online.
+
+**The plan.** M30 opens the line because M45 needs masking that covers everything a chat sends.
+Next come M31 (retrieval quality, with a reranker and an eval), M32 (MCP and skills complete), M33
+(everyday polish), M36 (images, once Ollama serves image models), M46 (API integrations learned
+once), then M45: v0.8.1–v0.8.6.
+
+**What this release found.** Masking text was the easy part. The gaps were the things that aren't
+text: an image of a letter, and files an agent reads with its own tools. Both are now closed where
+the platform allows it, and the remaining gap (Codex's own tools) is shown, not hidden.
+
+### v0.8.0 itself
+
+**New**
+- **Images in chats that mask** are read on your Mac (Live Text). Names on your list, names found
+  and identifiers are blacked out, and the model gets that copy. An image that can't be read stays
+  on your machine, and the model is told it was held back.
+- **Street addresses** (German, English, French; with postcode and town, also across a line break)
+  and **birth dates** (only next to "born", "geb.", "né le"…, so other dates stay) are masked, on by
+  default, with switches in Settings → Privacy.
+- **Agents in chats that mask:** Claude Code and Vibe read and change the folder through myllama's
+  file tools, which mask what they return; their own tools, and Claude Code's CLAUDE.md, are off for
+  that chat. Codex's tools can't be turned off, and the Mask menu says what it reads goes out as it is.
+- The Python worker can read an image's words with their boxes and paint boxes black
+  (`/ocr-words`, `/redact`); extensions' providers see `agent.ownTools`.
+
+**Deviations**
+- Vibe's own tools can be turned off (`--disabled-tools`), so only Codex keeps the gap ROAD expected
+  for both.
+- Images are blacked out word by word from text recognition; faces and handwriting nobody can read
+  aren't covered. Without macOS text recognition, images are held back rather than sent.
+- Not tried against a real online model or a live Claude Code or Vibe session: the letter went
+  through the real worker and masking into a stand-in provider that recorded what it got.
+
+**Insights**
+- Live Text found every word when run directly and nothing inside the worker, because the worker
+  ran it on a background thread. It now runs on the event loop's thread, and an empty result falls
+  back to Vision's line boxes, so a silent failure can't let a name through.
+- A birth date cue has to stop at a sentence end: "Sie ist am 12.03.1990 geboren. Termin am
+  12.03.2026" masked both dates until it did.
 
 ## v0.7.12 — Fading, forgetting with a chat, and export (M41)
 
