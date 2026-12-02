@@ -11,6 +11,42 @@ their own changes.
 
 ---
 
+## v0.8.1 — A reranker, folder scopes, indexed documents and transcribed audio (M31)
+
+**Timestamp** 20261202 13:00 on Day 6
+
+**New**
+- **Reranker:** a small cross-encoder on your Mac rereads the library's best 30 passages and puts
+  the ones that answer first. On a 30-question test over myllama's own docs, the right passage was in
+  the top five for 87% of the questions instead of 77%, and first for 63% instead of 43%, in under a
+  second a search. Settings → Library → Reranker (mmarco-mMiniLMv2 by default, bge-reranker-v2-m3 as
+  the stronger, slower choice).
+- **Folders:** a chat can search only some of the library's folders (Tools → Library), and a project
+  can choose them for its new chats.
+- **Indexed project documents:** a document set to "indexed" isn't sent whole; its passages are found
+  like the library's, in the project's chats, also with the Library switch off.
+- **Long attachments** are indexed for their chat, so the part a question needs is found, not only
+  the first pages.
+- **Sound files you attach** are transcribed on your Mac with the dictation Whisper; the model gets
+  the words.
+- **Retrieval eval:** `just rageval` asks 30 questions of the docs at a git ref and compares the
+  search with and without each reranker ([research/rageval.md](research/rageval.md)).
+
+**Deviations**
+- The reranker reads each passage in windows instead of its first 512 tokens: cut, it moved no more
+  right passages into the top five than the fused order did.
+- The small reranker, not the large one, is the default: as good on the eval, five times faster.
+- Project documents and attachments join the library's index under a scope instead of getting their
+  own search tool; `library_search` and the automatic search take the chat's scope.
+- Vectors for agent memory and embedding similarity for graph merges, which ROAD had put in M31, are
+  not in it.
+
+**Insights**
+- A reranker that can't see the end of a passage is worse than none for questions whose answer is
+  there: windows, not a bigger model, made the gain.
+- Half precision on the Mac's GPU ranked exactly as full precision did, three times faster.
+- Mixing the reranker's order with the fused order gave most of the gain back.
+
 ## v0.8.0 — Privacy for images, addresses, birth dates and agents (M30)
 
 **Timestamp** 20261202 10:30 on Day 6

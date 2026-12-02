@@ -64,14 +64,14 @@ export class Store {
 
   createConversation(
     title: string,
-    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null } = {},
+    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; libraryFolders?: string[] | null } = {},
   ): Conversation {
     const t = now();
     const id = newId();
     this.db
       .prepare(
-        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, pseudonymize, mask, library, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO conversations (id, title, branched_from, root_id, active_leaf_id, project_id, system_prompt, agent, pseudonymize, mask, library, library_folders, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -85,6 +85,7 @@ export class Store {
         opts.pseudonymize === undefined || opts.pseudonymize === null ? null : opts.pseudonymize ? 1 : 0,
         opts.mask === undefined || opts.mask === null ? null : opts.mask ? 1 : 0,
         opts.library === undefined || opts.library === null ? null : opts.library ? 1 : 0,
+        opts.libraryFolders?.length ? JSON.stringify(opts.libraryFolders) : null,
         t,
         t,
       );
@@ -105,6 +106,7 @@ export class Store {
       pseudonymize: from?.pseudonymize ?? null,
       mask: from?.mask ?? null,
       library: from?.library ?? null,
+      libraryFolders: from?.libraryFolders ?? null,
     });
   }
 
@@ -158,7 +160,7 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize" | "mask" | "library" | "retrieval" | "tags" | "color">>,
+    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize" | "mask" | "library" | "libraryFolders" | "retrieval" | "tags" | "color">>,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
@@ -168,7 +170,7 @@ export class Store {
     const next = { ...cur, ...defined };
     this.db
       .prepare(
-        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, mask = ?, library = ?, retrieval = ?, tags = ?, color = ?, updated_at = ? WHERE id = ?",
+        "UPDATE conversations SET title = ?, active_leaf_id = ?, root_id = ?, project_id = ?, system_prompt = ?, open_documents = ?, agent = ?, pseudonymize = ?, mask = ?, library = ?, library_folders = ?, retrieval = ?, tags = ?, color = ?, updated_at = ? WHERE id = ?",
       )
       .run(
         next.title,
@@ -181,6 +183,7 @@ export class Store {
         next.pseudonymize === undefined || next.pseudonymize === null ? null : next.pseudonymize ? 1 : 0,
         next.mask === undefined || next.mask === null ? null : next.mask ? 1 : 0,
         next.library === undefined || next.library === null ? null : next.library ? 1 : 0,
+        next.libraryFolders?.length ? JSON.stringify(next.libraryFolders) : null,
         next.retrieval ?? null,
         next.tags?.length ? JSON.stringify(next.tags) : null,
         next.color ?? null,

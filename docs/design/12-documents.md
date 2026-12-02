@@ -151,6 +151,10 @@ appear automatically.
 chat), with Open in editor / Open in canvas, bulk mode changes, and a summary bar of pinned tokens
 against the default model's context window.
 
+**Indexed documents (M31).** The `indexed` context mode: the document isn't sent, but indexed like a
+library file in the scope `project:<id>` (`ProjectDocs.indexed`, synced each turn by
+`libraryScope`), and `library_search` or the automatic search find its passages in the project's
+chats, with or without the Library switch. No separate `project_search`.
+
 *Not built:* PDF and Word files as project documents (needs file extraction), library links
-(`docs.links`), the `indexed` context mode (`project_search` and automatic retrieval), and the
-model-initiated `save_to_project` tool.
+(`docs.links`), and the model-initiated `save_to_project` tool.

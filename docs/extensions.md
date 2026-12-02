@@ -167,7 +167,7 @@ parts only** for now.
 | `openai` | the OpenAI-compatible API for other apps (M26) | `/v1` (`publicPath`, `publicRoutes`), apps and their keys | Settings → Other apps |
 | `notebook` | Python notebooks in the canvas (M19) | outputs per version (its own table), the notebook type in the canvas instructions (`context` hook, `canvasTypes`) | the notebook view; cells run with Pyodide in a sandboxed iframe |
 | `stars` | starred answers | routes | the star button, the Starred page |
-| `voice` | dictation, read aloud, Talk, speech as a file (M25) | whisper.cpp and Kokoro services, the `text_to_speech` tool | dictation, Talk, Settings → Voice |
+| `voice` | dictation, read aloud, Talk, speech as a file (M25), transcripts of attached sound files (M31) | whisper.cpp and Kokoro services, the `text_to_speech` tool, `provide("transcriber")` | dictation, Talk, Settings → Voice |
 
 **Optional, at your own risk** (`extensions/optional/`, M35, v0.6.1 and after):
 

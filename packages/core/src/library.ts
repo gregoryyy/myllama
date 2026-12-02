@@ -61,6 +61,9 @@ export interface LibraryHit {
   bm25Rank?: number;
   vectorRank?: number;
   distance?: number;
+  /** the cross-encoder's score, when the hits were reranked (M31), and the rank fusion had given it */
+  rerank?: number;
+  fusedRank?: number;
 }
 
 /** The start of a quote, as the file viewer looks for it: page markers, ellipses and Markdown signs out, at most `max` characters, cut at a word. */

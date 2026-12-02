@@ -1,6 +1,7 @@
 // Project documents (DESIGN.md §12.3): text files in projects/<id>/docs/. Markdown files carry their
 // settings in frontmatter (title, context, source, document); other text files keep theirs in
-// project.yaml under `docs:`. Context modes: pinned (every turn), manual (@-mention), off.
+// project.yaml under `docs:`. Context modes: pinned (every turn), manual (@-mention), indexed
+// (searched with the library, M31), off.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { parseDocument, stringify } from "yaml";
@@ -12,7 +13,7 @@ const TEXT_EXT = new Set([
   ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".go", ".rs", ".rb", ".php", ".c", ".h", ".cpp", ".cs", ".swift", ".kt", ".sql", ".sh", ".css", ".tex", ".mmd",
 ]);
 const FILE = /^[\w][\w .()-]{0,150}$/;
-const MODES: DocContextMode[] = ["pinned", "manual", "off"];
+const MODES: DocContextMode[] = ["pinned", "manual", "indexed", "off"];
 /** files larger than this aren't sent in full; pin a smaller excerpt instead */
 export const MAX_DOC_CHARS = 400_000;
 
@@ -169,6 +170,17 @@ export class ProjectDocs {
     const trash = join(this.projectsDir, projectId, ".trash");
     mkdirSync(trash, { recursive: true });
     renameSync(p, join(trash, `${Date.now()}-${file}`));
+  }
+
+  /** The documents set to "indexed": searched with the library in the project's chats (M31), never sent whole. */
+  indexed(projectId: string): Array<{ path: string; rel: string }> {
+    try {
+      return this.list(projectId)
+        .filter((d) => d.context === "indexed")
+        .map((d) => ({ path: this.path(projectId, d.file), rel: d.file }));
+    } catch {
+      return [];
+    }
   }
 
   /** Pinned documents, and manual ones @-mentioned in `message` (by file stem or title). */

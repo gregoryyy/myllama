@@ -18,7 +18,20 @@ Part of the [design](../DESIGN.md).
 - **Retrieval**: hybrid. Queries get the embedding model's instruction prefix (qwen3-embedding, nomic,
   embeddinggemma, mxbai). BM25 (FTS5) and cosine KNN, 40 hits each, are fused with reciprocal rank
   fusion (k = 60). Top-k with a token budget.
-- **Two modes**, chosen per model, not by setting: `library_search(query, scope?)` for models that
+- **Reranker (M31)**: with `library.rerank` set, the best 30 fused passages go to a cross-encoder in
+  the Python worker (`POST /rerank`, the `rerank` extra: PyTorch and sentence-transformers). A passage
+  is read in overlapping windows of 220 words, each headed by its title and heading, and scores its
+  best window; the model runs in half precision on the GPU. If the worker can't rerank, the fused
+  order stands. Measured in [research/rageval.md](../research/rageval.md).
+- **Scopes (M31)**: `library_files.scope` is NULL for the library's own files, `project:<id>` for a
+  project's indexed documents and `att:<sha>` for a long attachment (both added by `syncScope`). A
+  search takes `library` (the library's files), `folders` (absolute paths, subfolders included) and
+  `scopes`; `allowed()` turns them into SQL, applied before ranking: BM25 joins the files table, and
+  the vector side compares every allowed passage exactly (`vec_distance_cosine`) instead of
+  approximate KNN over the whole index. A chat's folders are `conversations.library_folders`
+  (migration v25), else its project's `libraryFolders`; `libraryScope` (`chat/models.ts`) builds the
+  turn's scope, and `library_search` and the automatic search use it.
+- **Two modes**, chosen per model, not by setting: `library_search(query)` (in the chat's scope) for models that
   call tools, injected passages (a "Library context" block) for others.
 - Citations link to an in-app viewer (`/library/f/<id>?page=N`) that scrolls to the extracted text at
   that page; Finder reveal is a button there.
@@ -36,4 +49,5 @@ migration v17; NULL takes `project.yaml` `library`, off outside projects), decid
 library, research, the tools offered, agent folder and approvals, and what was masked. Clicking an
 answer's stats line shows them with its usage.
 
-*Not built:* a reranker (local cross-encoder or LLM rerank), chokidar as the watcher.
+*Not built:* an LLM rerank, chokidar as the watcher, a folder argument for `library_search` (the
+chat's folders apply instead).

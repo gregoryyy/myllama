@@ -1,0 +1,19 @@
+{
+  "name": "@myllama/rageval",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Retrieval evaluation (M31): 30 questions over myllama's own docs, library search with and without a reranker.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "start": "tsx src/run.ts"
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15"
+  }
+}

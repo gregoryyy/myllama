@@ -51,6 +51,8 @@ export interface ToolTurn {
   workspace?: { cwd: string };
   /** hand a step to a helper chat (M21) */
   delegate?: (task: string, signal: AbortSignal) => Promise<{ text: string; steps: string[] }>;
+  /** what library_search may return (M31) */
+  libraryScope?: { library: boolean; folders: string[]; scopes: string[] };
 }
 
 /** Run one tool call: policy, approval, the tool, and its row in the answer. Returns what the model gets. */
@@ -105,6 +107,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         retrieval: t.retrieval,
         delegate: t.delegate,
         workspace: t.workspace,
+        libraryScope: t.libraryScope,
         conversationId: t.conversation.id,
         saveScratch: (item) => ctx.scratch.save(t.conversation.id, item),
       });

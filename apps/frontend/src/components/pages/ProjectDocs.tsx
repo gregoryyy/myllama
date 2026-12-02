@@ -12,6 +12,7 @@ import { IconPlus, IconTrash } from "../ui/icons.tsx";
 const MODE_HELP: Record<DocContextMode, string> = {
   pinned: "Sent in full with every message of every chat in this project",
   manual: "Sent only when a message mentions it, e.g. @file-name",
+  indexed: "Searched like the library: the passages a question needs are found and sent, with citations",
   off: "Kept here, never sent",
 };
 
@@ -109,6 +110,7 @@ export function ProjectDocs({ projectId, model }: { projectId: string; model?: M
                     >
                       <option value="pinned">pinned</option>
                       <option value="manual">manual (@)</option>
+                      <option value="indexed">indexed (searched)</option>
                       <option value="off">off</option>
                     </select>
                   </td>

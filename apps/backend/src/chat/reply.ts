@@ -45,7 +45,7 @@ import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { activeSearchProvider } from "../search.ts";
 import { mayBeSkillRequest } from "../skills.ts";
 import { addUsage, usageEvent } from "@myllama/stats/usage";
-import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, resolveModel, workspaceFor, type ChatCtx, type ResolvedModel } from "./models.ts";
+import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, chatFolders, libraryScope, MAX_TOOL_ROUNDS, resolveModel, workspaceFor, type ChatCtx, type LibraryScope, type ResolvedModel } from "./models.ts";
 import { WORKSPACE_TOOLS } from "@myllama/agents/workspace";
 import { goalNote, overBudget, parseGoal } from "@myllama/agents/guardrails";
 import { costOf } from "@myllama/stats/pricing";
@@ -112,6 +112,8 @@ class ReplyTurn {
   private readonly pseudo: NameMap | null;
   /** documents to read by handle this turn, and its reading budget (M21) */
   private retrieval: RetrievalScope | null = null;
+  /** what the chat's searches may return (M31) */
+  private libScope: LibraryScope | null = null;
 
   /**
    * agent mode with myllama's own workspace tools (M22): the chat's folder, for models that run our
@@ -203,7 +205,7 @@ class ReplyTurn {
     if (this.args.emitUser) await send({ type: "user_node", node: this.args.userNode });
     await send({ type: "assistant_node", node: this.assistantNode });
 
-    const { assemble, summary } = await this.prepareContext();
+    const { assemble, summary, inlineLimit } = await this.prepareContext();
     if (this.args.research) return this.research(assemble());
 
     // "native": the model searches with its provider's own tool while answering (if it can);
@@ -213,12 +215,16 @@ class ReplyTurn {
     const attachments = this.path.flatMap((n) => attachmentsOf(n));
     // retrieval by handles (M21): with documents to read from, models that call tools get list/outline/read
     const retrieval = this.retrievalScope(attachments);
+    // the library (or its folders), the project's indexed documents and long attachments are searched (M31)
+    const scope = libraryScope(this.ctx, this.conversation, { library: !!this.args.library, attachments, inlineLimit });
+    this.libScope = scope;
+    const searchable = scope.library || scope.scopes.length > 0;
     const toolDefs = toolsForTurn(
       this.ctx,
       rm,
       [
         ...(this.args.tools ?? []),
-        ...(this.args.library ? ["library_search"] : []),
+        ...(searchable ? ["library_search"] : []),
         ...(retrieval ? RETRIEVAL_TOOLS : []),
         // sub-chats for models that run our tool loop (agents have their own sub-agents)
         ...((retrieval || this.workspace) && !AGENT_PROVIDERS.has(this.providerType ?? "") ? ["delegate", "delegate_each"] : []),
@@ -237,7 +243,8 @@ class ReplyTurn {
     const pre = await presearch({
       message: nodeText(this.args.userNode),
       // models that call tools search the library themselves
-      library: this.args.library && !toolDefs.some((t) => t.name === "library_search") ? this.ctx.library : null,
+      library: searchable && !toolDefs.some((t) => t.name === "library_search") ? this.ctx.library : null,
+      libraryScope: scope,
       web: this.args.webSearch && !native ? this.ctx.search() : null,
       pseudo: this.pseudo,
       send,
@@ -321,7 +328,7 @@ class ReplyTurn {
     const reading = [...(this.workspace ? ["list_files", "read_file", "search_files"] : []), ...(this.retrieval ? RETRIEVAL_TOOLS.filter((t) => !t.startsWith("save")) : [])];
     const want = new Set([...wf.steps.flatMap((s) => (s.tool ? [s.tool] : (s.tools ?? reading))), ...reading]);
     const defs = [...builtIns().filter((b) => want.has(b.def.name)).map((b) => b.def), ...ctx.mcp.defs(want), ...ctx.hooks.extraTools(want)];
-    const turn: ToolTurn = { ctx, conversation, toolDefs: defs, writer, send, signal, pseudo, attachments, sources: [], retrieval: this.retrieval ?? undefined, workspace: this.workspace ?? undefined };
+    const turn: ToolTurn = { ctx, conversation, toolDefs: defs, writer, send, signal, pseudo, attachments, sources: [], retrieval: this.retrieval ?? undefined, workspace: this.workspace ?? undefined, libraryScope: this.libScope ?? undefined };
     const chatFor = async (ref: string) => {
       const rm = await resolveModel(providers, ref);
       const map = ctx.privacy(conversation, rm.providerId);
@@ -421,8 +428,11 @@ class ReplyTurn {
     const pinned = pid ? projectDocs.forContext(pid, null).pinned : [];
     const libraryOn = !!this.args.library;
     if (mode === "eager" && !libraryOn) return null;
+    // the chat's library folders (M31): the documents it lists and reads are those, as for its searches
+    const folders = chatFolders(this.ctx, this.conversation);
+    const inScope = libraryOn ? new Set(library.docList(folders).map((f) => f.id)) : new Set<number>();
     const source = docSource({
-      library: libraryOn ? library : null,
+      library: libraryOn ? { docList: () => library.docList(folders), fileText: (id) => (inScope.has(id) ? library.fileText(id) : null), roots: () => library.roots() } : null,
       projectDocs: mode === "eager" ? [] : pinned.map((d) => ({ file: d.file, title: d.title, text: d.text })),
       attachments: mode === "eager" ? [] : attachments,
       attachmentText: (sha) => uploads.text(sha),
@@ -433,7 +443,7 @@ class ReplyTurn {
   }
 
   /** The context (DESIGN.md §3.1), compacting first when it would overflow (§3.5). */
-  private async prepareContext(): Promise<{ assemble: (sourcesBlock?: string, graphOffset?: number) => Assembled; summary: MessageNode | null }> {
+  private async prepareContext(): Promise<{ assemble: (sourcesBlock?: string, graphOffset?: number) => Assembled; summary: MessageNode | null; inlineLimit: number }> {
     const { context, providers } = this.ctx;
     const { rm } = this.args;
     let summary = context.summaryOn(this.conversation, this.path);
@@ -453,7 +463,7 @@ class ReplyTurn {
         await this.send({ type: "compaction", status: "error", error: this.signal.aborted ? "stopped" : (err as Error).message });
       }
     }
-    return { assemble, summary };
+    return { assemble, summary, inlineLimit: fileOpts.inlineLimit ?? 8000 };
   }
 
   /**
@@ -561,6 +571,7 @@ class ReplyTurn {
         skillsByTool: this.skillsByTool,
         pseudo: this.pseudo,
         retrieval: this.retrieval,
+        libraryScope: this.libScope,
         workspace: this.workspace,
         inbox: this.inbox,
         userText: nodeText(this.args.userNode),
