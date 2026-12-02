@@ -128,4 +128,44 @@ describe("the round loop's reply guard", () => {
     expect(r.parts.some((p) => p.type === "rule")).toBe(false);
     expect(reqs).toHaveLength(2);
   });
+  it("drops an answer written again after a tool round, and keeps what is new", async () => {
+    const reqs: ChatRequest[] = [];
+    const answer = "You have completed 50 episodes of the series.\n\nConfidence: 90";
+    const chat = async function* (req: ChatRequest): AsyncGenerator<ChatEvent> {
+      reqs.push(req);
+      if (reqs.length === 1) {
+        yield { type: "text_delta", text: answer };
+        yield { type: "tool_call", call: { id: "t1", name: "recall", arguments: {} } as ToolCall };
+        yield { type: "done", stopReason: "tool_use" };
+      } else if (reqs.length === 2) {
+        for (const t of ["You have completed 50 ", "episodes of the series.\n\nConfidence: 90"]) yield { type: "text_delta", text: t };
+        yield { type: "tool_call", call: { id: "t2", name: "recall", arguments: {} } as ToolCall };
+        yield { type: "done", stopReason: "tool_use" };
+      } else {
+        for (const t of ["You have completed ", "10 episodes, by the newer note."]) yield { type: "text_delta", text: t };
+        yield { type: "done", stopReason: "end" };
+      }
+    };
+    const { run, sent } = loop(chat);
+    const r = await run();
+    expect(reqs).toHaveLength(3);
+    expect(textOf(r.parts)).toBe(`${answer}\n\nYou have completed 10 episodes, by the newer note.`);
+    expect(streamed(sent)).toBe(textOf(r.parts));
+  });
+
+  it("keeps a short opening both rounds share", async () => {
+    let n = 0;
+    const chat = async function* (): AsyncGenerator<ChatEvent> {
+      if (n++ === 0) {
+        yield { type: "text_delta", text: "Let me check." };
+        yield { type: "tool_call", call: { id: "t1", name: "recall", arguments: {} } as ToolCall };
+        yield { type: "done", stopReason: "tool_use" };
+      } else {
+        yield { type: "text_delta", text: "Let me" };
+        yield { type: "done", stopReason: "end" };
+      }
+    };
+    const r = await loop(chat).run();
+    expect(textOf(r.parts)).toBe("Let me check.\n\nLet me");
+  });
 });

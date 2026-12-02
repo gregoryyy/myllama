@@ -54,8 +54,9 @@ async function withMemory(base: string, model: string, q: Question): Promise<{ t
   let memorized = 0;
   for (const [i, session] of q.haystack_sessions.entries()) {
     let conversationId: string | undefined;
-    for (const [j, turn] of session.filter((t) => t.role === "user").entries()) {
-      const text = j === 0 ? `${sessionNote(q.haystack_dates[i] ?? "an unknown date")}\n\n${turn.content}` : turn.content;
+    for (const turn of session.filter((t) => t.role === "user")) {
+      // every turn, not just the first: a turn's facts are dated by what its own conversation states
+      const text = `${sessionNote(q.haystack_dates[i] ?? "an unknown date")}\n\n${turn.content}`;
       const r = await send(base, { conversationId, text, modelRef: model, effort: "off", tools: [] });
       if (r.error && !r.text) throw new Error(`replay: ${r.error}`);
       conversationId = r.conversationId;

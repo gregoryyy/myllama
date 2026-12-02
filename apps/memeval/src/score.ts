@@ -67,14 +67,23 @@ export function parseVerdict(text: string): boolean | null {
   return t.startsWith("yes") ? true : t.startsWith("no") ? false : null;
 }
 
+/** An answer that declines ("I don't know", "I have no record of …") rather than giving one. */
+export function declines(answer: string): boolean {
+  const start = answer.trim().slice(0, 200).toLowerCase().replace(/[’`]/g, "'");
+  return /^(i don't know|i do not know|i'm not sure|i am not sure|i can't (tell|say|answer|find)|i cannot (tell|say|answer|find)|i (don't|do not) have (any |that |enough )?(record|information|memory|details)|i have no (record|information|memory)|there is no (record|information)|(sorry|unfortunately),? i)/.test(start);
+}
+
 export interface Metrics {
   n: number;
   judged: number;
   accuracy: number | null;
+  /** judged answers that decline, and how many of those were right to (an abstention question) */
+  declined: number;
+  declinedRight: number;
   /** answers with a stated confidence */
   stated: number;
   meanConfidence: number | null;
-  /** expected calibration error over ten confidence bins, 0–1 */
+  /** expected calibration error over ten confidence bins, 0–1; over the answers that don't decline */
   ece: number | null;
   /** mean squared error of confidence against correctness, 0–1 */
   brier: number | null;
@@ -85,7 +94,9 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.l
 
 export function metrics(rows: Row[]): Metrics {
   const judged = rows.filter((r) => typeof r.correct === "boolean");
-  const both = judged.filter((r) => r.confidence !== null);
+  const declined = judged.filter((r) => declines(r.answer));
+  // a declined answer's confidence is about whether the history holds the answer, not about an answer
+  const both = judged.filter((r) => r.confidence !== null && !declines(r.answer));
   const bins: Metrics["bins"] = [];
   for (let i = 0; i < 10; i++) {
     const inBin = both.filter((r) => Math.min(9, Math.floor(r.confidence! / 10)) === i);
@@ -96,6 +107,8 @@ export function metrics(rows: Row[]): Metrics {
     n: rows.length,
     judged: judged.length,
     accuracy: mean(judged.map((r) => (r.correct ? 1 : 0))),
+    declined: declined.length,
+    declinedRight: declined.filter((r) => r.correct).length,
     stated: rows.filter((r) => r.confidence !== null).length,
     meanConfidence: mean(rows.flatMap((r) => (r.confidence === null ? [] : [r.confidence / 100]))),
     ece: both.length ? bins.reduce((s, b) => s + (b.n / both.length) * Math.abs(b.accuracy - b.confidence), 0) : null,

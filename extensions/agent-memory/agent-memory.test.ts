@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { AgentMemory, ftsQuery, isoDate, typedValue } from "./server/store.ts";
 import { memoryTools } from "./server/index.ts";
-import { extractPrompt, fileLines, keepsAtOnce, outdatedPrompt, parseOutdated, parseExtraction, quoteFrom, tooShort, type Turn } from "./server/extract.ts";
+import { extractPrompt, fileLines, statedDate, keepsAtOnce, outdatedPrompt, parseOutdated, parseExtraction, quoteFrom, tooShort, type Turn } from "./server/extract.ts";
 import { Proposals, factsOf, type Proposal } from "./server/proposals.ts";
 
 const chatA = { projectId: "trip", conversationId: "c1" };
@@ -326,5 +326,22 @@ describe("memory suggestions (M39)", () => {
     const m = fresh();
     m.memorize({ text: "The user moved to Freiburg.", about: ["Freiburg"], validFrom: "2026-03-01" }, chatB);
     expect(m.card("Freiburg", chatB)!.text).toContain("The user moved to Freiburg. (2026-03-01)");
+  });
+});
+
+describe("the date a conversation states (M47)", () => {
+  it("reads the forms a chat uses for its own date", () => {
+    expect(statedDate("[This conversation takes place on 2023/05/20 (Sat) 02:21.]\n\nI moved.")).toBe("2023-05-20");
+    expect(statedDate("Today is Tuesday, March 4, 2025.")).toBe("2025-03-04");
+    expect(statedDate("today is 4th March 2025")).toBe("2025-03-04");
+    expect(statedDate("The meeting takes place on 2024-02-30.")).toBe(null);
+    expect(statedDate("I was born on 1990-01-01.")).toBe(null);
+  });
+
+  it("dates a memory without its own date by the stated day", () => {
+    const turn: Turn = { user: "I moved to Leipzig.", answer: "Noted.", date: "2023-05-20", stated: true, inProject: false };
+    const reply = JSON.stringify({ memories: [{ text: "The user lives in Leipzig.", kind: "fact", about: ["the user"], said_by: "user", quote: "I moved to Leipzig", relation: "new", importance: 5 }] });
+    expect(parseExtraction(reply, turn, [])[0]).toMatchObject({ date: "2023-05-20" });
+    expect(parseExtraction(reply, { ...turn, stated: false }, [])[0]).toMatchObject({ date: null });
   });
 });
