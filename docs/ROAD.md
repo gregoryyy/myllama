@@ -783,7 +783,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M37 ✓ | Agent memory, store: a memory graph with sources and history, a recall card per turn, memory tools, a `MemoryBackend` interface | DESIGN.md §3.4a, M21 | ~1.5 weeks | a fact stated in one chat is recalled in another, and a corrected fact keeps its history |
 | M38 ✓ | Memory evaluation: a test set run through the API, a long-context control, a confidence estimate per answer | M37, M26 | ~1 week | the set runs unattended and reports accuracy and calibration per answer, with memory on and off |
 | M39 ✓ | Memory extraction: facts proposed after each answer, held for confirmation, contradictions to an inbox | M37, M38, M15 | ~1.5 weeks | a fact stated in passing is proposed, confirmed in the inbox and recalled later, and M38 shows no loss |
-| M40 | Episodes and reflection: summaries of compacted and finished chats, lessons drawn from them | M39 | ~1 week | a new chat in a project is told what was decided last time |
+| M40 ✓ | Episodes and reflection: summaries of compacted and finished chats, lessons drawn from them | M39 | ~1 week | a new chat in a project is told what was decided last time |
 | M41 | Forgetting and export: decay, forgetting that follows sources, export of the store | M39 | ~4 days | deleting a chat removes what only it supported; the store exports as JSON-LD |
 | M42 ✓ | Knowledge graph in chats: what a message names comes with what the graph knows; library searches use the graph's other names | M15, M37 | ~1 day | with the Library on, a model that calls no tools answers from the graph part, and a search for an abbreviation finds passages that only use the long form |
 | M43 ✓ | Entities in answers and one extraction: names the graph knows are marked in answers (description and sources on hover, the graph around it on click); chats, attachments and canvas documents feed the graph through the extraction M39 builds | M42, M39 | ~1 week | an answer naming two entities shows both with their sources; a fact stated in a chat shows in the graph after confirmation, without a second extractor |
@@ -993,6 +993,11 @@ suggestion kept, the same questions score 57% with memory instead of 30%
 because a replayed turn without its session date gets the day of the run.
 
 
+M40 is built: a chat that is compacted, or has gone quiet for three hours, gets an episode (what was
+asked, found, decided and left open). A new chat in a project starts with "Last time in this
+project", and reflection suggests the project's decisions and lessons in the inbox, each citing its
+episodes. As built in [research/agent-memory.md](research/agent-memory.md).
+
 ### M47 Memory eval fixes
 
 What the M38 and M39 runs left ([research/memeval.md](research/memeval.md)):
@@ -1100,7 +1105,7 @@ is the documents and code analysis since v0.5.1).
 | Phase | Milestones | Versions |
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
-| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction ✓ and M43 entities in answers ✓, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki ✓, M47 memory eval fixes, M40 episodes and M41 forgetting, with M27 the deal-room template ✓ as their test case | v0.7.0–v0.7.13 |
+| 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction ✓ and M43 entities in answers ✓, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki ✓, M47 memory eval fixes, M40 episodes ✓ and M41 forgetting, with M27 the deal-room template ✓ as their test case | v0.7.0–v0.7.13 |
 | 3 | M30 privacy coverage, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them, M46 API integrations, then M45 the personal assistant | v0.8.0–v0.8.6 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 

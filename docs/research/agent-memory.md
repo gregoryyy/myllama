@@ -253,6 +253,42 @@ Design rules:
 - The card gains a "last time in this project" line.
 - Reflection turns episodes into lessons and decisions, each with `because` edges and cited episodes.
 
+*As built (2026-12-02, branch feat/m40-episodes).* `server/episodes.ts`. Choices made at the start:
+an idle chat counts as finished, every chat of two exchanges or more gets episodes, and reflection's
+results go to the inbox.
+- **Episodes:** an item of kind `episode`, in the project's scope inside a project and the user's
+  outside. Its text reads "Chat “title” (date): …": two to four sentences on what the user wanted,
+  what was found or done, what was decided, and what was left open. It is linked `about` its
+  entities, with evidence on the chat's last message. `amem_episode` records which chat it covers,
+  up to which message, and whether reflection has read it.
+- **When:** `before_compact` queues the chat; a sweep every ten minutes queues chats quiet for 3
+  hours (and changed within 7 days, so old history isn't summarized all at once), once per change.
+  An episode covers the chat's own messages on its active branch since its last episode, and needs
+  two exchanges ending in an answer. The transcript keeps the start and the end of a long chat
+  (14,000 characters).
+- **Model:** the one suggestions use (`llm.ts`, shared with the extractor): the one set, else the
+  chat's when local, else a small local one. Episodes follow the Suggest memories switch.
+- **The card:** in a project chat, `lastEpisode` (the newest episode of another chat in the project)
+  comes first as "Last time in this project: …".
+- **Reflection:** after a project's episode, up to six unread episodes and the project's kept
+  decisions and lessons go to the model. It returns decisions and lessons, each citing episodes in
+  `because`; uncited ones, unknown ids and repeats are dropped. They become suggestions with source
+  `reflection` (they wait unless Confirm is *none*), quoting the episodes. Accepting one links it
+  `because` to each.
+- **Episodes stay as they are:** the extractor still sees them, so a fact that only repeats one is
+  skipped. But the out-of-date check never gets them, and a suggestion set against one is made new
+  (`sparingEpisodes`).
+- **Extension API:** `ctx.chats` gains `listConversations` and `ancestors`.
+- **Tested** on a test instance with llama3.1:8b:
+  - A two-exchange chat about an offsite gave an episode naming the flight, the hotel and what was
+    open.
+  - A new chat in the project asked "Where are we staying, and how do we get there?" and answered
+    with the hotel, the flight and the open airport transfer, without being told.
+  - Compacting that chat wrote its own episode.
+  - Reflection suggested two decisions, each citing its episode.
+- **Not built:** episodes in the knowledge graph; reflection outside projects; lessons pointing to
+  skills (procedures).
+
 **M41. Forgetting and governance** (~4 days)
 - Use reinforces items and time decays them. A sweep archives what has gone stale.
 - `forget` and deleting a chat cascade along evidence.
