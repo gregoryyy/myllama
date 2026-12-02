@@ -775,7 +775,7 @@ the modular monolith (M20) should load non-core features as packages.
 | M29 | Live provider check: the real Anthropic, OpenAI and Mistral APIs and a signed-in Vibe, costs against the dashboards, earlier thinking replayed to Claude | M3, M6, DESIGN.md §1 | 2–3 days | a test day on each provider totals within 5% of its dashboard; a five-turn Claude chat sends its earlier thinking back |
 | M30 ✓ | Privacy coverage: images, street addresses and birth dates, files an agent reads itself | M13, DESIGN.md §11 | 1–2 weeks | a scanned letter reaches a cloud model with its names blacked out; addresses and birth dates are masked; a file read in agent mode reaches the model masked |
 | M31 | Retrieval quality: a reranker, folder scopes, indexed project documents, long attachments indexed, audio attachments transcribed, a retrieval eval | M9, M21, DESIGN.md §5 | ~1 week | on a 30-question eval over the library the reranker puts more right sections in the top five; a chat scoped to one folder cites only that folder; an attached audio file is transcribed |
-| M32 | MCP and skills complete: MCP resources, prompts, sampling and OAuth sign-in; skill switches per project, `@skill`, skill scripts | M10, GAPS.md G13 | ~1 week | an MCP server signed in with OAuth offers its resources and prompts in the composer; a skill turned off in one project stays on in another; `@skill` loads a skill |
+| M32 ✓ | MCP and skills complete: MCP resources, prompts, sampling and OAuth sign-in; skill switches per project, `@skill`, skill scripts | M10, GAPS.md G13 | ~1 week | an MCP server signed in with OAuth offers its resources and prompts in the composer; a skill turned off in one project stays on in another; `@skill` loads a skill |
 | M33 | Everyday polish: titles written by the model, two answers streaming at once, ⌘K in the editor, pasted images, a YAML mode for config files, the canvas asking before it creates a document, a proposed prompt | DESIGN.md §2, §12 | 3–5 days | a new chat gets a written title; two chats stream at the same time; ⌘K rewrites a selection; a pasted image becomes an attachment; after an answer the composer shows a proposed next prompt in gray; Tab fills it in, Enter sends it, typing replaces it |
 | M34 ✓ | Extensions as packages: a versioned extension API, UI slots, a manifest, non-core features moved into `extensions/` | M20, ARCH.md §2, GAPS.md G17 | ~1 week | voice, annotations, memory, research, API tools and stars load from `extensions/<name>` packages through the extension API only; one can be turned off in Settings and its UI is gone after a reload; all tests pass unchanged |
 | M35 ✓ | Subscription providers as extensions: Claude Code, Codex and Vibe move out of the core into provider extensions the user adds at their own discretion and risk | M34, docs/research/open-source-licensing.md | 3–5 days | the core's `package.json` files list no `@anthropic-ai/claude-agent-sdk` or `@openai/codex-sdk`; with no provider extension added, the app runs on Ollama and API keys alone; `just extension add claude-code` adds it, and its first use asks the user to accept the provider's terms; Claude Code runs through the user's `claude` CLI |
@@ -836,6 +836,12 @@ MCP resources and prompts in the composer, sampling routed to the chat's model w
 OAuth sign-in for HTTP servers. Skills: switches per project, `@skill` in the composer. Skill scripts
 run only once GAPS.md G13 (code that runs on this machine) is answered, through the agent's terminal
 and its guardrails.
+
+M32 is built: MCP resources (`@`) and prompts (`/`) in the composer, sampling answered by the chat's
+model with your approval, OAuth sign-in for HTTP servers; skills switched per project and named with
+`@skill`; and G13 answered: a skill's scripts run in agent mode under macOS's sandbox (no network,
+writes only in the chat's folder), asking first. As built in [design/10-tools.md](design/10-tools.md)
+and [design/03-context.md](design/03-context.md).
 
 ### M33 Everyday polish
 
@@ -1116,7 +1122,7 @@ is the documents and code analysis since v0.5.1).
 |---|---|---|
 | 1 | M34 extensions as packages ✓, M35 subscription providers as extensions ✓, M14 clarifying questions ✓, M19 notebook canvas ✓ (v1), M25 more multimodal ✓ (without images, see M36), M26 OpenAI-compatible endpoint ✓ | v0.6.0–v0.6.5 |
 | 2 | M37 agent memory ✓, M38 memory evaluation ✓, M15 semantic extraction ✓, M42 the graph in chats ✓, with M39 memory extraction ✓ and M43 entities in answers ✓, then M16 ontologies ✓, M17 the research workspace ✓, M44 the wiki ✓, M47 memory eval fixes, M40 episodes ✓ and M41 forgetting ✓, with M27 the deal-room template ✓ as their test case | v0.7.0–v0.7.13 |
-| 3 | M30 privacy coverage ✓, M31 retrieval quality, M32 MCP and skills, M33 everyday polish, M36 images once Ollama serves them, M46 API integrations, then M45 the personal assistant | v0.8.0–v0.8.6 |
+| 3 | M30 privacy coverage ✓, M31 retrieval quality, M32 MCP and skills ✓, M33 everyday polish, M36 images once Ollama serves them, M46 API integrations, then M45 the personal assistant | v0.8.0–v0.8.6 |
 | 4 | M28 security review, M29 live provider check | v0.9.0–v0.9.1 |
 
 M34 comes first so that M19, M25 and M26 are built as extensions. M35 follows it because it is the step that lets the core be published under a permissive license. M16 is in phase 2 because M27

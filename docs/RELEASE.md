@@ -11,6 +11,45 @@ their own changes.
 
 ---
 
+## v0.8.2 — MCP resources, prompts, sampling and sign-in; skills per project; sandboxed skill scripts (M32)
+
+**Timestamp** 20261202 15:35 on Day 6
+
+**New**
+- **MCP resources and prompts in the composer:** `@` lists the resources of your MCP servers (with
+  your skills and project documents); a picked resource is read and attached like a file. `/` lists
+  their prompts; one that needs arguments asks for them, then puts its text in the box.
+- **Sampling:** while one of its tools runs, an MCP server can ask for a model answer. The chat shows
+  the request (Allow, Allow for this chat, Deny); the chat's model answers, masked like the chat.
+- **Sign-in for MCP servers on the web:** a server that needs an account shows **Sign in** in
+  Settings → MCP; the service's own page signs you in and sends you back. The sign-in is kept in the
+  Keychain; **Sign out** forgets it.
+- **Skills per project:** a project's page switches each skill on or off for its chats, over the
+  switch on the Skills page.
+- **`@skill`:** naming a skill anywhere in a message loads it, like `/skill`.
+- **Skill scripts:** in agent mode, the model can run a skill's scripts in the chat's folder, after
+  you allow each run, in a macOS sandbox without network that can write only in that folder.
+  GAPS.md G13 (code that runs on this machine) is answered this way.
+
+**Deviations**
+- Resources are attached as files instead of being mentioned in the text, so they show as chips and
+  can be opened like any attachment.
+- A prompt's text replaces the message for you to edit before sending, rather than being sent at once.
+- Sampling answers only during one of the server's tool calls in a chat (there is no chat to answer
+  in otherwise); "Allow for this chat" lasts until myllama restarts.
+- `run_command` stays outside the sandbox (its guardrails and approval apply); only skill scripts
+  are sandboxed.
+- Sampling wasn't tried with a live model yet: Ollama was busy with another evaluation. It is tested
+  against the real MCP test server and the approval flow.
+
+**Insights**
+- The SDK's example server with its demo OAuth provider made the whole sign-in testable on this
+  machine: discovery, client registration, the browser's round trip and the token exchange.
+- The launch token's cookie is SameSite, so a provider's redirect arrives without it: the callback
+  is exempt and checks its own one-time state instead.
+- sandbox-exec's "allow everything, deny network and writes" profile is enough for scripts that
+  need their interpreter's files, and its denials are plain EPERM errors the model can read.
+
 ## v0.8.0 — Privacy for images, addresses, birth dates and agents (M30)
 
 **Timestamp** 20261202 10:30 on Day 6

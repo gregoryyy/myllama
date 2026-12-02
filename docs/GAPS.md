@@ -22,7 +22,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 | G10 | Entity types | answered |
 | G11 | What "perform graph" means | open |
 | G12 | LLMWiki as a tool or a pattern | answered (M44) |
-| G13 | Code that runs on this machine | open |
+| G13 | Code that runs on this machine | answered |
 | G14 | "Find the best" in context management | open |
 | G15 | Workflow format | answered |
 | G16 | The agent's terminal | proposed |
@@ -136,8 +136,13 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 ### G13 Code that runs on this machine
 - **Question:** Is a browser sandbox (Pyodide) enough for code, or should models run code locally
   from the start?
-- **Status:** open
+- **Status:** answered (M32, 2026-12-02)
 - **Comments:** local execution needs an OS sandbox (macOS sandbox-exec) or containers.
+- **Answer:** a skill's scripts run on this machine only in agent mode, in the chat's folder, after
+  you allow each run, under macOS's sandbox-exec: no network, writes only in the chat's folder and
+  the temporary folders, reading allowed (interpreters need their own files). Outside agent mode the
+  model tells you what to run. Notebooks stay in the browser (Pyodide); `run_command` stays
+  unsandboxed with its guardrails and approval (G16). Containers aren't needed for this.
 
 ### G15 Workflow format
 - **Question:** How are fixed workflows written?
