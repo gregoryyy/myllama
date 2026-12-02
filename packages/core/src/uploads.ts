@@ -24,5 +24,5 @@ export interface UploadInfo {
 export interface WorkerStatus {
   state: "off" | "starting" | "ready" | "unavailable";
   detail?: string;
-  capabilities?: { pdf?: string; office?: string; ocr?: string | null; extensions?: string[]; page?: string | null; ner?: string | null; tts?: string | null; /** words in images with their boxes (M30) */ redact?: string | null };
+  capabilities?: { pdf?: string; office?: string; ocr?: string | null; extensions?: string[]; page?: string | null; ner?: string | null; tts?: string | null; /** words in images with their boxes (M30) */ redact?: string | null; /** cross-encoders for library hits (M31) */ rerank?: string | null };
 }

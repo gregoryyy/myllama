@@ -25,6 +25,7 @@ const ProjectYaml = z.looseObject({
   library: z.boolean().optional(),
   /** skills turned off or on for this project's chats, over the global switches (M32) */
   skills: z.looseObject({ off: z.array(z.string()).optional(), on: z.array(z.string()).optional() }).optional(),
+  libraryFolders: z.array(z.string()).optional(),
   summary: z.looseObject({ keep: z.string().max(1000).optional(), maxWords: z.number().int().min(50).max(5000).optional(), model: z.string().optional() }).optional(),
   retrieval: z.looseObject({ mode: z.enum(["eager", "lazy", "hybrid"]).optional(), budget: z.number().int().min(500).max(500_000).optional() }).optional(),
 });
@@ -179,6 +180,7 @@ export class Projects {
       mask: data.mask === true,
       library: data.library === true,
       skills: data.skills?.off?.length || data.skills?.on?.length ? { off: data.skills.off ?? [], on: data.skills.on ?? [] } : undefined,
+      libraryFolders: data.libraryFolders?.length ? data.libraryFolders : undefined,
       summary: data.summary && (data.summary.keep || data.summary.maxWords || data.summary.model) ? { keep: data.summary.keep, maxWords: data.summary.maxWords, model: data.summary.model } : undefined,
       retrieval: { mode: data.retrieval?.mode ?? "eager", budget: data.retrieval?.budget ?? DEFAULT_RETRIEVAL_BUDGET },
       error,
@@ -242,6 +244,10 @@ export class Projects {
     if (patch.skills !== undefined) {
       if (!patch.skills || (!patch.skills.off.length && !patch.skills.on.length)) doc.delete("skills");
       else doc.set("skills", doc.createNode({ ...(patch.skills.off.length ? { off: patch.skills.off } : {}), ...(patch.skills.on.length ? { on: patch.skills.on } : {}) }));
+    }
+    if (patch.libraryFolders !== undefined) {
+      if (patch.libraryFolders?.length) doc.set("libraryFolders", patch.libraryFolders);
+      else doc.delete("libraryFolders");
     }
     if (patch.summary !== undefined) {
       if (patch.summary === null) doc.delete("summary");

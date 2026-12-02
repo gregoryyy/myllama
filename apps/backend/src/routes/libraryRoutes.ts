@@ -43,10 +43,13 @@ export function mountLibraryRoutes(app: Hono, library: Library, settings: Settin
     spawn("open", ["-R", f.path], { stdio: "ignore", detached: true }).unref();
     return c.json({ ok: true });
   });
+  // the library's folders, for choosing which ones a chat searches (M31)
+  app.get("/api/library/folders", (c) => c.json(library.folders()));
   app.post("/api/library/query", async (c) => {
-    const b = await body(c, z.object({ query: z.string().min(1).max(4000), k: z.number().int().min(1).max(40).optional() }));
+    const b = await body(c, z.object({ query: z.string().min(1).max(4000), k: z.number().int().min(1).max(40).optional(), rerank: z.string().min(1).max(200).optional() }));
     if (b instanceof Response) return b;
-    return c.json(await library.search(b.query, { k: b.k }));
+    // rerank: "off" or a model, instead of the setting (the retrieval eval compares them, M31)
+    return c.json(await library.search(b.query, { k: b.k, rerank: b.rerank }));
   });
   app.post("/api/library/reindex", async (c) => {
     const b = (await c.req.json().catch(() => ({}))) as { full?: boolean };

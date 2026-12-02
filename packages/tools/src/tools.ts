@@ -36,6 +36,8 @@ export interface ToolContext {
   delegate?: (task: string, signal: AbortSignal) => Promise<{ text: string; steps: string[] }>;
   /** documents to read by handle, and the turn's reading budget (M21) */
   retrieval?: import("./retrieval.ts").RetrievalScope;
+  /** what library_search may return in this chat (M31): the library or its folders, indexed project documents, long attachments */
+  libraryScope?: { library: boolean; folders: string[]; scopes: string[] };
   /** a skill was loaded (usage tracking) */
   onSkill?: (name: string) => void;
   /** an MCP server asks this chat's model for an answer while its tool runs (sampling, M32): asks you first */

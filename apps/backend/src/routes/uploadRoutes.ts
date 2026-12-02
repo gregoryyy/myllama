@@ -20,7 +20,8 @@ export function mountUploadRoutes(app: Hono, uploads: Uploads, worker: Worker): 
     for (const v of form.getAll("file")) {
       if (typeof v === "string") continue;
       try {
-        out.push({ ...uploads.add(v.name, new Uint8Array(await v.arrayBuffer()), v.type), name: v.name });
+        // a sound file you attach is transcribed for the model (M31)
+        out.push({ ...uploads.add(v.name, new Uint8Array(await v.arrayBuffer()), v.type, { transcribe: true }), name: v.name });
       } catch (err) {
         errors.push((err as Error).message);
       }

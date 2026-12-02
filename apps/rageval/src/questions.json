@@ -1,0 +1,462 @@
+[
+ {
+  "id": "q01",
+  "question": "How does the app keep a long project prompt cheap with Anthropic?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "design/01-providers.md",
+    "heading": "1.3 Anthropic API",
+    "quote": "so long project prompts are cheap on every turn"
+   }
+  ],
+  "answer": "It puts cache_control on the stable prefix (system prompt, project modules, skills index) so prompt caching hits on every turn."
+ },
+ {
+  "id": "q02",
+  "question": "How does the library search fuse keyword and vector results, and how many hits does each ranker contribute?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "design/05-library.md",
+    "heading": "5. RAG over a shared library folder",
+    "quote": "BM25 (FTS5) and cosine KNN, 40 hits each, are fused with reciprocal rank"
+   }
+  ],
+  "answer": "BM25 and cosine KNN give 40 hits each, fused by reciprocal rank fusion with k = 60."
+ },
+ {
+  "id": "q03",
+  "question": "When does myllama compact a long chat automatically, and how many of the latest turns stay unsummarized?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "design/03-context.md",
+    "heading": "3.5 Compaction",
+    "quote": "`compaction.threshold` (default 80% of the"
+   },
+   {
+    "file": "user-guide.md",
+    "heading": "Compaction",
+    "quote": "automatically before a message would pass 80% of the window"
+   }
+  ],
+  "answer": "Before sending when the context would exceed 80% of the usable window; the last 4 turns are kept verbatim."
+ },
+ {
+  "id": "q04",
+  "question": "How does myllama stop a web page open in my browser from calling its local API?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "SEC.md",
+    "heading": "Threats and designed protections",
+    "quote": "loopback-only binding; requests with a non-local `Host` or a foreign `Origin` are refused"
+   }
+  ],
+  "answer": "The server binds to loopback only and refuses requests with a non-local Host or a foreign Origin header."
+ },
+ {
+  "id": "q05",
+  "question": "Where are API keys stored and how do the config files refer to them?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "ARCH.md",
+    "heading": "3.2 Rules",
+    "quote": "config files reference them as `${keychain:anthropic}` or `${env:ANTHROPIC_API_KEY}`"
+   }
+  ],
+  "answer": "In the macOS Keychain (service myllama); config files hold references like ${keychain:anthropic} or ${env:...}."
+ },
+ {
+  "id": "q06",
+  "question": "What does the order field in an extension manifest control?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "extensions.md",
+    "heading": "The manifest",
+    "quote": "start order among extensions, lower first (default 100)"
+   }
+  ],
+  "answer": "The start order among extensions: lower values start first, default 100."
+ },
+ {
+  "id": "q07",
+  "question": "Why was PyMuPDF replaced as the default PDF engine of the Python worker?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "research/pdf-extraction.md",
+    "heading": "PDF extraction libraries",
+    "quote": "myllama can be published under MIT or Apache-2.0"
+   },
+   {
+    "file": "research/open-source-licensing.md",
+    "heading": "Dependencies",
+    "quote": "Incompatible with publishing the worker under MIT or Apache-2.0."
+   }
+  ],
+  "answer": "PyMuPDF is AGPL-3.0, which is incompatible with publishing myllama under MIT or Apache-2.0, so pdfplumber replaced it."
+ },
+ {
+  "id": "q08",
+  "question": "What correction factor turns a milestone's size estimate in ROAD.md into the session time needed with Claude Code?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "research/estimates.md",
+    "heading": "Correction factor",
+    "quote": "Expect about **1/25 of the size in session time**"
+   }
+  ],
+  "answer": "About 1/25 of the estimate, roughly 20 minutes per estimated working day."
+ },
+ {
+  "id": "q09",
+  "question": "How did a local model score on LongMemEval questions when it relied on saved memory instead of the full history in context?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "research/memeval.md",
+    "heading": "Results",
+    "quote": "Memory loses most of what context keeps."
+   }
+  ],
+  "answer": "qwen3.8:27b got 30% with memory against 93% with the history in context (llama3.1:8b 17% vs 57%)."
+ },
+ {
+  "id": "q10",
+  "question": "Which kinds of change go straight to main and which need a pull request?",
+  "lang": "en",
+  "difficulty": "keyword",
+  "gold": [
+   {
+    "file": "SDLC.md",
+    "heading": "Branches and parallel work",
+    "quote": "Fixes, documents and process changes still go"
+   }
+  ],
+  "answer": "New features go through a pull request on their own branch; fixes, documents and process changes go straight to main."
+ },
+ {
+  "id": "q11",
+  "question": "Why might the fill gauge for a local model show a wrong percentage if it assumed the model's full trained window?",
+  "lang": "en",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "design/01-providers.md",
+    "heading": "1.2 Ollama (local)",
+    "quote": "meter lies and Ollama silently truncates"
+   }
+  ],
+  "answer": "Ollama's default num_ctx is often smaller than the trained maximum, so the meter uses the num_ctx actually sent or Ollama truncates silently."
+ },
+ {
+  "id": "q12",
+  "question": "What happens with an attached document that is too long to put into the prompt in full?",
+  "lang": "en",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "design/04-files.md",
+    "heading": "4. File upload and extraction pipeline",
+    "quote": "Inline limit is configurable (default: 25% of the model's context)"
+   }
+  ],
+  "answer": "Above the inline limit (default 25% of the context) the file is cut at a page boundary and the read_attachment tool reads the rest."
+ },
+ {
+  "id": "q13",
+  "question": "Ab welchen Konfidenzwerten übernimmt die Namenserkennung Personen, Orte und Organisationen als Namen?",
+  "lang": "de",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "design/11-data-masking.md",
+    "heading": "11. Data masking (pseudonymization)",
+    "quote": "keeps people from 0.3, places from 0.5 and organizations from 0.7"
+   },
+   {
+    "file": "GAPS.md",
+    "heading": "G22 Name detection engine and thresholds",
+    "quote": "GLiNER keeps people from 0.3, places from 0.5, organizations from 0.7."
+   }
+  ],
+  "answer": "GLiNER keeps people from 0.3, places from 0.5 and organizations from 0.7."
+ },
+ {
+  "id": "q14",
+  "question": "Was passiert mit einem Bild, das die Maskierung nicht lesen kann, bevor der Chat an ein Online-Modell geht?",
+  "lang": "de",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "design/11-data-masking.md",
+    "heading": "11. Data masking (pseudonymization)",
+    "quote": "it is dropped from the request and its message says so"
+   },
+   {
+    "file": "RELEASE.md",
+    "heading": "v0.8.0 itself",
+    "quote": "An image that can't be read stays"
+   }
+  ],
+  "answer": "Es wird zurückgehalten: das Bild fliegt aus der Anfrage, und die Nachricht sagt, dass es fehlt."
+ },
+ {
+  "id": "q15",
+  "question": "Wie viele Rückfragen stellt Deep Research, wenn die Frage zu vage ist?",
+  "lang": "de",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "design/08-research.md",
+    "heading": "8. Deep research",
+    "quote": "it returns 2–4 questions"
+   },
+   {
+    "file": "RELEASE.md",
+    "heading": "v0.6.2 — Clarifying questions for deep research (M14); Apache-2.0; pdfplumber",
+    "quote": "The model returns two to four questions"
+   }
+  ],
+  "answer": "Zwei bis vier Fragen (Umfang, Zeitraum, Region, Tiefe, Zweck), jeweils mit einer vorgeschlagenen Antwort."
+ },
+ {
+  "id": "q16",
+  "question": "Warum kann eine Notebook-Zelle im Canvas nicht auf meine Dateien oder die myllama-API zugreifen?",
+  "lang": "de",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "design/12-documents.md",
+    "heading": "12.2 Canvas for generated documents",
+    "quote": "its CSP allows the CDN and nothing else, so a cell can't reach"
+   }
+  ],
+  "answer": "Zellen laufen mit Pyodide in einem Web Worker in einem sandboxed iframe ohne same-origin, dessen CSP nur das CDN erlaubt."
+ },
+ {
+  "id": "q17",
+  "question": "What happens to a relation that the knowledge-graph extraction can't find the quoted evidence for in the text?",
+  "lang": "en",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "design/07-knowledge-graph.md",
+    "heading": "7. Knowledge graph from the library (M15)",
+    "quote": "counts as sure (1) when its quote is in the text,"
+   }
+  ],
+  "answer": "It is kept with confidence 0.5 instead of 1, provided both ends were found in the piece."
+ },
+ {
+  "id": "q18",
+  "question": "If one add-on package is broken, will myllama still start?",
+  "lang": "en",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "extensions.md",
+    "heading": "Rules",
+    "quote": "A broken extension is listed in Settings → Services with its error and doesn't stop myllama."
+   }
+  ],
+  "answer": "Yes; the broken extension is listed in Settings → Services with its error and the rest starts."
+ },
+ {
+  "id": "q19",
+  "question": "How was the context overhead of Claude's agent mode cut down for the first request?",
+  "lang": "en",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "design/01-providers.md",
+    "heading": "1.5 Claude Code, Codex and Mistral Vibe subscriptions",
+    "quote": "the first call's context went from 35.2k (the full `claude_code`"
+   }
+  ],
+  "answer": "The agent's tool set is cut to Read, Edit, Write, Bash, Glob and Grep, taking the first call from 35.2k to 9.0k tokens on Haiku."
+ },
+ {
+  "id": "q20",
+  "question": "How can a model work with a deal room that is far bigger than its context window?",
+  "lang": "en",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "user-guide.md",
+    "heading": "Reading documents in parts",
+    "quote": "a folder of 500 contracts doesn't fit"
+   },
+   {
+    "file": "reference.md",
+    "heading": "5. Context",
+    "quote": "Documents reach the model **whole** (default), **in parts, by handle** or"
+   }
+  ],
+  "answer": "Documents are offered in parts by handle: the model sees names and sizes, reads outlines and only the sections or pages it needs, within a reading budget."
+ },
+ {
+  "id": "q21",
+  "question": "Which of the project's research questions is about deriving entities and links from the user's documents?",
+  "lang": "en",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "IDEA.md",
+    "heading": "Q3. How can relation structures be built from the documents in scope?",
+    "quote": "Build entities and relations from every document in scope, not only from"
+   }
+  ],
+  "answer": "Q3, how relation structures can be built from the documents in scope."
+ },
+ {
+  "id": "q22",
+  "question": "Which open-source license did the owner choose for myllama, and why?",
+  "lang": "en",
+  "difficulty": "paraphrase",
+  "gold": [
+   {
+    "file": "research/open-source-licensing.md",
+    "heading": "Requirements before publishing",
+    "quote": "patent grant, its contribution terms and its trademark clause"
+   }
+  ],
+  "answer": "Apache-2.0, chosen on 2026-11-29 for its patent grant, contribution terms and trademark clause."
+ },
+ {
+  "id": "q23",
+  "question": "Which planned milestone adds a cross-encoder rerank over the fused library hits, and how will its gains be measured?",
+  "lang": "en",
+  "difficulty": "hard",
+  "gold": [
+   {
+    "file": "ROAD.md",
+    "heading": "M31 Retrieval quality",
+    "quote": "A 30-question eval over a test library"
+   }
+  ],
+  "answer": "M31 Retrieval quality: a local reranker in the worker, measured by a 30-question eval over a test library."
+ },
+ {
+  "id": "q24",
+  "question": "Why does a replayed earlier answer carry one count of its tool uses instead of a line for each call?",
+  "lang": "en",
+  "difficulty": "hard",
+  "gold": [
+   {
+    "file": "design/03-context.md",
+    "heading": "3.1 Context assembly order",
+    "quote": "7 of 20 replays of one captured"
+   }
+  ],
+  "answer": "With a line per call qwen3.8 sometimes wrote such lines as text instead of calling the tool and cited sources it never fetched; the one-note form reduced that."
+ },
+ {
+  "id": "q25",
+  "question": "In the M39 memory run, why did most of the saved facts carry the wrong date?",
+  "lang": "en",
+  "difficulty": "hard",
+  "gold": [
+   {
+    "file": "research/memeval.md",
+    "heading": "M39: memories suggested after each answer (2026-12-01)",
+    "quote": "298 of 344 kept items"
+   },
+   {
+    "file": "ROAD.md",
+    "heading": "M47 Memory eval fixes",
+    "quote": "memeval gives the session date only in a session's first message"
+   }
+  ],
+  "answer": "memeval states the session date only in a session's first message and the extractor sees one exchange at a time, so later turns fall back to the day of the run."
+ },
+ {
+  "id": "q26",
+  "question": "Why did macOS Live Text find no words when image redaction ran inside the Python worker?",
+  "lang": "en",
+  "difficulty": "hard",
+  "gold": [
+   {
+    "file": "RELEASE.md",
+    "heading": "v0.8.0 itself",
+    "quote": "Live Text found every word when run directly and nothing inside the worker"
+   },
+   {
+    "file": "design/11-data-masking.md",
+    "heading": "11. Data masking (pseudonymization)",
+    "quote": "returns nothing off the main thread"
+   }
+  ],
+  "answer": "It returned nothing off the main thread; the worker now runs it on the event loop's thread, with a Vision line-box fallback."
+ },
+ {
+  "id": "q27",
+  "question": "Which agent integrations can't ask me before running a command in agent mode, and what limits them instead?",
+  "lang": "en",
+  "difficulty": "hard",
+  "gold": [
+   {
+    "file": "SEC.md",
+    "heading": "Known gaps",
+    "quote": "Codex and Vibe can't ask before each command"
+   }
+  ],
+  "answer": "Codex and Vibe; their sandboxes are the limit."
+ },
+ {
+  "id": "q28",
+  "question": "How big a file can the page reader download when a link points to a PDF compared with an HTML page?",
+  "lang": "en",
+  "difficulty": "hard",
+  "gold": [
+   {
+    "file": "design/06-web-search.md",
+    "heading": "6. Web search",
+    "quote": "2 MB for HTML and text,"
+   }
+  ],
+  "answer": "20 MB for documents versus 2 MB for HTML and text."
+ },
+ {
+  "id": "q29",
+  "question": "Which function complexity does the test suite enforce, and what lower level is only a goal?",
+  "lang": "en",
+  "difficulty": "hard",
+  "gold": [
+   {
+    "file": "GAPS.md",
+    "heading": "G27 Code-metric limits",
+    "quote": "the stricter target is 20,"
+   }
+  ],
+  "answer": "A function above complexity 50 fails the test; the stricter target of 20 is not enforced."
+ },
+ {
+  "id": "q30",
+  "question": "What makes a suggested memory count as coming from the user's own words?",
+  "lang": "en",
+  "difficulty": "hard",
+  "gold": [
+   {
+    "file": "RELEASE.md",
+    "heading": "v0.7.8 — Memories suggested after each answer (M39)",
+    "quote": "a suggestion counts as yours only when its quote is found in your"
+   }
+  ],
+  "answer": "The quote the suggestion rests on must be found in the user's message."
+ }
+]

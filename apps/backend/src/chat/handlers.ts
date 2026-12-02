@@ -49,6 +49,8 @@ const ReplyOptions = {
     .optional(),
   researchClarify: z.boolean().optional(),
   library: z.boolean().optional(),
+  /** a new chat's library folders (M31) */
+  libraryFolders: z.array(z.string().min(1).max(1000)).max(50).optional(),
   tools: ToolsField,
 };
 
@@ -84,6 +86,7 @@ const PatchConversation = z
     pseudonymize: z.boolean().nullable().optional(),
     mask: z.boolean().nullable().optional(),
     library: z.boolean().nullable().optional(),
+    libraryFolders: z.array(z.string().min(1).max(1000)).max(50).nullable().optional(),
     retrieval: z.enum(["eager", "lazy", "hybrid"]).nullable().optional(),
     tags: z.array(z.string().max(60)).max(20).optional(),
     color: z.enum(["yellow", "green", "blue", "pink", "purple"]).nullable().optional(),
@@ -130,6 +133,7 @@ async function userTurn(
       mask: args.mask ?? null,
       // a new chat's library choice is its setting
       library: args.library ?? null,
+      libraryFolders: args.libraryFolders?.length ? args.libraryFolders : null,
     });
   }
   const userNode = store.insertNode({ conversationId: conversation.id, parentId: args.parentId, role: "user", content: [{ type: "text", text: args.text }, ...attachmentParts] });

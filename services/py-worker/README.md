@@ -8,7 +8,7 @@ Optional Python service that turns uploaded files into markdown for the models (
 - web pages (HTML the server fetched): trafilatura, the main text as Markdown
 
 The myllama server starts it with `uv run --project services/py-worker --extra ocr python -m myllama_worker --socket <path>`
-and talks to it over a Unix socket (`GET /health`, `POST /extract {path}`, `POST /page {html, url}`, and for images in chats that mask `POST /ocr-words {data}` and `POST /redact {data, boxes}`). Nothing here touches the network:
+and talks to it over a Unix socket (`GET /health`, `POST /extract {path}`, `POST /page {html, url}`, for images in chats that mask `POST /ocr-words {data}` and `POST /redact {data, boxes}`, and for the library `POST /rerank {query, texts, labels, model}` with the `rerank` extra). Nothing here touches the network:
 the server fetches pages and sends their HTML.
 
 Development:

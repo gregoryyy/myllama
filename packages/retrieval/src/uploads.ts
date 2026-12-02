@@ -66,6 +66,8 @@ function toInfo(r: Row): UploadInfo {
 export class Uploads {
   private readonly dir: string;
   private running = new Map<string, Promise<void>>();
+  /** speech to text for sound files you attach (the voice extension, M31); null: they stay files */
+  transcriber: (() => { problem(): string | null; transcribe(path: string, o?: { timeoutMs?: number }): Promise<{ text: string; model: string; ms: number }> } | undefined) | null = null;
 
   constructor(
     private readonly db: DatabaseSync,
@@ -112,8 +114,8 @@ export class Uploads {
     return r ? toInfo(r) : undefined;
   }
 
-  /** Store a file (once per content) and start extracting it. */
-  add(name: string, data: Uint8Array, givenMime?: string): UploadInfo {
+  /** Store a file (once per content) and start extracting it; `transcribe`: a sound file you attached gets its words (M31). */
+  add(name: string, data: Uint8Array, givenMime?: string, o: { transcribe?: boolean } = {}): UploadInfo {
     if (data.byteLength > MAX_UPLOAD_BYTES) throw new Error(`${name} is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`);
     const sha = createHash("sha256").update(data).digest("hex");
     const existing = this.get(sha);
@@ -127,10 +129,17 @@ export class Uploads {
         `INSERT INTO uploads (sha, name, mime, size, kind, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(sha) DO UPDATE SET status = excluded.status, error = NULL`,
       )
-      // images and sound files are kept as they are; documents get their text extracted
-      .run(sha, name, mime, data.byteLength, kind, kind === "document" ? "pending" : "ready", new Date().toISOString());
-    if (kind === "document") this.extractLater(sha);
+      // images are kept as they are; documents get their text extracted, attached sound files their words
+      .run(sha, name, mime, data.byteLength, kind, this.reads(kind, o.transcribe) ? "pending" : "ready", new Date().toISOString());
+    if (this.reads(kind, o.transcribe)) this.extractLater(sha);
     return this.get(sha)!;
+  }
+
+  /** Documents are read; sound files only when attached and something can transcribe them. */
+  private reads(kind: AttachmentRef["kind"], transcribe?: boolean): boolean {
+    if (kind === "document") return true;
+    const t = kind === "audio" && transcribe ? this.transcriber?.() : undefined;
+    return !!t && !t.problem();
   }
 
   private extractLater(sha: string): void {
@@ -161,6 +170,7 @@ export class Uploads {
   private async extract(sha: string): Promise<void> {
     const info = this.get(sha)!;
     const path = this.blobPath(sha, info.name);
+    if (info.kind === "audio") return this.transcribe(sha, path);
     const out = await extractPath(this.worker, path, info.name, info.mime);
     writeFileSync(join(this.dir, `${sha}.md`), out.markdown);
     this.db
@@ -168,7 +178,25 @@ export class Uploads {
       .run(out.extractor, out.pages, out.tables, estimateTokens(out.markdown), out.quality, out.title, sha);
   }
 
-  /** Extracted markdown (documents). */
+  /**
+   * A sound file's words (whisper.cpp through the voice extension), kept like a document's text. It
+   * stays a sound file when it can't be transcribed: the error is noted, the message still goes.
+   */
+  private async transcribe(sha: string, path: string): Promise<void> {
+    const t = this.transcriber?.();
+    try {
+      if (!t) throw new Error("nothing can transcribe it (the voice extension is off)");
+      // whisper.cpp reads faster than real time; a long recording gets more time (an hour of sound: up to 30 minutes)
+      const r = await t.transcribe(path, { timeoutMs: 30 * 60_000 });
+      const text = r.text.trim();
+      writeFileSync(join(this.dir, `${sha}.md`), text);
+      this.db.prepare("UPDATE uploads SET status = 'ready', extractor = ?, tokens = ?, error = NULL WHERE sha = ?").run(`whisper.cpp (${r.model})`, estimateTokens(text), sha);
+    } catch (err) {
+      this.db.prepare("UPDATE uploads SET status = 'ready', error = ? WHERE sha = ?").run(`couldn't transcribe: ${(err as Error).message}`.slice(0, 500), sha);
+    }
+  }
+
+  /** Extracted markdown (documents), or a sound file's transcript. */
   text(sha: string): string | null {
     const p = join(this.dir, `${sha}.md`);
     return existsSync(p) ? readFileSync(p, "utf8") : null;

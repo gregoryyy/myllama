@@ -27,6 +27,7 @@ export function toConversation(r: Row): Conversation {
     pseudonymize: r.pseudonymize === null || r.pseudonymize === undefined ? null : r.pseudonymize === 1,
     mask: r.mask === null || r.mask === undefined ? null : r.mask === 1,
     library: r.library === null || r.library === undefined ? null : r.library === 1,
+    libraryFolders: typeof r.library_folders === "string" ? (JSON.parse(r.library_folders) as string[]) : null,
     retrieval: r.retrieval === "eager" || r.retrieval === "lazy" || r.retrieval === "hybrid" ? r.retrieval : null,
     tags: json<string[]>(r.tags) ?? [],
     color: (CHAT_COLORS as readonly string[]).includes(r.color as string) ? (r.color as ChatColor) : null,

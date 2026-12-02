@@ -677,6 +677,8 @@ export interface Conversation {
   mask?: boolean | null;
   /** search the library when answering; null: the project's default (off outside projects) */
   library?: boolean | null;
+  /** only these library folders (absolute paths, M31); null: the project's, else the whole library */
+  libraryFolders?: string[] | null;
   /** how documents reach the model; null: the project's default (eager outside projects) */
   retrieval?: RetrievalMode | null;
   /** your tags (M23) */

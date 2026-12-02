@@ -15,6 +15,7 @@ const Patch = z.object({
   pseudonymize: z.boolean().optional(),
   mask: z.boolean().optional(),
   library: z.boolean().optional(),
+  libraryFolders: z.array(z.string().min(1).max(1000)).max(50).nullable().optional(),
   summary: z.object({ keep: z.string().max(1000).nullable().optional(), maxWords: z.number().int().min(0).max(5000).nullable().optional(), model: z.string().nullable().optional() }).nullable().optional(),
   retrieval: z.object({ mode: z.enum(["eager", "lazy", "hybrid"]).optional(), budget: z.number().int().min(500).max(500_000).optional() }).nullable().optional(),
 });

@@ -47,7 +47,7 @@ interface Props {
     nativeLabel: string | null;
     provider: string | null;
   };
-  library: { on: boolean; onChange: (v: boolean) => void; ready: boolean; byTool: boolean };
+  library: { on: boolean; onChange: (v: boolean) => void; ready: boolean; byTool: boolean; folders?: string[]; onFolders?: (folders: string[]) => void };
   /** how documents reach the model (M21); absent for a chat not saved yet */
   documents?: { mode: RetrievalMode; own: RetrievalMode | null; onChange: (m: RetrievalMode | null) => void; byTool: boolean };
   calculator: { on: boolean; onChange: (v: boolean) => void; available: boolean };
@@ -195,6 +195,7 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
             }
             control={<Switch className="mt-0.5" on={libActive} onChange={library.onChange} disabled={!library.ready} label="Library" />}
           >
+            {libActive && library.onFolders && <FolderScope chosen={library.folders ?? []} onChange={library.onFolders} />}
             {libActive && library.byTool && <PolicySelect tools={list} names={["library_search"]} title="Library" />}
           </Row>
           {documents && documents.byTool && (
@@ -438,4 +439,40 @@ const SEARCH_PROVIDER_NAMES: Record<string, string> = { searxng: "SearXNG", brav
 function searchProviderName(id: string | null | undefined): string {
   if (!id) return "your search provider";
   return SEARCH_PROVIDER_NAMES[id.toLowerCase()] ?? id;
+}
+
+/** Which library folders a chat searches (M31): all, or the ones ticked (a folder includes its subfolders). */
+export function FolderScope({ chosen, onChange }: { chosen: string[]; onChange: (folders: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const folders = useQuery({ queryKey: ["libraryFolders"], queryFn: api.libraryFolders, enabled: open });
+  const set = new Set(chosen);
+  const name = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
+  const toggle = (p: string) => onChange(set.has(p) ? chosen.filter((x) => x !== p) : [...chosen.filter((x) => !x.startsWith(`${p}/`)), p]);
+  return (
+    <div className="mt-1 text-xs">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="text-neutral-500 underline decoration-dotted" aria-expanded={open}>
+        {chosen.length ? `Only ${chosen.map(name).join(", ")}` : "All folders"}
+      </button>
+      {open && (
+        <div className="mt-1 max-h-48 overflow-y-auto rounded-md border border-neutral-200 p-1 dark:border-neutral-700">
+          {chosen.length > 0 && (
+            <button type="button" className="mb-1 px-1 text-neutral-500 underline" onClick={() => onChange([])}>
+              Search all folders
+            </button>
+          )}
+          {(folders.data ?? []).map((f) => {
+            const inside = chosen.some((c) => f.path.startsWith(`${c}/`));
+            return (
+              <label key={f.path} className="flex items-center gap-1.5 py-0.5" style={{ paddingLeft: `${f.rel ? f.rel.split("/").length * 12 : 0}px` }} title={f.path}>
+                <input type="checkbox" checked={set.has(f.path) || inside} disabled={inside} onChange={() => toggle(f.path)} />
+                <span className="truncate">{f.rel ? name(f.rel) : name(f.path)}</span>
+                <span className="text-neutral-400">{f.files}</span>
+              </label>
+            );
+          })}
+          {folders.data && !folders.data.length && <p className="px-1 text-neutral-500">No folders indexed yet.</p>}
+        </div>
+      )}
+    </div>
+  );
 }

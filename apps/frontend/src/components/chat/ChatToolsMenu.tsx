@@ -27,7 +27,7 @@ export function ChatToolsMenu({
   return (
     <ToolsMenu
       web={{ on: tc.webSearchOn, onChange: tc.chooseWebSearch, how: tc.effectiveHow(modelRef), onHow: tc.chooseWebHow, modes: tc.webModesFor(modelRef), nativeLabel: ab.nativeLabel, provider: searchProvider }}
-      library={{ on: cs.libraryOn, onChange: (v) => void cs.saveLibrary(v), ready: tc.libraryReady, byTool: ab.tools }}
+      library={{ on: cs.libraryOn, onChange: (v) => void cs.saveLibrary(v), ready: tc.libraryReady, byTool: ab.tools, folders: cs.libraryFolders, onFolders: (f) => void cs.saveLibraryFolders(f) }}
       documents={conversationId ? { mode: cs.retrieval, own: cs.retrievalOwn, onChange: (m) => void cs.saveRetrieval(m), byTool: ab.tools } : undefined}
       calculator={{
         on: tc.selectedTools.includes("calculator"),

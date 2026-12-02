@@ -415,7 +415,12 @@ Attach files with the paperclip, by dropping them, or by pasting (screenshots wo
 text and tables with page markers (scanned pages are read with macOS text recognition); Word,
 PowerPoint, Excel and HTML become Markdown; images go to models that can see. Click a file chip to
 see exactly what the model gets. A very long document is cut at a page boundary, and models that call
-tools can read the rest page by page.
+tools can read the rest page by page. It is also indexed like a library file, for this chat only, so
+the passages a question needs are found in it even with the Library switch off.
+
+**Sound files** you attach (WAV, MP3, M4A, OGG, FLAC, Opus) are transcribed on your Mac with Whisper,
+the same whisper.cpp and model as dictation, and the model gets the words, marked as a transcript.
+Without dictation set up (Settings → Voice), the file stays a sound file the model can't hear.
 
 ### The library
 
@@ -425,10 +430,20 @@ nothing is copied. Each file is split into passages and indexed twice, by keywor
 would get.
 
 With **Library** on in a chat, models that call tools search it themselves; others get the best
-passages with your message. Citations name the **file and page**, and open the file's text at the
+passages with your message. A small model on your Mac then rereads the best 30 passages and puts the
+ones that answer the question first (Settings → Library → **Reranker**; the first use installs it,
+about 1 GB with PyTorch). On a 30-question test it brought the right passage into the top five for 87% of the
+questions instead of 77%, and to the top for 63% instead of 43%, for under a second per search. Citations name the **file and page**, and open the file's text at the
 passage, highlighted (or at the page, if the passage can't be found in it).
 The Library switch belongs to the chat and is remembered; a project can turn it on for all its new
 chats.
+
+Below the switch, **All folders** opens the library's folders: tick one or more, and the chat
+searches only there (a folder includes its subfolders). A project can choose the folders for its new
+chats on its page, next to *use the library*.
+
+A project's documents can be set to **indexed** (the mode next to each document): they aren't sent
+whole, but searched like the library in the project's chats, also with the Library switch off.
 
 ![The Library page: one indexed folder with 4 files and 5 passages, the embedding model, a search box to try, and the file list with pages, passages and the extractor used](images/library.png)
 
