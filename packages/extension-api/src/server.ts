@@ -66,6 +66,8 @@ export interface HostConfig {
 export type ChatStore = Pick<
   Store,
   | "getConversation"
+  | "listConversations"
+  | "ancestors"
   | "createConversation"
   | "insertNode"
   | "getNode"

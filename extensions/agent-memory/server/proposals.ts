@@ -1,7 +1,8 @@
 // Suggested memories (M39): what the extractor found in a turn, held until you accept it (or kept at
 // once, as Settings → Memory says). Accepting applies a suggestion to the store: a fact becomes an
 // item (replacing the one it updates), a relation an edge, a value an attribute. A contradiction
-// asks which to keep: the new one, both (linked `contradicts`), or the old one.
+// asks which to keep: the new one, both (linked `contradicts`), or the old one. Reflection's lessons
+// and decisions (M40) come the same way, citing the episodes they rest on.
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentMemory, ItemKind, Scope, Source, Where } from "./store.ts";
@@ -17,6 +18,8 @@ export interface ItemData {
   about: string[];
   scope: Scope;
   importance: number;
+  /** the episodes a reflected lesson or decision rests on (M40): linked `because` when it is kept */
+  because?: string[];
 }
 export interface RelationData {
   src: string;
@@ -272,6 +275,7 @@ export class Proposals {
       const replaces = p.against?.startsWith("i_") && (p.bearing === "updates" || (p.bearing === "contradicts" && opts.keep !== "both")) ? p.against : null;
       const r = this.mem.memorize({ ...base, text: opts.text?.trim() || p.data.text, kind: p.data.kind, about: p.data.about, scope: p.data.scope, importance: p.data.importance, replaces, nodeId: p.nodeId }, w);
       if (p.bearing === "contradicts" && opts.keep === "both" && p.against && this.mem.item(p.against)) this.mem.relate({ src: r.item.id, rel: "contradicts", dst: p.against, source: p.source }, w);
+      for (const ep of p.data.because ?? []) if (this.mem.item(ep)) this.mem.relate({ src: r.item.id, rel: "because", dst: ep, scope: p.data.scope, source: p.source }, w);
       return r.item.id;
     }
     if (p.kind === "relation") return this.mem.relate({ ...base, src: p.data.src, rel: p.data.rel, dst: p.data.dst, single: p.data.single, srcType: p.data.srcType, dstType: p.data.dstType }, w).edge.id;

@@ -11,6 +11,35 @@ their own changes.
 
 ---
 
+## v0.7.11 — Episodes, last time in a project, and reflection (M40)
+
+**Timestamp** 20261202 04:51 on Day 6
+
+**New**
+- **Episodes:** a chat that has gone quiet for three hours, or is compacted, gets a few sentences in
+  memory: what it was about, what was found or decided, what was left open. A later part of the
+  chat gets its own. Chats of one question, and chats quiet for more than a week, are left out.
+- **Last time in this project:** a new chat in a project starts knowing what happened in the
+  project's most recent other chat, so it knows what was decided without being told.
+- **Reflection:** after a project chat's episode, memory suggests the project's decisions and
+  lessons in the inbox ("drawn from your chats"), each with the episode it rests on; a kept one is
+  linked to it.
+- Extensions can list chats and read a chat's path (`ctx.chats.listConversations`, `ancestors`).
+
+**Deviations**
+- A chat counts as finished after three quiet hours (there is no "finished" in a chat), and
+  compaction writes the episode of the part it summarizes, from the messages, not the summary.
+- Reflection only for projects; episodes don't go into the knowledge graph.
+
+**Insights**
+- The suggestions after each answer took an episode for a fact and offered to retire it once the
+  plan changed. A record of what happened is never out of date; it is now kept out of that check
+  but still used to skip a fact that only repeats it.
+- With the episode in its recalled memory, llama3.1:8b answered "where are we staying?" from the
+  last chat without a tool call; the card line is enough.
+
+---
+
 ## v0.7.10 — A wiki the model keeps (M44)
 
 **Timestamp** 20261201 23:52 on Day 5

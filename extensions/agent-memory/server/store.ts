@@ -433,6 +433,29 @@ export class AgentMemory implements MemoryBackend {
     ).map((r) => this.itemRow(r));
   }
 
+  /** The current items of some kinds that a chat can see, newest first (reflection's kept lessons and decisions, M40). */
+  itemsOfKind(kinds: ItemKind[], w: Where, limit = 30): Item[] {
+    const v = this.visible(w);
+    return (
+      this.db
+        .prepare(`SELECT * FROM amem_item WHERE status = 'active' AND kind IN (${kinds.map(() => "?").join(", ")}) AND ${v.sql} ORDER BY created_at DESC LIMIT ?`)
+        .all(...kinds, ...v.args, limit) as Row[]
+    ).map((r) => this.itemRow(r));
+  }
+
+  /** The project's newest episode from another chat: what happened last time (M40). */
+  lastEpisode(w: Where): Item | null {
+    if (!w.projectId) return null;
+    const r = this.db
+      .prepare(
+        `SELECT i.* FROM amem_item i WHERE i.kind = 'episode' AND i.status = 'active' AND i.scope = 'project' AND i.project_id = ?
+         AND NOT EXISTS (SELECT 1 FROM amem_evidence e WHERE e.record_id = i.id AND e.conversation_id IS ?)
+         ORDER BY COALESCE(i.valid_from, i.created_at) DESC, i.created_at DESC LIMIT 1`,
+      )
+      .get(w.projectId, w.conversationId ?? "\u0000") as Row | undefined;
+    return r ? this.itemRow(r) : null;
+  }
+
   // ---------- forgetting (archived, never deleted here: milestone D decides what goes)
 
   forget(id: string, w: Where): string | null {
@@ -621,6 +644,16 @@ export class AgentMemory implements MemoryBackend {
     const parts: string[] = [];
     const items: Array<{ label: string; tokens: number }> = [];
     const shown = new Set<string>();
+    // in a project: what happened in its last other chat comes first (M40)
+    const last = this.lastEpisode(w);
+    if (last) {
+      const line = `Last time in this project: ${last.text} [${last.id}]`;
+      const tk = estimateTokens(line);
+      used += tk;
+      parts.push(line);
+      items.push({ label: "Last time in this project", tokens: tk });
+      shown.add(last.id);
+    }
     const found = this.recall(query, w, { limit: 30 });
     const seeds = [...this.named(query, w)];
     for (const e of found.entities) if (!seeds.some((s) => s.id === e.id) && seeds.length < 6) seeds.push(e);

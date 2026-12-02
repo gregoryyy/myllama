@@ -4,9 +4,9 @@
 // holds on the subject, so it can say that a suggestion updates or contradicts a memory.
 // Suggestions go to the inbox (proposals.ts); runs are queued one at a time, in the background.
 import { createHash } from "node:crypto";
-import { nodeText, type ChatEvent, type ChatMessage, type Conversation } from "@myllama/core";
+import { nodeText, type ChatMessage, type Conversation } from "@myllama/core";
 import type { ExtensionContext } from "@myllama/extension-api/server";
-import { pickDetectionModel } from "@myllama/privacy/nameFinder";
+import { askMemoryModel, memoryModel } from "./llm.ts";
 import type { Bearing, FileLine, MemoryFile, Proposals, Suggestion } from "./proposals.ts";
 import { ITEM_KINDS, isoDate, normRel, selfName, type AgentMemory, type ItemKind, type Scope, type Where } from "./store.ts";
 
@@ -26,6 +26,19 @@ export interface Known {
   date: string | null;
   /** a line of memory.md (or the project's), sent with every chat */
   line?: FileLine;
+  /** an episode (M40): what happened, so a suggestion that only repeats it is skipped; never updated or out of date */
+  episode?: boolean;
+}
+
+/** An episode stays as it is: a suggestion set against one is new, and doesn't retire it. */
+export function sparingEpisodes(found: Suggestion[], known: Known[]): Suggestion[] {
+  const eps = new Set(known.filter((k) => k.episode).map((k) => k.id));
+  if (!eps.size) return found;
+  return found.flatMap((s): Suggestion[] => {
+    if (s.kind === "retire" && s.against && eps.has(s.against)) return [];
+    const others = s.others?.filter((o) => !eps.has(o.id));
+    return s.against && eps.has(s.against) ? [{ ...s, bearing: "new", against: null, others }] : [{ ...s, others }];
+  });
 }
 
 /** The lines of memory.md that a chat gets (the user's, and its project's), as known memories with ids. */
@@ -279,26 +292,6 @@ export class Extractor {
     }
   }
 
-  /** The local model that reads turns: the one set, else the chat's when local, else a small local one. */
-  private async model(chatModel: string | null): Promise<string | null> {
-    const { models } = this.ctx;
-    const set = this.ctx.config().memoryExtract.model;
-    const local = async (ref: string) => {
-      try {
-        return models.billing((await models.resolve(ref)).providerId) === "local";
-      } catch {
-        return false;
-      }
-    };
-    if (set) {
-      if (!(await local(set))) throw new Error(`${set} isn't a local model (memory suggestions use local models only)`);
-      return set;
-    }
-    if (chatModel && (await local(chatModel))) return chatModel;
-    const all = await models.list();
-    return pickDetectionModel(all, (m) => models.billing(m.provider) === "local", null)?.ref ?? null;
-  }
-
   private async run(job: Job): Promise<void> {
     const cfg = this.ctx.config();
     if (!cfg.memoryEnabled || !cfg.memoryExtract.enabled) return;
@@ -309,42 +302,26 @@ export class Extractor {
     if (tooShort(user)) return;
     const turn: Turn = { user, answer: job.answer, date: parent.createdAt.slice(0, 10), inProject: !!job.conversation.projectId };
     const w: Where = { projectId: job.conversation.projectId ?? null, conversationId: job.conversation.id };
-    const ref = await this.model(node.modelRef ?? null);
+    const ref = await memoryModel(this.ctx, node.modelRef ?? null);
     if (!ref) throw new Error("no local model to suggest memories with");
     const known = this.known(user, job.answer, w);
-    const found = parseExtraction(await this.ask(ref, extractPrompt(turn, known)), turn, known);
-    if (known.length) {
+    const found = parseExtraction(await askMemoryModel(this.ctx, ref, extractPrompt(turn, known)), turn, known);
+    const current = known.filter((k) => !k.episode);
+    if (current.length) {
       const taken = found.flatMap((s) => [...(s.against ? [s.against] : []), ...(s.others ?? []).map((o) => o.id)]);
-      found.push(...parseOutdated(await this.ask(ref, outdatedPrompt(turn, known)), turn, known, taken));
+      found.push(...parseOutdated(await askMemoryModel(this.ctx, ref, outdatedPrompt(turn, current)), turn, current, taken));
     }
     const lines = new Map(known.flatMap((k) => (k.line ? [[k.id, k.line] as const] : [])));
-    const placed = found.map((s) => ({ ...s, line: s.against ? (lines.get(s.against) ?? null) : null, others: s.others?.map((o) => ({ id: o.id, line: lines.get(o.id) ?? null })) }));
+    const placed = sparingEpisodes(found, known).map((s) => ({ ...s, line: s.against ? (lines.get(s.against) ?? null) : null, others: s.others?.map((o) => ({ id: o.id, line: lines.get(o.id) ?? null })) }));
     for (const s of placed) this.proposals.add(s, { ...w, nodeId: job.nodeId }, keepsAtOnce(cfg.memoryExtract.confirm, s));
   }
 
   /** What memory holds that the turn may touch: memory.md's lines, what recall finds, and the user's own facts (an old address doesn't share words with the new one). */
   private known(user: string, answer: string, w: Where): Known[] {
-    const dated = (i: { id: string; text: string; validFrom: string | null; createdAt: string }): Known => ({ id: i.id, text: i.text, date: (i.validFrom ?? i.createdAt).slice(0, 10) });
+    const dated = (i: { id: string; kind: string; text: string; validFrom: string | null; createdAt: string }): Known => ({ id: i.id, text: i.text, date: (i.validFrom ?? i.createdAt).slice(0, 10), ...(i.kind === "episode" ? { episode: true } : {}) });
     const me = this.mem.find("the user", w);
     const items = [...this.mem.recall(`${user}\n${answer.slice(0, 1500)}`, w, { limit: 12 }).items, ...(me ? this.mem.itemsAbout(me.id, w, 12) : [])];
     const seen = new Set<string>();
     return [...fileLines(this.file(), w.projectId), ...items.filter((i) => !seen.has(i.id) && seen.add(i.id)).map(dated)];
-  }
-
-  private async ask(ref: string, messages: ChatMessage[]): Promise<string> {
-    const m = await this.ctx.models.resolve(ref);
-    const opts = this.ctx.models.options(m.ref);
-    let text = "";
-    let error: string | undefined;
-    const events: AsyncIterable<ChatEvent> = m.provider.chat(
-      { model: m.modelId, messages, effort: "off", keepAlive: opts.keepAlive, options: { numCtx: opts.numCtx, temperature: 0, maxOutputTokens: 2000 } },
-      AbortSignal.timeout(5 * 60_000),
-    );
-    for await (const ev of events) {
-      if (ev.type === "text_delta") text += ev.text;
-      else if (ev.type === "done" && (ev.stopReason === "error" || ev.stopReason === "refusal")) error = ev.error ?? ev.stopReason;
-    }
-    if (error && !text) throw new Error(`${ref}: ${error}`);
-    return text;
   }
 }

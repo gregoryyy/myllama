@@ -950,6 +950,20 @@ Kept suggestions can be taken back with **Undo**, which also puts memory.md line
 (by default the chat's model when it's local, else a small local one; suggestions never use an online
 model). Contradictions always wait for you.
 
+**What happened last time.** Memory also keeps **episodes**: a few sentences on what a chat was
+about, what was found or decided, and what was left open, linked to the chat. A chat gets one when
+it has gone quiet for three hours, and when it is compacted; if you continue it later, the new part
+gets its own. Chats of a single question are skipped, and so are chats that have been quiet for more
+than a week. A new chat in a project starts with **Last time in this project** in its Recalled memory:
+the episode of the project's most recent other chat, so it knows what was decided without being
+told. Episodes of other chats are found like any memory ("what did we say about Porto?").
+
+After a project's chat gets its episode, memory also **reflects** on the project's new episodes and
+suggests **decisions** and **lessons** (what worked, what didn't). They wait in the inbox like other
+suggestions, marked "drawn from your chats", with the episode they rest on; a kept one is linked to
+it. Episodes and reflection use the same local model and the same switches as suggestions; an
+episode is never suggested for replacing or retiring, since it records what happened.
+
 Memory is sent to online models like the rest of the chat, masked if the chat masks names.
 
 ### The context meter
