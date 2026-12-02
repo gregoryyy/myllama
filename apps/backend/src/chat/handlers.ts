@@ -71,7 +71,7 @@ const SendBody = z.object({
 const EditBody = z.object({ ...ReplyOptions, conversationId: z.string(), text: z.string().min(1).max(1_000_000), modelRef: z.string().min(3), attachments: AttachmentsField });
 const RetryBody = z.object({ ...ReplyOptions, conversationId: z.string(), modelRef: z.string().min(3).optional() });
 const BranchBody = z.object({ conversationId: z.string() });
-const ApprovalBody = z.object({ approve: z.boolean() });
+const ApprovalBody = z.object({ approve: z.boolean(), remember: z.boolean().optional() });
 const SteerBody = z.object({ text: z.string().trim().min(1).max(100_000) });
 const PatchConversation = z
   .object({
@@ -225,7 +225,7 @@ export const handlePatchConversation = withErrors<ChatCtx>(async (c, { store, pr
 
 export const handleApproval = withErrors<ChatCtx>(async (c) => {
   const body = await parse(c, ApprovalBody);
-  return answerApproval(c.req.param("id")!, body.approve) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
+  return answerApproval(c.req.param("id")!, body.approve, body.remember === true) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
 });
 
 /** A message for a running answer: it joins that answer (or its research job) instead of waiting. */

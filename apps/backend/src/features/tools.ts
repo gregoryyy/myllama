@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { broadcast } from "@myllama/kernel/events";
 import type { Feature } from "../kernel/feature.ts";
 import { Mcp } from "../mcp.ts";
+import { OAUTH_CALLBACK_PATH } from "../mcpAuth.ts";
 import { mountMcpRoutes } from "../routes/mcpRoutes.ts";
 import { PROJECTS_DIR } from "../projects.ts";
 import { mountSkillRoutes } from "../routes/skillRoutes.ts";
@@ -17,6 +18,8 @@ export const skillsFeature: Feature = {
       () => k.settings.config.skills.disabled,
       (id) => join(PROJECTS_DIR, id, "skills"),
       () => broadcast({ type: "skills_changed" }),
+      // a project's own switches (M32)
+      (id) => (k.projects.exists(id) ? (k.projects.get(id).skills ?? null) : null),
     );
     k.skills = skills;
     skills.watch();
@@ -30,14 +33,26 @@ export const skillsFeature: Feature = {
       }
     });
   },
-  routes: (app, k) => mountSkillRoutes(app, { skills: k.skills, store: k.store, settings: k.settings, projectExists: (id) => k.projects.exists(id) }),
+  routes: (app, k) =>
+    mountSkillRoutes(app, {
+      skills: k.skills,
+      store: k.store,
+      settings: k.settings,
+      projectExists: (id) => k.projects.exists(id),
+      setProjectSkill: (id, name, on) => k.projects.update(id, { skills: projectSkillSwitch(k.projects.get(id).skills, name, on) }),
+    }),
 };
 
 export const mcpFeature: Feature = {
   id: "mcp",
   title: "MCP servers",
   init(k) {
-    k.mcp = new Mcp({ resolve: (ref) => k.secrets.resolve(ref).value, onChange: () => broadcast({ type: "mcp_changed" }) });
+    k.mcp = new Mcp({
+      resolve: (ref) => k.secrets.resolve(ref).value,
+      onChange: () => broadcast({ type: "mcp_changed" }),
+      // OAuth for HTTP servers (M32): tokens in the secret store, the provider sends you back to this server
+      oauth: { secrets: k.secrets, callback: `http://localhost:${k.settings.config.port}${OAUTH_CALLBACK_PATH}` },
+    });
     void k.mcp.load().then(() => k.mcp.watch());
   },
   services: (k) => [
@@ -64,5 +79,14 @@ export const mcpFeature: Feature = {
       stop: () => k.mcp.close(),
     },
   ],
-  routes: (app, k) => mountMcpRoutes(app, { mcp: k.mcp, policies: () => k.settings.config.toolPolicies }),
+  routes: (app, k) => mountMcpRoutes(app, { mcp: k.mcp, policies: () => k.settings.config.toolPolicies, uploads: k.uploads }),
 };
+
+/** A project's skill switches with one changed: on, off, or (null) back to the global switch. */
+export function projectSkillSwitch(cur: { off: string[]; on: string[] } | undefined, name: string, on: boolean | null): { off: string[]; on: string[] } {
+  const off = (cur?.off ?? []).filter((n) => n !== name);
+  const yes = (cur?.on ?? []).filter((n) => n !== name);
+  if (on === true) yes.push(name);
+  if (on === false) off.push(name);
+  return { off: off.sort(), on: yes.sort() };
+}

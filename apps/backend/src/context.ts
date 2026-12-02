@@ -108,6 +108,11 @@ export function skillCommand(text: string): { name: string; rest: string } | nul
   return m ? { name: m[1]!, rest: m[2]! } : null;
 }
 
+/** `@name` anywhere in a message: the names mentioned (a skill's, when one has that name; M32). */
+export function skillMentions(text: string): string[] {
+  return [...new Set([...text.matchAll(/(?:^|[\s(])@([A-Za-z0-9][\w-]{0,63})\b/g)].map((m) => m[1]!))];
+}
+
 export interface FileResolver {
   text(sha: string): string | null;
   image(sha: string): { mime: string; data: string } | null;
@@ -131,6 +136,10 @@ export function userMessage(
   const cmd = opts.skillText ? skillCommand(text) : null;
   const skill = cmd ? opts.skillText!(cmd.name) : null;
   if (cmd && skill) text = `${skill}\n\n---\nThe user asked you to use the skill above. Follow it for this message:\n\n${cmd.rest || "(no further text: ask what to do, as the skill says)"}`;
+  // `@skill` anywhere in the message (M32): the skills named go in front, like /skill
+  const named = !cmd && opts.skillText ? skillMentions(text).flatMap((n) => { const t = opts.skillText!(n); return t ? [{ n, t }] : []; }) : [];
+  if (named.length)
+    text = `${named.map((x) => x.t).join("\n\n---\n")}\n\n---\nThe user mentioned ${named.map((x) => `@${x.n}`).join(", ")}: follow ${named.length > 1 ? "these skills" : "this skill"} (above) for this message:\n\n${text}`;
   const images: NonNullable<ChatMessage["images"]> = [];
   let tokens = 0;
   for (const a of attachments) {

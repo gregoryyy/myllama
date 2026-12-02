@@ -763,7 +763,7 @@ export type ServerChatEvent =
   | { type: "document"; status: "streaming" | "done"; document: CanvasDocument; version: DocumentVersionMeta; ref?: DocumentRef; content?: string }
   | { type: "document_delta"; documentId: string; text: string }
   /** a tool call started, finished, or waits for your approval */
-  | { type: "tool"; call: ToolCallRecord; approval?: { id: string } }
+  | { type: "tool"; call: ToolCallRecord; approval?: { id: string; /** "Allow for this chat" is offered (MCP sampling, M32) */ remember?: boolean } }
   /** the history is being compacted before this answer (auto compaction) */
   | { type: "compaction"; status: "running" | "done" | "error"; node?: MessageNode; error?: string }
   /** a steering message reached the model (POST /api/nodes/:id/steer) */

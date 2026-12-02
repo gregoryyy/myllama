@@ -10,6 +10,7 @@ import { FileEditor } from "../canvas/FileEditor.tsx";
 import { IconChevronLeft, IconGear, IconPlus, IconSearch, IconTrash } from "../ui/icons.tsx";
 import { ModelPicker } from "../chat/ModelPicker.tsx";
 import { ProjectDocs } from "./ProjectDocs.tsx";
+import { ProjectSkills } from "./ProjectSkills.tsx";
 import { extensions } from "../../extensions.ts";
 
 const AGENTS = "AGENTS.md";
@@ -258,6 +259,8 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
         </section>
 
         <ContextSection p={p} models={models} onPatch={(patch) => void apply(() => api.patchProject(projectId, patch))} />
+
+        <ProjectSkills projectId={projectId} />
 
         <section>
           <div className="mb-2 flex items-baseline gap-2">

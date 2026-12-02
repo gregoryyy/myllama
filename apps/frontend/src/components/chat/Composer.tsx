@@ -4,6 +4,8 @@ import type { ComposerSlotProps } from "@myllama/extension-api/web";
 import { EffortControl } from "./EffortControl.tsx";
 import { IconPaperclip, IconSend, IconStop } from "../ui/icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { mentionItems, mentionQuery, promptItems, promptQuery, PromptArgs, type PickItem, type PickSources } from "./ComposerPicker.tsx";
+import type { McpPromptInfo } from "@myllama/core";
 
 interface Props {
   value: string;
@@ -43,6 +45,12 @@ interface Props {
   skills?: Array<{ name: string; description: string }>;
   /** workflows for `/workflow name` (suggested while typing it) */
   workflows?: Array<{ name: string; title: string; description?: string; inputs: Array<{ name: string; default?: string }> }>;
+  /** what @ and / offer besides skills and workflows (M32): MCP resources and prompts, project documents */
+  pick?: PickSources;
+  /** attach an MCP resource (read now, like a file) */
+  onAttachResource?: (server: string, uri: string) => Promise<void>;
+  /** an MCP prompt filled in: its text */
+  onPrompt?: (server: string, name: string, args: Record<string, string>) => Promise<string>;
   /** while an answer runs: send the text after it (Enter) */
   onQueue?: () => void;
   /** while an answer runs: add the text to it (⌘/Ctrl+Enter) */
@@ -105,6 +113,30 @@ export function Composer(p: Props) {
   };
   const slots = p.slots?.({ insertText: addDictated, setError: setDictateError, model: model ?? null, searchProvider: p.searchProvider }) ?? [];
 
+  const [promptForm, setPromptForm] = useState<(McpPromptInfo & { server: string }) | null>(null);
+  const fillPrompt = (pr: McpPromptInfo & { server: string }, args: Record<string, string>) => {
+    setPromptForm(null);
+    p.onPrompt?.(pr.server, pr.name, args)
+      .then((text) => {
+        p.onChange(text);
+        ref.current?.focus();
+      })
+      .catch((err: Error) => setDictateError(`${pr.server}: ${err.message}`));
+  };
+  const acts = {
+    replaceMention: (text: string) => {
+      p.onChange(p.value.replace(/@[^\s@]*$/, text));
+      ref.current?.focus();
+    },
+    attachResource: (server: string, uri: string) => {
+      p.onChange(p.value.replace(/@[^\s@]*$/, ""));
+      p.onAttachResource?.(server, uri).catch((err: Error) => setDictateError(`${server}: ${err.message}`));
+      ref.current?.focus();
+    },
+    choosePrompt: (pr: McpPromptInfo & { server: string }) => (pr.arguments.length ? setPromptForm(pr) : fillPrompt(pr, {})),
+  };
+  const mq = p.pick ? mentionQuery(p.value) : null;
+  const pq = p.pick ? promptQuery(p.value) : null;
   const sq = p.skills?.length ? skillQuery(p.value) : null;
   const wq = p.workflows?.length ? workflowQuery(p.value) : null;
   // skills and workflows share the list: `/skill name` and `/workflow name key=default…`
@@ -126,14 +158,19 @@ export function Composer(p: Props) {
             label: `/workflow ${w.name}`,
           }))),
   ].slice(0, 8);
-  const [pick, setPick] = useState(0);
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  const showSkills = matches.length > 0 && dismissed !== p.value;
-  useEffect(() => setPick(0), [sq]);
   const choose = (insert: string) => {
     p.onChange(insert);
     ref.current?.focus();
   };
+  const items: PickItem[] = [
+    ...matches.map((m) => ({ key: m.label, label: m.label, description: m.description, run: () => choose(m.insert) })),
+    ...(pq !== null && p.pick ? promptItems(pq, p.pick, acts) : []),
+    ...(mq !== null && p.pick ? mentionItems(mq, p.pick, acts) : []),
+  ].slice(0, 10);
+  const [pick, setPick] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const showSkills = items.length > 0 && dismissed !== p.value && !promptForm;
+  useEffect(() => setPick(0), [sq, mq, pq]);
 
   return (
     <div className="relative w-full">
@@ -154,15 +191,17 @@ export function Composer(p: Props) {
           aria-label="Skills"
           className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <div className="px-2 py-1 text-xs text-neutral-500">{wq !== null && sq === null ? "Run a workflow" : "Use a skill or run a workflow"}</div>
-          {matches.map((s, i) => (
+          <div className="px-2 py-1 text-xs text-neutral-500">
+            {mq !== null ? "Mention a skill or document, or attach a resource" : wq !== null && sq === null ? "Run a workflow" : "Use a skill, a prompt or a workflow"}
+          </div>
+          {items.map((s, i) => (
             <button
-              key={s.label}
+              key={s.key}
               type="button"
               role="option"
               aria-selected={i === pick}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(s.insert)}
+              onClick={() => s.run()}
               onMouseEnter={() => setPick(i)}
               className={`flex w-full flex-col items-start rounded-lg px-2 py-1.5 text-left ${i === pick ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
             >
@@ -172,6 +211,7 @@ export function Composer(p: Props) {
           ))}
         </div>
       )}
+      {promptForm && <PromptArgs prompt={promptForm} onDone={(args) => fillPrompt(promptForm, args)} onCancel={() => setPromptForm(null)} />}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -202,12 +242,12 @@ export function Composer(p: Props) {
             if (showSkills && !e.nativeEvent.isComposing) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                setPick((i) => (i + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
+                setPick((i) => (i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length);
                 return;
               }
               if (e.key === "Enter" || e.key === "Tab") {
                 e.preventDefault();
-                choose(matches[pick]?.insert ?? matches[0]!.insert);
+                (items[pick] ?? items[0]!).run();
                 return;
               }
               if (e.key === "Escape") {

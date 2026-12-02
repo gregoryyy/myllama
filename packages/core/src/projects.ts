@@ -36,6 +36,8 @@ export interface ProjectDetail extends ProjectSummary {
   mask?: boolean;
   /** new chats in this project search the library */
   library?: boolean;
+  /** skills turned off or on in this project, over the global switches (M32) */
+  skills?: { off: string[]; on: string[] };
   /** what summaries of this project's chats must keep, how long they may be, which model writes them */
   summary?: SummaryPrefs;
   /** how this project's chats get their documents, and how many tokens a turn may pull */
@@ -53,6 +55,7 @@ export interface ProjectPatch {
   pseudonymize?: boolean | null;
   mask?: boolean | null;
   library?: boolean | null;
+  skills?: { off: string[]; on: string[] } | null;
   summary?: { keep?: string | null; maxWords?: number | null; model?: string | null } | null;
   retrieval?: { mode?: RetrievalMode; budget?: number } | null;
 }
