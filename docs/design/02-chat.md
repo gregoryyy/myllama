@@ -70,8 +70,25 @@ bracketed note, and the note tells the model which documents this answer already
 them. Research jobs keep steering in `input.added` and use it in later steps and the report. Messages
 the answer didn't take go to the front of the queue.
 
+*Answers on the server* (M33). An answer runs apart from the request that started it
+(`chat/running.ts`): `startAnswer` keeps each running answer in a registry with its events so far
+(text and thinking deltas merged), and every request that follows it gets those, then the live ones,
+until it ends. Switching chats, reloading or closing the tab only stops following; `POST
+/api/nodes/:id/stop` aborts it, keeping the partial text. `GET /api/answers/running` lists running
+answers (the sidebar puts a dot on their chats, refreshed by `answers_changed` events) and a chat's
+detail names its running answer, which the page follows with `POST /api/answers/:id/follow`. So two
+chats can stream at once; within one chat, the next message is queued or steers.
+
+*Helper model* (M33). After an answer, the `helper` feature asks a small local model (`helper.model`,
+by default the smallest local chat model of 7–15B, never an online one) for the chat's title after its
+first answer, unless it was renamed meanwhile, and for the likely next message. Both run in the
+background on the `after_answer` hook and arrive as `conversation_changed` and `next_prompt` events.
+The composer shows the proposed message as its placeholder: Tab fills it in, Enter on the empty box
+sends it, typing replaces it. A pasted image (a screenshot, not only a copied file) becomes an
+attachment.
+
 *Not built:* the slash commands `/model`, `/effort`, `/tools`, `/project`, `/research`, `/search`,
-`/lib` and `/clear`; the `@file`, `@library/<folder>` and `@skill` mentions.
+`/lib` and `/clear`; the `@file` and `@library/<folder>` mentions.
 
 ## 2.4 Assistant message actions
 

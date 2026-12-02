@@ -228,6 +228,22 @@ the next thing. Type in the composer while it runs:
 Steering reaches Claude (subscription) mid-run; Codex and Mistral Vibe take it when their current run
 ends, and the answer goes on from there.
 
+### Answers keep running
+
+An answer runs on the server, not in the page. Switch to another chat, start a second answer there,
+reload or close the tab: the first one goes on. The sidebar marks a chat whose answer is still being
+written with a dot, and opening it (or reloading) shows the answer where it has got to and follows it
+to the end. Only **Stop** ends an answer early; what it wrote so far is kept.
+
+### Titles and the next message
+
+After a chat's first answer, a small local model (the *helper*) gives the chat a short title, unless
+you have renamed it already. After each answer it also guesses what you'll likely write next; the
+guess shows in gray in the empty composer. **Tab** puts it in the box to edit, **Enter** sends it as
+it is, and typing anything replaces it. Both run after the answer, so nothing waits for them, and
+neither ever uses an online model. Settings → General → Helper model picks the model (by default the
+smallest local chat model of 7 to 15 billion parameters) and switches titles or the guess off.
+
 ![An answer still searching the web, with two messages above the composer: a dashed amber 'Steering' row saying it reaches the model at its next step, and a 'Next' row with a queued message and a 'Steer now' button](images/queue-steer.png)
 
 *While an answer runs: one message steering it, one queued for afterwards.*
@@ -254,8 +270,9 @@ Type these at the start of a message:
 
 ### Limits
 
-- Only one answer streams at a time; queue or steer the next message while it runs.
-- Chat titles are the first line of the first message.
+- Within one chat, one answer runs at a time; queue or steer the next message while it runs.
+- Without a local chat model, titles stay the first line of the first message and no next message
+  is proposed.
 - Unusual amounts like "$5 per month" can be read as math.
 
 ---
@@ -352,6 +369,11 @@ in the canvas, or start an empty document (`/canvas`).
 - **Working with the model:** select text to **Ask** about it, **Edit with instruction** (only that
   part changes), or **Explain**. Open documents are part of the chat's context, and the model is told
   when you edited them.
+- **Ask first:** with Settings → General → **Documents in the canvas** set to *ask*
+  (`canvas.auto: ask`), a new document
+  stays in the answer as a card you can read while it is written; **Open in canvas** makes it a
+  document (v1), after which the card says **Show in canvas**. Edits to documents already open still
+  go straight to the canvas.
 - **Space:** full-window, or its own browser window (kept in sync).
 - **Export:** Markdown, HTML, Word, PDF, or the file itself. **Save to project** copies it into the
   project's documents and keeps that file updated.
@@ -370,13 +392,22 @@ gave. Edit cells like any document; **Restart** clears Python's variables.
 All prompt and settings files open in the same Markdown editor: Source, Split and Preview views,
 find and replace, an outline, token counts, autosave, and a history of the last 50 saves.
 
+- **⌘K on a selection** in the canvas's editor asks for an instruction ("shorter", "add the length
+  in km") and shows the chat model's rewrite under it, masked like the chat; **Replace** (⌘↵) puts
+  it in, Esc closes it.
+- **YAML files** (`config.yaml`, `mcp.yaml`, `rules.yaml` and the others in Settings → Files) open in
+  a YAML mode with colors and no Markdown tools. Saving checks the file first; a problem is named
+  with its line ("line 5: canvas.auto: …") and nothing is saved.
+
 ### Limits
 
-- The model can't ask before creating a document, an edit it can't apply is reported rather than
-  retried, and the pop-out window shows saved versions, not the live stream.
+- An edit the model can't apply is reported rather than retried, and the pop-out window shows saved
+  versions, not the live stream.
 - Notebooks load Pyodide from cdn.jsdelivr.net the first time; the model doesn't see cell outputs,
   and only the chat's attached files are handed in.
-- The editor has no AI commands on a selection (⌘K), no pasting of images and no YAML mode.
+- ⌘K works in the canvas only, and rewrites only: there are no ready-made commands (Shorten, Fix
+  grammar) and no side-by-side diff. Images can't be pasted into the editor (they can into the
+  chat's composer).
 
 ---
 

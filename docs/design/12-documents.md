@@ -21,6 +21,14 @@ validation, edits the config files.
 - **AI commands on a selection** (`Cmd+K`): Rewrite, Shorten, Expand, Fix grammar, or a custom
   instruction. The result appears as an inline diff to accept or reject, never applied silently.
   Uses the configured `editor.model` (default: the current chat model).
+  *As built (M33):* in the canvas, ⌘K on a selection opens a panel under it for an instruction;
+  `POST /api/rewrite` has the chat's model (masked like the chat) rewrite the selection, the panel
+  shows the result, and Replace (⌘↵) puts it in only if the selection is unchanged. No preset
+  commands, no `editor.model`, no inline diff.
+- **YAML mode** (M33): `language: "yaml"` gives a stream-language highlighter and drops the Markdown
+  tools, outline and preview. Saving a config file (`PUT /api/settings/:file/raw`, and
+  `PUT /api/files/raw` for `mcp.yaml` and `rules.yaml`) checks it against its schema
+  (`yamlCheck.ts`) and names each problem with its line.
 - **Saving:** autosave after 1s idle, atomic write (temp file + rename). The file watcher detects
   external edits: with no unsaved changes the editor reloads silently; otherwise it shows a conflict
   banner with a diff and Keep mine / Take theirs.
@@ -38,10 +46,15 @@ and every change is a version.
 
 - The model wraps a standalone deliverable in `<document title="…" type="…">…</document>`. All
   models use this tag convention, tools or not: when `canvas.auto` is `auto` (the default; the
-  other value is `off`) the system prompt describes `<document title type>`, `<document id base>`
+  others are `ask` and `off`) the system prompt describes `<document title type>`, `<document id base>`
   (full rewrite) and `<edit document base><find/><replace/></edit>`. A streaming parser
   (`packages/documents/src/docstream.ts`) splits them from the chat text as the answer streams.
   Deep research reports (§8) always open in the canvas.
+- With `canvas.auto: ask` (M33) a new document isn't created: it streams into the answer as a
+  `document_offer` part (title, type, content), shown as a card with **Open in canvas**, which
+  creates it from that part (`POST /api/nodes/:id/offers/:index/open`; opening twice gives the same
+  document). Edits to documents already open still apply. The history shows the model an offered
+  document's text, or that it was opened.
 - You click **Open in canvas** on a message or code block, run `/canvas [title]`, or create a new document.
 
 **Types:** markdown, code (any language, Shiki-highlighted), mermaid, HTML (previewed in a sandboxed
@@ -120,7 +133,7 @@ another branch).
 *Not built:* the model seeing a notebook's outputs, library files or allowed URLs handed in to a
 notebook, a local copy of Pyodide (offline), the `run_python` tool and background scripts (ROAD.md
 M19, later); `create_document` / `update_document` as tools (with a `baseVersion` check that returns
-the current text), an "ask" value for `canvas.auto`.
+the current text).
 
 ## 12.3 Project documents
 
