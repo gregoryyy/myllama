@@ -53,6 +53,8 @@ type RawRule = z.infer<typeof RuleSchema>;
 export type Rule = RawRule & { source: string };
 
 const FileSchema = z.object({ rules: z.array(z.unknown()).default([]) }).nullable();
+/** rules.yaml's shape, for the editor's problems (M33) */
+export const RULES_FILE_SCHEMA = FileSchema;
 
 /** One file's rules, with a message per rule that couldn't be read. */
 export function parseRules(data: unknown, source: string): { rules: Rule[]; errors: string[] } {

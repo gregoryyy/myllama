@@ -1,8 +1,10 @@
 // Streaming chat request: runs send/edit/retry/research via SSE, folds the events into the query
-// cache and the `live` answer state, and batches token deltas to one render per frame.
+// cache and the `live` answer state, and batches token deltas to one render per frame. Answers run on
+// the server (M33): switching to another chat only stops following this one (it goes on), and Stop
+// asks the server to end it.
 import type { ConversationDetail, ResearchState, StopReason, ToolCallRecord, Usage } from "@myllama/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { api, streamChat, type StreamRequest } from "../api.ts";
 import type { LiveDoc } from "../components/canvas/Canvas.tsx";
 import type { SourcesPart } from "../components/chat/Message.tsx";
@@ -26,6 +28,8 @@ export interface Live {
   compacting?: boolean;
   tools?: ToolCallRecord[];
   approval?: { id: string; callId: string; remember?: boolean } | null;
+  /** documents offered in the answer while it is written (canvas.auto: ask, M33) */
+  offers?: Array<{ title: string; docType: string; content: string; streaming?: boolean }>;
   /** messages you added while it ran, which it took (steering), at the text length then */
   steers?: Array<{ text: string; at: number }>;
 }
@@ -52,6 +56,17 @@ export function useChatStream(o: {
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const bufRef = useRef({ text: "", thinking: "", scheduled: false });
+  /** the chat the running stream belongs to, and whether we stopped following it (it runs on) */
+  const runConv = useRef<string | null>(null);
+  const detached = useRef(false);
+  const liveNode = useRef<string | null>(null);
+  // another chat opened: stop following this one's answer; it goes on on the server
+  useEffect(() => {
+    if (abortRef.current && runConv.current && runConv.current !== conversationId) {
+      detached.current = true;
+      abortRef.current.abort();
+    }
+  }, [conversationId]);
 
   // Batch token deltas into one render per animation frame.
   const flush = () => {
@@ -85,6 +100,8 @@ export function useChatStream(o: {
     if (abortRef.current) return;
     const ac = new AbortController();
     abortRef.current = ac;
+    detached.current = false;
+    runConv.current = conversationId;
     setBusy(true);
     setActionError(null);
     if (opts.optimisticText !== undefined) setPendingUser({ conversationId, text: opts.optimisticText });
@@ -96,6 +113,7 @@ export function useChatStream(o: {
         switch (ev.type) {
           case "conversation":
             convId = ev.conversation.id;
+            runConv.current = convId;
             if (!conversationId) {
               qc.setQueryData<ConversationDetail>(["conversation", convId], { conversation: ev.conversation, nodes: [], origin: null });
               navigate(`/c/${convId}`);
@@ -109,6 +127,7 @@ export function useChatStream(o: {
           case "assistant_node":
             upsertNode(convId!, ev.node, true);
             bufRef.current = { text: "", thinking: "", scheduled: false };
+            liveNode.current = ev.node.id;
             setLive({ conversationId: convId!, nodeId: ev.node.id, text: "", thinking: "", startedAt: performance.now() });
             break;
           case "text_delta":
@@ -153,6 +172,17 @@ export function useChatStream(o: {
               const approval = ev.approval ? { id: ev.approval.id, callId: ev.call.id, remember: ev.approval.remember } : l.approval?.callId === ev.call.id ? null : l.approval;
               return { ...l, tools, approval };
             });
+            break;
+          case "offer":
+            setLive((l) => {
+              if (!l) return l;
+              const list = l.offers ?? [];
+              if (ev.status === "streaming") return { ...l, offers: [...list, { title: ev.title, docType: ev.docType, content: "", streaming: true }] };
+              return { ...l, offers: list.map((o, i) => (i === list.length - 1 ? { ...o, content: ev.content ?? o.content, streaming: false } : o)) };
+            });
+            break;
+          case "offer_delta":
+            setLive((l) => (l?.offers?.length ? { ...l, offers: l.offers.map((o, i) => (i === l.offers!.length - 1 ? { ...o, content: o.content + ev.text } : o)) } : l));
             break;
           case "document_delta":
             setLiveDocs((m) => (m[ev.documentId] ? { ...m, [ev.documentId]: { ...m[ev.documentId]!, content: m[ev.documentId]!.content + ev.text } } : m));
@@ -199,7 +229,13 @@ export function useChatStream(o: {
       }
     } catch (err) {
       outcome = ac.signal.aborted ? "aborted" : "error";
-      if (ac.signal.aborted) {
+      if (detached.current) {
+        // we went to another chat: the answer runs on, and its chat follows it again when opened
+        outcome = "aborted";
+      } else if (req.kind === "follow" && err instanceof Error && /isn't running/.test(err.message)) {
+        // it ended before we got there: the chat shows it saved
+        outcome = "done";
+      } else if (ac.signal.aborted) {
         // the server saves the partial answer; reload it
         flush();
         setLive((l) => (l ? { ...l, stopReason: "aborted" } : l));
@@ -211,6 +247,8 @@ export function useChatStream(o: {
       if (convId) await qc.invalidateQueries({ queryKey: ["conversation", convId] });
     } finally {
       abortRef.current = null;
+      runConv.current = null;
+      liveNode.current = null;
       setLastOutcome(outcome);
       setBusy(false);
       setPendingUser(null);
@@ -220,7 +258,11 @@ export function useChatStream(o: {
 
   const liveHere = live && live.conversationId === conversationId ? live : null;
   // (a research job runs on the server: its extension stops it, and the stream delivers the result)
-  const stop = () => abortRef.current?.abort();
+  // Stop ends the answer on the server (its partial text is saved); the stream then ends by itself
+  const stop = () => {
+    if (liveNode.current) void api.stopAnswer(liveNode.current).catch(() => abortRef.current?.abort());
+    else abortRef.current?.abort();
+  };
 
   return { run, stop, live, setLive, liveHere, busy, pendingUser, lastOutcome };
 }

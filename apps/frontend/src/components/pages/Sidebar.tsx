@@ -35,6 +35,9 @@ export function Sidebar({
 }) {
   const qc = useQueryClient();
   const { data: conversations = [] } = useQuery({ queryKey: ["conversations"], queryFn: api.conversations });
+  // chats with an answer running on the server (M33): a dot, wherever you are
+  const { data: runningList = [] } = useQuery({ queryKey: ["answers"], queryFn: api.runningAnswers });
+  const runningChats = new Set(runningList.map((a) => a.conversationId));
   const { data: projects = [] } = useQuery<ProjectSummary[]>({ queryKey: ["projects"], queryFn: api.projects });
   const [open, setOpen] = useState<Set<string>>(() => new Set((storage.get(OPEN_KEY) ?? "").split(",").filter(Boolean)));
   const toggleOpen = (id: string) =>
@@ -110,6 +113,7 @@ export function Sidebar({
       >
         {c.branchedFrom && <IconBranch size={13} className="shrink-0 text-neutral-400" aria-label="branch" />}
         <span className="truncate">{c.title}</span>
+        {runningChats.has(c.id) && <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" title="Answering" aria-label="answering" />}
         {extensions().map((x) => x.web.chatBadge && <x.web.chatBadge key={x.id} conversation={c} />)}
       </a>
       <button

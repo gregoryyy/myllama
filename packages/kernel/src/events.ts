@@ -6,6 +6,11 @@ export type ServerEvent =
   /** a file under ~/.myllama changed (path relative to it); hash is null when it was removed */
   | { type: "file_changed"; path: string; hash: string | null }
   | { type: "projects_changed" }
+  /** answers started or ended (M33: they run on the server; the sidebar marks chats with one running) */
+  | { type: "answers_changed" }
+  /** a chat got a title written by the helper model, or a proposed next prompt (M33) */
+  | { type: "conversation_changed"; id: string }
+  | { type: "next_prompt"; conversationId: string; nodeId: string; text: string }
   /** a canvas document got a new version, or was renamed */
   | { type: "document_changed"; id: string; versionId?: string }
   /** Ollama pull progress (M7) */

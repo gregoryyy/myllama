@@ -61,6 +61,9 @@ export function FileEditor({ path, placeholder, className, onSaved, autoFocus, f
     return () => clearTimeout(timer.current);
   }, [load]);
 
+  // a YAML file (M33): YAML highlighting, and its problems by line after each save
+  const yaml = /\.ya?ml$/i.test(path);
+  const [problems, setProblems] = useState<string[]>([]);
   const save = useCallback(
     async (opts: { force?: RawFile } = {}) => {
       clearTimeout(timer.current);
@@ -69,6 +72,7 @@ export function FileEditor({ path, placeholder, className, onSaved, autoFocus, f
       try {
         const f = await api.saveFile(path, sent, opts.force?.hash ?? base.current);
         base.current = f.hash;
+        setProblems(f.problems ?? []);
         setConflict(null);
         setShowDiff(false);
         setError(null);
@@ -177,6 +181,7 @@ export function FileEditor({ path, placeholder, className, onSaved, autoFocus, f
         className="min-h-0 flex-1"
         value={text}
         onChange={change}
+        language={yaml ? "yaml" : "markdown"}
         mode={mode}
         onModeChange={(m) => {
           setMode(m);
@@ -220,6 +225,13 @@ export function FileEditor({ path, placeholder, className, onSaved, autoFocus, f
         }
         status={<span className="font-mono">~/.myllama/{path}</span>}
       />
+      {problems.length > 0 && (
+        <ul className="mt-1 max-h-28 overflow-auto rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" aria-label="Problems in this file">
+          {problems.map((x, i) => (
+            <li key={i}>{x}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

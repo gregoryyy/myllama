@@ -1,6 +1,6 @@
 import { activePath, nodeSources, siblingsOf, nodeText, type DocumentRef, type DocumentView, type Effort, type MessageNode, type ModelInfo, type ProviderStatus, type SendMessageBody } from "@myllama/core";
 import { CodeActionsContext } from "@myllama/markdown";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api.ts";
 import { useCanvas } from "../../hooks/useCanvas.ts";
@@ -32,6 +32,7 @@ import { ChatToolsMenu } from "./ChatToolsMenu.tsx";
 import { BranchDivider } from "./BranchDivider.tsx";
 import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx";
 import { usePickSources } from "../../hooks/usePickSources.ts";
+import { useServerAnswers } from "../../hooks/useServerAnswers.ts";
 import { IconLayers } from "../ui/icons.tsx";
 import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
 import { useExtensionChat } from "../../extensions.ts";
@@ -104,6 +105,7 @@ export function ChatView({
   const skillsQ = useQuery({ queryKey: ["skills", "chat", projectId], queryFn: () => api.skills(projectId), staleTime: 60_000 });
   const workflowsQ = useQuery({ queryKey: ["workflows", projectId], queryFn: () => api.workflows(projectId), staleTime: 60_000 });
   const pick = usePickSources(projectId, skillsQ.data);
+  const qc = useQueryClient();
   const [systemOpen, setSystemOpen] = useState(false);
   // the workspace pane beside an agent chat (M22)
   const [workspaceShown, setWorkspaceShown] = useState(false);
@@ -124,6 +126,8 @@ export function ChatView({
     showDoc: canvas.showDoc,
     onSteered: (t) => steeredRef.current?.(t),
   });
+  // M33: follow an answer running on the server in this chat; the helper model's proposed next message
+  const { nextPrompt } = useServerAnswers({ conversationId, activeLeafId: conversation?.activeLeafId ?? null, busy, run });
   const convStats = useQuery({
     queryKey: ["convStats", conversationId, conversation?.activeLeafId],
     queryFn: () => api.conversationStats(conversationId!, conversation?.activeLeafId),
@@ -253,6 +257,8 @@ export function ChatView({
     instruct: (doc: DocumentView, text: string, instruction: string) =>
       send(`In the document "${doc.document.title}", change only this part:\n\n${quote(text)}\n\n${instruction}`),
     explain: (doc: DocumentView, text: string) => send(`Explain this part of "${doc.document.title}":\n\n${quote(text)}`),
+    // ⌘K in the canvas editor (M33): the chat's model, masked like the chat
+    rewrite: async (text: string, instruction: string) => (await api.rewrite({ text, instruction, modelRef: modelRef ?? "", conversationId })).text,
   };
 
   const { edit, retry, checkingId, checkCitations, branch, siblingNav, switchTo } = useMessageActions({
@@ -306,6 +312,13 @@ export function ChatView({
                 onCheckCitations={() => void checkCitations(n)}
                 checkingCitations={checkingId === n.id}
                 documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
+                offers={l ? l.offers : n.content.flatMap((p) => (p.type === "document_offer" ? [p] : []))}
+                onOpenOffer={async (i) => {
+                  const r = await api.openOffer(n.id, i).catch((err: Error) => (setActionError(err.message), null));
+                  if (!r || !conversationId) return;
+                  void qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
+                  openDoc(r.documentId);
+                }}
                 calls={convStats.data?.perNode[n.id]}
                 toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
                 rules={n.content.flatMap((p) => (p.type === "rule" ? [p.firing] : []))}
@@ -343,6 +356,8 @@ export function ChatView({
       value={draft}
       onChange={setDraft}
       onSend={() => send()}
+      ghost={nextPrompt}
+      onSendGhost={(text) => send(text)}
       onStop={() => {
         if (!ext.some((e) => e.c.stop?.())) stop();
         cmp.stop();

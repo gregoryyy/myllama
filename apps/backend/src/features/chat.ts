@@ -5,6 +5,10 @@ import type { AppInfo, ConversationDetail } from "@myllama/core";
 import { handleApproval, handleBranch, handleEdit, handlePatchConversation, handleRetry, handleSend, handleSteer } from "../chat/index.ts";
 import type { ChatCtx } from "../chat/models.ts";
 import { handleCheckCitations } from "../routes/citationRoutes.ts";
+import { handleRewrite } from "../chat/rewrite.ts";
+import { handleOpenOffer } from "../chat/offers.ts";
+import { followAnswer, onRunningChange, runningAnswer, runningAnswers, runningIn, stopAnswer } from "../chat/running.ts";
+import { broadcast } from "@myllama/kernel/events";
 import { handleCompact, handleContext } from "../routes/compactRoutes.ts";
 import { HOME, readGlobalAgentsMd } from "../config.ts";
 import { ContextService } from "../context.ts";
@@ -105,10 +109,20 @@ export function chatFeature(): Feature {
           const originConv = node ? store.getConversation(node.conversationId) : undefined;
           origin = node ? { conversationId: node.conversationId, title: originConv?.title ?? null, nodeId: node.id } : null;
         }
-        const detail: ConversationDetail = { conversation, nodes: store.visibleNodes(conversation), origin };
+        const detail: ConversationDetail = { conversation, nodes: store.visibleNodes(conversation), origin, running: runningIn(conversation.id)?.nodeId ?? null };
         return c.json(detail);
       });
       app.patch("/api/conversations/:id", (c) => handlePatchConversation(c, ctx));
+      // answers run on the server (M33): which are running, follow one, stop one
+      onRunningChange(() => broadcast({ type: "answers_changed" }));
+      app.get("/api/answers/running", (c) => c.json(runningAnswers()));
+      app.post("/api/answers/:id/follow", (c) => {
+        const r = runningAnswer(c.req.param("id"));
+        return r ? followAnswer(c, r) : c.json({ error: "that answer isn't running" }, 404);
+      });
+      app.post("/api/rewrite", (c) => handleRewrite(c, ctx));
+      app.post("/api/nodes/:id/offers/:index/open", (c) => handleOpenOffer(c, ctx));
+      app.post("/api/nodes/:id/stop", (c) => (stopAnswer(c.req.param("id")) ? c.json({ ok: true }) : c.json({ error: "that answer isn't running" }, 404)));
       app.delete("/api/conversations/:id", async (c) => {
         const conv = store.getConversation(c.req.param("id"));
         if (!conv || !store.deleteConversation(conv.id)) return c.json({ error: "not found" }, 404);

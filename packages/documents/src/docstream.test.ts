@@ -101,6 +101,19 @@ describe("CanvasWriter", () => {
     expect(sent).toContain("document_delta");
   });
 
+  it("offers a new document in the answer instead of creating it, with canvas.auto: ask (M33)", async () => {
+    const { documents, conv } = setup();
+    const sent: Array<{ type: string }> = [];
+    const w = new CanvasWriter({ documents, conversationId: conv.id, nodeId: "n1", modelRef: "m:x", pathIds: new Set(["n1"]), send: async (e) => void sent.push(e), offer: true });
+    for (const ch of answer.match(/.{1,5}/gs)!) await w.feed(ch);
+    await w.finish();
+    expect(documents.list(conv.id)).toEqual([]);
+    expect(w.parts.find((p) => p.type === "document_offer")).toEqual({ type: "document_offer", title: "Q3 report", docType: "markdown", content: "# Q3\n\nSales rose." });
+    expect(w.text()).toBe("Here is the report.\n\nLet me know.");
+    expect(sent.map((e) => e.type).filter((t) => t.startsWith("offer"))).toContain("offer_delta");
+    expect(sent.at(-1)).toMatchObject({ type: "offer", status: "done", content: "# Q3\n\nSales rose." });
+  });
+
   it("folds several edits of one document in one answer into one version", async () => {
     const { documents, writer, conv } = setup();
     const v = documents.create({ title: "Plan", type: "markdown", content: "a b c", conversationId: conv.id, author: "user", nodeId: "n1" });

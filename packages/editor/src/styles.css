@@ -153,3 +153,52 @@
   font-size: 13px;
   padding: 4px 8px;
 }
+
+/* ⌘K rewrite (M33) */
+.mle-rewrite {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--mle-border);
+  background: var(--mle-panel);
+  font-size: 13px;
+}
+.mle-rewrite-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.mle-rewrite-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--mle-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+.mle-rewrite-row button {
+  padding: 3px 10px;
+  border: 1px solid var(--mle-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+.mle-rewrite-row button:disabled {
+  opacity: 0.5;
+}
+.mle-rewrite-result {
+  max-height: 14rem;
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--mle-border);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+}
+.mle-rewrite-error {
+  color: #dc2626;
+}
