@@ -6,7 +6,8 @@ import type { ServerChatEvent } from "@myllama/core";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 
-type Listener = (e: ServerChatEvent) => Promise<void> | void;
+/** a follower: an event, or null when the answer ended */
+type Listener = (e: ServerChatEvent | null) => void;
 
 export class RunningAnswer {
   readonly abort = new AbortController();
@@ -23,27 +24,50 @@ export class RunningAnswer {
     this.ended = new Promise((r) => (this.end = r));
   }
 
-  /** An event of the answer: kept for later followers, sent to the ones there now. */
-  async emit(e: ServerChatEvent): Promise<void> {
+  /** An event of the answer: kept for later followers, handed to the ones there now. */
+  emit(e: ServerChatEvent): Promise<void> {
     const last = this.events.at(-1);
     if (last && (e.type === "text_delta" || e.type === "thinking_delta") && last.type === e.type) this.events[this.events.length - 1] = { ...last, text: last.text + e.text };
     else if (last && e.type === "document_delta" && last.type === "document_delta" && last.documentId === e.documentId) this.events[this.events.length - 1] = { ...last, text: last.text + e.text };
     else this.events.push(e);
-    await Promise.all([...this.listeners].map((l) => Promise.resolve(l(e)).catch(() => this.listeners.delete(l))));
+    for (const l of this.listeners) l(e);
+    return Promise.resolve();
   }
 
   finish(): void {
     this.done = true;
     this.end();
+    for (const l of this.listeners) l(null);
   }
 
-  /** Follow it: what happened so far, then what happens, until it ends (or the follower leaves). */
-  async follow(send: Listener, gone: AbortSignal): Promise<void> {
-    for (const e of [...this.events]) await send(e);
-    if (this.done) return;
-    this.listeners.add(send);
-    await Promise.race([this.ended, new Promise<void>((r) => gone.addEventListener("abort", () => r(), { once: true }))]);
-    this.listeners.delete(send);
+  /**
+   * Follow it: what happened so far, then what happens, until it ends (or the follower leaves).
+   * The copy of the past and the listening start in one step, so nothing falls in between.
+   */
+  async follow(send: (e: ServerChatEvent) => Promise<void> | void, gone: AbortSignal): Promise<void> {
+    const queue: ServerChatEvent[] = [...this.events];
+    let wake: (() => void) | null = null;
+    const listener = (e: ServerChatEvent | null) => {
+      if (e) queue.push(e);
+      wake?.();
+    };
+    this.listeners.add(listener);
+    const onGone = () => wake?.();
+    gone.addEventListener("abort", onGone, { once: true });
+    try {
+      for (;;) {
+        while (queue.length && !gone.aborted) await send(queue.shift()!);
+        if (this.done || gone.aborted) {
+          while (queue.length && !gone.aborted) await send(queue.shift()!);
+          return;
+        }
+        await new Promise<void>((r) => (wake = r));
+        wake = null;
+      }
+    } finally {
+      this.listeners.delete(listener);
+      gone.removeEventListener("abort", onGone);
+    }
   }
 }
 

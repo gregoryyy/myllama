@@ -60,6 +60,10 @@ const highlight = HighlightStyle.define([
   { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: "var(--mle-muted)" },
   { tag: tags.quote, color: "var(--mle-muted)", fontStyle: "italic" },
   { tag: tags.comment, color: "var(--mle-muted)" },
+  // YAML (the config files)
+  { tag: tags.propertyName, color: "var(--mle-link)" },
+  { tag: [tags.string, tags.labelName, tags.typeName], color: "var(--mle-code)" },
+  { tag: [tags.number, tags.bool], color: "var(--mle-code)", fontWeight: "600" },
 ]);
 
 const theme = EditorView.theme({
