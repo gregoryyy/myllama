@@ -24,6 +24,8 @@ export interface SelectionActions {
   ask: (doc: DocumentView, text: string) => void;
   instruct: (doc: DocumentView, text: string, instruction: string) => void;
   explain: (doc: DocumentView, text: string) => void;
+  /** ⌘K in the editor: the chat's model rewrites the selection in place (M33) */
+  rewrite?: (text: string, instruction: string) => Promise<string>;
 }
 
 interface Props {
@@ -216,10 +218,10 @@ function DocPane({
         <Preview doc={doc} versionId={versionId} content={content} streaming={!!streamingHere} />
       </div>
     ) : doc.type === "markdown" ? (
-      <MarkdownEditor className="h-full rounded-none border-0" value={content} onChange={edit} mode={mode === "split" ? "split" : "source"} outline={false} />
+      <MarkdownEditor className="h-full rounded-none border-0" value={content} onChange={edit} mode={mode === "split" ? "split" : "source"} outline={false} rewrite={actions?.rewrite} />
     ) : (
       <div className="flex h-full min-h-0">
-        <MarkdownEditor className={`h-full rounded-none border-0 ${mode === "split" ? "w-1/2" : "w-full"}`} value={content} onChange={edit} outline={false} />
+        <MarkdownEditor className={`h-full rounded-none border-0 ${mode === "split" ? "w-1/2" : "w-full"}`} value={content} onChange={edit} outline={false} rewrite={actions?.rewrite} />
         {mode === "split" && (
           <div className="h-full w-1/2 overflow-auto border-l border-neutral-200 p-4 dark:border-neutral-800">
             <Preview doc={doc} versionId={versionId} content={content} streaming={false} />

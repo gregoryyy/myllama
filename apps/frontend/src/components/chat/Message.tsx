@@ -1,3 +1,4 @@
+import { DocumentOffer, type Offer } from "./DocumentOffer.tsx";
 import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type RuleFiring, type StopReason, type Usage } from "@myllama/core";
 import type { AnswerMark } from "@myllama/extension-api/web";
 import { Markdown, copyText } from "@myllama/markdown";
@@ -360,6 +361,9 @@ interface AssistantProps {
   checkingCitations?: boolean;
   /** canvas documents this answer created or changed */
   documents?: DocumentRef[];
+  /** documents offered in the answer (canvas.auto: ask, M33) */
+  offers?: Offer[];
+  onOpenOffer?: (index: number) => Promise<void> | void;
   /** tools the model called while answering */
   toolCalls?: ToolCallRecord[];
   /** rules that fired while answering (rules.yaml…) */
@@ -635,6 +639,7 @@ export function AssistantMessage(p: AssistantProps) {
         p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" citations={chipSources} citationsEnd={basis.listStart} marks={p.streaming ? undefined : p.ext?.marks} />
       )}
       {p.documents?.map((r) => <DocumentCard key={r.versionId} r={r} onOpen={p.onOpenDocument ? () => p.onOpenDocument!(r) : undefined} />)}
+      {p.offers?.map((o, i) => <DocumentOffer key={i} offer={o} onOpen={p.onOpenOffer ? () => p.onOpenOffer!(i) : undefined} />)}
       {p.text && !p.streaming && basis.sources.length > 0 && (
         <CitationPanel
           text={basis.body}

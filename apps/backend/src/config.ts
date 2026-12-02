@@ -4,6 +4,7 @@
 //   validates the result, then writes atomically. Invalid files never take effect: the last good
 //   config stays in use and the error is reported.
 // - A directory watcher reloads on external edits and emits "change".
+import { yamlProblems } from "./yamlCheck.ts";
 import type { Guardrails } from "@myllama/agents/guardrails";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from "node:fs";
@@ -230,12 +231,24 @@ export const ConfigSchema = z.looseObject({
   canvas: z
     .looseObject({
       auto: z
-        .enum(["auto", "off"])
+        .enum(["auto", "ask", "off"])
         .default("auto")
-        .meta({ title: "Documents in the canvas", description: "auto: models put reports, code files and other deliverables into the canvas. off: everything stays in the chat (you can still open answers in the canvas)." }),
+        .meta({
+          title: "Documents in the canvas",
+          description:
+            "auto: models put reports, code files and other deliverables into the canvas. ask: they offer them in the answer, with Open in canvas. off: everything stays in the chat (you can still open answers in the canvas).",
+        }),
     })
     .prefault({})
     .meta({ title: "Canvas" }),
+  helper: z
+    .looseObject({
+      model: z.string().optional().meta({ title: "Helper model", description: "A local model for chat titles and the proposed next prompt (provider:model). Empty: the smallest local chat model of 7–15B. Never an online model." }),
+      titles: z.boolean().default(true).meta({ title: "Write chat titles", description: "After a chat's first answer, the helper model writes a short title (unless you renamed the chat)." }),
+      nextPrompt: z.boolean().default(true).meta({ title: "Propose the next prompt", description: "After each answer the helper model guesses your next message; it shows in gray in the empty composer: Tab fills it in, Enter sends it, typing replaces it." }),
+    })
+    .prefault({})
+    .meta({ title: "Helper model" }),
 });
 
 const BUILT_IN_IDS = new Set(["ollama", "anthropic", "openai", "mistral", "claude-code", "codex", "vibe"]);
@@ -330,6 +343,10 @@ export interface AppConfig {
   compaction: CompactionConfig;
   /** models write deliverables as canvas documents */
   canvasAuto: boolean;
+  /** canvas.auto: ask: documents are offered in the answer, not created (M33) */
+  canvasAsk: boolean;
+  /** the local helper model for titles and the proposed next prompt (M33) */
+  helper: { model: string | null; titles: boolean; nextPrompt: boolean };
   /** memory files go into chats, and models may add to them */
   memoryEnabled: boolean;
   /** memories suggested after each answer (M39) */
@@ -413,7 +430,9 @@ function derive(
     maxOutputTokens: cfg.defaults.maxOutputTokens,
     maxReplyChars: cfg.defaults.maxReplyChars,
     userName: cfg.user.name ?? null,
-    canvasAuto: cfg.canvas.auto === "auto",
+    canvasAuto: cfg.canvas.auto !== "off",
+    canvasAsk: cfg.canvas.auto === "ask",
+    helper: { model: cfg.helper.model ?? null, titles: cfg.helper.titles, nextPrompt: cfg.helper.nextPrompt },
     memoryEnabled: cfg.memory.enabled !== false,
     memoryExtract: { enabled: cfg.memory.suggest, confirm: cfg.memory.confirm, model: cfg.memory.suggestModel?.trim() || null },
     voice: { model: cfg.voice.model?.trim() || null, language: cfg.voice.language.trim() || "auto" },
@@ -449,10 +468,6 @@ const HEADERS: Record<ConfigFileName, string> = {
   providers: "# myllama providers. API keys are references like ${keychain:anthropic}, never literal keys.\n",
   models: "# myllama model overrides, favorites and aliases.\n",
 };
-
-function formatIssues(err: z.ZodError): string {
-  return err.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
-}
 
 export class Settings extends EventEmitter {
   private files: Record<ConfigFileName, FileState>;
@@ -506,10 +521,10 @@ export class Settings extends EventEmitter {
   }
 
   private validate(name: ConfigFileName, text: string): { ok: true; data: unknown } | { ok: false; error: string } {
-    const doc = parseDocument(text);
-    if (doc.errors.length) return { ok: false, error: doc.errors.map((e) => e.message).join("; ") };
-    const parsed = SCHEMAS[name].safeParse(doc.toJS() ?? {});
-    return parsed.success ? { ok: true, data: parsed.data } : { ok: false, error: formatIssues(parsed.error) };
+    // problems by line (M33), so the editor can point at them
+    const problems = yamlProblems(text, SCHEMAS[name]);
+    if (problems.length) return { ok: false, error: problems.join("; ") };
+    return { ok: true, data: SCHEMAS[name].parse(parseDocument(text).toJS() ?? {}) };
   }
 
   /** Re-read all files; emit "change" if anything differs. */

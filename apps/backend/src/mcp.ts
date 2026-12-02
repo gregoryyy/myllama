@@ -51,6 +51,8 @@ const ServerSchema = z
 export type McpServerConfig = z.infer<typeof ServerSchema>;
 
 const FileSchema = z.object({ mcpServers: z.record(z.string(), z.unknown()).nullable().default({}) }).passthrough();
+/** mcp.yaml with every server checked, for the editor's problems (M33) */
+export const MCP_FILE_SCHEMA = z.object({ mcpServers: z.record(z.string(), ServerSchema).nullable().default({}) }).passthrough();
 
 interface Running {
   name: string;

@@ -45,6 +45,9 @@ interface Props {
   skills?: Array<{ name: string; description: string }>;
   /** workflows for `/workflow name` (suggested while typing it) */
   workflows?: Array<{ name: string; title: string; description?: string; inputs: Array<{ name: string; default?: string }> }>;
+  /** the helper model's guess at the next message (M33): gray in the empty box; Tab fills it in, Enter sends it */
+  ghost?: string | null;
+  onSendGhost?: (text: string) => void;
   /** what @ and / offer besides skills and workflows (M32): MCP resources and prompts, project documents */
   pick?: PickSources;
   /** attach an MCP resource (read now, like a file) */
@@ -102,6 +105,7 @@ export function Composer(p: Props) {
     p.onSend();
   };
   const typingWhileBusy = p.streaming && !!p.value.trim();
+  const ghostOn = !!p.ghost && !p.value && !p.streaming;
   // dictated text goes after what's typed (the value when the transcript arrives, not when recording started)
   const valueRef = useRef(p.value);
   valueRef.current = p.value;
@@ -231,9 +235,12 @@ export function Composer(p: Props) {
         <textarea
           ref={ref}
           onPaste={(e) => {
+            // a screenshot or copied image becomes an attachment (M33): from the files, else the items
             const files = [...e.clipboardData.files];
+            if (!files.length) for (const it of e.clipboardData.items) if (it.kind === "file" && it.getAsFile()) files.push(it.getAsFile()!);
             if (!p.onAttach || !files.length) return;
-            e.preventDefault();
+            // text that came with it (a copied web page) is pasted as well
+            if (!e.clipboardData.getData("text/plain").trim()) e.preventDefault();
             p.onAttach(files);
           }}
           value={p.value}
@@ -256,13 +263,27 @@ export function Composer(p: Props) {
                 return;
               }
             }
+            // the proposed next message (M33): Tab fills it in to edit, Enter sends it as it is
+            if (ghostOn && e.key === "Tab" && !e.shiftKey) {
+              e.preventDefault();
+              p.onChange(p.ghost!);
+              return;
+            }
+            if (ghostOn && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && p.onSendGhost && p.canSend) {
+              e.preventDefault();
+              p.onSendGhost(p.ghost!);
+              return;
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit(e.metaKey || e.ctrlKey);
             }
           }}
           rows={1}
-          placeholder={p.streaming ? "Write the next message: Enter queues it, ⌘↵ steers the running answer" : (p.placeholder ?? "Send a message")}
+          placeholder={
+            p.streaming ? "Write the next message: Enter queues it, ⌘↵ steers the running answer" : ghostOn ? p.ghost! : (p.placeholder ?? "Send a message")
+          }
+          title={ghostOn ? "Suggested: Tab to edit it, Enter to send it, or type your own" : undefined}
           className="block max-h-[40vh] w-full resize-none bg-transparent px-3 py-2 leading-6 outline-none placeholder:text-neutral-400"
         />
         <div className="flex flex-wrap items-center gap-1 pt-1">

@@ -11,6 +11,44 @@ their own changes.
 
 ---
 
+## v0.8.4 — Answers that keep running, written titles, a proposed next message, ⌘K and YAML (M33)
+
+**Timestamp** 20261202 17:50 on Day 6
+
+**New**
+- **Answers keep running:** an answer runs on the server, so switching chats, starting a second
+  answer elsewhere, reloading or closing the tab no longer ends it. The sidebar puts a dot on chats
+  still being answered; opening one follows the answer where it has got to. Only **Stop** ends it.
+- **Titles:** after a chat's first answer, a small local model gives it a short title (unless you
+  renamed it).
+- **A proposed next message:** after each answer the same model guesses what you'll write next, in
+  gray in the empty composer. Tab fills it in, Enter sends it, typing replaces it. Settings → General
+  → Helper model picks the model or switches either off; it is never an online model.
+- **⌘K in the canvas:** select text, press ⌘K, say what to change; the chat's model rewrites the
+  selection and Replace puts it in.
+- **YAML mode:** config files in Settings → Files open with colors, and saving checks them first,
+  naming the line of each problem ("line 5: canvas.auto: …").
+- **The canvas can ask:** with "Documents in the canvas" set to *ask*, a new document is offered in
+  the answer with **Open in canvas** instead of being created.
+- **Pasted screenshots** become attachments, like pasted files.
+
+**Deviations**
+- ⌘K is in the canvas only, and has no preset commands or inline diff: one instruction, one
+  rewrite to replace or close. ⌘K outside an editor still opens the model picker.
+- The helper is a separate local model rather than the chat's model, so titles and guesses never
+  leave the machine and don't cost anything on a paid chat.
+- "Two answers streaming at once" became "answers that outlive the page": two chats stream at once
+  because neither depends on the page; within one chat answers still queue or steer.
+
+**Insights**
+- A follower that copied the events so far and then started listening lost the events that came in
+  between (the new message ids, in the live test). Copying and listening now happen in one
+  synchronous step, with a queue; a test keeps it so.
+- The YAML mode parsed from the start but showed no colors: the editor's highlight style named only
+  Markdown tags. The browser check caught it, the unit tests couldn't.
+
+---
+
 ## v0.8.2 — MCP resources, prompts, sampling and sign-in; skills per project; sandboxed skill scripts (M32)
 
 **Timestamp** 20261202 15:35 on Day 6

@@ -43,6 +43,12 @@ function useLiveConfig() {
           if (ev.type === "document_changed") void qc.invalidateQueries({ queryKey: ["document", ev.id] });
           if (ev.type === "library_status") void qc.invalidateQueries({ queryKey: ["library"] });
           if (ev.type === "mcp_changed") void qc.invalidateQueries({ queryKey: ["mcp"] });
+          // M33: answers running on the server; a title the helper model wrote
+          if (ev.type === "answers_changed") void qc.invalidateQueries({ queryKey: ["answers"] });
+          if (ev.type === "conversation_changed") {
+            void qc.invalidateQueries({ queryKey: ["conversations"] });
+            void qc.invalidateQueries({ queryKey: ["conversation", ev.id] });
+          }
           if (ev.type === "pseudonyms_changed" || ev.type === "names_found") {
             void qc.invalidateQueries({ queryKey: ["pseudonyms"] });
             void qc.invalidateQueries({ queryKey: ["foundNames"] });

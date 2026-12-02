@@ -266,6 +266,9 @@ export function assistantText(n: MessageNode): string {
             ? `Rewrote the document "${r.title}" (id ${r.documentId}) → v${r.version}.`
             : `Edited the document "${r.title}" (id ${r.documentId}) → v${r.version}: ${r.changes ?? 0} change(s)${r.failed ? `, ${r.failed} not applied` : ""}.`;
       line(`[${what}]`);
+    } else if (p.type === "document_offer") {
+      // offered in the answer (canvas.auto: ask): the model sees what it wrote
+      line(p.documentId ? `[Wrote the document "${p.title}" (id ${p.documentId}); the user opened it in the canvas.]` : `[Offered the document "${p.title}" in the answer:]\n${p.content}`);
     }
   }
   if (!used.size) return out.trim();

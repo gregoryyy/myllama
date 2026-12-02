@@ -50,6 +50,8 @@ export function ModelPicker({
   useEffect(() => {
     if (!shortcut) return;
     const onKey = (e: KeyboardEvent) => {
+      // in an editor ⌘K rewrites the selection (M33)
+      if (e.defaultPrevented || (e.target instanceof Element && e.target.closest(".mle"))) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((o) => !o);

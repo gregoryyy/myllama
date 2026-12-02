@@ -157,6 +157,8 @@ export class RoundLoop {
         if (cur && !cur.openDocuments?.includes(id)) store.updateConversation(conversation.id, { openDocuments: [...(cur.openDocuments ?? []), id] }, { touch: false });
       },
       onChange: (id, versionId, content) => documentChanged(ctx, id, versionId, content),
+      // canvas.auto: ask (M33): new documents are offered in the answer
+      offer: providers.config.canvasAsk,
     });
     this.sources = t.sources;
     this.toolSources = this.sources?.results ?? [];

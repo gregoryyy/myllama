@@ -1,7 +1,7 @@
 // One assistant reply, streamed over SSE (DESIGN.md §2): the context (compacting first if it would
 // overflow), deep research as a background job, searching first, then the model's rounds with tool
 // calls and skill requests, and finally the answer saved with its parts and usage.
-import { streamSSE } from "hono/streaming";
+import { startAnswer } from "./running.ts";
 import type { Context } from "hono";
 import {
   NATIVE_SEARCH_LABEL,
@@ -89,23 +89,19 @@ export const SPOKEN_NOTE =
 /** Create an assistant node under `userNode`, make it the active leaf, and stream the reply into it. */
 export function streamReply(c: Context, ctx: ChatCtx, args: ReplyArgs): Response {
   const turn = new ReplyTurn(ctx, args);
-  return streamSSE(c, async (stream) => {
-    const abort = new AbortController();
-    stream.onAbort(() => abort.abort());
-    await turn.run(abort.signal, async (e) => {
-      if (stream.aborted) return;
-      try {
-        await stream.writeSSE({ data: JSON.stringify(e) });
-      } catch {
-        abort.abort();
-      }
-    });
-  });
+  // the answer runs on its own: this request and later ones follow it; only Stop ends it (M33)
+  return startAnswer(c, { conversationId: turn.conversationId, nodeId: turn.nodeId }, (signal, send) => turn.run(signal, send));
 }
 
 class ReplyTurn {
   private readonly conversation: Conversation;
   private readonly assistantNode: MessageNode;
+  get conversationId(): string {
+    return this.conversation.id;
+  }
+  get nodeId(): string {
+    return this.assistantNode.id;
+  }
   private readonly path: MessageNode[];
   private readonly providerType: string | undefined;
   /** names → placeholders for this chat and provider (on, non-local, names listed) */

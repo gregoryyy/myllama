@@ -1,4 +1,5 @@
 // The Files tab: the config files in the editor.
+import { MarkdownEditor } from "@myllama/editor";
 import { type ConfigFileName, type SettingsView } from "@myllama/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -39,16 +40,20 @@ export function FilesTab({ view }: { view: SettingsView }) {
           <ErrorNote>This file has an error, so its last valid version is still in use: {file.error}</ErrorNote>
         </div>
       )}
-      <textarea
-        aria-label={`${name}.yaml`}
-        spellCheck={false}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setSaved(false);
-        }}
-        className="h-[50vh] w-full resize-y rounded-lg border border-neutral-200 bg-neutral-50 p-3 font-mono text-[13px] leading-5 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900"
-      />
+      {/* YAML highlighting (M33); saving checks the file against its schema and names the line of each problem */}
+      <div className="h-[50vh]" aria-label={`${name}.yaml`}>
+        <MarkdownEditor
+          key={name}
+          className="h-full"
+          language="yaml"
+          value={text}
+          onChange={(t) => {
+            setText(t);
+            setSaved(false);
+          }}
+          outline={false}
+        />
+      </div>
       {error && (
         <div className="mt-2">
           <ErrorNote>Not saved: {error}</ErrorNote>
@@ -72,7 +77,7 @@ export function FilesTab({ view }: { view: SettingsView }) {
           Revert
         </button>
         {saved && !dirty && <span className="text-sm text-green-700 dark:text-green-400">Saved</span>}
-        <span className="text-xs text-neutral-500">Validated before saving. A full editor arrives in M4.</span>
+        <span className="text-xs text-neutral-500">Checked before saving: a problem names its line.</span>
       </div>
     </div>
   );

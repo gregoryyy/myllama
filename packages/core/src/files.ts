@@ -10,6 +10,8 @@ export interface RawFile {
   hash: string;
   exists: boolean;
   mtime?: string;
+  /** a YAML file's problems after saving, by line (M33): it is saved anyway, so typing isn't blocked */
+  problems?: string[];
 }
 
 export interface FileVersion {

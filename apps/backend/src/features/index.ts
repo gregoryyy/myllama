@@ -1,6 +1,7 @@
 // The features myllama is made of (ARCH.md §2), in start order: a feature can use what the ones
 // before it set up. Optional ones can be turned off with config.yaml `features.disabled` (Settings →
 // Services): at once while running, and they don't start next time.
+import { helperFeature } from "./helper.ts";
 import type { Feature } from "../kernel/feature.ts";
 import { chatFeature } from "./chat.ts";
 import { libraryFeature } from "./library.ts";
@@ -44,6 +45,7 @@ export async function allFeatures(): Promise<Feature[]> {
     agentsFeature,
     ...(await extensionFeatures()),
     rulesFeature(),
+    helperFeature,
     chatFeature(),
   ];
 }

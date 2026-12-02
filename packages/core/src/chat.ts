@@ -238,6 +238,8 @@ export type ContentPart =
   | { type: "compaction"; info: CompactionInfo }
   /** a canvas document this answer created or changed (DESIGN.md §12.2) */
   | { type: "document"; ref: DocumentRef }
+  /** canvas.auto: ask (M33): a document the model wrote, offered in the answer; "Open in canvas" makes it one (documentId then) */
+  | { type: "document_offer"; title: string; docType: string; language?: string; content: string; documentId?: string }
   /** a file attached to a user message (DESIGN.md §4) */
   | { type: "attachment"; file: AttachmentRef }
   /** a tool the model called while answering (DESIGN.md §10) */
@@ -764,6 +766,9 @@ export type ServerChatEvent =
   /** a canvas document is being written (streaming) or was saved by this answer */
   | { type: "document"; status: "streaming" | "done"; document: CanvasDocument; version: DocumentVersionMeta; ref?: DocumentRef; content?: string }
   | { type: "document_delta"; documentId: string; text: string }
+  /** canvas.auto: ask (M33): a document offered in the answer, while it is written */
+  | { type: "offer"; status: "streaming" | "done"; title: string; docType: string; content?: string }
+  | { type: "offer_delta"; text: string }
   /** a tool call started, finished, or waits for your approval */
   | { type: "tool"; call: ToolCallRecord; approval?: { id: string; /** "Allow for this chat" is offered (MCP sampling, M32) */ remember?: boolean } }
   /** the history is being compacted before this answer (auto compaction) */
@@ -775,6 +780,8 @@ export type ServerChatEvent =
 
 export interface ConversationDetail {
   conversation: Conversation;
+  /** an answer running in this chat now (its assistant node): follow it with POST /api/answers/:id/follow (M33) */
+  running?: string | null;
   /**
    * Nodes visible in this conversation: its own nodes plus, for a branch, the ancestor path of the
    * node it was branched from (shared with the origin conversation, not copied). The active path is

@@ -25,7 +25,13 @@ export type ServerEvent =
   /** a project's research question tree or its report changed (M17) */
   | { type: "research_tree_changed"; projectId: string }
   /** a project made from a template: its steps, documents or checklist changed (M27) */
-  | { type: "template_changed"; projectId: string };
+  | { type: "template_changed"; projectId: string }
+  /** answers started or ended on the server (M33) */
+  | { type: "answers_changed" }
+  /** a chat's title was written by the helper model (M33) */
+  | { type: "conversation_changed"; id: string }
+  /** the helper model's proposal for the next message (M33) */
+  | { type: "next_prompt"; conversationId: string; nodeId: string; text: string };
 
 const listeners = new Set<(e: ServerEvent) => void>();
 

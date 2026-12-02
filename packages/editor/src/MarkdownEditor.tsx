@@ -1,6 +1,8 @@
 // The one markdown editor (DESIGN.md §12.1): CodeMirror 6 source with Source · Split · Preview modes; the
 // preview uses the chat's renderer. Editing aids: toolbar + shortcuts, table Tab navigation, URL paste
 // over a selection makes a link, find/replace (⌘F), outline, folded frontmatter, live word/line/token counts.
+// M33: ⌘K rewrites the selection with an instruction (when the caller gives a model), and YAML files
+// get YAML highlighting (`language: "yaml"`; no preview, no Markdown tools).
 // Saving is the caller's job (see the web app's FileEditor): this component is controlled by `value`.
 import { closeBrackets } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
@@ -14,6 +16,8 @@ import { estimateTokens, formatTokens } from "@myllama/core";
 import { Markdown } from "@myllama/markdown";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { countWords, headings, insertCodeBlock, insertLink, insertTable, tableCell, toggleLinePrefix, toggleWrap } from "./commands.ts";
+import { RewritePanel, type RewriteAsk } from "./RewritePanel.tsx";
+import { yamlLanguage } from "./yaml.ts";
 
 export type EditorMode = "source" | "split" | "preview";
 
@@ -38,6 +42,10 @@ export interface MarkdownEditorProps {
   foldFrontmatter?: boolean;
   /** show the outline toggle */
   outline?: boolean;
+  /** what the text is: Markdown (default) or YAML (config files, M33) */
+  language?: "markdown" | "yaml";
+  /** ⌘K on a selection: the model's version of it, for an instruction (M33); without it ⌘K does nothing here */
+  rewrite?: (text: string, instruction: string) => Promise<string>;
 }
 
 const highlight = HighlightStyle.define([
@@ -52,6 +60,10 @@ const highlight = HighlightStyle.define([
   { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: "var(--mle-muted)" },
   { tag: tags.quote, color: "var(--mle-muted)", fontStyle: "italic" },
   { tag: tags.comment, color: "var(--mle-muted)" },
+  // YAML (the config files)
+  { tag: tags.propertyName, color: "var(--mle-link)" },
+  { tag: [tags.string, tags.labelName, tags.typeName], color: "var(--mle-code)" },
+  { tag: [tags.number, tags.bool], color: "var(--mle-code)", fontWeight: "600" },
 ]);
 
 const theme = EditorView.theme({
@@ -129,6 +141,10 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
   const onChange = useRef(p.onChange);
   onChange.current = p.onChange;
   const [selection, setSelection] = useState("");
+  const [ask, setAsk] = useState<RewriteAsk | null>(null);
+  const rewriteRef = useRef(p.rewrite);
+  rewriteRef.current = p.rewrite;
+  const yaml = p.language === "yaml";
   const [showOutline, setShowOutline] = useState(false);
   const mode = p.mode ?? "source";
   const count = p.countTokens ?? estimateTokens;
@@ -138,7 +154,19 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
     if (!host.current) return;
     const extensions: Extension[] = [
       history(),
-      markdown({ addKeymap: true }),
+      yaml ? yamlLanguage : markdown({ addKeymap: true }),
+      // ⌘K: rewrite the selection (M33); handled here, so the app's own ⌘K (the model picker) stays out
+      keymap.of([
+        {
+          key: "Mod-k",
+          run: (v) => {
+            const r = v.state.selection.main;
+            if (!rewriteRef.current || r.empty || v.state.readOnly) return false;
+            setAsk({ from: r.from, to: r.to, text: v.state.sliceDoc(r.from, r.to) });
+            return true;
+          },
+        },
+      ]),
       syntaxHighlighting(highlight),
       EditorView.lineWrapping,
       search({ top: true }),
@@ -147,8 +175,8 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
       codeFolding(),
       frontmatterFold,
       pasteLink,
-      editingKeys,
-      keymap.of([...markdownKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap]),
+      ...(yaml ? [] : [editingKeys]),
+      keymap.of([...(yaml ? [] : markdownKeymap), ...searchKeymap, ...historyKeymap, ...defaultKeymap]),
       theme,
       EditorState.readOnly.of(!!p.readOnly),
       EditorView.updateListener.of((u) => {
@@ -216,7 +244,7 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
   return (
     <div className={`mle ${p.className ?? ""}`}>
       <div className="mle-toolbar">
-        {mode !== "preview" && !p.readOnly && (
+        {mode !== "preview" && !p.readOnly && !yaml && (
           <div className="mle-tools">
             <ToolButton title="Heading (⌘⌥1–3)" onClick={run((v) => toggleLinePrefix(v, "## "))}>H</ToolButton>
             <ToolButton title="Bold (⌘B)" onClick={run((v) => toggleWrap(v, "**"))}>
@@ -245,12 +273,12 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
         )}
         <div className="mle-spacer" />
         {p.toolbarRight}
-        {p.outline !== false && mode !== "preview" && (
+        {p.outline !== false && mode !== "preview" && !yaml && (
           <button type="button" className={`mle-tool ${showOutline ? "mle-on" : ""}`} onClick={() => setShowOutline((s) => !s)} title="Outline">
             ☰
           </button>
         )}
-        {p.onModeChange && (
+        {p.onModeChange && !yaml && (
           <div className="mle-modes" role="group" aria-label="Editor mode">
             {(["source", "split", "preview"] as const).map((m) => (
               <button key={m} type="button" className={mode === m ? "mle-on" : ""} aria-pressed={mode === m} onClick={() => p.onModeChange!(m)}>
@@ -260,6 +288,23 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
           </div>
         )}
       </div>
+      {ask && p.rewrite && (
+        <RewritePanel
+          ask={ask}
+          rewrite={p.rewrite}
+          onClose={() => {
+            setAsk(null);
+            view.current?.focus();
+          }}
+          onReplace={(text) => {
+            const v = view.current;
+            // only where the selection still is as it was
+            if (v && v.state.sliceDoc(ask.from, ask.to) === ask.text) v.dispatch({ changes: { from: ask.from, to: ask.to, insert: text }, selection: { anchor: ask.from, head: ask.from + text.length }, userEvent: "input.rewrite" });
+            setAsk(null);
+            v?.focus();
+          }}
+        />
+      )}
       <div className="mle-body">
         {showOutline && mode !== "preview" && (
           <nav className="mle-outline" aria-label="Outline">
@@ -274,8 +319,8 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
             )}
           </nav>
         )}
-        <div ref={host} className="mle-source" hidden={mode === "preview"} />
-        {mode !== "source" && (
+        <div ref={host} className="mle-source" hidden={mode === "preview" && !yaml} />
+        {mode !== "source" && !yaml && (
           <div ref={previewRef} className="mle-preview">
             {p.value.trim() ? <Markdown text={p.value.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")} className="answer" /> : <span className="mle-muted">Nothing to preview</span>}
           </div>

@@ -15,6 +15,16 @@ import { HOME } from "./config.ts";
 import type { Store } from "@myllama/store/db";
 import { broadcast } from "@myllama/kernel/events";
 import { writeAtomic } from "./projects.ts";
+import { yamlProblems } from "./yamlCheck.ts";
+import { MCP_FILE_SCHEMA } from "./mcp.ts";
+import { RULES_FILE_SCHEMA } from "@myllama/agents/rules";
+
+/** A YAML file's problems (syntax, and its schema when myllama knows it), M33. */
+export function fileProblems(rel: string, text: string): string[] | undefined {
+  if (!/\.ya?ml$/i.test(rel)) return undefined;
+  const schema = rel === "mcp.yaml" ? MCP_FILE_SCHEMA : rel.endsWith("rules.yaml") ? RULES_FILE_SCHEMA : undefined;
+  return yamlProblems(text, schema);
+}
 
 const ALLOWED = [
   /^AGENTS\.md$/,
@@ -93,7 +103,7 @@ export function mountFileRoutes(app: Hono, store: Store): void {
     store.addFileVersion(t.rel, saved.hash, saved.text);
     selfWrites.set(t.rel, saved.hash);
     broadcast({ type: "file_changed", path: t.rel, hash: saved.hash });
-    return c.json(saved);
+    return c.json({ ...saved, problems: fileProblems(t.rel, saved.text) });
   });
 
   app.get("/api/files/versions", (c) => {

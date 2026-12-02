@@ -25,11 +25,15 @@ export interface CanvasWriterDeps {
   onChange?: (documentId: string, versionId: string, content: string) => void;
   /** a new document: e.g. add it to the chat's open documents */
   onCreate?: (documentId: string) => void;
+  /** canvas.auto: ask (M33): new documents are offered in the answer, not created */
+  offer?: boolean;
 }
 
 export class CanvasWriter {
   private parser = new DocStreamParser();
   private cur: Streaming | null = null;
+  /** a document being offered (ask mode) */
+  private offering: Extract<ContentPart, { type: "document_offer" }> | null = null;
   /** ordered answer parts: text and document references */
   readonly parts: ContentPart[] = [];
 
@@ -101,6 +105,14 @@ export class CanvasWriter {
   private async open(attrs: Record<string, string>): Promise<void> {
     const { documents, nodeId, modelRef, conversationId } = this.d;
     const existing = attrs.id ? this.find(attrs.id, attrs.title) : undefined;
+    if (!existing && this.d.offer) {
+      // ask mode: the document goes into the answer, to open in the canvas or not
+      const docType = normalizeDocType(attrs.type);
+      this.offering = { type: "document_offer", title: attrs.title || "Untitled", docType, ...(attrs.language ? { language: attrs.language } : {}), content: "" };
+      this.parts.push(this.offering);
+      await this.d.send({ type: "offer", status: "streaming", title: this.offering.title, docType });
+      return;
+    }
     if (existing) {
       // full rewrite of an open document
       const base = documents.resolve(existing.id, this.d.pathIds)!;
@@ -155,6 +167,11 @@ export class CanvasWriter {
   }
 
   private async delta(text: string): Promise<void> {
+    if (this.offering) {
+      this.offering.content += text;
+      await this.d.send({ type: "offer_delta", text });
+      return;
+    }
     const c = this.cur;
     if (!c) return;
     c.content += text;
@@ -167,6 +184,12 @@ export class CanvasWriter {
   }
 
   private async close(): Promise<void> {
+    if (this.offering) {
+      const o = this.offering;
+      this.offering = null;
+      await this.d.send({ type: "offer", status: "done", title: o.title, docType: o.docType, content: o.content });
+      return;
+    }
     const c = this.cur;
     if (!c) return;
     this.cur = null;

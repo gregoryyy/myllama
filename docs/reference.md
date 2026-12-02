@@ -60,7 +60,9 @@ reference, `${keychain:name}` or `${env:NAME}`, and keys never reach the browser
 | `defaults.maxReplyChars` | 250000 | characters of text and thinking one answer may stream before it's cut off; a reply that keeps repeating itself is cut off sooner |
 | `user.name` | | `{{user.name}}` in prompts |
 | `compaction.model` | the chat's model | the model that writes summaries |
-| `canvas.auto` | `auto` | `off` keeps deliverables in the chat |
+| `canvas.auto` | `auto` | `ask` offers a new document in the answer with Open in canvas; `off` keeps deliverables in the chat |
+| `helper.model` | the smallest local chat model of 7–15B | the local model that writes chat titles and proposes the next prompt; never an online one |
+| `helper.titles`, `helper.nextPrompt` | true | a title after a chat's first answer; a proposed next prompt after each answer |
 | `extraction.inlineShare` | 0.25 | the share of the window one attachment may take before it's cut at a page |
 | `extraction.worker` | `auto` | `off` uses the built-in fallback (§7) |
 | `tools` | | the approval per tool: run, ask or off |
