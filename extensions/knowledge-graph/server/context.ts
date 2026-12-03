@@ -106,7 +106,7 @@ export function aboutIn(store: GraphStore, text: string, max = 12): Entity[] {
 }
 
 /** The context part: one line per entity, within `budget` tokens. Null when the message names nothing the graph knows. `head`: false for a part added under another heading (a project this one reads, M45). */
-export function graphPart(store: GraphStore, entities: Entity[], fileName: FileName, budget = 800, withHead = true): GraphPart | null {
+export function graphPart(store: GraphStore, entities: Entity[], fileName: FileName, budget = 800, withHead = true, quotes = false): GraphPart | null {
   if (!entities.length) return null;
   const head = withHead
     ? [
@@ -140,7 +140,10 @@ export function graphPart(store: GraphStore, entities: Entity[], fileName: FileN
     const before = sources.length;
     const src = places(store, e.id, 2).map((m) => {
       const title = `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`;
-      return `${title} [[g${cite(title, sourceUrl(m.fileId, m.page, m.quote), m.quote)}]]`;
+      const n = cite(title, sourceUrl(m.fileId, m.page, m.quote), m.quote);
+      // the assistant (M45) gets what the source says too, so details the graph doesn't keep (amounts, dates) can be answered
+      const q = quotes && m.quote ? `: “${m.quote.replace(/\s+/g, " ").trim().slice(0, 240)}”` : "";
+      return `${title}${q} [[g${n}]]`;
     });
     const line =
       `- **${e.label}** (${e.type.replace(/_/g, " ")})${also.length ? `, also ${also.slice(0, 3).join(", ")}` : ""}` +

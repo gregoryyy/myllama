@@ -101,6 +101,8 @@ function ProjectChats({ p, projectId, models, defaultModel }: { p: ProjectDetail
           {p.defaults.effort ? ` (${p.defaults.effort} effort)` : ""} · ≈{formatTokens(promptTokens)} tokens of project instructions
           {p.library ? " · library on" : ""}
           {masked ? ` · ${masked} masked` : ""}
+          {p.assistant?.on ? ` · assistant: answers only from your facts${p.assistant.online ? "" : ", local models only"}` : ""}
+          {p.reads?.length ? ` · reads ${p.reads.length} other project${p.reads.length > 1 ? "s" : ""}` : ""}
         </button>
 
         <section className="flex flex-col gap-2">

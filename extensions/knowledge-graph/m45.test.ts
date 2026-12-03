@@ -24,5 +24,9 @@ describe("the graph for the assistant (M45)", () => {
     const part = graphPart(s, [e], () => "plan.md", 800, false)!;
     expect(part.text).toBe("- **Atlas** (project): The billing system.");
     expect(graphPart(s, [e], () => "plan.md")!.text).toMatch(/^# From the knowledge graph/);
+    // with quotes (the assistant), what the place says comes along
+    s.mention({ kind: "entity", targetId: e.id, fileId: 1, start: 0, end: 10, page: null, quote: "Its budget is 120,000 EUR." });
+    expect(graphPart(s, [e], () => "plan.md", 800, false, true)!.text).toContain("Found in plan.md: “Its budget is 120,000 EUR.” [[g1]].");
+    expect(graphPart(s, [e], () => "plan.md", 800, false)!.text).toContain("Found in plan.md [[g1]].");
   });
 });

@@ -6,6 +6,13 @@ import type { ContextContribution, FactsPart } from "@myllama/kernel/hooks";
 
 type Graph = NonNullable<ContextContribution["graph"]>;
 
+/** The instructions, with a note on what an online model doesn't get, so it can say so instead of "there is nothing". */
+export function withheldNote(instructions: string | null, withheld: string[]): string | null {
+  if (!withheld.length) return instructions;
+  const note = `Kept from you because you run online (they stay on the user's Mac): ${withheld.join(", ")}. If the question needs them, say so, and that a local model can answer it; don't say they hold nothing.`;
+  return [instructions, note].filter(Boolean).join("\n\n");
+}
+
 /** The graph part with the facts parts after it, their [[gN]] marks numbered on; and the parts withheld. */
 export function mergeFacts(graph: ContextContribution["graph"], facts: FactsPart[] | undefined, online: boolean): { graph: Graph | null; withheld: string[] } {
   const withheld: string[] = [];

@@ -113,6 +113,10 @@ describe("calendar files (M45)", () => {
     expect(part!.sources).toHaveLength(2);
     // its words find events further away
     expect(c.factsFor("When is my holiday in Annecy?", "life", d(2026, 12, 3))[0]!.text).toContain("Holiday in Annecy");
+    // a recurring event its words match comes once, at its next occurrence
+    const standup = c.factsFor("Anything on Sunday, and when is the next stand-up?", "life", d(2026, 12, 3, 9))[0]!;
+    expect(standup.text.match(/Team stand-up/g)).toEqual(["Team stand-up"]);
+    expect(standup.text).toContain("Fri, 4 Dec 2026, 14:00–14:15: Team stand-up (moved)");
     // nothing on a day is a fact with a source
     const empty = c.factsFor("anything on Sunday?", "life", d(2026, 12, 3))[0]!;
     expect(empty.text).toBe("Events in the me calendar for sunday: none. [[g1]]");

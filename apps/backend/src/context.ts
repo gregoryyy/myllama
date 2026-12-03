@@ -30,7 +30,7 @@ import { costOf } from "@myllama/stats/pricing";
 import type { Skills } from "./skills.ts";
 import type { ContextContribution, ContextScope } from "@myllama/kernel/hooks";
 import { keptBlock } from "./compaction.ts";
-import { mergeFacts } from "./facts.ts";
+import { mergeFacts, withheldNote } from "./facts.ts";
 import { handlesBlock, HYBRID_INLINE } from "@myllama/tools/retrieval";
 import { DEFAULT_RETRIEVAL_BUDGET } from "./projects.ts";
 import type { NameMap, PrivacyConv } from "@myllama/privacy/pseudonyms";
@@ -699,7 +699,7 @@ export class ContextService {
       graph: facts.graph,
       recalled: contributed?.recalled ?? null,
       chatSystem: conv?.systemPrompt ?? null,
-      instructions: contributed?.instructions ?? null,
+      instructions: withheldNote(contributed?.instructions ?? null, [...(contributed?.withheld ?? []), ...facts.withheld]),
       withheld: [...(contributed?.withheld ?? []), ...facts.withheld],
     };
   }

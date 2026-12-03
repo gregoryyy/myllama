@@ -35,6 +35,19 @@ describe("the assistant's check (M45)", () => {
     expect(checkAnswer("The meeting is on Friday morning [9].", { sources: SOURCES, facts: FACTS }).unbacked).toHaveLength(1);
   });
 
+  it("doesn't count offers or what the facts lack as claims, and reads [memory] and accents", () => {
+    const text = [
+      "Anna Müller wants written updates every Monday [memory].",
+      "There's no budget figure recorded anywhere I can see.",
+      "What's missing is any record of a Rome trip.",
+      "If you have the figure, tell me and I can save it.",
+    ].join(" ");
+    const r = checkAnswer(text, { sources: SOURCES, facts: FACTS, entities: ["Anna Muller"] });
+    expect(r).toMatchObject({ sentences: 1, unbacked: [], used: { entities: ["Anna Muller"], memory: true } });
+    expect(checkAnswer("There's no meeting on Sunday, 6 December [3].", { sources: SOURCES, facts: FACTS })).toMatchObject({ sentences: 1, unbacked: [] });
+    expect(checkAnswer("I can't see your calendar from here. A local model would be able to check that.", { sources: SOURCES, facts: FACTS })).toMatchObject({ declined: true, sentences: 0 });
+  });
+
   it("knows an answer that says the facts don't answer", () => {
     const r = checkAnswer("I can't answer that from your facts: nothing in your calendar mentions a flight.", { sources: SOURCES, facts: FACTS });
     expect(r).toMatchObject({ declined: true, sentences: 0, unbacked: [] });

@@ -302,14 +302,14 @@ function graphContext(ctx: ExtensionContext, s: ContextScope): ContextContributi
   const pick = (st: GraphStore) => (assistant ? aboutIn(st, s.query!) : namedIn(st, s.query!));
   const name = fileNamer(ctx);
   const own = projectGraph(ctx, s.projectId) ?? { key: graphs.defaultId(), store: chatStore() };
-  const graph = own.store.stats().entities ? graphPart(own.store, pick(own.store), name, assistant ? 1500 : 800) : null;
+  const graph = own.store.stats().entities ? graphPart(own.store, pick(own.store), name, assistant ? 2000 : 800, true, assistant) : null;
   const facts: FactsPart[] = [];
   const seen = new Set([own.key]);
   for (const pid of s.projectId ? ctx.projects.reads(s.projectId) : []) {
     const g = projectGraph(ctx, pid);
     if (!g || seen.has(g.key) || !g.store.stats().entities) continue;
     seen.add(g.key);
-    const part = graphPart(g.store, pick(g.store), name, 600, false);
+    const part = graphPart(g.store, pick(g.store), name, assistant ? 1000 : 600, false, assistant);
     if (part) facts.push({ title: `Knowledge graph of the project "${ctx.projects.info(pid)?.name ?? pid}"`, text: part.text, items: part.items, sources: part.sources, entities: part.entities });
   }
   return graph || facts.length ? { graph, facts } : null;

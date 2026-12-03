@@ -171,9 +171,15 @@ export class Calendars {
       const matched = words.length
         ? this.occurrences(name, new Date(now.getTime() - 183 * 86_400_000), new Date(now.getTime() + 366 * 86_400_000), 2000)
             .filter((e) => words.some((w) => [e.summary, e.location, e.description, ...e.attendees].some((f) => f?.toLowerCase().includes(w))))
-            .slice(0, 15)
         : [];
-      const all = [...inRange, ...matched.filter((m) => !inRange.some((r) => r.uid === m.uid && r.start.getTime() === m.start.getTime()))].sort((a, b) => a.start.getTime() - b.start.getTime());
+      // a recurring event once: its next occurrence (else its last one)
+      const once = new Map<string, Occurrence>();
+      for (const e of matched) {
+        const had = once.get(e.uid);
+        if (!had || (had.end < now && e.start > had.start) || (e.start >= now && e.start < had.start)) once.set(e.uid, e);
+      }
+      const nearest = [...once.values()].slice(0, 15);
+      const all = [...inRange, ...nearest.filter((m) => !inRange.some((r) => r.uid === m.uid && r.start.getTime() === m.start.getTime()))].sort((a, b) => a.start.getTime() - b.start.getTime());
       const part = factsPart(name, l.entry, all, range?.label ?? "the next two weeks", this.path(l.entry.source));
       if (part) out.push(part);
     }

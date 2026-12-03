@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { mergeFacts } from "./facts.ts";
+import { mergeFacts, withheldNote } from "./facts.ts";
 import { Projects } from "./projects.ts";
 
 describe("project reads and the assistant switch (M45)", () => {
@@ -59,5 +59,9 @@ describe("facts for a turn (M45)", () => {
     expect(r.graph!.text).toContain("[[g1]]");
     expect(r.graph!.text).not.toContain("Dentist");
     expect(mergeFacts(null, [], true)).toEqual({ graph: null, withheld: [] });
+    expect(withheldNote("Rules.", ["Calendar (me)"])).toBe(
+      "Rules.\n\nKept from you because you run online (they stay on the user's Mac): Calendar (me). If the question needs them, say so, and that a local model can answer it; don't say they hold nothing.",
+    );
+    expect(withheldNote(null, [])).toBeNull();
   });
 });
