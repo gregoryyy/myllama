@@ -84,6 +84,38 @@ the editor), project documents and **Delete project** (the folder moves to `~/.m
 chats stay, outside the project). A new project and the chat header's project menu open the
 settings; the sidebar opens the chats.
 
+**Reads and the personal assistant (M45).** `project.yaml` `reads` lists projects whose memory and
+knowledge graph this one's chats also see, read-only; `Projects.reads(id)` follows them down (a
+hierarchy, each project once, itself left out), and extensions get it as `ctx.projects.reads`. Agent
+memory widens what a chat sees (`Where.reads`, project-scoped records of those projects) but changes
+only its own: `forget` refuses a read project's records and `set_attr` resolves things in the chat's
+own scope. `memory.md` adds a section per read project. The knowledge graph's part adds each read
+project's graph (once per graph) as a facts part under its own heading.
+
+`assistant: {on, online}` makes a project a personal assistant (the `assistant` extension); there can
+be several. The project list marks them (`ProjectSummary.kind: "assistant"`), and the sidebar shows
+them in an Assistants section above Projects, whose **+** creates a project with assistant mode on.
+An assistant's chats:
+- get strict instructions (answer only from the facts, cite each, decline what they don't
+  answer, today's date) through the `context` hook's new `instructions`.
+- get the graph part with every message; it finds things by the message's content words as well as
+  by name (`aboutIn`), and carries a quote from each place.
+- go online only when `online` is set (`before_send` refuses otherwise), and then only masking names
+  and identifiers (turning `online` on sets both project defaults).
+- get an `assistant_report` part from `after_answer` (hooks may now add parts to the answer) (hooks may now add parts to the answer): which
+  statements cite the user's facts (source numbers in `params.facts`), memory, only the web, or
+  nothing; the entities and sources used; the model, where it ran and what was masked; and what was
+  kept from an online model (`params.withheld`).
+
+**Facts from features (M45).** Besides `graph`, a `context` contribution may carry `facts`: parts
+with lines that cite `[[gN]]` within the part, sources and a `local` flag. They add up across
+features; `mergeFacts` appends them to the graph part, numbering their sources on, so citations,
+the sources list and the answer's details work as for the graph. A `local` part is left out when
+the turn's model runs online (`ContextScope.online`) and named in `withheld`; the instructions then
+tell the model what it doesn't get. The `calendar` extension is the first such source: `.ics` files
+or URLs (`calendar.yaml`), each open to some projects, with recurring events expanded and the days a
+question names read from its words.
+
 ## 3.4 Skills
 
 - A skill is a folder with `SKILL.md` (frontmatter `name`, `description`) plus optional resources,

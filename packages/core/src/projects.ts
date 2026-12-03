@@ -8,6 +8,8 @@ export interface ProjectSummary {
   id: string;
   name: string;
   description?: string;
+  /** "assistant": a personal assistant (M45), listed in the sidebar's Assistants section */
+  kind?: "assistant";
 }
 
 export interface PromptModuleInfo {
@@ -44,8 +46,19 @@ export interface ProjectDetail extends ProjectSummary {
   summary?: SummaryPrefs;
   /** how this project's chats get their documents, and how many tokens a turn may pull */
   retrieval?: { mode: RetrievalMode; budget: number };
+  /** other projects whose memory and knowledge graph this project's chats also see, read-only (M45) */
+  reads?: string[];
+  /** the personal assistant (M45): strict answers from the project's facts, local models unless online is allowed (then masked) */
+  assistant?: AssistantSettings;
   /** project.yaml problem; the last readable values are shown */
   error?: string;
+}
+
+/** A project in assistant mode (M45). */
+export interface AssistantSettings {
+  on: boolean;
+  /** online models may answer (always masked); off: local models only */
+  online: boolean;
 }
 
 export interface ProjectPatch {
@@ -61,6 +74,8 @@ export interface ProjectPatch {
   libraryFolders?: string[] | null;
   summary?: { keep?: string | null; maxWords?: number | null; model?: string | null } | null;
   retrieval?: { mode?: RetrievalMode; budget?: number } | null;
+  reads?: string[] | null;
+  assistant?: AssistantSettings | null;
 }
 
 /** Summary preferences (project.yaml `summary:`). */

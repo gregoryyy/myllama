@@ -61,7 +61,15 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
     secrets: { resolve: (ref) => secrets.resolve(ref).value, set: (name, value) => secrets.set(name, value) },
     chats: k.store,
     db: k.store.db,
-    projects: { exists: (pid) => k.projects.exists(pid) },
+    projects: {
+      exists: (pid) => k.projects.exists(pid),
+      reads: (pid) => k.projects.reads(pid),
+      info: (pid) => {
+        if (!k.projects.exists(pid)) return null;
+        const p = k.projects.get(pid);
+        return { name: p.name, assistant: p.assistant ?? null, pseudonymize: p.pseudonymize === true, mask: p.mask === true };
+      },
+    },
     documents: k.documents,
     uploads: {
       add: (name, data, mime) => {

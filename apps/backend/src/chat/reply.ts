@@ -108,6 +108,8 @@ class ReplyTurn {
   private readonly pseudo: NameMap | null;
   /** documents to read by handle this turn, and its reading budget (M21) */
   private retrieval: RetrievalScope | null = null;
+  /** the source numbers of the user's own facts (M45) */
+  private factsRange: { first: number; last: number } | null = null;
   /** what the chat's searches may return (M31) */
   private libScope: LibraryScope | null = null;
 
@@ -181,6 +183,8 @@ class ReplyTurn {
       research: !!args.research,
       library: !!args.library,
       ...(this.contextArgs?.prompts.graph?.entities?.length ? { graph: this.contextArgs.prompts.graph.entities } : {}),
+      ...(this.factsRange ? { facts: this.factsRange } : {}),
+      ...(this.contextArgs?.prompts.withheld?.length ? { withheld: this.contextArgs.prompts.withheld } : {}),
       ...(tools ? { tools } : {}),
       ...(this.agentMode ? { agent: args.conversation.agent } : {}),
       ...(this.pseudo ? { privacy: this.pseudo.parts } : {}),
@@ -270,6 +274,8 @@ class ReplyTurn {
     const g = this.contextArgs.prompts.graph;
     if (!g?.sources?.length) return pre;
     const sources: SourcesPart = pre ?? { type: "sources", query: "", provider: "", results: [] };
+    // the user's own facts are these numbers (the assistant's report checks citations against them, M45)
+    this.factsRange = { first: sources.results.length + 1, last: sources.results.length + g.sources.length };
     sources.results.push(...g.sources);
     sources.provider = sources.provider ? `${sources.provider} + knowledge graph` : "Knowledge graph";
     sources.query = [sources.query, g.entities?.join(", ")].filter(Boolean).join("; ");
@@ -285,11 +291,14 @@ class ReplyTurn {
     if (answer.sources) content.push(answer.sources);
     if (answer.thinking) content.push({ type: "thinking", text: answer.thinking });
     content.push(...answer.parts);
-    // what this answer read by handle (the trace shows each step; the total goes with its details)
-    if (this.retrieval) store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));
+    // what this answer read by handle (the trace shows each step; the total goes with its details), and which sources are the user's facts
+    if (this.retrieval || this.factsRange || this.contextArgs?.prompts.withheld?.length) store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));
     // rules on the finished answer: notes shown with it
     const text = answer.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
-    for (const firing of await this.ctx.hooks.afterAnswer({ conversation: this.conversation, nodeId: this.assistantNode.id, text })) content.push({ type: "rule", firing });
+    const after = await this.ctx.hooks.afterAnswer({ conversation: this.conversation, nodeId: this.assistantNode.id, text, parts: content });
+    for (const firing of after.firings) content.push({ type: "rule", firing });
+    // what features add to the answer (the assistant's report, M45)
+    content.push(...after.parts);
     const finished = store.finishNode(this.assistantNode.id, { content, usage: answer.usage, stopReason: answer.stopReason, error: answer.error, providerState: answer.providerState });
     await send({ type: "final", node: finished, conversation: store.getConversation(this.conversation.id) ?? this.conversation });
   }

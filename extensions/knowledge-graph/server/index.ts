@@ -25,11 +25,11 @@ import { Sources, sourceTitle, sourceUrl, useSources } from "./sources.ts";
 //   POST /vault/read { root }  ·  POST /vault/propose { root, folder, entityIds?, limit? }  ·  POST /vault/write { root, folder, notes }
 import { type GraphChoice, type GraphSelection, type WebSource } from "@myllama/core";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
-import { defineExtension, type BuiltIn, type ExtensionContext, type GraphBasis, type GraphSetup } from "@myllama/extension-api/server";
+import { defineExtension, type BuiltIn, type ContextContribution, type ContextScope, type ExtensionContext, type FactsPart, type GraphBasis, type GraphSetup } from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
 import { globToRegExp, projectFile, readProjectSelection, selectBasis, Selection, writeProjectSelection } from "./basis.ts";
-import { graphPart, marksIn, namedIn, otherNames } from "./context.ts";
+import { aboutIn, graphPart, marksIn, namedIn, otherNames } from "./context.ts";
 import { Graphs, LIBRARY, type GraphInfo, type SnapshotInfo } from "./graphs.ts";
 import { ChatFeed } from "./feed.ts";
 import { ExtractionRuns, pendingUpdates } from "./job.ts";
@@ -290,12 +290,42 @@ function writableGraph(ctx: ExtensionContext, projectId: string | null): { id: s
 }
 
 /** The graph (or snapshot) a project's research uses: its default's, else the one chats use. */
-function projectStore(ctx: ExtensionContext, projectId: string | null): GraphStore | null {
+/**
+ * A turn's graph part: with the Library on, what the message names in the project's graph. In an
+ * assistant project (M45) always, with what its words find too. The graphs of the projects it reads
+ * (M45) come as facts under their own headings, each graph once.
+ */
+function graphContext(ctx: ExtensionContext, s: ContextScope): ContextContribution | null {
+  if (!s.query?.trim()) return null;
+  const assistant = !!(s.projectId && ctx.projects.info(s.projectId)?.assistant?.on);
+  if (!s.library && !assistant) return null;
+  const pick = (st: GraphStore) => (assistant ? aboutIn(st, s.query!) : namedIn(st, s.query!));
+  const name = fileNamer(ctx);
+  const own = projectGraph(ctx, s.projectId) ?? { key: graphs.defaultId(), store: chatStore() };
+  const graph = own.store.stats().entities ? graphPart(own.store, pick(own.store), name, assistant ? 2000 : 800, true, assistant) : null;
+  const facts: FactsPart[] = [];
+  const seen = new Set([own.key]);
+  for (const pid of s.projectId ? ctx.projects.reads(s.projectId) : []) {
+    const g = projectGraph(ctx, pid);
+    if (!g || seen.has(g.key) || !g.store.stats().entities) continue;
+    seen.add(g.key);
+    const part = graphPart(g.store, pick(g.store), name, assistant ? 1000 : 600, false, assistant);
+    if (part) facts.push({ title: `Knowledge graph of the project "${ctx.projects.info(pid)?.name ?? pid}"`, text: part.text, items: part.items, sources: part.sources, entities: part.entities });
+  }
+  return graph || facts.length ? { graph, facts } : null;
+}
+
+/** A project's graph (its research selection, else the default) and a key that tells graphs apart. */
+function projectGraph(ctx: ExtensionContext, projectId: string | null): { key: string; store: GraphStore } | null {
   const sel = projectId ? readProjectSelection(ctx.home, projectId) : {};
   const info = (sel.graph ? graphs.get(sel.graph) : null) ?? graphs.get(graphs.defaultId());
   if (!info) return null;
   const snap = sel.snapshot ? (info.snapshots.find((x) => x.id === sel.snapshot) ?? null) : null;
-  return graphs.store(info.id, snap?.id ?? null);
+  return { key: `${info.id}@${snap?.id ?? ""}`, store: graphs.store(info.id, snap?.id ?? null) };
+}
+
+function projectStore(ctx: ExtensionContext, projectId: string | null): GraphStore | null {
+  return projectGraph(ctx, projectId)?.store ?? null;
 }
 
 /**
@@ -402,11 +432,7 @@ export default defineExtension({
       s.want.add("graph_neighbors");
     },
     // …and every turn gets what the graph knows about the things its message names, whatever the model
-    context: (s) => {
-      const store = projectStore(ctx, s.projectId) ?? chatStore();
-      if (!s.library || !s.query?.trim() || !store.stats().entities) return null;
-      return { graph: graphPart(store, namedIn(store, s.query), fileNamer(ctx)) };
-    },
+    context: (s) => graphContext(ctx, s),
     // a chat's attached documents and the canvas documents an answer wrote feed its graph (M43)
     after_answer: ({ conversation, nodeId }) => {
       try {

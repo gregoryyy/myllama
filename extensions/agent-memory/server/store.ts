@@ -21,6 +21,8 @@ export const SEED_RELATIONS = ["is_a", "part_of", "works_on", "owns", "prefers",
 export interface Where {
   projectId: string | null;
   conversationId: string | null;
+  /** projects its project reads (M45): their records are seen, never changed */
+  reads?: string[];
 }
 
 export interface Entity {
@@ -154,12 +156,13 @@ export class AgentMemory implements MemoryBackend {
 
   // ---------- scope: what a chat sees, where a write lands
 
-  /** SQL condition (and its values) for the records a chat can see: the user's, its project's, its own. */
+  /** SQL condition (and its values) for the records a chat can see: the user's, its project's and the ones it reads (M45), its own. */
   private visible(w: Where, t = ""): { sql: string; args: Array<string | null> } {
     const p = t ? `${t}.` : "";
+    const projects = [w.projectId ?? "\u0000", ...(w.projectId ? (w.reads ?? []) : [])];
     return {
-      sql: `(${p}scope = 'user' OR (${p}scope = 'project' AND ${p}project_id IS ?) OR (${p}scope = 'chat' AND ${p}conversation_id IS ?))`,
-      args: [w.projectId ?? "\u0000", w.conversationId ?? "\u0000"],
+      sql: `(${p}scope = 'user' OR (${p}scope = 'project' AND ${p}project_id IN (${projects.map(() => "?").join(", ")})) OR (${p}scope = 'chat' AND ${p}conversation_id IS ?))`,
+      args: [...projects, w.conversationId ?? "\u0000"],
     };
   }
   /** The scope a write asked for, narrowed to what the chat has (no project → user). */
@@ -468,6 +471,9 @@ export class AgentMemory implements MemoryBackend {
 
   /** Archive a record. `cascade` (default): what rests only on an item (a lesson `because` of it) goes too; fading doesn't cascade. */
   forget(id: string, w: Where, why?: string, cascade = true): string | null {
+    // a chat sees the projects its project reads (M45), but doesn't change them
+    const owner = this.scopeOf(id);
+    if (owner?.scope === "project" && owner.projectId && w.reads?.includes(owner.projectId)) return null;
     const at = now();
     if (id.startsWith("i_")) {
       // what rests only on this (a lesson `because` of episodes) goes with it: read before the links close

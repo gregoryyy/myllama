@@ -11,6 +11,66 @@ their own changes.
 
 ---
 
+## v0.8.6 — Personal assistants, projects that read each other, and a calendar (M45)
+
+**Timestamp** 20261203 16:50 on Day 7
+
+**New**
+- **Personal assistants:** an assistant is a project whose chats answer only from your own facts:
+  its knowledge graph with what the sources say, its memory, the projects it reads and the calendars
+  open to it. Each statement cites its source; a question the facts don't answer gets "I can't
+  answer that from your facts" and what's missing. Assistants have their own section in the sidebar,
+  and there can be several.
+- **A report under each answer:** how many statements your facts back, which ones nothing backs or
+  only the web, the things and sources used, and whether anything left this Mac.
+- **Local unless allowed:** assistants answer with local models. Allowing online models turns
+  masking on, and facts kept on this Mac (a calendar, by default) are left out; the model is told
+  they exist, so it says a local model can answer instead of "there is nothing".
+- **Projects that read each other:** a project can read other projects' memory and knowledge graphs,
+  read-only, down a hierarchy. A "Me" assistant that reads "Work" knows what Work remembers.
+- **Calendar:** Settings → Calendar reads `.ics` files and published calendar addresses. The events a
+  question is about (the days it names, or the events its words match) become facts to cite, in the
+  projects you choose.
+
+**Deviations**
+- Strict by citation, not by ontology: an answer may combine facts, but each statement has to cite
+  one; the graph's ontology steers extraction, not answers.
+- The calendar uses only the extension API, but the way it adds facts (`facts` in the context hook)
+  is new in the core with this release.
+- An assistant is a project mode rather than its own kind of thing, so it keeps everything projects
+  have (instructions, documents, research, templates).
+
+**Insights**
+- The budget was in the note but not in the graph's description of Atlas, so the first answer
+  declined. Giving the assistant a quote from each place where the graph found a thing fixed it:
+  details live in the sources, not the entity.
+- The check first counted offers ("If you have it, tell me") and remarks on what's missing as
+  statements nothing backs; the model also wrote `[memory]` and "Müller" for "Muller". Reading those
+  made the report trustworthy.
+- An online model that didn't get the calendar said "no calendar items are stored". Telling it what
+  was kept from it turned that into "a local model can check that".
+
+**Technical debt** (M45, left for later)
+- **A check by citation, not meaning:** a statement that cites a fact counts as backed even if the
+  fact doesn't say that; checking meaning needs a model reading each pair (M9's citation check could
+  serve).
+- **What the graph part holds:** things the message names or its words find, up to a budget, with
+  one or two quotes each. A fact only a library passage holds isn't seen; the assistant doesn't search
+  the library.
+- **One integration:** the calendar. Mail, notes and contacts are still to come, and the calendar is
+  read-only.
+- **Calendar limits:** time zones are read as wall-clock times on this Mac; only simple repeats are
+  expanded (no "second Tuesday of the month"); date phrases are English; published addresses are
+  kept in `calendar.yaml`, not the Keychain, though they carry a secret.
+- **Reads are partly read:** episodes ("last time in this project") and the wiki come only from the
+  project itself; a read project's documents and rules aren't used.
+- **Not measured:** checked by hand on a few questions with a local 27B model; no eval measures how
+  often the assistant declines rightly or cites wrongly (fits the M38 harness).
+- **Online path tested with a stand-in:** a local server registered so it counts as online; no real
+  online provider answered an assistant chat.
+
+---
+
 ## v0.8.5 — APIs the model learns once (M46)
 
 **Timestamp** 20261203 09:05 on Day 7

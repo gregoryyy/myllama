@@ -6,6 +6,7 @@ import {
   estimateTokens,
   MESSAGE_OVERHEAD_TOKENS,
   nodeText,
+  parseModelRef,
   type ChatMessage,
   type CompactionInfo,
   type AttachmentRef,
@@ -29,6 +30,7 @@ import { costOf } from "@myllama/stats/pricing";
 import type { Skills } from "./skills.ts";
 import type { ContextContribution, ContextScope } from "@myllama/kernel/hooks";
 import { keptBlock } from "./compaction.ts";
+import { mergeFacts, withheldNote } from "./facts.ts";
 import { handlesBlock, HYBRID_INLINE } from "@myllama/tools/retrieval";
 import { DEFAULT_RETRIEVAL_BUDGET } from "./projects.ts";
 import type { NameMap, PrivacyConv } from "@myllama/privacy/pseudonyms";
@@ -56,6 +58,10 @@ export interface PromptParts {
   graph?: ContextContribution["graph"];
   /** memory recalled for this turn (the `context` hook's `recalled`), after the stable prefix */
   recalled?: { text: string; items: Array<{ label: string; tokens: number; file?: string }> } | null;
+  /** instructions features add for this chat (the assistant's strict answers, M45) */
+  instructions?: string | null;
+  /** facts kept from an online model by their privacy rule (M45) */
+  withheld?: string[];
 }
 
 /** A document sent with this turn: open in the canvas, or @-mentioned from the project. */
@@ -351,6 +357,7 @@ export function assembleContext(a: AssembleArgs): Assembled {
   if (a.prompts.memory) add("memory", "Memory", a.prompts.memory.text, a.prompts.memory.items);
   if (a.prompts.handles) add("handles", "Documents to read from", a.prompts.handles.text, a.prompts.handles.items);
   if (a.prompts.chatSystem?.trim()) add("chat_system", "Chat system prompt", a.prompts.chatSystem.trim());
+  if (a.prompts.instructions?.trim()) add("note", "Assistant", a.prompts.instructions.trim());
   if (a.prompts.spoken) add("note", "Conversation mode", a.prompts.spoken);
 
   const cut = a.summary ? a.path.findIndex((n) => n.id === a.summary!.parentId) : -1;
@@ -668,6 +675,7 @@ export class ContextService {
       const block = handlesBlock(byHandle.map((d) => ({ id: `doc:${d.name}`, title: d.title, where: "project documents", tokens: estimateTokens(d.text) })));
       if (block) handles = { text: block, items: byHandle.map((d) => ({ label: d.title, tokens: estimateTokens(d.text), file: d.file })) };
     }
+    const online = this.online(modelRef);
     const contributed =
       this.deps.contribute?.({
         projectId: pid,
@@ -675,7 +683,10 @@ export class ContextService {
         query: opts.query ?? null,
         preview: opts.preview,
         library: opts.library,
+        online,
       }) ?? {};
+    // the graph part and the facts features add, as one block cited by number (M45)
+    const facts = mergeFacts(contributed?.graph, contributed?.facts, online);
     return {
       global: this.deps.globalPrompt(),
       project,
@@ -685,10 +696,21 @@ export class ContextService {
       skills: this.deps.skills?.indexBlock(opts.skillsByTool ?? true, conv?.projectId ?? projectId) ?? null,
       handles,
       memory: contributed?.memory ?? null,
-      graph: contributed?.graph ?? null,
+      graph: facts.graph,
       recalled: contributed?.recalled ?? null,
       chatSystem: conv?.systemPrompt ?? null,
+      instructions: withheldNote(contributed?.instructions ?? null, [...(contributed?.withheld ?? []), ...facts.withheld]),
+      withheld: [...(contributed?.withheld ?? []), ...facts.withheld],
     };
+  }
+
+  /** Whether a model runs online (anything but a local provider). */
+  private online(modelRef: string): boolean {
+    try {
+      return this.deps.providers.billingOf(parseModelRef(modelRef).provider) !== "local";
+    } catch {
+      return true;
+    }
   }
 
   /** Whether a chat uses the library (its own switch, else its project's), for the meter's preview. */

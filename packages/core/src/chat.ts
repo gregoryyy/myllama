@@ -240,6 +240,8 @@ export type ContentPart =
   | { type: "document"; ref: DocumentRef }
   /** canvas.auto: ask (M33): a document the model wrote, offered in the answer; "Open in canvas" makes it one (documentId then) */
   | { type: "document_offer"; title: string; docType: string; language?: string; content: string; documentId?: string }
+  /** the personal assistant's account of an answer (M45): what it used, what nothing backs, what stayed on this Mac */
+  | { type: "assistant_report"; report: AssistantReport }
   /** a file attached to a user message (DESIGN.md §4) */
   | { type: "attachment"; file: AttachmentRef }
   /** a tool the model called while answering (DESIGN.md §10) */
@@ -658,6 +660,25 @@ export interface StarredAnswer {
 }
 
 /** How an assistant answer was made (stored with it; shown in its details). */
+/** What an assistant answer used and kept local (M45). */
+export interface AssistantReport {
+  /** the model, and whether it ran on this Mac */
+  model: { ref: string; local: boolean };
+  /** what went to an online model (null: nothing left this Mac) */
+  sent: { provider: string; masked: { names: boolean; identifiers: boolean } } | null;
+  /** facts kept from an online model by their privacy rule ("Calendar") */
+  withheld: string[];
+  /** the things from the graph and the sources the answer cites */
+  used: { entities: string[]; sources: Array<{ n: number; title: string }>; memory: boolean };
+  /** sentences that state something, and the ones no fact backs (no citation of the user's facts) */
+  sentences: number;
+  unbacked: string[];
+  /** sentences that cite the web, not the user's facts */
+  web: number;
+  /** the answer says it can't answer from the facts */
+  declined: boolean;
+}
+
 export interface ReplyParams {
   /** provider kind: ollama, anthropic, openai, claude-code, codex… */
   providerType?: string;
@@ -672,6 +693,10 @@ export interface ReplyParams {
   library?: boolean;
   /** what the knowledge graph part was about: the entities the message named (M42) */
   graph?: string[];
+  /** the source numbers of the user's own facts (the graph part and what integrations add, M45), first to last */
+  facts?: { first: number; last: number };
+  /** facts kept from an online model by their privacy rule (M45) */
+  withheld?: string[];
   /** tools offered to the model */
   tools?: string[];
   /** agent mode: the folder and how edits were approved */

@@ -322,6 +322,7 @@ export function ChatView({
                 calls={convStats.data?.perNode[n.id]}
                 toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
                 rules={n.content.flatMap((p) => (p.type === "rule" ? [p.firing] : []))}
+                report={n.content.find((p) => p.type === "assistant_report")?.report}
                 question={(() => {
                   const parent = detail.data?.nodes.find((x) => x.id === n.parentId);
                   return parent && parent.role === "user" ? nodeText(parent).slice(0, 300) : undefined;

@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AttachmentRef, ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, GraphChoice, GraphSelection, ModelInfo, ResearchLimits, ResearchState, Provider, ServerChatEvent, WebSource } from "@myllama/core";
 import type { Documents } from "@myllama/documents/documents";
 import type { ServerEvent } from "@myllama/kernel/events";
-import type { HookMap, HookName } from "@myllama/kernel/hooks";
+import type { ContextContribution, ContextScope, FactsPart, HookMap, HookName } from "@myllama/kernel/hooks";
 import type { Service } from "@myllama/kernel/services";
 import type { NameMap, PrivacyParts } from "@myllama/privacy/pseudonyms";
 import type { ResearchBudget } from "@myllama/research/research";
@@ -15,7 +15,7 @@ import type { Worker } from "@myllama/retrieval/worker";
 import type { Library } from "@myllama/retrieval/library";
 import type { Hono } from "hono";
 
-export type { BuiltIn, Service, ServerEvent, HookMap, HookName };
+export type { BuiltIn, ContextContribution, ContextScope, FactsPart, Service, ServerEvent, HookMap, HookName };
 
 /** Hooks an extension registers: a hook, or { fn, priority } (lower runs first). */
 export type ExtensionHooks = { [K in HookName]?: HookMap[K] | { fn: HookMap[K]; priority: number } };
@@ -120,7 +120,13 @@ export interface ExtensionContext {
   chats: ChatStore;
   /** the database, for the extension's own tables */
   db: DatabaseSync;
-  projects: { exists(id: string): boolean };
+  projects: {
+    exists(id: string): boolean;
+    /** the projects a project reads (their memory and graph, M45), with the ones those read */
+    reads(id: string): string[];
+    /** a project's name and its assistant settings (M45); null when there is no such project */
+    info(id: string): { name: string; assistant: { on: boolean; online: boolean } | null; pseudonymize: boolean; mask: boolean } | null;
+  };
   documents: Documents;
   /** store a file the extension made (speech…), to show in an answer or attach (M25) */
   uploads: {
