@@ -376,7 +376,7 @@ interface AssistantProps {
   /** messages you added while it was written (steering), with where in the text the model took them */
   steers?: SteerMark[];
   /** a call waiting for your approval */
-  approval?: { id: string; callId: string; remember?: boolean; secret?: { label: string; url?: string | null } } | null;
+  approval?: { id: string; callId: string; remember?: boolean | string; secret?: { label: string; url?: string | null } } | null;
   onApprove?: (id: string, ok: boolean, remember?: boolean, value?: string) => void;
   /** every call behind this answer (DESIGN.md §3.6), from the chat's stats */
   calls?: ConversationStats["perNode"][string];

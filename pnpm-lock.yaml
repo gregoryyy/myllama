@@ -216,6 +216,9 @@ importers:
       '@myllama/agents':
         specifier: workspace:*
         version: link:../../packages/agents
+      '@myllama/common':
+        specifier: workspace:*
+        version: link:../../packages/common
       '@myllama/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -753,6 +756,9 @@ importers:
 
   packages/common:
     dependencies:
+      undici:
+        specifier: 8.12.2
+        version: 8.12.2
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -3668,6 +3674,10 @@ packages:
   undici@6.29.1:
     resolution: {integrity: sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==}
     engines: {node: '>=18.17'}
+
+  undici@8.12.2:
+    resolution: {integrity: sha512-XtuDWVdqTLr3NAxm2ly9/hU6kUsJOgGh1RASzMBbsw6aWCOaQzHdW+QQDfdERjfJ2V5vL5pRPa4RetO9UfivDg==}
+    engines: {node: '>=22.19.0'}
 
   unified@11.0.5:
     resolution: {integrity: sha512-xKvGhPWw3k84Qjh8bI3ZeJjqnyadK+GEFtazSfZv/rKeTkTjOJho6mFqh2SM96iIcZokxiOpg78GazTSg8+KHA==}
@@ -6595,6 +6605,8 @@ snapshots:
   undici-types@8.9.0: {}
 
   undici@6.29.1: {}
+
+  undici@8.12.2: {}
 
   unified@11.0.5:
     dependencies:

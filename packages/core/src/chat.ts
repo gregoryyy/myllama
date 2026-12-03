@@ -276,6 +276,8 @@ export interface ApiInfo {
   /** the key is stored (or none is needed) */
   keySet: boolean;
   enabled: boolean;
+  /** calls to this Mac or the local network run without asking (M28) */
+  local?: boolean;
   status: "ready" | "error" | "off" | "loading";
   error?: string;
   operations: Array<{ id: string; tool: string; method: string; path: string; summary: string; chosen: boolean; policy: ToolPolicy; tested?: string | null; stale?: boolean }>;
@@ -818,8 +820,9 @@ export type ServerChatEvent =
   /** a tool call started, finished, or waits for your approval */
   | { type: "tool"; call: ToolCallRecord; approval?: {
         id: string;
-        /** "Allow for this chat" is offered (MCP sampling, M32) */
+        /** a second yes is offered: "Allow for this chat" (MCP sampling, M32), or rememberLabel ("Always for this API", M28) */
         remember?: boolean;
+        rememberLabel?: string;
         /** a key is asked for instead (M46): saved to the Keychain, never shown to the model */
         secret?: { label: string; url?: string | null };
       };

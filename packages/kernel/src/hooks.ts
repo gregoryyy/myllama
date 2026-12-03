@@ -107,6 +107,8 @@ export interface ToolVerdict {
   block?: string;
   /** ask before running, even if the tool runs without asking */
   ask?: string;
+  /** with ask: a second yes that stops the asking ("Always for this API"), and what it does then */
+  always?: { label: string; allow: () => void };
   arguments?: Record<string, unknown>;
   firings?: RuleFiring[];
 }
@@ -224,9 +226,10 @@ export class HookBus {
   }
 
   /** before_tool: arguments pass from hook to hook; the first block stops; any "ask" makes the call ask. */
-  async gate(name: "before_tool", arg: Parameters<HookMap["before_tool"]>[0]): Promise<{ block?: string; ask?: string; arguments: Record<string, unknown>; firings: RuleFiring[]; feature?: string }> {
+  async gate(name: "before_tool", arg: Parameters<HookMap["before_tool"]>[0]): Promise<{ block?: string; ask?: string; always?: ToolVerdict["always"]; arguments: Record<string, unknown>; firings: RuleFiring[]; feature?: string }> {
     let args = arg.call.arguments;
     let ask: string | undefined;
+    let always: ToolVerdict["always"];
     const firings: RuleFiring[] = [];
     for (const e of this.list(name)) {
       try {
@@ -234,13 +237,16 @@ export class HookBus {
         if (!r) continue;
         firings.push(...(r.firings ?? []));
         if (r.block) return { block: r.block, arguments: args, firings, feature: e.feature };
-        if (r.ask) ask ??= r.ask;
+        if (r.ask && !ask) {
+          ask = r.ask;
+          always = r.always;
+        }
         if (r.arguments) args = r.arguments;
       } catch (err) {
         console.warn(`[hooks] before_tool (${e.feature}): ${(err as Error).message}`);
       }
     }
-    return { ask, arguments: args, firings };
+    return { ask, always, arguments: args, firings };
   }
 
   /** after_tool: the result passes from hook to hook. */

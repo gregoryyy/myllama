@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@myllama/agents": "workspace:*",
+    "@myllama/common": "workspace:*",
     "@myllama/core": "workspace:*",
     "@myllama/extension-api": "workspace:*",
     "@myllama/ui": "workspace:*",

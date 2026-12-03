@@ -81,6 +81,12 @@ function ApiCard({ a, onError }: { a: ApiInfo; onError: (e: string | null) => vo
         {a.baseUrl ? ` · calls ${a.baseUrl}` : ""}
         {a.auth !== "none" ? ` · key: ${a.auth}${a.keySet ? " (stored)" : " (not set)"}` : " · no key"}
       </div>
+      {a.local && (
+        <label className="flex items-center gap-1.5 text-xs text-neutral-500">
+          <input type="checkbox" checked onChange={() => void run(() => api.setApiLocal(a.name, false))} />
+          Calls this Mac or the local network without asking (uncheck to be asked again)
+        </label>
+      )}
       {a.learned && <LearnedLine l={a.learned} />}
       {a.error && <div className="text-sm text-amber-700 dark:text-amber-400">{a.error}</div>}
       {a.auth !== "none" && (

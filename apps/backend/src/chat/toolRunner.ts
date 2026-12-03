@@ -4,7 +4,7 @@ import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatE
 import { webSearch } from "@myllama/search";
 import type { CanvasWriter } from "@myllama/documents/canvasWriter";
 import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
-import { builtIns, findTool, requestApproval, type ToolContext } from "@myllama/tools/tools";
+import { builtIns, findTool, approvalRemembered, requestApproval, type ToolContext } from "@myllama/tools/tools";
 import { checkCall } from "@myllama/agents/guardrails";
 import type { RetrievalScope } from "@myllama/tools/retrieval";
 import type { ChatCtx, ResolvedModel } from "./models.ts";
@@ -103,7 +103,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   } else if (policy === "deny") {
     out = { content: "This tool is turned off.", summary: `${tool.info.title}: turned off`, isError: true };
     rec.status = "denied";
-  } else if (policy === "ask" && !(await approve(t, rec, gate?.ask))) {
+  } else if (policy === "ask" && !(await approve(t, rec, gate?.ask, gate?.always))) {
     rec.status = "denied";
     out = { content: "The user declined this tool call. Answer without it, or ask the user.", summary: `${tool.info.title}: declined` };
   } else {
@@ -153,10 +153,12 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
 }
 
 /** Ask the user about a call (Allow / Deny in the answer). */
-async function approve(t: Pick<ToolTurn, "send" | "signal">, rec: ToolCallRecord, summary?: string): Promise<boolean> {
+async function approve(t: Pick<ToolTurn, "send" | "signal">, rec: ToolCallRecord, summary?: string, always?: { label: string; allow: () => void }): Promise<boolean> {
   const a = requestApproval(t.signal);
-  await t.send({ type: "tool", call: { ...rec, ...(summary ? { summary } : {}) }, approval: { id: a.id } });
-  return a.decision;
+  await t.send({ type: "tool", call: { ...rec, ...(summary ? { summary } : {}) }, approval: { id: a.id, ...(always ? { remember: true, rememberLabel: always.label } : {}) } });
+  const ok = await a.decision;
+  if (ok && always && approvalRemembered(a.id)) always.allow();
+  return ok;
 }
 
 /**

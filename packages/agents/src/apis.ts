@@ -10,12 +10,14 @@
 //       auth: { type: header, name: X-Api-Key, secret: "${keychain:api-weather}" }   # bearer | header | query | none
 //       operations: [getForecast]                     # which become tools (all when left out)
 //       enabled: true
+//       local: true        # calls to this Mac or the local network run without asking (M28)
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, type FSWatcher } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { ApiInfo, ToolDef, ToolPolicy } from "@myllama/core";
 import { draftToSpec, looksChanged, names, type ApiDraft } from "./learnApi.ts";
 import { parse as parseYaml, stringify as toYaml } from "yaml";
 import { z } from "zod";
+import { hostKind, publicOnly, readCapped } from "@myllama/common/net";
 import { DATA_DIR, HOME } from "@myllama/common/paths";
 import type { BuiltIn } from "@myllama/tools/tools";
 import { editYaml as editYamlFile, readYaml, watchFile } from "@myllama/common/yamlFile";
@@ -34,6 +36,9 @@ export const APIS_FILE = join(HOME, "apis.yaml");
 const HEADER = "# APIs whose operations become tools (myllama Settings → APIs). Keys are references like\n# ${keychain:api-name}, never literal keys.\n";
 const METHODS = ["get", "post", "put", "patch", "delete", "head"] as const;
 const MAX_RESULT = 20_000;
+/** what is read of an answer (the model gets MAX_RESULT characters of it) */
+const MAX_BODY = 5_000_000;
+const MAX_REDIRECTS = 3;
 
 const AuthSchema = z.object({
   type: z.enum(["none", "bearer", "header", "query"]).default("none"),
@@ -68,11 +73,21 @@ const ApiSchema = z.object({
   /** seconds per call */
   timeout: z.number().positive().max(600).default(30),
   learned: LearnedSchema.optional(),
+  /** its address is on this Mac or the local network, and calls run without asking (M28) */
+  local: z.boolean().optional(),
 });
 type ApiConfig = z.infer<typeof ApiSchema>;
 const FileSchema = z.object({ apis: z.record(z.string(), z.unknown()).default({}) }).nullable();
 
 const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
 
 export interface Operation {
   /** the tool's name: api__<api>__<operation> */
@@ -342,8 +357,15 @@ export class Apis {
           } catch (err) {
             return { content: `Error: ${(err as Error).message}`, summary: `${l.name} · ${op.id}: ${(err as Error).message}`, isError: true };
           }
-          const res = await this.fetchFn(req.url, { ...req.init, signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(c.timeout * 1000)]) });
-          let text = await res.text();
+          const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(c.timeout * 1000)]);
+          let res: Response;
+          try {
+            res = await this.send(req.url, req.init, signal);
+          } catch (err) {
+            return { content: `Error: ${(err as Error).message}`, summary: `${l.name} · ${op.id}: ${(err as Error).message}`, isError: true };
+          }
+          const body = await readCapped(res, MAX_BODY);
+          let text = new TextDecoder().decode(body.bytes);
           if ((res.headers.get("content-type") ?? "").includes("json")) {
             try {
               text = JSON.stringify(JSON.parse(text), null, 2);
@@ -366,6 +388,45 @@ export class Apis {
     return undefined;
   }
 
+  /**
+   * Send a call. An API on a public address is connected to public addresses only (so a name can't
+   * turn into this Mac between the check and the call); redirects are followed on the same origin
+   * only, so a key never goes to another host.
+   */
+  private async send(url: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+    let at = new URL(url);
+    const local = (await hostKind(at)) === "local";
+    for (let hop = 0; ; hop++) {
+      const res = await this.fetchFn(at.href, { ...init, signal, redirect: "manual", ...(local || this.opts.fetch ? {} : publicOnly()) } as RequestInit);
+      const to = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (!to) return res;
+      const next = new URL(to, at);
+      if (next.origin !== at.origin) throw new Error(`the API redirected to ${next.origin}, another address; not followed (the key stays with ${at.origin})`);
+      if (hop >= MAX_REDIRECTS) throw new Error("too many redirects");
+      at = next;
+    }
+  }
+
+  /** The API a tool belongs to (its own tool, or api_call's `api`), with whether it may reach local addresses unasked. */
+  apiFor(tool: string, args: Record<string, unknown>): { name: string; base: string | null; local: boolean } | null {
+    const name = tool === "api_call" ? String(args.api ?? "") : [...this.apis.values()].find((l) => l.ops.some((o) => o.tool === tool))?.name;
+    const l = name ? this.apis.get(name) : undefined;
+    if (!l?.config) return null;
+    return { name: l.name, base: l.base ?? l.config.baseUrl ?? null, local: !!l.config.local };
+  }
+
+  /** Let an API call this Mac or the local network without asking ("Always for this API"). */
+  allowLocal(name: string, on = true): void {
+    if (!this.apis.get(name)?.config) throw new Error(`no API ${name}`);
+    editYaml(this.file, `${HEADER}apis: {}\n`, (doc) => {
+      if (on) doc.setIn(["apis", name, "local"], true);
+      else doc.deleteIn(["apis", name, "local"]);
+    });
+    const c = this.apis.get(name)?.config;
+    if (c) c.local = on || undefined;
+    this.opts.onChange?.();
+  }
+
   /** Settings → APIs. */
   list(policies: Record<string, ToolPolicy>): { file: string; error: string | null; apis: ApiInfo[] } {
     return {
@@ -381,6 +442,7 @@ export class Apis {
           auth: l.config?.auth.type ?? "none",
           keySet: l.config?.auth.type === "none" ? true : !!this.opts.resolve(l.config?.auth.secret),
           enabled: l.config?.enabled ?? false,
+          ...(l.config?.local ? { local: true } : {}),
           status: l.status,
           error: l.error,
           operations: l.ops.map((o) => ({
@@ -472,6 +534,12 @@ export class Apis {
     const cur = this.apis.get(d.name)?.config;
     if (cur && !cur.learned) throw new Error(`an API named ${d.name} was added by hand (Settings → APIs): pick another name`);
     const before = cur?.learned;
+    // the stored key goes where the API is: a draft that moves it elsewhere needs a name (and key) of its own
+    if (cur && cur.auth.type !== "none" && this.opts.resolve(cur.auth.secret)) {
+      const was = cur.baseUrl ? originOf(cur.baseUrl) : null;
+      if (was && originOf(d.baseUrl) !== was)
+        throw new Error(`${d.name} has a key for ${was}; a draft for ${originOf(d.baseUrl) ?? d.baseUrl} needs another name (the key isn't sent elsewhere)`);
+    }
     const version = before ? before.version + 1 : 1;
     const at = o.now ?? new Date().toISOString();
     const rel = `apis/${d.name}.yaml`;

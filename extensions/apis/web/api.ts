@@ -11,6 +11,7 @@ export const api = {
   saveApi: (body: { name: string; spec: string; baseUrl?: string | null; auth?: { type: ApiInfo["auth"]; name?: string }; key?: string }) => request<View>(base, json("POST", body)),
   chooseApiOperations: (name: string, operations: string[]) => request<View>(`${named(name)}/operations`, json("PUT", { operations })),
   setApiEnabled: (name: string, enabled: boolean) => request<View>(`${named(name)}/enabled`, json("PUT", { enabled })),
+  setApiLocal: (name: string, local: boolean) => request<View>(`${named(name)}/local`, json("PUT", { local })),
   reloadApi: (name: string) => request<View>(`${named(name)}/reload`, { method: "POST" }),
   deleteApi: (name: string) => request<View>(named(name), { method: "DELETE" }),
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
