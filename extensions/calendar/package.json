@@ -18,6 +18,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@myllama/common": "workspace:*",
     "@myllama/core": "workspace:*",
     "@myllama/extension-api": "workspace:*",
     "@myllama/ui": "workspace:*",

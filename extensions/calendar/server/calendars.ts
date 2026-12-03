@@ -3,6 +3,7 @@
 // model (by default they don't). URLs are fetched when myllama starts and every 30 minutes, files when
 // they change. For a question, the events of the days it names (else the next two weeks) and the ones
 // its words match become facts the model cites.
+import { readCapped } from "@myllama/common/net";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { WebSource } from "@myllama/core";
@@ -101,7 +102,10 @@ export class Calendars {
         try {
           const res = await (this.o.fetch ?? fetch)(entry.source, { signal: AbortSignal.timeout(20_000), headers: { accept: "text/calendar, */*" } });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          text = await res.text();
+          // a calendar is small: a body past 20 MB is not one (M28)
+          const body = await readCapped(res, 20_000_000);
+          if (body.cut) throw new Error("larger than 20 MB, not read");
+          text = new TextDecoder().decode(body.bytes);
           mkdirSync(join(this.o.dataDir, "calendar"), { recursive: true });
           writeFileSync(cache, text);
         } catch (err) {
