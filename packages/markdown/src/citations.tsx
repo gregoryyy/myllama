@@ -112,7 +112,7 @@ export function CitationChip({ n, valid }: { n: number; valid: boolean }) {
       </button>
       {open && (
         <span ref={popRef} className="mdl-cite-pop" role="tooltip" style={shift ? { transform: `translateX(${shift}px)` } : undefined}>
-          <a href={src.url} target="_blank" rel="noopener noreferrer" className="mdl-cite-title">
+          <a href={safeHref(src.url)} target="_blank" rel="noopener noreferrer" className="mdl-cite-title">
             [{n}] {src.title || host(src.url)}
           </a>
           <span className="mdl-cite-host">{host(src.url)}</span>
@@ -127,4 +127,13 @@ export function CitationChip({ n, valid }: { n: number; valid: boolean }) {
       )}
     </span>
   );
+}
+
+/**
+ * A source's link, when it is a web address or a place in myllama (M28): sources come from search
+ * results and providers, and a javascript: link would run in myllama's page.
+ */
+export function safeHref(url: string | undefined | null): string | undefined {
+  if (!url) return undefined;
+  return /^(https?:\/\/|#|\/(?!\/))/i.test(url.trim()) ? url : undefined;
 }

@@ -35,3 +35,13 @@ describe("marks", () => {
     expect([markHref("#mark-3"), markHref("#cite-3"), markHref(undefined)]).toEqual([3, null, null]);
   });
 });
+
+describe("source links (M28)", () => {
+  it("keeps web addresses and places in myllama, drops the rest", async () => {
+    const { safeHref } = await import("./citations.tsx");
+    expect(safeHref("https://example.com/a")).toBe("https://example.com/a");
+    expect(safeHref("#c")).toBe("#c");
+    expect(safeHref("/projects/1")).toBe("/projects/1");
+    for (const bad of ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x", "//evil.example/x", "vbscript:x", ""]) expect(safeHref(bad), bad).toBeUndefined();
+  });
+});

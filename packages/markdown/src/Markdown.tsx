@@ -35,8 +35,9 @@ function codeText(children: ReactNode): string {
 }
 
 function isLocalImage(src: string): boolean {
-  // inline images of the common raster/vector types; data: SVG in <img> can't run scripts
-  return /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i.test(src) || src.startsWith("/api/files/");
+  // inline images of the common raster/vector types (data: SVG in <img> can't run scripts), and files
+  // you uploaded; other addresses in myllama aren't fetched by themselves (M28)
+  return /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i.test(src) || /^\/api\/uploads\/[a-f0-9]{64}\/raw$/.test(src);
 }
 
 function RemoteImage({ src, alt }: { src: string; alt?: string }) {
