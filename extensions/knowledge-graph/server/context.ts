@@ -90,16 +90,33 @@ export interface GraphPart {
   entities: string[];
 }
 
-/** The context part: one line per entity, within `budget` tokens. Null when the message names nothing the graph knows. */
-export function graphPart(store: GraphStore, entities: Entity[], fileName: FileName, budget = 800): GraphPart | null {
+const STOP = new Set(
+  "what when where which who whom whose why how does did have has had with from into about there their them they then than this that these those will would could should shall may might must also some more most very much many just only your mine ours please tell know show give list next last week today tomorrow yesterday".split(" "),
+);
+
+/**
+ * The entities a question is about (M45): the ones it names, then the ones its content words find in
+ * the graph's names and descriptions (all words first, any of them as a fallback), at most `max`.
+ */
+export function aboutIn(store: GraphStore, text: string, max = 12): Entity[] {
+  const out = namedIn(store, text, max);
+  const words = (text.slice(0, MAX_CHARS).match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length >= 4 && !STOP.has(w.toLowerCase()));
+  if (words.length) for (const e of store.search(words.slice(0, 12).join(" "), { limit: max })) if (!out.some((x) => x.id === e.id)) out.push(e);
+  return out.slice(0, max);
+}
+
+/** The context part: one line per entity, within `budget` tokens. Null when the message names nothing the graph knows. `head`: false for a part added under another heading (a project this one reads, M45). */
+export function graphPart(store: GraphStore, entities: Entity[], fileName: FileName, budget = 800, withHead = true): GraphPart | null {
   if (!entities.length) return null;
-  const head = [
-    "# From the knowledge graph",
-    "",
-    "What the knowledge graph built from the user's library says about things this message names. Use it where it helps, and cite the places with their numbers, like other sources ([1]). For details and quotes, search the library.",
-    "",
-    "",
-  ].join("\n");
+  const head = withHead
+    ? [
+        "# From the knowledge graph",
+        "",
+        "What the knowledge graph built from the user's library says about things this message names. Use it where it helps, and cite the places with their numbers, like other sources ([1]). For details and quotes, search the library.",
+        "",
+        "",
+      ].join("\n")
+    : "";
   const lines: string[] = [];
   const items: Array<{ label: string; tokens: number }> = [];
   const sources: WebSource[] = [];

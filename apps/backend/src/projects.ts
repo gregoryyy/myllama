@@ -28,6 +28,9 @@ const ProjectYaml = z.looseObject({
   libraryFolders: z.array(z.string()).optional(),
   summary: z.looseObject({ keep: z.string().max(1000).optional(), maxWords: z.number().int().min(50).max(5000).optional(), model: z.string().optional() }).optional(),
   retrieval: z.looseObject({ mode: z.enum(["eager", "lazy", "hybrid"]).optional(), budget: z.number().int().min(500).max(500_000).optional() }).optional(),
+  /** projects this one reads (their memory and graph), M45 */
+  reads: z.array(z.string()).optional(),
+  assistant: z.looseObject({ on: z.boolean().optional(), online: z.boolean().optional() }).optional(),
 });
 type ProjectYaml = z.infer<typeof ProjectYaml>;
 
@@ -183,6 +186,8 @@ export class Projects {
       libraryFolders: data.libraryFolders?.length ? data.libraryFolders : undefined,
       summary: data.summary && (data.summary.keep || data.summary.maxWords || data.summary.model) ? { keep: data.summary.keep, maxWords: data.summary.maxWords, model: data.summary.model } : undefined,
       retrieval: { mode: data.retrieval?.mode ?? "eager", budget: data.retrieval?.budget ?? DEFAULT_RETRIEVAL_BUDGET },
+      reads: data.reads?.length ? data.reads.filter((r) => r !== id) : undefined,
+      assistant: data.assistant?.on ? { on: true, online: data.assistant.online === true } : undefined,
       error,
     };
     return { detail, agents, modules };
@@ -190,6 +195,26 @@ export class Projects {
 
   get(id: string): ProjectDetail {
     return this.load(id).detail;
+  }
+
+  /**
+   * The projects a project reads (M45), with the ones they read in turn: a hierarchy, so an assistant
+   * that reads "work" also sees what "work" reads. Itself and projects that no longer exist are left out.
+   */
+  reads(id: string): string[] {
+    const out: string[] = [];
+    const queue = [id];
+    while (queue.length && out.length < 50) {
+      const cur = queue.shift()!;
+      let next: string[] = [];
+      try {
+        next = this.exists(cur) ? (this.readYaml(cur).data.reads ?? []) : [];
+      } catch {
+        next = [];
+      }
+      for (const r of next) if (r !== id && !out.includes(r) && this.exists(r)) (out.push(r), queue.push(r));
+    }
+    return out;
   }
 
   create(input: { name: string; description?: string }): ProjectDetail {
@@ -248,6 +273,23 @@ export class Projects {
     if (patch.libraryFolders !== undefined) {
       if (patch.libraryFolders?.length) doc.set("libraryFolders", patch.libraryFolders);
       else doc.delete("libraryFolders");
+    }
+    if (patch.reads !== undefined) {
+      const reads = [...new Set((patch.reads ?? []).filter((r) => r !== id))];
+      for (const r of reads) if (!this.exists(r)) throw new ProjectError(400, `no project ${r}`);
+      if (reads.length) doc.set("reads", reads);
+      else doc.delete("reads");
+    }
+    if (patch.assistant !== undefined) {
+      if (!patch.assistant?.on) doc.delete("assistant");
+      else {
+        doc.set("assistant", doc.createNode({ on: true, ...(patch.assistant.online ? { online: true } : {}) }));
+        // online models in an assistant project are always masked
+        if (patch.assistant.online) {
+          doc.set("pseudonymize", true);
+          doc.set("mask", true);
+        }
+      }
     }
     if (patch.summary !== undefined) {
       if (patch.summary === null) doc.delete("summary");

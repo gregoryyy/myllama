@@ -32,4 +32,19 @@ describe("memory", () => {
     expect(readFileSync(join(home, "memory.md"), "utf8")).toContain("- Lives in Basel since November 2026\n- Prefers trains\n");
     expect(m.replace(null, "Lives in Freiburg", "x")).toBe(false);
   });
+
+  it("shows the memory of the projects a project reads, under their names (M45)", () => {
+    const home = mkdtempSync(join(tmpdir(), "myllama-mem-"));
+    for (const p of ["me", "work", "atlas"]) mkdirSync(join(home, "projects", p), { recursive: true });
+    const m = new Memory(home);
+    m.add("Reviews are on Fridays", "work");
+    m.add("Dentist every six months", "me");
+    const block = m.block("me", [{ id: "work", name: "Work" }, { id: "atlas", name: "Atlas" }])!;
+    expect(block.text).toContain("## This project\n- Dentist every six months");
+    expect(block.text).toContain('## From the project "Work"\n- Reviews are on Fridays');
+    expect(block.text).not.toContain("Atlas");
+    expect(block.items.map((i) => i.label)).toEqual(["Project memory (1)", "Work memory (1)"]);
+    // a chat outside projects reads none
+    expect(m.block(null, [{ id: "work", name: "Work" }])).toBeNull();
+  });
 });

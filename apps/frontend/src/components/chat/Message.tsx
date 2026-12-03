@@ -1,5 +1,6 @@
 import { DocumentOffer, type Offer } from "./DocumentOffer.tsx";
-import { checkCitations, citationBasis, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type RuleFiring, type StopReason, type Usage } from "@myllama/core";
+import { checkCitations, citationBasis, type AssistantReport, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type RuleFiring, type StopReason, type Usage } from "@myllama/core";
+import { AssistantReportCard } from "./AssistantReport.tsx";
 import type { AnswerMark } from "@myllama/extension-api/web";
 import { Markdown, copyText } from "@myllama/markdown";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -368,6 +369,8 @@ interface AssistantProps {
   toolCalls?: ToolCallRecord[];
   /** rules that fired while answering (rules.yaml…) */
   rules?: RuleFiring[];
+  /** the personal assistant's report (M45) */
+  report?: AssistantReport;
   /** the question this answers (for the retrieval trace) */
   question?: string;
   /** messages you added while it was written (steering), with where in the text the model took them */
@@ -668,6 +671,7 @@ export function AssistantMessage(p: AssistantProps) {
         .map((r, i) => (
           <RuleRow key={`a${i}`} firing={r} />
         ))}
+      {p.report && !p.streaming && <AssistantReportCard report={p.report} />}
       {!p.streaming && (
         <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
           <Siblings nav={p.siblings} />

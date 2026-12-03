@@ -2,7 +2,7 @@
 // Masking answers `privacy`, memory adds to `context` and `offer_tools`; rules and guardrails (M18,
 // M22) will use `before_tool` and the others. Hooks run in priority order (lower first), then in the
 // order features registered them.
-import type { ChatMessage, Conversation, RuleFiring, ToolCall, ToolDef, WebSource } from "@myllama/core";
+import type { ChatMessage, ContentPart, Conversation, RuleFiring, ToolCall, ToolDef, WebSource } from "@myllama/core";
 import type { BuiltIn } from "@myllama/tools/tools";
 import type { NameMap, PrivacyConv, PrivacyParts } from "@myllama/privacy/pseudonyms";
 
@@ -15,6 +15,22 @@ export interface ContextScope {
   preview?: boolean;
   /** the chat's Library switch is on (it searches the library this turn) */
   library?: boolean;
+  /** the turn's model runs online (facts marked local stay out, M45) */
+  online?: boolean;
+}
+
+/** Facts a feature adds for the model to cite (an integration's events, another project's graph, M45). */
+export interface FactsPart {
+  /** what they are, as the heading the model sees ("Calendar") */
+  title: string;
+  /** one line per fact, citing its source as [[g1]], [[g2]]… numbered within this part */
+  text: string;
+  items: Array<{ label: string; tokens: number; file?: string }>;
+  sources: WebSource[];
+  /** what it is about, for the answer's details */
+  entities?: string[];
+  /** never sent to an online model (the integration's privacy rule): left out, and said so */
+  local?: boolean;
 }
 
 /** What a feature adds to the prompt (the context service places each part where it belongs). */
@@ -33,6 +49,12 @@ export interface ContextContribution {
     /** the entities, for the answer's details */
     entities?: string[];
   } | null;
+  /** more facts to cite, from integrations and read projects (M45): added after the graph part, numbered on */
+  facts?: FactsPart[];
+  /** parts kept from an online model by their privacy rule (named in the answer's report) */
+  withheld?: string[];
+  /** instructions for this project's chats (the assistant's strict answers, M45), placed with the system prompt */
+  instructions?: string | null;
 }
 
 export interface HookMap {
@@ -56,7 +78,8 @@ export interface HookMap {
   /** after a tool ran: change or replace what the model gets back */
   after_tool: (s: { conversation: Conversation; call: ToolCall; content: string; isError?: boolean }) => Promise<ResultVerdict | void> | ResultVerdict | void;
   /** an answer is done, before it's saved: notes to add to it */
-  after_answer: (s: { conversation: Conversation; nodeId: string; text: string }) => Promise<{ firings?: RuleFiring[] } | void> | { firings?: RuleFiring[] } | void;
+  /** after an answer, before it is saved: notes (rules) and parts to add to it (the assistant's report, M45); `parts` is the answer so far, sources included */
+  after_answer: (s: { conversation: Conversation; nodeId: string; text: string; parts?: ContentPart[] }) => Promise<AfterAnswer | void> | AfterAnswer | void;
   /** tools a feature offers that change while running (API tools): their definitions for the selection */
   extra_tools: (s: { want: Set<string> }) => ToolDef[];
   /** …and the tool behind one of those names */
@@ -74,6 +97,11 @@ export interface SendVerdict {
   block?: string;
   messages?: ChatMessage[];
   firings?: RuleFiring[];
+}
+/** What an after_answer hook adds to the answer. */
+export interface AfterAnswer {
+  firings?: RuleFiring[];
+  parts?: ContentPart[];
 }
 export interface ToolVerdict {
   block?: string;
@@ -136,7 +164,11 @@ export class HookBus {
     for (const e of this.list(name)) {
       const r = e.fn(arg) ?? {};
       const types = [out.canvasTypes, r.canvasTypes].filter(Boolean).join("\n\n") || null;
-      Object.assign(out, r, { canvasTypes: types });
+      // facts and instructions add up across features; the rest is one feature's each
+      const facts = [...(out.facts ?? []), ...(r.facts ?? [])];
+      const withheld = [...(out.withheld ?? []), ...(r.withheld ?? [])];
+      const instructions = [out.instructions, r.instructions].filter(Boolean).join("\n\n") || null;
+      Object.assign(out, r, { canvasTypes: types, facts, withheld, instructions });
     }
     return out;
   }
@@ -229,12 +261,14 @@ export class HookBus {
     return { content, isError, firings };
   }
 
-  /** after_answer: notes from every hook. */
-  async afterAnswer(arg: Parameters<HookMap["after_answer"]>[0]): Promise<RuleFiring[]> {
-    const out: RuleFiring[] = [];
+  /** after_answer: notes and parts from every hook. */
+  async afterAnswer(arg: Parameters<HookMap["after_answer"]>[0]): Promise<{ firings: RuleFiring[]; parts: ContentPart[] }> {
+    const out: { firings: RuleFiring[]; parts: ContentPart[] } = { firings: [], parts: [] };
     for (const e of this.list("after_answer")) {
       try {
-        out.push(...((await e.fn(arg))?.firings ?? []));
+        const r = await e.fn(arg);
+        out.firings.push(...(r?.firings ?? []));
+        out.parts.push(...(r?.parts ?? []));
       } catch (err) {
         console.warn(`[hooks] after_answer (${e.feature}): ${(err as Error).message}`);
       }

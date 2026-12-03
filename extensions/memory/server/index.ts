@@ -13,7 +13,12 @@ export default defineExtension({
     ctx.provide("memoryFile", { items: (pid) => memory.items(pid), replace: (pid, line, text) => memory.replace(pid, line, text), remove: (pid, line) => memory.remove(pid, line), add: (pid, line) => memory.add(line, pid) });
   },
   hooks: (ctx) => ({
-    context: (s) => (ctx.config().memoryEnabled ? { memory: memory.block(s.projectId) } : null),
+    context: (s) => {
+      if (!ctx.config().memoryEnabled) return null;
+      // a project that reads others (M45) sees their memory.md too
+      const reads = s.projectId ? ctx.projects.reads(s.projectId).map((id) => ({ id, name: ctx.projects.info(id)?.name ?? id })) : [];
+      return { memory: memory.block(s.projectId, reads) };
+    },
     offer_tools: (s) => {
       if (ctx.config().memoryEnabled) s.want.add("remember");
     },

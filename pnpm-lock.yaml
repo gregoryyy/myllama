@@ -240,6 +240,53 @@ importers:
         specifier: ^19.3.3
         version: 19.3.3
 
+  extensions/assistant:
+    dependencies:
+      '@myllama/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@myllama/extension-api':
+        specifier: workspace:*
+        version: link:../../packages/extension-api
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
+  extensions/calendar:
+    dependencies:
+      '@myllama/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@myllama/extension-api':
+        specifier: workspace:*
+        version: link:../../packages/extension-api
+      '@myllama/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@tanstack/react-query':
+        specifier: ^5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      hono:
+        specifier: ^4.13.22
+        version: 4.13.22
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+
   extensions/knowledge-graph:
     dependencies:
       '@myllama/common':

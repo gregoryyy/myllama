@@ -80,17 +80,20 @@ export class Memory {
     return true;
   }
 
-  /** The memory block for a chat (null when there's nothing to tell). */
-  block(projectId: string | null): { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null {
+  /** The memory block for a chat (null when there's nothing to tell); `reads`: other projects whose memory it sees (M45), by id and name. */
+  block(projectId: string | null, reads: Array<{ id: string; name: string }> = []): { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null {
     const all = this.items(null);
     const proj = projectId ? this.items(projectId) : [];
-    if (!all.length && !proj.length) return null;
+    const read = projectId ? reads.map((r) => ({ ...r, lines: this.items(r.id) })).filter((r) => r.lines.length) : [];
+    if (!all.length && !proj.length && !read.length) return null;
     const parts = ["# Memory", "What the user asked you to remember (or you saved with the remember tool). Use it where it helps; don't recite it."];
     if (all.length) parts.push(`## About the user\n${all.map((i) => `- ${i}`).join("\n")}`);
     if (proj.length) parts.push(`## This project\n${proj.map((i) => `- ${i}`).join("\n")}`);
+    for (const r of read) parts.push(`## From the project "${r.name}"\n${r.lines.map((i) => `- ${i}`).join("\n")}`);
     const items = [
       ...(all.length ? [{ label: `memory.md (${all.length})`, tokens: estimateTokens(all.join("\n")), file: this.file(null).rel }] : []),
       ...(proj.length ? [{ label: `Project memory (${proj.length})`, tokens: estimateTokens(proj.join("\n")), file: this.file(projectId).rel }] : []),
+      ...read.map((r) => ({ label: `${r.name} memory (${r.lines.length})`, tokens: estimateTokens(r.lines.join("\n")), file: this.file(r.id).rel })),
     ];
     return { text: parts.join("\n\n"), items };
   }

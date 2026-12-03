@@ -1,0 +1,26 @@
+{
+  "name": "@myllama/ext-assistant",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "The personal assistant: a project mode whose chats answer only from your own facts (knowledge graph, memory, integrations), say what they used, and keep your data on this Mac.",
+  "type": "module",
+  "myllama": {
+    "id": "assistant",
+    "title": "Personal assistant",
+    "description": "A project mode whose chats answer only from your own facts (knowledge graph, memory, integrations), report what each answer used and what nothing backs, and use local models unless the project allows online ones (then masked).",
+    "api": 1,
+    "order": 58,
+    "server": "./server/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@myllama/core": "workspace:*",
+    "@myllama/extension-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

@@ -41,7 +41,13 @@ let fading: ReturnType<typeof setInterval> | null = null;
 const DAY_MS = 86_400_000;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : typeof v === "string" && v.trim() ? [v.trim()] : []);
-const whereOf = (tc: { projectId?: string | null; conversationId?: string }): Where => ({ projectId: tc.projectId ?? null, conversationId: tc.conversationId ?? null });
+/** the projects each project reads (M45), set at init */
+let readsOf: (projectId: string) => string[] = () => [];
+const whereOf = (tc: { projectId?: string | null; conversationId?: string | null }, withReads = true): Where => ({
+  projectId: tc.projectId ?? null,
+  conversationId: tc.conversationId ?? null,
+  ...(tc.projectId && withReads ? { reads: readsOf(tc.projectId) } : {}),
+});
 const SCOPE = { type: "string", enum: ["user", "project", "chat"], description: "user: all chats (default); project: this project's chats; chat: only this chat" };
 
 /** The backend this installation uses: the built-in SQLite store (a library-backed one would be picked here). */
@@ -219,7 +225,8 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
               validFrom: args.valid_from,
               scope: args.scope,
             },
-            whereOf(tc),
+            // a value goes on the chat's own things, never on a project it only reads (M45)
+            whereOf(tc, false),
           );
           return { content: `Saved${r.previous ? ` (was ${r.previous})` : ""}.`, summary: `${r.attr.entity}: ${r.attr.key} = ${r.attr.value}` };
         } catch (e) {
@@ -278,6 +285,7 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
 
 export default defineExtension({
   init(ctx) {
+    readsOf = (pid) => ctx.projects.reads(pid);
     backend = createBackend(ctx);
     // suggestions need the built-in store (a library backend would bring its own write path)
     if (backend instanceof AgentMemory) {
@@ -330,7 +338,7 @@ export default defineExtension({
     context: (s) => {
       if (!ctx.config().memoryEnabled) return null;
       try {
-        return { recalled: backend.card(s.query, { projectId: s.projectId, conversationId: s.conversationId }, CARD_BUDGET, { preview: s.preview }) };
+        return { recalled: backend.card(s.query, whereOf(s), CARD_BUDGET, { preview: s.preview }) };
       } catch {
         return null; // a broken memory store shouldn't stop the chat
       }
