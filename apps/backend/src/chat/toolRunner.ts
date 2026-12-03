@@ -4,7 +4,7 @@ import type { AgentRequest, AttachmentRef, Conversation, RuleFiring, ServerChatE
 import { webSearch } from "@myllama/search";
 import type { CanvasWriter } from "@myllama/documents/canvasWriter";
 import { stripPlaceholders, type NameMap } from "@myllama/privacy/pseudonyms";
-import { builtIns, findTool, requestApproval, type ToolContext } from "@myllama/tools/tools";
+import { builtIns, findTool, approvalRemembered, requestApproval, type ToolContext } from "@myllama/tools/tools";
 import { checkCall } from "@myllama/agents/guardrails";
 import type { RetrievalScope } from "@myllama/tools/retrieval";
 import type { ChatCtx, ResolvedModel } from "./models.ts";
@@ -72,6 +72,27 @@ export interface ToolTurn {
   askSecret?: ToolContext["askSecret"];
   /** what library_search may return (M31) */
   libraryScope?: { library: boolean; folders: string[]; scopes: string[] };
+  /** the chat's text so far, as the model has it: web_fetch reads a URL from it without asking (M28) */
+  seen?: () => string;
+  /** false where nobody can answer an approval (a helper chat): a call that would ask is declined at once */
+  interactive?: boolean;
+}
+
+/**
+ * Whether a URL appeared in the chat (a message, a search result, a page read): such a page is read
+ * without asking. A URL the model made up asks first, since it could carry the chat's contents to
+ * whoever owns the address (an injected page can ask for exactly that).
+ */
+export function urlSeen(url: string, text: string): boolean {
+  const u = url.trim().replace(/#.*$/, "");
+  if (!u) return false;
+  const forms = new Set([u, u.replace(/\/$/, ""), u.replace(/&/g, "&amp;")]);
+  try {
+    forms.add(decodeURI(u));
+  } catch {
+    /* as it is */
+  }
+  return [...forms].some((f) => f.length > 8 && text.includes(f));
 }
 
 /** Run one tool call: policy, approval, the tool, and its row in the answer. Returns what the model gets. */
@@ -93,6 +114,12 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
     if (gate.arguments !== realArgs) rec.arguments = realArgs = gate.arguments;
     if (gate.ask && policy === "auto") policy = "ask";
   }
+  // a page no message, result or page named asks first, unless web_fetch is set to run on its own in config.yaml
+  let why = gate?.ask;
+  if (call.name === "web_fetch" && policy === "auto" && !ctx.providers.config.toolPolicies.web_fetch && t.seen && !urlSeen(String(realArgs.url ?? ""), t.seen())) {
+    policy = "ask";
+    why ??= `Read ${String(realArgs.url ?? "")}: an address nothing in this chat named`;
+  }
   const runArgs = pseudo && !tool?.local ? pseudo.mapStrings(realArgs, (s) => pseudo.pseudonymize(s)) : realArgs;
   if (!tool || !offered) {
     out = { content: `There is no tool named ${call.name}.`, summary: `Unknown tool ${call.name}`, isError: true };
@@ -103,7 +130,10 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   } else if (policy === "deny") {
     out = { content: "This tool is turned off.", summary: `${tool.info.title}: turned off`, isError: true };
     rec.status = "denied";
-  } else if (policy === "ask" && !(await approve(t, rec, gate?.ask))) {
+  } else if (policy === "ask" && t.interactive === false) {
+    rec.status = "denied";
+    out = { content: "This call needs the user's yes, which a helper can't ask for. Leave it out and say so.", summary: `${tool.info.title}: needs a yes (not asked in a helper)` };
+  } else if (policy === "ask" && !(await approve(t, rec, why, gate?.always))) {
     rec.status = "denied";
     out = { content: "The user declined this tool call. Answer without it, or ask the user.", summary: `${tool.info.title}: declined` };
   } else {
@@ -153,10 +183,12 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
 }
 
 /** Ask the user about a call (Allow / Deny in the answer). */
-async function approve(t: Pick<ToolTurn, "send" | "signal">, rec: ToolCallRecord, summary?: string): Promise<boolean> {
+async function approve(t: Pick<ToolTurn, "send" | "signal">, rec: ToolCallRecord, summary?: string, always?: { label: string; allow: () => void }): Promise<boolean> {
   const a = requestApproval(t.signal);
-  await t.send({ type: "tool", call: { ...rec, ...(summary ? { summary } : {}) }, approval: { id: a.id } });
-  return a.decision;
+  await t.send({ type: "tool", call: { ...rec, ...(summary ? { summary } : {}) }, approval: { id: a.id, ...(always ? { remember: true, rememberLabel: always.label } : {}) } });
+  const ok = await a.decision;
+  if (ok && always && approvalRemembered(a.id)) always.allow();
+  return ok;
 }
 
 /**

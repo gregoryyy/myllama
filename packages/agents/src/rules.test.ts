@@ -2,7 +2,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { globMatch, parseRules, rewrite, rewriteDeep, Rules, runCommand, textMatches } from "./rules.ts";
+import { createServer } from "node:http";
+import { existsSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
+import { globMatch, parseRules, rewrite, rewriteDeep, ruleSandbox, Rules, runCommand, textMatches } from "./rules.ts";
+import { sandboxAvailable } from "./sandbox.ts";
 
 describe("rules", () => {
   it("reads rules and explains the ones it can't use", () => {
@@ -62,4 +66,46 @@ describe("rules", () => {
     expect((await runCommand("exit 3", {})).error).toMatch(/exit 3/);
     expect((await runCommand("sleep 5", {}, 0.2)).error).toMatch(/stopped/);
   });
+});
+
+describe("rule commands in the sandbox (M28)", () => {
+  it("is off for your own rules unless asked, and always on for a skill's", () => {
+    const dir = mkdtempSync(join(tmpdir(), "myllama-rules-"));
+    mkdirSync(join(dir, "skill"));
+    writeFileSync(join(dir, "rules.yaml"), "rules:\n  - {name: mine, on: after_answer, action: command, command: 'true'}\n  - {name: boxed, on: after_answer, action: command, command: 'true', sandbox: {network: true}}\n");
+    writeFileSync(join(dir, "skill", "rules.yaml"), "rules:\n  - {name: theirs, on: after_answer, action: command, command: 'true', sandbox: false}\n");
+    const rules = new Rules({ file: join(dir, "rules.yaml"), projectFile: () => join(dir, "none.yaml"), skillFile: (s) => (s === "audit" ? join(dir, "skill", "rules.yaml") : null) });
+    const [mine, boxed, theirs] = rules.forChat(null, ["audit"]);
+    expect(ruleSandbox(mine!)).toBeNull();
+    expect(ruleSandbox(boxed!)).toMatchObject({ network: true });
+    // the skill's author can't turn it off
+    expect(ruleSandbox(theirs!)).toMatchObject({ network: false, writable: expect.arrayContaining([join(dir, "skill")]) });
+  });
+
+  it.runIf(sandboxAvailable())("can't write outside the temporary folders, read keys or reach the network", async () => {
+    const outside = join(homedir(), `.myllama-rule-test-${process.pid}`);
+    const box = { network: false, writable: [tmpdir(), "/private/tmp", "/private/var/folders"] };
+    try {
+      const w = await runCommand(`cat >/dev/null; echo x > ${JSON.stringify(outside)}`, {}, 10, tmpdir(), box);
+      expect(w.error).toMatch(/exit/);
+      expect(existsSync(outside)).toBe(false);
+    } finally {
+      rmSync(outside, { force: true });
+    }
+    const srv = createServer((_q, r) => r.end("hello")).listen(0, "127.0.0.1");
+    await new Promise((r) => srv.once("listening", r));
+    const port = (srv.address() as { port: number }).port;
+    try {
+      const n = await runCommand(`cat >/dev/null; curl -s --max-time 5 http://127.0.0.1:${port}/ || echo blocked`, {}, 10, tmpdir(), box);
+      expect(n.message ?? "").not.toContain("hello");
+      // the server's keys stay out of its environment
+      process.env.MYLLAMA_TEST_KEY = "sk-test";
+      const e = await runCommand("cat >/dev/null; env | grep -E 'MYLLAMA|sk-'", {}, 10, tmpdir(), box);
+      expect(e.message ?? "").not.toContain("sk-test");
+      expect(e.message ?? "").toContain("MYLLAMA_RULE=1");
+    } finally {
+      delete process.env.MYLLAMA_TEST_KEY;
+      srv.close();
+    }
+  }, 30_000);
 });

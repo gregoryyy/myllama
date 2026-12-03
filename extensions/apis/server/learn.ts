@@ -5,9 +5,10 @@
 // tools run; a key goes to the Keychain through a field in the chat, never through the model. The
 // profile then waits in the memory inbox; once you accept it, a chat whose message names the service
 // gets its operations as tools, without reading the docs again.
+import { hostKind } from "@myllama/common/net";
 import type { Apis } from "@myllama/agents/apis";
 import { readDraft } from "@myllama/agents/learnApi";
-import type { BuiltIn, ExtensionContext } from "@myllama/extension-api/server";
+import type { BuiltIn, ExtensionContext, ToolVerdict } from "@myllama/extension-api/server";
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const reads = (method: string) => method === "get" || method === "head";
@@ -208,14 +209,47 @@ async function saveApi(apis: Apis, ctx: ExtensionContext, args: Record<string, u
   };
 }
 
-/** before_tool: a call through api_call that changes something asks first (as the API's own tools do). */
-export function gateApiCall(apis: Apis, policies: Record<string, string>, call: { name: string; arguments: Record<string, unknown> }) {
-  if (call.name !== "api_call") return undefined;
-  const name = str(call.arguments.api);
-  const o = apis.learnedApi(name)?.ops.find((x) => x.id === str(call.arguments.operation));
-  if (!o) return undefined;
-  const policy = policies[o.tool];
-  if (policy === "deny") return { block: `${name}'s ${o.id} is turned off in Settings → APIs.` };
-  if (policy === "ask" || (!policy && !reads(o.method))) return { ask: `${name}: ${o.method.toUpperCase()} ${o.path} changes something at the service` };
-  return undefined;
+/**
+ * before_tool, for the API tools and api_call: a call to this Mac or the local network asks first,
+ * reads too, unless the API is allowed to ("Always for this API" sets `local: true` in apis.yaml);
+ * through api_call, a call that changes something asks first (as the API's own tools do).
+ */
+export async function gateApiCall(
+  apis: Apis,
+  policies: Record<string, string>,
+  call: { name: string; arguments: Record<string, unknown> },
+  kind: (url: string) => Promise<"local" | "public"> = hostKind,
+): Promise<ToolVerdict | undefined> {
+  const api = apis.apiFor(call.name, call.arguments);
+  if (!api) return undefined;
+  const asks: string[] = [];
+  if (call.name === "api_call") {
+    const o = apis.learnedApi(api.name)?.ops.find((x) => x.id === str(call.arguments.operation));
+    if (!o) return undefined;
+    const policy = policies[o.tool];
+    if (policy === "deny") return { block: `${api.name}'s ${o.id} is turned off in Settings → APIs.` };
+    if (policy === "ask" || (!policy && !reads(o.method))) asks.push(`${api.name}: ${o.method.toUpperCase()} ${o.path} changes something at the service`);
+  }
+  let local = false;
+  if (api.base && !api.local) {
+    try {
+      local = (await kind(api.base)) === "local";
+    } catch {
+      local = true; // an address that can't be read asks
+    }
+  }
+  if (local) asks.push(`${api.name} calls ${hostOf(api.base!)}, on this Mac or your local network`);
+  if (!asks.length) return undefined;
+  return {
+    ask: asks.join("; "),
+    ...(local ? { always: { label: "Always for this API", allow: () => apis.allowLocal(api.name) } } : {}),
+  };
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
 }

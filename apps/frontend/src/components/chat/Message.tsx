@@ -2,7 +2,7 @@ import { DocumentOffer, type Offer } from "./DocumentOffer.tsx";
 import { checkCitations, citationBasis, type AssistantReport, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type RuleFiring, type StopReason, type Usage } from "@myllama/core";
 import { AssistantReportCard } from "./AssistantReport.tsx";
 import type { AnswerMark } from "@myllama/extension-api/web";
-import { Markdown, copyText } from "@myllama/markdown";
+import { Markdown, copyText, safeHref } from "@myllama/markdown";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMs, formatTokens, modelLabel, providerLabel } from "../../util.ts";
 import {
@@ -308,7 +308,7 @@ function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; 
             return (
               <li key={r.url + i} className="min-w-0">
                 <span className="mr-1 text-neutral-400">[{i + 1}]</span>
-                <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline dark:text-blue-400">
+                <a href={safeHref(r.url)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline dark:text-blue-400">
                   {r.title || host}
                 </a>
                 <span className="ml-1 text-xs text-neutral-400">{host}</span>
@@ -376,7 +376,7 @@ interface AssistantProps {
   /** messages you added while it was written (steering), with where in the text the model took them */
   steers?: SteerMark[];
   /** a call waiting for your approval */
-  approval?: { id: string; callId: string; remember?: boolean; secret?: { label: string; url?: string | null } } | null;
+  approval?: { id: string; callId: string; remember?: boolean | string; secret?: { label: string; url?: string | null } } | null;
   onApprove?: (id: string, ok: boolean, remember?: boolean, value?: string) => void;
   /** every call behind this answer (DESIGN.md §3.6), from the chat's stats */
   calls?: ConversationStats["perNode"][string];

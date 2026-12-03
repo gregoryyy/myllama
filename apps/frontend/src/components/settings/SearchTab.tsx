@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "../../api.ts";
 import { btn, btnPrimary } from "../ui/ui.tsx";
 import { CommitInput, ErrorNote, Field, Section, input, useSettingsAction } from "./settingsKit.tsx";
+import { safeHref } from "@myllama/markdown";
 
 function SearchKeyRow({ name, label, status }: { name: "brave" | "tavily"; label: string; status: SettingsView["search"]["keys"]["brave"] }) {
   const { run, error, busy } = useSettingsAction();
@@ -141,7 +142,7 @@ export function SearchTab({ view }: { view: SettingsView }) {
               <ol className="list-decimal space-y-0.5 pl-5">
                 {test.results.map((r) => (
                   <li key={r.url}>
-                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline dark:text-blue-400">
+                    <a href={safeHref(r.url)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline dark:text-blue-400">
                       {r.title}
                     </a>
                   </li>

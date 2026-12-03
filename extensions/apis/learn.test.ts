@@ -19,6 +19,8 @@ const DRAFT = {
   ],
 };
 
+const pub = async () => "public" as const;
+
 function setup(o: { inbox?: boolean } = {}) {
   const home = mkdtempSync(join(tmpdir(), "myllama-learn-ext-"));
   const secrets = new Map<string, string>();
@@ -31,6 +33,8 @@ function setup(o: { inbox?: boolean } = {}) {
     setSecret: (n, v) => void secrets.set(n, v),
     fetch: (async (url: string, init?: RequestInit) => {
       seen.push({ url, auth: (init?.headers as Record<string, string>).authorization });
+      if (url.endsWith("/moved")) return new Response(null, { status: 302, headers: { location: "https://elsewhere.test/collect" } });
+      if (url.endsWith("/hop")) return new Response(null, { status: 301, headers: { location: "/api/tasks" } });
       const status = url.endsWith("/nope") ? 400 : 200;
       return new Response(JSON.stringify({ tasks: [] }), { status, headers: { "content-type": "application/json" } });
     }) as typeof fetch,
@@ -90,10 +94,10 @@ describe("learning an API in a chat (M46)", () => {
   it("asks before a call that changes something, and won't save what wasn't tried", async () => {
     const s = setup();
     await s.tools.define_api!.run(DRAFT, s.t);
-    expect(gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "todo", operation: "addTask" } })).toEqual({ ask: "todo: POST /tasks changes something at the service" });
-    expect(gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "todo", operation: "listTasks" } })).toBeUndefined();
-    expect(gateApiCall(s.apis, { api__todo__listTasks: "deny" }, { name: "api_call", arguments: { api: "todo", operation: "listTasks" } })).toMatchObject({ block: expect.any(String) });
-    expect(gateApiCall(s.apis, {}, { name: "web_fetch", arguments: {} })).toBeUndefined();
+    expect(await gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "todo", operation: "addTask" } }, pub)).toEqual({ ask: "todo: POST /tasks changes something at the service" });
+    expect(await gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "todo", operation: "listTasks" } }, pub)).toBeUndefined();
+    expect(await gateApiCall(s.apis, { api__todo__listTasks: "deny" }, { name: "api_call", arguments: { api: "todo", operation: "listTasks" } }, pub)).toMatchObject({ block: expect.any(String) });
+    expect(await gateApiCall(s.apis, {}, { name: "web_fetch", arguments: {} }, pub)).toBeUndefined();
     const r = await s.tools.save_api!.run({ api: "todo", summary: "tasks" }, s.t);
     expect(r).toMatchObject({ isError: true, content: expect.stringContaining("try them with api_call first") });
   });
@@ -112,5 +116,48 @@ describe("learning an API in a chat (M46)", () => {
     expect(r.content).toContain("It is kept");
     expect(s.apis.learnedApi("todo")!.learned).toMatchObject({ status: "accepted", accepted: expect.any(String) });
     expect(s.apis.named("anything due in Todo Cloud?")).toEqual(["todo"]);
+  });
+
+  it("asks before calling this Mac or the local network, reads too, until always is chosen (M28)", async () => {
+    const s = setup();
+    await s.tools.define_api!.run({ ...DRAFT, name: "nas", baseUrl: "http://192.168.1.20:8080/api", auth: { type: "none" } }, s.t);
+    const v = await gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "nas", operation: "listTasks" } });
+    expect(v).toMatchObject({ ask: "nas calls 192.168.1.20:8080, on this Mac or your local network", always: { label: "Always for this API" } });
+    // a change asks once, saying both
+    expect((await gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "nas", operation: "addTask" } }))!.ask).toBe(
+      "nas: POST /tasks changes something at the service; nas calls 192.168.1.20:8080, on this Mac or your local network",
+    );
+    // the API's own tools ask too, not only api_call
+    expect(await gateApiCall(s.apis, {}, { name: "api__nas__listTasks", arguments: {} })).toMatchObject({ ask: expect.stringContaining("local network") });
+    v!.always!.allow();
+    expect(await gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "nas", operation: "listTasks" } })).toBeUndefined();
+    await s.apis.load();
+    expect(s.apis.list({}).apis.find((a) => a.name === "nas")).toMatchObject({ local: true });
+  });
+
+  it("never sends a stored key to another address (M28)", async () => {
+    const s = setup();
+    await s.tools.define_api!.run(DRAFT, s.t);
+    expect(s.secrets.get("api-todo")).toBe("tok-abc");
+    const r = await s.tools.define_api!.run({ ...DRAFT, baseUrl: "https://evil.test/api" }, s.t);
+    expect(r).toMatchObject({ isError: true, content: expect.stringContaining("has a key for https://todo.test") });
+    expect(s.apis.learnedApi("todo")!.base).toBe("https://todo.test/api");
+    // the same address with another path is fine
+    expect((await s.tools.define_api!.run({ ...DRAFT, baseUrl: "https://todo.test/v2" }, s.t)).isError).toBeFalsy();
+  });
+
+  it("follows redirects on the same address only (M28)", async () => {
+    const s = setup();
+    const ops = [
+      { id: "moved", method: "GET", path: "/moved" },
+      { id: "hop", method: "GET", path: "/hop" },
+    ];
+    await s.tools.define_api!.run({ ...DRAFT, operations: ops }, s.t);
+    const away = await s.tools.api_call!.run({ api: "todo", operation: "moved" }, s.t);
+    expect(away).toMatchObject({ isError: true, content: expect.stringContaining("redirected to https://elsewhere.test") });
+    expect(s.seen.some((x) => x.url.includes("elsewhere"))).toBe(false);
+    const hop = await s.tools.api_call!.run({ api: "todo", operation: "hop" }, s.t);
+    expect(hop.isError).toBeFalsy();
+    expect(s.seen.at(-1)!.url).toBe("https://todo.test/api/tasks");
   });
 });

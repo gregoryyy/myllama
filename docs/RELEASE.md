@@ -3,11 +3,75 @@
 One entry per tagged version, newest first. Each lists what's new, where the build departed from the
 plan in [ROAD.md](ROAD.md) and [DESIGN.md](DESIGN.md), and what the development cycle taught. Versions map to milestones:
 v0.0.x = M1–M3, v0.1.x = M4–M6, v0.2.x = M7–M12, v0.3.x = M13, v0.4.x = M18 and M20–M24, v0.5.x =
-the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5, v0.7.x = phase 2, v0.8.x = phase 3.
+the package structure, v0.6.x = extensions (M34) and phase 1 of ROAD.md §5, v0.7.x = phase 2, v0.8.x = phase 3,
+v0.9.x = phase 4.
 
 Releases ending in `.0` start a line of work and carry a longer overview of it: what the line is
 for, how it was built, where it departed from the plan and what it taught. Patch releases list
 their own changes.
+
+---
+
+## v0.9.0 — A security review, and what it fixed (M28)
+
+**Timestamp** 20261204 00:30 on Day 8
+
+Phase 4 checks what phases 1 to 3 built against the outside world: this release the code, against
+the threat model in SEC.md; the next one the live provider APIs (M29). The review went area by area
+(the API boundary, everything the server fetches, agent tools and approvals, rendering, masking,
+uploads, dependencies) and recorded 29 findings with a severity. The high and medium ones are fixed,
+each with a test; the low ones are fixed where that was cheap, and the rest are GAPS.md G30. The
+findings are listed in SEC.md, "The M28 review".
+
+**New**
+- **API calls to your Mac or local network ask first:** learned and added APIs ask before calling
+  `localhost`, a NAS or a router, reads included. **Always for this API** stops the asking for that
+  API, and Settings → APIs can take it back. A saved key goes only to the address it was saved for.
+- **Pages the chat didn't name ask first:** `web_fetch` reads pages from messages, search results and
+  pages it read on its own; an address the model wrote itself waits for **Allow**, since it could carry
+  the chat out.
+- **Only myllama's own pages use myllama:** a page another program serves on localhost is refused,
+  and so is a request the browser marks as started by another site. Request bodies are limited.
+- **One-time sign-in links:** the links the server opens and prints work once; `just open` asks the
+  server to open one, so the token never goes on a command line.
+- **The sandbox, wider and tighter:** skill scripts and a skill's rule commands can't read keys and
+  sign-ins (`~/.ssh`, Keychains, browser data, myllama's data) or start other apps, and get a minimal
+  environment. `sandbox: true` runs your own rule commands and stdio MCP servers there too, off by
+  default (`{network: true}` keeps the internet).
+- **Rendering:** a document's print view, and HTML previews, can't run the document's scripts in
+  myllama; source links are web addresses only.
+- **Guardrails** check every command in a line and paths with `..` or `$HOME`.
+- **Dependency audits:** `just check` runs `pnpm audit` and `uv audit` and fails on a known
+  vulnerability (skipped without a network). Four were fixed by overrides and by raising the worker
+  to Python 3.12.
+
+**Deviations**
+- The launch token the plan put in M28 was already built in M26; M28 added the one-time codes.
+- The plan left the sandbox for MCP servers and rule commands to the review. It is optional and off by
+  default, since most MCP servers are there to work on your files, but a skill's commands always use
+  it: they come from whoever wrote the skill.
+- `uv audit` (new in uv) replaced `pip-audit`, which would have been one more tool to install.
+
+**Insights**
+- The three high findings were all in code from the last two weeks (M46's learned APIs, M33's print
+  view), and none in what SEC.md already described: a threat model has to be read again with each
+  feature that adds a way out.
+- Pattern checks failed in the same way three times: a command deny list matched only the start of a
+  line, the preview's policy was placed by finding a `<head>` tag, and image addresses were allowed by
+  their beginning. Each fix splits or anchors instead of searching.
+- Cookies on localhost are shared by every port, so "a loopback origin" was not "myllama's page".
+
+**Technical debt** (M28, left for later)
+- **GAPS.md G30:** error messages passed on as they are, a calendar's secret address in a file,
+  Claude Code reading a folder's own settings, agent commands with the server's environment, no
+  Content-Security-Policy for the UI itself, no decompression or page limits for uploads, tool
+  descriptions unmasked.
+- **The `web_fetch` check is exact:** a docs page the model knows by heart asks too; reading pages
+  without asking is one switch for all of them.
+- **The sandbox still reads** everything it doesn't hide, and macOS services other than `open` and
+  its kind are reachable.
+- **Not tested end to end** in the browser: the boundary checks, the "Always for this API" button and
+  the print view were tested through the server and in unit tests, not clicked.
 
 ---
 

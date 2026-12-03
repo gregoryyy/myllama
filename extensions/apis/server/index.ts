@@ -4,6 +4,7 @@
 //   POST   /                     {name, spec, baseUrl?, auth?: {type, name?}, key?}  add or change one
 //   PUT    /:name/operations     {operations: [operationId…]}  which become tools
 //   PUT    /:name/enabled        {enabled}
+//   PUT    /:name/local          {local}  calls to this Mac or the local network run without asking (M28)
 //   POST   /:name/reload         load the spec again
 //   DELETE /:name
 import type { Context } from "hono";
@@ -91,6 +92,12 @@ export default defineExtension({
       failsWith(404, () => apis.setEnabled(c.req.param("name")!, b.enabled));
     });
     app.put("/:name/enabled", (c) => enable(c, null));
+    // "Always for this API" (M28): calls to this Mac or the local network without asking; turned off here
+    const local = run(async (c) => {
+      const b = await parse(c, z.object({ local: z.boolean() }));
+      failsWith(404, () => apis.allowLocal(c.req.param("name")!, b.local));
+    });
+    app.put("/:name/local", (c) => local(c, null));
     const reload = run(async () => undefined);
     app.post("/:name/reload", (c) => reload(c, null));
     const remove = run(async (c) => {

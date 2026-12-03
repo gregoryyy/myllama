@@ -258,7 +258,8 @@ export function ChatView({
       send(`In the document "${doc.document.title}", change only this part:\n\n${quote(text)}\n\n${instruction}`),
     explain: (doc: DocumentView, text: string) => send(`Explain this part of "${doc.document.title}":\n\n${quote(text)}`),
     // ⌘K in the canvas editor (M33): the chat's model, masked like the chat
-    rewrite: async (text: string, instruction: string) => (await api.rewrite({ text, instruction, modelRef: modelRef ?? "", conversationId })).text,
+    rewrite: async (text: string, instruction: string) =>
+      (await api.rewrite({ text, instruction, modelRef: modelRef ?? "", conversationId, ...(conversationId ? {} : { projectId, pseudonymize: pendingPrivacy.pseudonymize, mask: pendingPrivacy.mask }) })).text,
   };
 
   const { edit, retry, checkingId, checkCitations, branch, siblingNav, switchTo } = useMessageActions({

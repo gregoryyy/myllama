@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { Mcp } from "./mcp.ts";
-import { secretName, takeState } from "./mcpAuth.ts";
+import { McpOAuth, secretName, takeState } from "./mcpAuth.ts";
 
 // the MCP SDK's example server with its demo OAuth provider (it signs in without a login page)
 const sdk = dirname(createRequire(import.meta.url).resolve("@modelcontextprotocol/sdk/client/index.js"));
@@ -63,4 +63,14 @@ describe("OAuth for HTTP MCP servers (M32)", () => {
     expect(JSON.parse(kept.get(secretName("demo")) ?? "{}").tokens).toBeUndefined();
     expect(mcp.list({}).servers[0]).toMatchObject({ status: "error", signedIn: false });
   }, 60_000);
+});
+
+describe("the sign-in link an MCP server names (M28)", () => {
+  it("is shown only when it is a web address", () => {
+    const a = new McpOAuth("x", { get: () => null, set: () => undefined, delete: () => undefined } as never, "http://localhost:7331/api/mcp/oauth/callback");
+    a.redirectToAuthorization(new URL("javascript:fetch('/api/x')"));
+    expect(a.signInUrl).toBeNull();
+    a.redirectToAuthorization(new URL("https://auth.example/authorize?x=1"));
+    expect(a.signInUrl).toBe("https://auth.example/authorize?x=1");
+  });
 });

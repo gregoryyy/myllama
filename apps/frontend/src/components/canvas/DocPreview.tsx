@@ -6,10 +6,12 @@ import { useMemo } from "react";
 
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:">`;
 
+/**
+ * The page with the CSP as the very first thing in it (M28): finding the page's own <head> by pattern
+ * could put it after a script (`<script>…</script><header>`). The page's own <html> and <head> tags
+ * that follow are folded in by the browser, so its styles and scripts all come after the policy.
+ */
 export function sandboxedHtml(html: string): string {
-  // the CSP must come first in <head>; wrap fragments in a document
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => `${m}${CSP}`);
-  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => `${m}<head>${CSP}</head>`);
   return `<!doctype html><html><head>${CSP}<meta charset="utf-8"></head><body>${html}</body></html>`;
 }
 

@@ -38,6 +38,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 | G26 | pnpm scripts or just | answered |
 | G27 | Code-metric limits | answered |
 | G28 | Measuring development time | open |
+| G30 | Security findings left open (M28) | open |
 
 ---
 
@@ -286,3 +287,26 @@ The process these answers belong to is described in [SDLC.md](SDLC.md).
   would gain at most +0.015 (docs/static-analysis.md).
 - **Comments:** revisit if a part grows its own dependencies or a second user, or if `just metrics`
   shows parts of a bundle starting to import each other in both directions.
+
+## Security
+
+### G30 Security findings left open (M28)
+- **Question:** The M28 review's low findings that weren't fixed (SEC.md, "The M28 review"): fix them
+  later, or accept them?
+- **Status:** open
+- **The findings:**
+  - S6: error messages from providers and SDKs reach the page as they are (they may hold a URL or a
+    piece of a response).
+  - S14: a published calendar's secret address is kept in `calendar.yaml`, not the Keychain.
+  - S19: Claude Code's path guardrail doesn't follow links, and Claude Code reads the folder's own
+    `.claude/settings.json`, so a cloned folder can bring hooks and allow rules.
+  - S20: agent commands and your own rule commands get the server's whole environment.
+  - S25: the UI itself has no Content-Security-Policy.
+  - S26: uploads have no limits on decompressed size or page count, and the worker no resource limits.
+  - S28: tool descriptions aren't masked, and embeddings go to the configured Ollama address even when
+    it isn't on this Mac.
+- **Assumptions:** one person on their own Mac; the model is the likely attacker, through text it
+  reads, and none of these lets it act without a click or a setup it can't make itself.
+- **Comments:** S25 is the one worth doing next, since every other rendering fix is a single check
+  that a CSP would back up; S19 matters when agents work in folders cloned from elsewhere.
+

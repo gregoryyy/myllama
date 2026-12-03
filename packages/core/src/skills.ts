@@ -106,6 +106,8 @@ export interface McpServerInfo {
   signedIn?: boolean;
   /** the last lines the server wrote to stderr */
   stderr: string[];
+  /** runs in macOS's sandbox (M28), with or without the network */
+  sandboxed?: { network: boolean };
 }
 
 export interface McpStatus {

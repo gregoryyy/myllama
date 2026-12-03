@@ -47,12 +47,18 @@ export function fileExtension(doc: Pick<CanvasDocument, "type" | "language">): s
   }
 }
 
+/**
+ * What an exported page may do (M28): show itself, its styles and its embedded images; no scripts,
+ * no loading from anywhere. Documents are written by models, which read the web.
+ */
+export const EXPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+
 /** Self-contained HTML for a markdown document (export, print to PDF). */
 export function markdownToHtml(title: string, md: string): string {
   const body = marked.parse(md, { async: false, gfm: true }) as string;
   const esc = title.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP}"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc}</title>
 <style>
 body{font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:46rem;margin:2.5rem auto;padding:0 1rem;color:#1f2328}
@@ -238,7 +244,9 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
         c.body(data as never, 200, { "content-type": type, "content-disposition": `attachment; filename="${name}"` });
       if (format === "html") {
         const html = doc.type === "markdown" ? markdownToHtml(doc.title, content) : doc.type === "html" ? content : markdownToHtml(doc.title, "```\n" + content + "\n```");
-        return c.req.query("inline") ? c.html(html) : download(html, `${base}.html`, "text/html; charset=utf-8");
+        // shown in myllama's own window to print it: the policy keeps a script in the document from running there
+        if (c.req.query("inline")) return c.html(html, 200, { "content-security-policy": EXPORT_CSP, "x-content-type-options": "nosniff" });
+        return download(html, `${base}.html`, "text/html; charset=utf-8");
       }
       if (format === "docx") {
         if (doc.type !== "markdown") throw new ProjectError(400, "Word export is for markdown documents");

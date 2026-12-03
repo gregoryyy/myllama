@@ -2,7 +2,7 @@
 # recipes here call them, and add what pnpm doesn't cover: instances, services, documents, releases.
 #   just setup           a fresh clone: check tools, install, list optional tools
 #   just extension add NAME   an optional extension at your own risk (claude-code, codex, vibe, pymupdf)
-#   just check           typecheck + tests + code metrics (before a commit)
+#   just check           typecheck + tests + code metrics + dependency audits (before a commit)
 #   just instance NAME   a separate myllama with its own data folder and ports (test, demo, …)
 #   just worker [EXTRA]  install the Python worker's packages (ner: GLiNER, tts: Kokoro)
 #   just searxng-up      local web search in Docker (searxng-down stops it)
@@ -70,20 +70,20 @@ install:
 dev:
     pnpm dev
 
-# Open myllama in the browser with its link (the launch token), e.g. `just open` or `just open 5203`
+# Open myllama in the default browser, signed in, e.g. `just open` or `just open 5203`. The server opens
+# a link with a one-time code (the token never goes on a command line, where others could read it).
 open port="":
     #!/usr/bin/env bash
     set -euo pipefail
-    file="${MYLLAMA_HOME:-$HOME/.myllama}/data/launch-token"
-    [[ -f "$file" ]] || { echo "no launch token yet: start myllama first (just dev or just start)" >&2; exit 1; }
+    server="${MYLLAMA_PORT:-7331}"
     port="{{port}}"
     if [[ -z "$port" ]]; then
       # the dev UI if it runs, else the server that serves the built UI
-      if nc -z 127.0.0.1 "${MYLLAMA_WEB_PORT:-5173}" 2>/dev/null; then port="${MYLLAMA_WEB_PORT:-5173}"; else port="${MYLLAMA_PORT:-7331}"; fi
+      if nc -z 127.0.0.1 "${MYLLAMA_WEB_PORT:-5173}" 2>/dev/null; then port="${MYLLAMA_WEB_PORT:-5173}"; else port="$server"; fi
     fi
-    url="http://localhost:$port/?token=$(cat "$file")"
-    echo "$url"
-    open "$url" 2>/dev/null || xdg-open "$url" 2>/dev/null || true
+    curl -sf -X POST -H "content-type: application/json" -d "{\"port\":$port}" "http://127.0.0.1:$server/api/session/open" >/dev/null \
+      || { echo "myllama doesn't answer on port $server (start it first, or set MYLLAMA_PORT)" >&2; exit 1; }
+    echo "opened http://localhost:$port in the default browser"
 
 # Build the UI and serve it from the server on http://127.0.0.1:7331
 start:
@@ -101,8 +101,23 @@ typecheck:
 metrics *ARGS:
     pnpm -s metrics {{ARGS}}
 
-# Everything to run before a commit: types, tests (including the metrics limits), the docs' wording
-check: typecheck test unslop
+# Everything to run before a commit: types, tests (including the metrics limits), the docs' wording, audits
+check: typecheck test unslop audit
+
+# Known vulnerabilities in the npm packages and the Python worker's (OSV); skipped without a network
+audit:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    cd "{{justfile_directory()}}"
+    if ! curl -sf --max-time 5 -o /dev/null https://registry.npmjs.org/; then echo "audit skipped: no network"; exit 0; fi
+    fail=0
+    pnpm audit || fail=1
+    if command -v uv >/dev/null; then
+      (cd services/py-worker && uv audit --preview-features audit-command --frozen) || fail=1
+    else
+      echo "uv missing: the Python worker's packages were not audited"
+    fi
+    exit $fail
 
 # Headings and stock phrases of generated text in the docs (.claude/skills/unslop/SKILL.md)
 unslop *FILES:

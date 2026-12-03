@@ -23,6 +23,7 @@ import type { McpPromptInfo, McpResourceInfo, McpServerInfo, ToolDef, ToolPolicy
 import { stringify } from "yaml";
 import { z } from "zod";
 import { HOME } from "./config.ts";
+import { sandboxArgv, sandboxAvailable, TEMP_DIRS } from "@myllama/agents/sandbox";
 import { editYaml, readYaml, watchFile } from "@myllama/common/yamlFile";
 import type { BuiltIn, ToolResult } from "@myllama/tools/tools";
 import { McpOAuth, type SecretStore } from "./mcpAuth.ts";
@@ -46,6 +47,11 @@ const ServerSchema = z
     timeout: z.number().positive().max(3600).default(120),
     /** HTTP: sign in with OAuth when the server asks (M32); false for a server you give a token in headers */
     oauth: z.boolean().default(true),
+    /**
+     * stdio: run it in macOS's sandbox (M28, off by default): no access to keys, writes only in its cwd,
+     * the temporary folders, the package caches and `write`; no network unless `network: true`
+     */
+    sandbox: z.union([z.boolean(), z.object({ network: z.boolean().default(false), write: z.array(z.string()).default([]) })]).optional(),
   })
   .refine((s) => !!s.command !== !!s.url, "give either command (stdio) or url (HTTP)");
 export type McpServerConfig = z.infer<typeof ServerSchema>;
@@ -236,9 +242,12 @@ export class Mcp {
     try {
       const sub = (v: string) => (v.includes("${") ? (this.opts.resolve(v) ?? "") : v);
       if (c.command) {
+        const box = c.sandbox ? mcpSandbox(c) : null;
+        if (box && !sandboxAvailable()) throw new Error("sandbox: true needs macOS's sandbox (sandbox-exec), which isn't here");
+        const argv = box ? sandboxArgv([expandHome(c.command), ...c.args.map(expandHome)], box) : [expandHome(c.command), ...c.args.map(expandHome)];
         const transport = new StdioClientTransport({
-          command: expandHome(c.command),
-          args: c.args.map(expandHome),
+          command: argv[0]!,
+          args: argv.slice(1),
           env: { ...getDefaultEnvironment(), ...Object.fromEntries(Object.entries(c.env).map(([k, v]) => [k, sub(v)])) },
           cwd: c.cwd ? expandHome(c.cwd) : undefined,
           stderr: "pipe",
@@ -458,6 +467,7 @@ export class Mcp {
         prompts: r.prompts,
         signIn: r.auth?.signInUrl ? { url: r.auth.signInUrl } : null,
         signedIn: r.auth?.signedIn ?? false,
+        ...(r.config?.command && r.config.sandbox ? { sandboxed: { network: typeof r.config.sandbox === "object" && r.config.sandbox.network } } : {}),
         stderr: r.stderr.slice(-20),
       })),
     };
@@ -538,3 +548,10 @@ export const MCP_EXAMPLE = stringify({
     filesystem: { command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "~/Documents"], enabled: false },
   },
 });
+
+/** Where a sandboxed MCP server may write, and whether it has the network (M28). */
+export function mcpSandbox(c: Pick<McpServerConfig, "sandbox" | "cwd">): { network: boolean; writable: string[] } {
+  const o = typeof c.sandbox === "object" ? c.sandbox : { network: false, write: [] };
+  const caches = [".npm", ".cache", "Library/Caches"].map((p) => join(homedir(), p));
+  return { network: o.network, writable: [...(c.cwd ? [expandHome(c.cwd)] : []), ...TEMP_DIRS, ...caches, ...o.write.map(expandHome)] };
+}

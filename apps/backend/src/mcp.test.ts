@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { Mcp, mcpToolName, parseDesktopConfig, resultText } from "./mcp.ts";
+import { sandboxAvailable } from "@myllama/agents/sandbox";
+import { Mcp, mcpSandbox, mcpToolName, parseDesktopConfig, resultText } from "./mcp.ts";
 
 const SERVER = join(import.meta.dirname, "../test-fixtures/mcp-test-server.mjs");
 let open: Mcp[] = [];
@@ -112,4 +113,20 @@ describe("MCP helpers", () => {
     expect(resultText({ content: [], structuredContent: { n: 1 } })).toBe('{\n  "n": 1\n}');
     expect(resultText({ content: [{ type: "resource", resource: { uri: "file:///x", text: "hello" } }] })).toContain("hello");
   });
+});
+
+describe("MCP servers in the sandbox (M28)", () => {
+  it("writes where it works and in the caches, with the network only when asked", () => {
+    expect(mcpSandbox({ sandbox: true, cwd: "/srv/x" })).toMatchObject({ network: false, writable: expect.arrayContaining(["/srv/x", "/private/tmp"]) });
+    expect(mcpSandbox({ sandbox: { network: true, write: ["/data/out"] } })).toMatchObject({ network: true, writable: expect.arrayContaining(["/data/out"]) });
+  });
+
+  it.runIf(sandboxAvailable())("starts and answers inside it, and says so", async () => {
+    const { mcp } = setup(`mcpServers:\n  boxed:\n    command: ${JSON.stringify(process.execPath)}\n    args: [${JSON.stringify(SERVER)}]\n    policy: auto\n    sandbox: true\n`);
+    await mcp.load();
+    const sv = mcp.list({}).servers[0]!;
+    expect(sv).toMatchObject({ status: "ready", sandboxed: { network: false } });
+    const add = mcp.tool("mcp__boxed__add")!;
+    expect((await add.run({ a: 2, b: 3 }, ctx)).content).toContain("5");
+  }, 30_000);
 });

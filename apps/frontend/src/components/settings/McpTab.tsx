@@ -138,6 +138,7 @@ function ServerCard({ sv, onRun }: { sv: McpServerInfo; onRun: (f: () => Promise
           <div className="truncate font-mono text-xs text-neutral-500" title={sv.target}>
             {sv.transport === "http" ? "HTTP " : ""}
             {sv.target}
+            {sv.sandboxed ? ` · in the sandbox${sv.sandboxed.network ? ", with network" : ", no network"}` : ""}
           </div>
           {sv.error && !sv.signIn && <div className="mt-1 text-sm text-red-600 dark:text-red-400">{sv.error}</div>}
           {sv.signIn && (

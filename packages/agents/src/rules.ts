@@ -9,12 +9,13 @@
 // shows in the answer.
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, type FSWatcher } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { RuleFiring, RuleInfo } from "@myllama/core";
 import { z } from "zod";
 import { HOME } from "@myllama/common/paths";
 import { readYaml, watchFile } from "@myllama/common/yamlFile";
 import { globMatch } from "@myllama/common/glob";
+import { sandboxArgv, sandboxAvailable, sandboxEnv, TEMP_DIRS } from "./sandbox.ts";
 
 export const RULES_FILE = join(HOME, "rules.yaml");
 
@@ -47,10 +48,15 @@ const RuleSchema = z.object({
   command: z.string().optional(),
   /** command: seconds before it's stopped (default 10) */
   timeout: z.number().positive().max(120).optional(),
+  /**
+   * command: run it in macOS's sandbox (M28): no writes outside the temporary folders, no access to
+   * keys, no network unless `{ network: true }`. A skill's commands always run so.
+   */
+  sandbox: z.union([z.boolean(), z.object({ network: z.boolean().default(false) })]).optional(),
   enabled: z.boolean().default(true),
 });
 type RawRule = z.infer<typeof RuleSchema>;
-export type Rule = RawRule & { source: string };
+export type Rule = RawRule & { source: string; /** a skill's folder, for its rules */ skillDir?: string };
 
 const FileSchema = z.object({ rules: z.array(z.unknown()).default([]) }).nullable();
 /** rules.yaml's shape, for the editor's problems (M33) */
@@ -103,10 +109,25 @@ interface CommandReply {
   text?: string;
 }
 
+/** How a rule's command runs in the sandbox, or null when it runs as you (M28). */
+export function ruleSandbox(r: Pick<Rule, "sandbox" | "skillDir">): { network: boolean; writable: string[] } | null {
+  if (!r.sandbox) return null;
+  return { network: typeof r.sandbox === "object" && r.sandbox.network, writable: [...TEMP_DIRS, ...(r.skillDir ? [r.skillDir] : [])] };
+}
+
 /** Run a rule's command: the event as JSON on stdin; exit 2 denies (stderr is the reason); stdout may be a JSON reply. */
-export function runCommand(command: string, input: unknown, timeoutSec = 10, cwd = HOME): Promise<CommandReply & { error?: string }> {
+export function runCommand(
+  command: string,
+  input: unknown,
+  timeoutSec = 10,
+  cwd = HOME,
+  sandbox: { network: boolean; writable: string[] } | null = null,
+): Promise<CommandReply & { error?: string }> {
   return new Promise((resolve) => {
-    const child = spawn("/bin/sh", ["-c", command], { cwd: existsSync(cwd) ? cwd : undefined, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, MYLLAMA_RULE: "1" } });
+    if (sandbox && !sandboxAvailable()) return resolve({ error: "the rule runs in macOS's sandbox (sandbox-exec), which isn't here" });
+    const argv = sandbox ? sandboxArgv(["/bin/sh", "-c", command], sandbox) : ["/bin/sh", "-c", command];
+    const env = sandbox ? sandboxEnv({ MYLLAMA_RULE: "1" }) : { ...process.env, MYLLAMA_RULE: "1" };
+    const child = spawn(argv[0]!, argv.slice(1), { cwd: existsSync(cwd) ? cwd : undefined, stdio: ["pipe", "pipe", "pipe"], env });
     let out = "";
     let err = "";
     const timer = setTimeout(() => child.kill("SIGKILL"), timeoutSec * 1000);
@@ -179,7 +200,8 @@ export class Rules {
     for (const s of skills) {
       const f = this.opts.skillFile(s, projectId);
       // skill files aren't watched: read them each time (they're small)
-      if (f) out.push(...this.load(f, `skill ${s}`, false).rules.map((r) => ({ ...r, skill: r.skill ?? s })));
+      // a skill's commands come from whoever wrote the skill: always in the sandbox, without network (M28)
+      if (f) out.push(...this.load(f, `skill ${s}`, false).rules.map((r) => ({ ...r, skill: r.skill ?? s, sandbox: { network: false }, skillDir: dirname(f) })));
     }
     return out.filter((r) => r.enabled);
   }

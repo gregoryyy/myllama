@@ -771,7 +771,7 @@ the modular monolith (M20) should load non-core features as packages.
 
 | # | Scope | Builds on | Size | Done when |
 |---|---|---|---|---|
-| M28 | Security review and hardening: the review SEC.md lists, a launch token for the API, dependency audits in the checks | SEC.md | 3–5 days | every area in SEC.md's review order has findings with a severity and a fix or a GAPS.md entry; the API refuses a request without the token; `just check` fails on a dependency with a known vulnerability |
+| M28 ✓ | Security review and hardening: the review SEC.md lists, a launch token for the API, dependency audits in the checks | SEC.md | 3–5 days | every area in SEC.md's review order has findings with a severity and a fix or a GAPS.md entry; the API refuses a request without the token; `just check` fails on a dependency with a known vulnerability |
 | M29 | Live provider check: the real Anthropic, OpenAI and Mistral APIs and a signed-in Vibe, costs against the dashboards, earlier thinking replayed to Claude | M3, M6, DESIGN.md §1 | 2–3 days | a test day on each provider totals within 5% of its dashboard; a five-turn Claude chat sends its earlier thinking back |
 | M30 ✓ | Privacy coverage: images, street addresses and birth dates, files an agent reads itself | M13, DESIGN.md §11 | 1–2 weeks | a scanned letter reaches a cloud model with its names blacked out; addresses and birth dates are masked; a file read in agent mode reaches the model masked |
 | M31 ✓ | Retrieval quality: a reranker, folder scopes, indexed project documents, long attachments indexed, audio attachments transcribed, a retrieval eval | M9, M21, DESIGN.md §5 | ~1 week | on a 30-question eval over the library the reranker puts more right sections in the top five; a chat scoped to one folder cites only that folder; an attached audio file is transcribed |
@@ -800,6 +800,16 @@ and either a fix with a test or a GAPS.md entry. Adds a token made at each launc
 sends with every request (the loopback binding and the Host and Origin checks stay), and `pnpm audit`
 and `pip-audit` in `just check`. MCP servers and rule commands keep running with the user's rights;
 the review decides whether a macOS sandbox profile for them is worth it.
+
+M28 is built (2026-12-04). The review found 29 things across the areas, 3 high (a learned API's key
+sent to another host, API calls reaching this Mac unasked, a document's script running in the print
+view) and 9 medium; all of those are fixed, each with a test, and so are most low ones. The rest are
+GAPS.md G30. Besides the fixes: `just check` runs `pnpm audit` and `uv audit` (skipped offline); the
+Origin must be one of myllama's ports; sign-in links carry one-time codes; `web_fetch` asks before an
+address the chat didn't name; API calls to this Mac or the local network ask, with **Always for this
+API**; and rule commands and stdio MCP servers can run in the skill sandbox (`sandbox: true`, off by
+default), which now also hides keys and sign-ins; a skill's rule commands always run there. The
+findings are in SEC.md, "The M28 review".
 
 ### M29 Live provider check
 

@@ -384,8 +384,8 @@ export function ToolCallRow({
 }: {
   call: ToolCallRecord;
   approvalId?: string;
-  /** "Allow for this chat" is offered (an MCP server asking for a model answer, M32) */
-  remember?: boolean;
+  /** a second yes is offered: "Allow for this chat" (an MCP server asking for a model answer, M32), or the label given ("Always for this API", M28) */
+  remember?: boolean | string;
   /** a key is asked for (M46): a field instead of Allow */
   secret?: { label: string; url?: string | null };
   onApprove?: (id: string, ok: boolean, remember?: boolean, value?: string) => void;
@@ -431,7 +431,7 @@ export function ToolCallRow({
             </button>
             {remember && (
               <button type="button" onClick={() => onApprove(approvalId!, true, true)} className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700">
-                Allow for this chat
+                {typeof remember === "string" ? remember : "Allow for this chat"}
               </button>
             )}
             <button type="button" onClick={() => onApprove(approvalId!, false)} className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700">

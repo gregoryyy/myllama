@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AttachmentRef, ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, GraphChoice, GraphSelection, ModelInfo, ResearchLimits, ResearchState, Provider, ServerChatEvent, WebSource } from "@myllama/core";
 import type { Documents } from "@myllama/documents/documents";
 import type { ServerEvent } from "@myllama/kernel/events";
-import type { ContextContribution, ContextScope, FactsPart, HookMap, HookName } from "@myllama/kernel/hooks";
+import type { ContextContribution, ContextScope, FactsPart, HookMap, HookName, ToolVerdict } from "@myllama/kernel/hooks";
 import type { Service } from "@myllama/kernel/services";
 import type { NameMap, PrivacyParts } from "@myllama/privacy/pseudonyms";
 import type { ResearchBudget } from "@myllama/research/research";
@@ -15,7 +15,7 @@ import type { Worker } from "@myllama/retrieval/worker";
 import type { Library } from "@myllama/retrieval/library";
 import type { Hono } from "hono";
 
-export type { BuiltIn, ContextContribution, ContextScope, FactsPart, Service, ServerEvent, HookMap, HookName };
+export type { BuiltIn, ContextContribution, ContextScope, FactsPart, Service, ServerEvent, HookMap, HookName, ToolVerdict };
 
 /** Hooks an extension registers: a hook, or { fn, priority } (lower runs first). */
 export type ExtensionHooks = { [K in HookName]?: HookMap[K] | { fn: HookMap[K]; priority: number } };

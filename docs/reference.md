@@ -56,7 +56,7 @@ reference, `${keychain:name}` or `${env:NAME}`, and keys never reach the browser
 |---|---|---|
 | `server.port` | 7331 | the server's port, after a restart |
 | `server.openBrowser` | true | open myllama, signed in, when the server starts |
-| `security.launchToken` | true | `/api` answers only signed-in browsers |
+| `security.launchToken` | true | `/api` answers only signed-in browsers; the links the server opens and prints carry a one-time code (two minutes, ten for the printed one), not the token |
 | `defaults.model`, `defaults.effort`, `defaults.maxOutputTokens` | | what new chats start with |
 | `defaults.maxReplyChars` | 250000 | characters of text and thinking one answer may stream before it's cut off; a reply that keeps repeating itself is cut off sooner |
 | `user.name` | | `{{user.name}}` in prompts |
@@ -66,7 +66,7 @@ reference, `${keychain:name}` or `${env:NAME}`, and keys never reach the browser
 | `helper.titles`, `helper.nextPrompt` | true | a title after a chat's first answer; a proposed next prompt after each answer |
 | `extraction.inlineShare` | 0.25 | the share of the window one attachment may take before it's cut at a page |
 | `extraction.worker` | `auto` | `off` uses the built-in fallback (§7) |
-| `tools` | | the approval per tool: run, ask or off |
+| `tools` | | the approval per tool: run, ask or off; `web_fetch: auto` also reads addresses the chat didn't name without asking |
 | `library.*`, `skills.*` | | library and skills settings; `skills.claude: top` or `all` also uses `~/.claude/skills` |
 | `memory.enabled` | true | memory on or off |
 | `research.*` | | deep research (§6) |
@@ -191,7 +191,15 @@ to PyMuPDF (faster, AGPL-3.0). Without uv, or with `extraction.worker: off`, a f
 (no tables or scans), Word, HTML and text files.
 
 The built-in tools are `web_search`, `web_fetch`, `calculator` and `read_attachment`; an answer stops
-calling tools after 8 rounds.
+calling tools after 8 rounds. `web_fetch` reads public `http(s)` addresses on ports 80 and 443 only,
+checks the address it connects to (a name that resolves to this Mac or the local network is refused,
+also on a redirect), and asks first for an address that no message, search result or page in the chat
+contained (M28).
+
+Requests to the server (M28): the `Host` must be a loopback name; an `Origin` must be one of
+myllama's own ports (any loopback port for `/v1`); `/api` refuses requests the browser marks
+`Sec-Fetch-Site: cross-site` or `same-site`, except `/api/mcp/oauth/callback`. Bodies are limited to
+250 MB for files (multipart) and 25 MB otherwise.
 
 ## 8. Voice
 
@@ -220,7 +228,10 @@ mcpServers:
 ```
 
 `command`, `args`, `env` and `cwd` start a stdio server; `url` and `headers` connect over streamable
-HTTP. `env` and `headers` take `${keychain:name}` and `${env:NAME}`. A server restarts when its entry
+HTTP. `sandbox: true` runs a stdio server under `sandbox-exec` (M28): no reading of `~/.ssh`, `~/.aws`,
+the Keychains, browser data and `~/.myllama/data`; writes only in `cwd`, the temporary folders,
+`~/.npm`, `~/.cache`, `~/Library/Caches` and `sandbox.write`; no network unless
+`sandbox: {network: true, write: [...]}`; `open`, `osascript` and `launchctl` can't be started. `env` and `headers` take `${keychain:name}` and `${env:NAME}`. A server restarts when its entry
 changes; the switch in Settings writes `enabled:` back and keeps comments. Tools are named
 `mcp__server__tool`; images and audio in results are only described.
 
@@ -250,7 +261,9 @@ Rules live in `~/.myllama/rules.yaml` (Settings → Rules), a project's `rules.y
 
 A `command` runs with `sh` in `~/.myllama` and gets the event as JSON on stdin. Exit 2 says no (stderr
 is the reason), or it prints `{"decision": "allow" | "deny" | "ask", "message", "arguments",
-"text"}`. `config.example/rules.yaml` has examples.
+"text"}`. `sandbox: true` (or `{network: true}`) runs it in the sandbox described in §9, writing only
+in the temporary folders, with a minimal environment; a skill's rules always run so, without network
+(M28). `config.example/rules.yaml` has examples.
 
 ## 12. API tools
 
@@ -258,7 +271,11 @@ is the reason), or it prints `{"decision": "allow" | "deny" | "ask", "message", 
 `~/.myllama`, a base URL if the spec names none, and how the key is sent (Bearer token, a header or a
 URL parameter; the key itself in the Keychain). Specs from a URL are cached for offline use. GET
 operations run by themselves and the others ask first. A result is the HTTP status and the body, JSON
-pretty-printed, cut at 20,000 characters. Agent mode gets them as myllama's tools.
+pretty-printed, cut at 20,000 characters (at most 5 MB is read). Redirects are followed only on the
+same origin. A call whose base URL is on this Mac or the local network (by its name, or by what it
+resolves to) asks first, GET too, unless the entry has `local: true`, which **Always for this API**
+writes (`PUT /api/ext/apis/:name/local {local}`); an API on a public address connects to public
+addresses only (M28). Agent mode gets them as myllama's tools.
 
 **Learned APIs (M46).** With web search on, a turn also offers `define_api` (a draft: name, title, base
 URL, docs, auth, operations with parameters), `api_call` (try an operation; one that isn't GET or HEAD
@@ -277,7 +294,8 @@ block:
 | `tested` | per operation: when it was last called and its HTTP status |
 | `stale` | operations that failed as if the API changed |
 
-A key the service needs is asked for in the chat and stored as `api-<name>` in the secret store.
+A key the service needs is asked for in the chat and stored as `api-<name>` in the secret store. A
+draft that gives a name with a stored key another origin is refused (M28).
 Without agent memory, a saved API is accepted at once.
 
 ## 13. Projects, the assistant and calendars

@@ -6,8 +6,8 @@
 // URLs come from search results, i.e. from the web, so fetching is locked down: public http(s) only,
 // default ports, no credentials, no private/loopback/link-local addresses (no reaching into the LAN or
 // this machine), redirects re-checked, size and time limits.
-import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { isLocalName, isPrivateAddress, publicOnly, readCapped, type Resolve, resolveAll } from "@myllama/common/net";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
@@ -19,45 +19,18 @@ const MAX_DOC_BYTES = 20_000_000;
 const MIN_TEXT = 200;
 const MAX_REDIRECTS = 3;
 
-/** True for addresses that must never be fetched from search results. */
-export function isPrivateAddress(ip: string): boolean {
-  const v = isIP(ip);
-  if (v === 4) {
-    const [a, b] = ip.split(".").map(Number) as [number, number];
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) || // CGNAT
-      (a === 169 && b === 254) || // link-local, cloud metadata
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224 // multicast, reserved
-    );
-  }
-  if (v === 6) {
-    const x = ip.toLowerCase();
-    if (x === "::" || x === "::1") return true;
-    if (x.startsWith("::ffff:")) return isPrivateAddress(x.slice(7));
-    return /^(fc|fd|fe[89ab])/.test(x); // unique-local, link-local
-  }
-  return true; // not an IP: caller resolves first
-}
+export { isPrivateAddress };
 
-export async function checkUrl(raw: string, resolve: (host: string) => Promise<string[]> = defaultResolve): Promise<URL> {
+export async function checkUrl(raw: string, resolve: Resolve = resolveAll): Promise<URL> {
   const url = new URL(raw);
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("only http(s) pages");
   if (url.username || url.password) throw new Error("URLs with credentials are not fetched");
   if (url.port && url.port !== "80" && url.port !== "443") throw new Error("non-standard port");
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) throw new Error("local host");
+  if (!isIP(host) && isLocalName(host)) throw new Error("local host");
   const addrs = isIP(host) ? [host] : await resolve(host);
   if (!addrs.length || addrs.some(isPrivateAddress)) throw new Error("private address");
   return url;
-}
-
-async function defaultResolve(host: string): Promise<string[]> {
-  return (await lookup(host, { all: true })).map((a) => a.address);
 }
 
 /** HTML to plain text: drop scripts/styles/nav chrome, keep headings and paragraphs as lines. */
@@ -276,7 +249,8 @@ export async function fetchPageText(
   raw: string,
   opts: FetchPageOptions = {},
 ): Promise<{ url: string; title: string; text: string; date: string | null; extractor: string }> {
-  const f = opts.fetch ?? fetch;
+  // the address connected to is checked again (a name can resolve differently the second time)
+  const f = opts.fetch ?? ((u: string | URL, init?: RequestInit) => fetch(u, { ...init, ...publicOnly() } as RequestInit));
   const signal = AbortSignal.any([opts.signal ?? new AbortController().signal, AbortSignal.timeout(20_000)]);
   let url = await checkUrl(raw, opts.resolve);
   for (let hop = 0; ; hop++) {
@@ -297,7 +271,7 @@ export async function fetchPageText(
     const contentType = res.headers.get("content-type") ?? "";
     const kind = pageKind(contentType);
     if (!kind) throw new Error(`not a page myllama reads (${contentType.split(";")[0] || "unknown type"})`);
-    const bytes = await readCapped(res, kind === "document" ? MAX_DOC_BYTES : MAX_BYTES);
+    const { bytes } = await readCapped(res, kind === "document" ? MAX_DOC_BYTES : MAX_BYTES);
     let doc: PageDoc = {
       url: url.href,
       kind,
@@ -314,20 +288,3 @@ export async function fetchPageText(
   }
 }
 
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
-  if (!res.body) return new Uint8Array();
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > max) {
-      await reader.cancel();
-      break;
-    }
-    chunks.push(value);
-  }
-  return new Uint8Array(Buffer.concat(chunks));
-}
