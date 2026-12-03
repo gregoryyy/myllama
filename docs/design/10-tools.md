@@ -57,5 +57,22 @@ Part of the [design](../DESIGN.md).
   and an enabled skill has scripts; `load_skill` says so. Tests check that a script can't write in
   the home folder or reach even a local server.
 
+- **API tools (M18) and learned APIs (M46):** the `apis` extension turns OpenAPI 3 specs in
+  `apis.yaml` into `api__<api>__<operation>` tools (`packages/agents/src/apis.ts`). With web search on,
+  its `offer_tools` hook adds `define_api`, `api_call`, `save_api` and `web_fetch`
+  (`extensions/apis/server/learn.ts`): the model's draft is checked (`learnApi.ts`: names, paths and
+  their parameters) and written as a small OpenAPI spec, so learned and hand-added APIs run the same
+  way, as HTTP requests without code. `api_call` gets its approval from a `before_tool` verdict (ask
+  for anything but GET and HEAD). A key is asked for through `ToolContext.askSecret`: the chat's
+  `keyAsker` (`chat/keyRequest.ts`) adds an `api_key` row whose approval carries `secret`, the browser
+  shows a key field, and `answerApproval` hands the value to the tool's `store` (the secret store) before
+  saying yes; the model only learns whether a key was given. `save_api` keeps the operations that
+  answered 2xx and proposes an `api` profile to the memory inbox through the `memoryInbox` contract;
+  accepting it keeps an `api` thing with versioned values (base URL, spec, tested, docs) and a
+  procedure item (a later version replaces it), and the `apiProfiles` contract tells the extension.
+  From then on a message that names the API (`offer_tools` gets the message) gets its tools. A call
+  answering 404, 405, 410 or 501 marks the operation stale, and the result tells the model to read the
+  docs again and define a new version; the old spec goes to `apis/history/`.
+
 *Not built:* `run_python`, `file_search`, `project_search`, a `deep_research` tool (research starts
 from the composer instead), `create_document` / `update_document` / `save_to_project` as tools.

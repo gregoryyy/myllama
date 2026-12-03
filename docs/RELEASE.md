@@ -11,6 +11,44 @@ their own changes.
 
 ---
 
+## v0.8.5 — APIs the model learns once (M46)
+
+**Timestamp** 20261203 09:05 on Day 7
+
+**New**
+- **Learning an API:** with web search on, ask for something a service does and the model reads its
+  API documentation, writes down the calls it needs and tries them in the answer. Calls that only read
+  run by themselves; one that changes something waits for **Allow**.
+- **A key field in the chat:** when the service needs a key, the answer asks for it, with a link to
+  where keys are made. The key goes to the Keychain; the model never sees it.
+- **Kept for later:** what worked is saved as a small API description and waits in the memory inbox.
+  Once you accept it, a chat whose message names the service gets those calls as tools, without
+  reading the docs again, also with web search off.
+- **When a service changes:** a saved call that fails as if the address is gone is marked out of date,
+  and the model is told to learn it again; the new version waits in the inbox, the old one is kept.
+- **Settings → APIs** shows learned APIs with their version, where they stand, the docs they came from
+  and when each call was last tried.
+
+**Deviations**
+- A learned API is an OpenAPI description, not code: the model writes down the calls and myllama
+  runs them as plain HTTP requests. That covers keys, headers, query parameters and JSON bodies, but
+  not sign-in flows, paging or uploads.
+- M22's cost guardrails don't apply yet: writes ask first, but a read that costs money runs like any
+  other read.
+- A new version keeps only the calls tried in that version.
+
+**Insights**
+- The first live run offered none of the new tools: in "the model searches" mode the composer sends
+  the web tools by name and `webSearch: false`, so the check for web search has to look at both.
+- Open-Meteo went from "learn it" to a saved, tested profile in one answer of a local 27B model, and
+  a later chat that only named it called the saved operation directly.
+- Told the API had moved, the model recalled the profile from memory and defined version 2 at once,
+  without first hitting the old address.
+- The memory extractor also suggested "the user saved the API" as a fact: the API row already says
+  that, so it is noise to turn down.
+
+---
+
 ## v0.8.4 — Answers that keep running, written titles, a proposed next message, ⌘K and YAML (M33)
 
 **Timestamp** 20261202 17:50 on Day 6

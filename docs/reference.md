@@ -258,3 +258,23 @@ is the reason), or it prints `{"decision": "allow" | "deny" | "ask", "message", 
 URL parameter; the key itself in the Keychain). Specs from a URL are cached for offline use. GET
 operations run by themselves and the others ask first. A result is the HTTP status and the body, JSON
 pretty-printed, cut at 20,000 characters. Agent mode gets them as myllama's tools.
+
+**Learned APIs (M46).** With web search on, a turn also offers `define_api` (a draft: name, title, base
+URL, docs, auth, operations with parameters), `api_call` (try an operation; one that isn't GET or HEAD
+asks first, unless `tools:` sets its `api__<name>__<op>` otherwise) and `save_api` (keep the operations
+that answered 2xx, with a summary). The draft is written as `apis/<name>.yaml` (an OpenAPI 3 spec; the
+version before it goes to `apis/history/<name>.v<N>.yaml`) and an `apis.yaml` entry with a `learned:`
+block:
+
+| Key | Meaning |
+|---|---|
+| `status` | `draft` (being learned), `pending` (in the memory inbox), `accepted`, `stale` (a call failed with 404, 405, 410 or 501), `rejected` |
+| `summary`, `docs`, `keyUrl` | what it is for, the pages it came from, where a key is made |
+| `conversationId` | the chat that learned it |
+| `accepted` | when it was first accepted: from then on, a message that names it (its name or title, as words) gets its operations |
+| `version` | 1, then one more each time it is learned again |
+| `tested` | per operation: when it was last called and its HTTP status |
+| `stale` | operations that failed as if the API changed |
+
+A key the service needs is asked for in the chat and stored as `api-<name>` in the secret store.
+Without agent memory, a saved API is accepted at once.
