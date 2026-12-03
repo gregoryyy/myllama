@@ -47,6 +47,27 @@ their own changes.
 - The memory extractor also suggested "the user saved the API" as a fact: the API row already says
   that, so it is noise to turn down.
 
+**Technical debt** (M46, left for later)
+- **No cost guardrails:** M22's budgets don't see API calls. Writes ask first, but a read that costs
+  money (a paid search, a metered API) runs like any other read.
+- **Plain HTTP with JSON only:** no OAuth sign-in, paging, file uploads, form bodies or binary
+  answers; a service that needs one of them can't be learned.
+- **Public docs only:** `web_fetch` refuses local and private addresses, so a service on this machine
+  or an intranet must have its docs pasted into the message.
+- **A new version forgets untried calls:** `save_api` keeps only the calls tried in that version, so
+  relearning one moved endpoint can drop calls that still worked in the version before.
+- **Narrow "the API changed" check:** only 404, 405, 410 and 501 mark a call stale; a renamed
+  parameter that answers 400 or 422 looks like a bad argument and isn't caught.
+- **Recall by exact words:** a learned API is offered when the message contains its name or title as
+  words; other names for it (memory's aliases) and the recall card don't offer its tools.
+- **Not tied to the answer:** an API profile's suggestion has no answer attached, so it shows in the
+  inbox but not under the answer's "memories suggested" button.
+- **Duplicate suggestion:** the memory extractor also suggests "the user saved the API" as a separate
+  fact, which only adds noise to turn down.
+- **Not covered:** only models that run myllama's tool loop were tested; Claude Code and Codex in agent
+  mode weren't. No eval measures how often learning succeeds; it was checked by hand with Open-Meteo
+  and a local mock service.
+
 ---
 
 ## v0.8.4 — Answers that keep running, written titles, a proposed next message, ⌘K and YAML (M33)
