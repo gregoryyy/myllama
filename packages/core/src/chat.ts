@@ -276,7 +276,28 @@ export interface ApiInfo {
   enabled: boolean;
   status: "ready" | "error" | "off" | "loading";
   error?: string;
-  operations: Array<{ id: string; tool: string; method: string; path: string; summary: string; chosen: boolean; policy: ToolPolicy }>;
+  operations: Array<{ id: string; tool: string; method: string; path: string; summary: string; chosen: boolean; policy: ToolPolicy; tested?: string | null; stale?: boolean }>;
+  /** an API the model learned in a chat (M46), not added by hand */
+  learned?: ApiLearned;
+}
+
+/** How a learned API stands (M46): drafted in a chat, waiting in the memory inbox, kept, out of date, or turned down. */
+export type ApiLearnedStatus = "draft" | "pending" | "accepted" | "stale" | "rejected";
+
+export interface ApiLearned {
+  status: ApiLearnedStatus;
+  /** what it is for, in a line */
+  summary: string | null;
+  /** the documentation it was learned from */
+  docs: string[];
+  /** where a key is made (when it needs one) */
+  keyUrl: string | null;
+  /** the chat that learned it */
+  conversationId: string | null;
+  /** when it was first accepted (its tools are offered in other chats from then on) */
+  accepted: string | null;
+  /** the spec's version: 1, then one more each time the model learns it again */
+  version: number;
 }
 
 /** A workflow file (GET /api/workflows). */
@@ -770,7 +791,14 @@ export type ServerChatEvent =
   | { type: "offer"; status: "streaming" | "done"; title: string; docType: string; content?: string }
   | { type: "offer_delta"; text: string }
   /** a tool call started, finished, or waits for your approval */
-  | { type: "tool"; call: ToolCallRecord; approval?: { id: string; /** "Allow for this chat" is offered (MCP sampling, M32) */ remember?: boolean } }
+  | { type: "tool"; call: ToolCallRecord; approval?: {
+        id: string;
+        /** "Allow for this chat" is offered (MCP sampling, M32) */
+        remember?: boolean;
+        /** a key is asked for instead (M46): saved to the Keychain, never shown to the model */
+        secret?: { label: string; url?: string | null };
+      };
+    }
   /** the history is being compacted before this answer (auto compaction) */
   | { type: "compaction"; status: "running" | "done" | "error"; node?: MessageNode; error?: string }
   /** a steering message reached the model (POST /api/nodes/:id/steer) */

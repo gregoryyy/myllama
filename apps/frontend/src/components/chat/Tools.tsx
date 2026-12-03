@@ -341,18 +341,54 @@ function AgentDetails({ call }: { call: ToolCallRecord }) {
 
 const AGENT_DETAIL = new Set(["Bash", "Edit", "MultiEdit", "Write"]);
 
+/** A key a tool asks for (M46): saved to the Keychain by the server; the model never sees it. */
+function KeyField({ secret, onDone }: { secret: { label: string; url?: string | null }; onDone: (value: string | null) => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <form
+      className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 p-2 text-xs dark:border-neutral-700"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim()) onDone(value.trim());
+      }}
+    >
+      <span className="w-full text-neutral-600 dark:text-neutral-400">
+        Paste {secret.label}. It goes to the Keychain; the model doesn't see it.
+        {secret.url && (
+          <>
+            {" "}
+            <a href={secret.url} target="_blank" rel="noreferrer" className="underline">
+              Get a key
+            </a>
+          </>
+        )}
+      </span>
+      <input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} aria-label="API key" className="min-w-0 flex-1 rounded-md border border-neutral-200 bg-transparent px-2 py-1 font-mono dark:border-neutral-700" />
+      <button type="submit" disabled={!value.trim()} className="rounded-md bg-neutral-900 px-2 py-1 text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
+        Save key
+      </button>
+      <button type="button" onClick={() => onDone(null)} className="rounded-md border border-neutral-200 px-2 py-1 dark:border-neutral-700">
+        Skip
+      </button>
+    </form>
+  );
+}
+
 /** One tool call in an answer: what it did, and its result on demand. */
 export function ToolCallRow({
   call,
   approvalId,
   remember,
+  secret,
   onApprove,
 }: {
   call: ToolCallRecord;
   approvalId?: string;
   /** "Allow for this chat" is offered (an MCP server asking for a model answer, M32) */
   remember?: boolean;
-  onApprove?: (id: string, ok: boolean, remember?: boolean) => void;
+  /** a key is asked for (M46): a field instead of Allow */
+  secret?: { label: string; url?: string | null };
+  onApprove?: (id: string, ok: boolean, remember?: boolean, value?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const waiting = !!approvalId && call.status === "running";
@@ -388,7 +424,7 @@ export function ToolCallRow({
           </span>
           {(call.result || details) && <IconChevronRight size={12} className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />}
         </button>
-        {waiting && onApprove && (
+        {waiting && onApprove && !secret && (
           <span className="flex shrink-0 gap-1">
             <button type="button" onClick={() => onApprove(approvalId!, true)} className="rounded-md bg-neutral-900 px-2 py-0.5 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900">
               Allow
@@ -404,6 +440,7 @@ export function ToolCallRow({
           </span>
         )}
       </div>
+      {waiting && onApprove && secret && <KeyField secret={secret} onDone={(value) => onApprove(approvalId!, value !== null, false, value ?? undefined)} />}
       {sampling && (open || waiting) && (
         <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-neutral-50 p-2 font-mono text-xs text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-300">
           {String(call.arguments.prompt ?? "")}

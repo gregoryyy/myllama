@@ -5,7 +5,7 @@ import { IconCheck, IconPencil, IconX } from "@myllama/ui/icons";
 import { btnSm, input } from "@myllama/ui/ui";
 import { api, type Proposal } from "./api.ts";
 
-const KIND: Record<Proposal["kind"], string> = { item: "fact", relation: "relation", value: "value", retire: "outdated" };
+const KIND: Record<Proposal["kind"], string> = { item: "fact", relation: "relation", value: "value", retire: "outdated", api: "API" };
 
 export function SuggestionRow({ p, onDone, compact }: { p: Proposal; onDone: () => void; compact?: boolean }) {
   const [editing, setEditing] = useState(false);
@@ -19,7 +19,7 @@ export function SuggestionRow({ p, onDone, compact }: { p: Proposal; onDone: () 
       })
       .catch((e: Error) => setError(e.message));
   const kind = p.kind === "item" ? (p.data.kind ?? "fact") : KIND[p.kind];
-  const said = p.source === "user_said" ? "you said" : p.source === "reflection" ? "drawn from your chats" : "inferred";
+  const said = p.kind === "api" ? "learned and tested in a chat; once accepted, chats that name it can call it" : p.source === "user_said" ? "you said" : p.source === "reflection" ? "drawn from your chats" : "inferred";
   return (
     <div className="flex flex-col gap-1 py-2 text-sm">
       <div className="flex items-start gap-2">

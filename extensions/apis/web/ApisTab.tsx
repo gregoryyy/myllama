@@ -11,6 +11,29 @@ import { api } from "./api.ts";
 type View = { file: string; error: string | null; apis: ApiInfo[] };
 const POLICY: Record<ToolPolicy, string> = { auto: "runs", ask: "asks first", deny: "off" };
 
+const LEARNED: Record<NonNullable<ApiInfo["learned"]>["status"], string> = {
+  draft: "being learned in a chat",
+  pending: "waiting in the memory inbox",
+  accepted: "kept: chats that name it get its operations",
+  stale: "out of date: a call failed as if the API changed, so the model reads the docs again",
+  rejected: "turned down: not offered in chats",
+};
+
+/** An API the model learned (M46): how it stands, its version and the docs it came from. */
+function LearnedLine({ l }: { l: NonNullable<ApiInfo["learned"]> }) {
+  return (
+    <div className="text-xs text-neutral-500">
+      Learned by the model (version {l.version}) · <span className={l.status === "stale" ? "text-amber-700 dark:text-amber-400" : ""}>{LEARNED[l.status]}</span>
+      {l.summary ? ` · ${l.summary}` : ""}
+      {l.docs.map((d) => (
+        <a key={d} href={d} target="_blank" rel="noreferrer" className="ml-1 underline">
+          docs
+        </a>
+      ))}
+    </div>
+  );
+}
+
 function ApiCard({ a, onError }: { a: ApiInfo; onError: (e: string | null) => void }) {
   const qc = useQueryClient();
   const [key, setKey] = useState("");
@@ -58,6 +81,7 @@ function ApiCard({ a, onError }: { a: ApiInfo; onError: (e: string | null) => vo
         {a.baseUrl ? ` · calls ${a.baseUrl}` : ""}
         {a.auth !== "none" ? ` · key: ${a.auth}${a.keySet ? " (stored)" : " (not set)"}` : " · no key"}
       </div>
+      {a.learned && <LearnedLine l={a.learned} />}
       {a.error && <div className="text-sm text-amber-700 dark:text-amber-400">{a.error}</div>}
       {a.auth !== "none" && (
         <form
@@ -86,7 +110,11 @@ function ApiCard({ a, onError }: { a: ApiInfo; onError: (e: string | null) => vo
                   <td className="whitespace-nowrap py-1 pr-2 font-mono text-xs">
                     {o.method} {o.path}
                   </td>
-                  <td className="py-1 pr-2 text-xs text-neutral-600 dark:text-neutral-400">{o.summary || o.id}</td>
+                  <td className="py-1 pr-2 text-xs text-neutral-600 dark:text-neutral-400">
+                    {o.summary || o.id}
+                    {o.stale && <span className="ml-1 text-amber-700 dark:text-amber-400">· failed as if the API changed</span>}
+                    {a.learned && !o.stale && o.tested && <span className="ml-1 text-neutral-400">· tested {o.tested.slice(0, 10)}</span>}
+                  </td>
                   <td className="whitespace-nowrap py-1">
                     <select
                       value={o.policy}
@@ -145,7 +173,8 @@ export function ApisTab() {
       <p className="text-sm text-neutral-500">
         Add an API by its OpenAPI 3 description (a URL or a file in ~/.myllama), tick the operations models may call, and switch the API on in the composer's
         Tools menu. Keys are kept in the Keychain. Operations that only read (GET) run by themselves; the others ask you first. With masking on, API calls get
-        placeholders, like MCP servers.
+        placeholders, like MCP servers. With web search on, a model can also learn a service's API from its documentation; once you accept it in the memory
+        inbox, chats that name the service get its operations.
       </p>
       {(error || apis.data?.error) && <p className="text-sm text-red-600">{error ?? apis.data?.error}</p>}
       <div className="flex flex-col gap-3">

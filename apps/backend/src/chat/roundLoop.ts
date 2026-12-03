@@ -18,6 +18,7 @@ import {
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import { calibrationKey, type previousSample } from "../context.ts";
 import { documentChanged } from "../routes/documentRoutes.ts";
+import { keyAsker } from "./keyRequest.ts";
 import { sampler } from "./sampling.ts";
 import { goalNote, overBudget, parseGoal } from "@myllama/agents/guardrails";
 import { costOf } from "@myllama/stats/pricing";
@@ -177,6 +178,8 @@ export class RoundLoop {
       workspace: turn.workspace ?? undefined,
       // an MCP tool's server may ask this chat's model for an answer (M32)
       sample: sampler({ conversationId: conversation.id, rm: turn.rm, pseudo: turn.pseudo, writer: this.writer, send, signal: turn.signal }),
+      // a tool may ask you for a service's key, which goes to the Keychain (M46)
+      askSecret: keyAsker({ writer: this.writer, send, signal: turn.signal }),
     };
     // agents and goals work in more rounds than a chat answer (M22); a goal can bring its own budget
     const goal = parseGoal(turn.userText);

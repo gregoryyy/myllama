@@ -10,10 +10,11 @@
 //       auth: { type: header, name: X-Api-Key, secret: "${keychain:api-weather}" }   # bearer | header | query | none
 //       operations: [getForecast]                     # which become tools (all when left out)
 //       enabled: true
-import { existsSync, mkdirSync, readFileSync, writeFileSync, type FSWatcher } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, type FSWatcher } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { ApiInfo, ToolDef, ToolPolicy } from "@myllama/core";
-import { parse as parseYaml } from "yaml";
+import { draftToSpec, looksChanged, names, type ApiDraft } from "./learnApi.ts";
+import { parse as parseYaml, stringify as toYaml } from "yaml";
 import { z } from "zod";
 import { DATA_DIR, HOME } from "@myllama/common/paths";
 import type { BuiltIn } from "@myllama/tools/tools";
@@ -41,6 +42,23 @@ const AuthSchema = z.object({
   /** ${keychain:…} / ${env:…} */
   secret: z.string().optional(),
 });
+/** an API the model learned (M46): how it stands, where it came from, which operations were tested */
+const LearnedSchema = z.object({
+  status: z.enum(["draft", "pending", "accepted", "stale", "rejected"]).default("draft"),
+  summary: z.string().optional(),
+  docs: z.array(z.string()).default([]),
+  keyUrl: z.string().optional(),
+  conversationId: z.string().optional(),
+  /** when it was first accepted: its tools are offered in other chats from then on */
+  accepted: z.string().optional(),
+  version: z.number().int().positive().default(1),
+  /** operation id → the last test: when, and the HTTP status */
+  tested: z.record(z.string(), z.object({ at: z.string(), status: z.number() })).default({}),
+  /** operations that failed as if the API changed */
+  stale: z.array(z.string()).default([]),
+});
+type Learned = z.infer<typeof LearnedSchema>;
+
 const ApiSchema = z.object({
   spec: z.string().min(1),
   baseUrl: z.string().optional(),
@@ -49,6 +67,7 @@ const ApiSchema = z.object({
   enabled: z.boolean().default(true),
   /** seconds per call */
   timeout: z.number().positive().max(600).default(30),
+  learned: LearnedSchema.optional(),
 });
 type ApiConfig = z.infer<typeof ApiSchema>;
 const FileSchema = z.object({ apis: z.record(z.string(), z.unknown()).default({}) }).nullable();
@@ -117,6 +136,11 @@ export function operations(api: string, spec: Json): Operation[] {
     }
   }
   return out;
+}
+
+/** A learned API's block as Settings → APIs shows it. */
+function learnedInfo(l: Learned): NonNullable<ApiInfo["learned"]> {
+  return { status: l.status, summary: l.summary ?? null, docs: l.docs, keyUrl: l.keyUrl ?? null, conversationId: l.conversationId ?? null, accepted: l.accepted ?? null, version: l.version };
 }
 
 /** The tool definition (JSON schema of its arguments) for an operation. */
@@ -192,8 +216,14 @@ export class Apis {
       setSecret: (name: string, value: string) => void;
       fetch?: typeof fetch;
       onChange?: () => void;
+      /** where relative specs and learned ones live (default ~/.myllama) */
+      home?: string;
     },
   ) {}
+
+  private get home(): string {
+    return this.opts.home ?? HOME;
+  }
 
   get file(): string {
     return this.opts.file ?? APIS_FILE;
@@ -249,7 +279,7 @@ export class Apis {
           text = readFileSync(cache, "utf8");
         }
       } else {
-        const file = isAbsolute(c.spec) ? c.spec : join(HOME, c.spec);
+        const file = isAbsolute(c.spec) ? c.spec : join(this.home, c.spec);
         text = readFileSync(file, "utf8");
       }
       const spec = (text.trimStart().startsWith("{") ? JSON.parse(text) : parseYaml(text)) as Json;
@@ -322,6 +352,7 @@ export class Apis {
             }
           }
           if (text.length > MAX_RESULT) text = `${text.slice(0, MAX_RESULT)}\n… (cut: ${text.length.toLocaleString()} characters in all)`;
+          if (c.learned) text += this.afterLearnedCall(l.name, op.id, res.status);
           const shown = new URL(req.url);
           shown.search = "";
           return {
@@ -360,7 +391,9 @@ export class Apis {
             summary: o.summary,
             chosen: chosen.has(o.id),
             policy: policies[o.tool] ?? (o.method === "get" || o.method === "head" ? "auto" : "ask"),
+            ...(l.config?.learned ? { tested: l.config.learned.tested[o.id]?.at ?? null, stale: l.config.learned.stale.includes(o.id) } : {}),
           })),
+          ...(l.config?.learned ? { learned: learnedInfo(l.config.learned) } : {}),
         };
       }),
     };
@@ -379,7 +412,9 @@ export class Apis {
       const next: Json = { ...cur, spec: v.spec.trim() };
       if (v.baseUrl?.trim()) next.baseUrl = v.baseUrl.trim();
       else delete next.baseUrl;
-      next.auth = v.auth && v.auth.type !== "none" ? { type: v.auth.type, ...(v.auth.name ? { name: v.auth.name } : {}), secret } : { type: "none" };
+      // the header or parameter name stays unless a new one is given (saving only a key sends none)
+      const keptName = v.auth?.name ?? ((cur.auth as Json | undefined)?.type === v.auth?.type ? ((cur.auth as Json | undefined)?.name as string | undefined) : undefined);
+      next.auth = v.auth && v.auth.type !== "none" ? { type: v.auth.type, ...(keptName ? { name: keptName } : {}), secret } : { type: "none" };
       doc.setIn(["apis", name], doc.createNode(next));
     });
   }
@@ -397,6 +432,104 @@ export class Apis {
       if (!doc.hasIn(["apis", name])) throw new Error(`no API ${name}`);
       doc.setIn(["apis", name, "enabled"], enabled);
     });
+  }
+
+  // ---------- learned APIs (M46)
+
+  /** A loaded API and its learned block (null: no such API, or added by hand). */
+  learnedApi(name: string): { title: string; base: string | null; status: Loaded["status"]; error?: string; learned: Learned; auth: ApiConfig["auth"]; ops: Operation[] } | null {
+    const l = this.apis.get(name);
+    if (!l?.config?.learned) return null;
+    return { title: l.title ?? name, base: l.base ?? null, status: l.status, error: l.error, learned: l.config.learned, auth: l.config.auth, ops: this.chosen(l) };
+  }
+
+  /** The learned APIs. */
+  learnedNames(): string[] {
+    return [...this.apis.values()].filter((l) => l.config?.learned).map((l) => l.name);
+  }
+
+  /** Whether an API needs a key that isn't stored. */
+  keyMissing(name: string): boolean {
+    const c = this.apis.get(name)?.config;
+    return !!c && c.auth.type !== "none" && !this.opts.resolve(c.auth.secret);
+  }
+
+  /** Accepted learned APIs a message names (its tools are offered then). */
+  named(text: string): string[] {
+    if (!text.trim()) return [];
+    return [...this.apis.values()]
+      .filter((l) => l.status === "ready" && l.config?.learned?.accepted && l.config.learned.status !== "rejected" && names(text, { name: l.name, title: l.title ?? l.name }))
+      .map((l) => l.name);
+  }
+
+  /**
+   * Keep a draft as a learned API: its spec goes to `<home>/apis/<name>.yaml` (the one before it to
+   * `apis/history/`), apis.yaml gets the entry. Learning it again keeps the accepted date, so other
+   * chats go on getting its tools, and starts the version's tests afresh.
+   */
+  async learn(d: ApiDraft, o: { conversationId: string | null; now?: string }): Promise<{ version: number }> {
+    const home = this.home;
+    const cur = this.apis.get(d.name)?.config;
+    if (cur && !cur.learned) throw new Error(`an API named ${d.name} was added by hand (Settings → APIs): pick another name`);
+    const before = cur?.learned;
+    const version = before ? before.version + 1 : 1;
+    const at = o.now ?? new Date().toISOString();
+    const rel = `apis/${d.name}.yaml`;
+    mkdirSync(join(home, "apis", "history"), { recursive: true });
+    if (before && existsSync(join(home, rel))) copyFileSync(join(home, rel), join(home, "apis", "history", `${d.name}.v${before.version}.yaml`));
+    writeFileSync(join(home, rel), `# Learned by myllama from ${d.docs.join(", ") || "the service's documentation"} (version ${version}).
+${toYaml(draftToSpec(d, { version, learnedAt: at }))}`);
+    const learned: Learned = {
+      status: before?.accepted ? "pending" : "draft",
+      ...(before?.summary ? { summary: before.summary } : {}),
+      docs: d.docs,
+      ...(d.auth.keyUrl ? { keyUrl: d.auth.keyUrl } : {}),
+      ...(o.conversationId ? { conversationId: o.conversationId } : {}),
+      ...(before?.accepted ? { accepted: before.accepted } : {}),
+      version,
+      tested: {},
+      stale: [],
+    };
+    const auth = d.auth.type === "none" ? { type: "none" } : { type: d.auth.type, ...(d.auth.name ? { name: d.auth.name } : {}), secret: `\${keychain:api-${d.name}}` };
+    editYaml(this.file, `${HEADER}apis: {}\n`, (doc) => {
+      doc.setIn(["apis", d.name], doc.createNode({ spec: rel, baseUrl: d.baseUrl, auth, enabled: true, learned }));
+    });
+    await this.load();
+    return { version };
+  }
+
+  /** Change a learned API's block (status, tests, summary…). */
+  setLearned(name: string, change: (l: Learned) => void): void {
+    editYaml(this.file, `${HEADER}apis: {}\n`, (doc) => {
+      const raw = (doc.getIn(["apis", name, "learned"]) as { toJSON?: () => unknown } | undefined)?.toJSON?.();
+      if (!raw) throw new Error(`no learned API ${name}`);
+      const l = LearnedSchema.parse(raw);
+      change(l);
+      doc.setIn(["apis", name, "learned"], doc.createNode(JSON.parse(JSON.stringify(l))));
+    });
+    // the runtime follows the file at once (the watcher would too, a moment later)
+    const cur = this.apis.get(name);
+    if (cur?.config?.learned) change(cur.config.learned);
+  }
+
+  /** After a call to a learned API: the test is noted, and a call that failed as if the API changed marks it stale. Returns a note for the model. */
+  private afterLearnedCall(name: string, opId: string, status: number): string {
+    const changed = looksChanged(status);
+    const l = this.apis.get(name)?.config?.learned;
+    try {
+      this.setLearned(name, (x) => {
+        x.tested[opId] = { at: new Date().toISOString(), status };
+        if (changed && !x.stale.includes(opId)) x.stale.push(opId);
+        if (!changed) x.stale = x.stale.filter((s) => s !== opId);
+        // offered in other chats (accepted once) and now failing: stale, whatever version waits in the inbox
+        if (changed && x.accepted && x.status !== "rejected") x.status = "stale";
+        if (!changed && x.status === "stale" && !x.stale.length) x.status = "accepted";
+      });
+    } catch {
+      /* the file changed under us: the note still goes to the model */
+    }
+    if (!changed || !l?.accepted) return "";
+    return `\n\n[myllama: ${opId} is part of the API “${name}” learned earlier, and this answer (HTTP ${status}) suggests the API changed. Read its documentation again (${l.docs.join(", ") || "search for it"}), call define_api with the corrected operations, test them with api_call and save_api; the old version stays in the history.]`;
   }
 
   remove(name: string): void {

@@ -9,10 +9,10 @@ export interface Overview {
   log: Array<{ at: string; op: string; record_id: string | null; detail: string | null }>;
 }
 
-/** A suggested memory (M39): a fact, a relation or a value found in a turn. */
+/** A suggested memory (M39): a fact, a relation or a value found in a turn, or an API learned in a chat (M46). */
 export interface Proposal {
   id: string;
-  kind: "item" | "relation" | "value" | "retire";
+  kind: "item" | "relation" | "value" | "retire" | "api";
   status: "pending" | "accepted" | "rejected";
   data: { text?: string; kind?: string; scope?: string };
   source: "user_said" | "model_inferred" | "reflection" | "imported";

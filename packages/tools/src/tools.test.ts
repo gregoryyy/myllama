@@ -67,4 +67,16 @@ describe("tools", () => {
     expect(await b.decision).toBe(false);
     expect(answerApproval(b.id, true)).toBe(false);
   });
+
+  it("a key asked for (M46) goes to its store only, and yes needs a key", async () => {
+    const stored: string[] = [];
+    const a = requestApproval(new AbortController().signal, 1000, (v) => stored.push(v));
+    expect(answerApproval(a.id, true, false, "   ")).toBe(true);
+    expect(await a.decision).toBe(false);
+    const b = requestApproval(new AbortController().signal, 1000, (v) => stored.push(v));
+    answerApproval(b.id, true, false, " k-9 ");
+    expect(await b.decision).toBe(true);
+    expect(stored).toEqual(["k-9"]);
+  });
+
 });
