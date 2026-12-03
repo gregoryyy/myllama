@@ -14,6 +14,7 @@ import {
   type StopReason,
   type ToolCall,
   type Usage,
+  type WebSource,
 } from "@myllama/core";
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import { calibrationKey, type previousSample } from "../context.ts";
@@ -180,6 +181,8 @@ export class RoundLoop {
       sample: sampler({ conversationId: conversation.id, rm: turn.rm, pseudo: turn.pseudo, writer: this.writer, send, signal: turn.signal }),
       // a tool may ask you for a service's key, which goes to the Keychain (M46)
       askSecret: keyAsker({ writer: this.writer, send, signal: turn.signal }),
+      // what the model has seen: web_fetch reads the pages named here without asking (M28)
+      seen: () => seenText(this.messages, this.toolSources),
     };
     // agents and goals work in more rounds than a chat answer (M22); a goal can bring its own budget
     const goal = parseGoal(turn.userText);
@@ -237,6 +240,8 @@ export class RoundLoop {
       writer: { parts: [] } as unknown as ToolTurn["writer"],
       send: async () => undefined,
       delegate: undefined,
+      interactive: false,
+      seen: () => `${this.tools.seen!()}\n${task}`,
       retrieval: retrieval ? { ...retrieval, budget: { used: 0, limit: retrieval.budget.limit } } : undefined,
     };
     return runSubchat({
@@ -523,4 +528,12 @@ export class RoundLoop {
       this.messages = [...this.messages, { role: "user", content: "You have used all the tool calls available for this answer. Answer now from the results above, without calling tools; say what you couldn't find." }];
     }
   }
+}
+
+/** The text of a chat's messages and sources, to find the URLs it named. */
+function seenText(messages: ChatMessage[], sources: WebSource[]): string {
+  const parts: string[] = [];
+  for (const m of messages) parts.push(typeof m.content === "string" ? m.content : JSON.stringify(m.content));
+  for (const s of sources) parts.push(s.url);
+  return parts.join("\n");
 }
