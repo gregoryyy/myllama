@@ -30,7 +30,24 @@ describe("launch token (M26)", () => {
     expect(b).not.toBe(a);
     expect(t.matches(a)).toBe(false);
     expect(t.matches(b)).toBe(true);
-    expect(t.link(5173)).toBe(`http://localhost:5173/?token=${b}`);
+  });
+
+  it("signs in from links with a one-time code, never the token itself (M28)", async () => {
+    const { t, app } = setup();
+    const link = t.link(5173);
+    expect(link).toMatch(/^http:\/\/localhost:5173\/\?token=[a-f0-9]{48}$/);
+    expect(link).not.toContain(t.get());
+    const code = new URL(link).searchParams.get("token")!;
+    const signIn = (token: string) => app.request("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
+    const ok = await signIn(code);
+    expect(ok.status).toBe(200);
+    // the cookie holds the token, not the code
+    expect(ok.headers.get("set-cookie")).toContain(`myllama_7331=${t.get()};`);
+    // once only
+    expect((await signIn(code)).status).toBe(401);
+    // and not when it's stale
+    const old = new URL(t.link(5173, -1)).searchParams.get("token")!;
+    expect((await signIn(old)).status).toBe(401);
   });
 
   it("lets /api answer only a signed-in browser; the page, /v1 and signing in stay open", async () => {
@@ -65,7 +82,9 @@ describe("launch token (M26)", () => {
     const res = await ask(7331);
     expect(res.status).toBe(200);
     expect(await res.text()).not.toContain(t.get());
-    expect(opened).toEqual([`http://localhost:7331/?token=${t.get()}`]);
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatch(/^http:\/\/localhost:7331\/\?token=[a-f0-9]{48}$/);
+    expect(opened[0]).not.toContain(t.get());
     // at most once every few seconds
     expect((await ask(7331)).status).toBe(429);
   });
@@ -73,7 +92,7 @@ describe("launch token (M26)", () => {
   it("never opens the link on a port the UI isn't served on", async () => {
     const { t, app, opened } = setup();
     await app.request("/api/session/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port: 9999 }) });
-    expect(opened).toEqual([`http://localhost:5173/?token=${t.get()}`]);
+    expect(opened[0]).toMatch(/^http:\/\/localhost:5173\/\?token=/);
   });
 
   it("notes when a signed-in browser uses myllama", async () => {
@@ -102,7 +121,9 @@ describe("opening myllama when the server starts", () => {
 
   it("opens the signed-in link once per watcher, and the plain address without a token", async () => {
     const t = token();
-    expect(await start(t)).toEqual({ r: "opened", opened: [`http://localhost:5173/?token=${t.get()}`] });
+    const first = await start(t);
+    expect(first.r).toBe("opened");
+    expect(first.opened[0]).toMatch(/^http:\/\/localhost:5173\/\?token=[a-f0-9]{48}$/);
     // the dev watcher restarted the server: same parent
     expect((await start(t)).r).toBe("skipped");
     expect((await start(t, { parent: 101, tokenOn: false })).opened).toEqual(["http://localhost:5173/"]);

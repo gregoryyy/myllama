@@ -86,8 +86,9 @@ export class McpOAuth implements OAuthClientProvider {
     this.signInUrl = null;
   }
   redirectToAuthorization(url: URL): void {
-    // not opened from here: Settings → MCP shows the link, so the browser you use signs in
-    this.signInUrl = url.href;
+    // not opened from here: Settings → MCP shows the link, so the browser you use signs in;
+    // the server names it, so only a web address is shown (a javascript: link would run in myllama, M28)
+    this.signInUrl = url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
   }
   saveCodeVerifier(v: string): void {
     this.verifier = v;

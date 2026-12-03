@@ -18,7 +18,7 @@ import { ProjectDocs } from "./projectDocs.ts";
 import { Projects, PROJECTS_DIR } from "./projects.ts";
 import { Providers } from "./providers.ts";
 import { Secrets } from "./secrets.ts";
-import { loopbackOnly } from "./security.ts";
+import { loopbackOnly, sizeLimit } from "./security.ts";
 import { LaunchToken, launchTokenGuard, mountSessionRoutes, openOnStart } from "./launchToken.ts";
 import { Stats } from "@myllama/stats/stats";
 import { Scratch } from "@myllama/retrieval/scratch";
@@ -69,12 +69,14 @@ const kernel = {
 kernel.uploads.transcriber = () => kernel.provided.transcriber;
 
 const app = new Hono();
-app.use("*", loopbackOnly);
+// in development the UI is Vite's port
+const uiPort = process.env.NODE_ENV === "production" ? settings.config.port : Number(process.env.MYLLAMA_WEB_PORT) || 5173;
+// requests from myllama's own pages only (its ports, not other pages on localhost), of a bounded size
+app.use("*", loopbackOnly({ ports: () => [...new Set([uiPort, settings.config.port])] }));
+app.use("*", sizeLimit);
 // the launch token (M26): /api answers only browsers that opened myllama from its link
 const launchToken = new LaunchToken(join(DATA_DIR, "launch-token"), settings.config.port);
 const tokenOn = () => settings.config.launchToken;
-// in development the UI is Vite's port
-const uiPort = process.env.NODE_ENV === "production" ? settings.config.port : Number(process.env.MYLLAMA_WEB_PORT) || 5173;
 app.use("*", launchTokenGuard(launchToken, tokenOn));
 mountSessionRoutes(app, launchToken, tokenOn, { uiPorts: [...new Set([uiPort, settings.config.port])] });
 const features = await loadFeatures(kernel, app, await allFeatures(), settings.config.disabledFeatures);
@@ -108,6 +110,7 @@ if (process.env.NODE_ENV === "production" && existsSync(webDist)) {
 const { host, port } = settings.config;
 serve({ fetch: app.fetch, hostname: host, port }, (addr) => {
   console.log(`myllama ${VERSION} listening on http://${host}:${addr.port}  (home: ${HOME}, secrets: ${secrets.backend})`);
-  if (tokenOn()) console.log(`open myllama: ${launchToken.link(uiPort)}`);
+  // a one-time code (M28): the log may be read by others, the token stays in its file
+  if (tokenOn()) console.log(`open myllama (this link works once, for 10 minutes; later: just open): ${launchToken.link(uiPort, 10 * 60_000)}`);
   void openOnStart(launchToken, { uiPort, tokenOn: tokenOn(), enabled: settings.config.openBrowser });
 });

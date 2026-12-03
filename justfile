@@ -70,20 +70,20 @@ install:
 dev:
     pnpm dev
 
-# Open myllama in the browser with its link (the launch token), e.g. `just open` or `just open 5203`
+# Open myllama in the default browser, signed in, e.g. `just open` or `just open 5203`. The server opens
+# a link with a one-time code (the token never goes on a command line, where others could read it).
 open port="":
     #!/usr/bin/env bash
     set -euo pipefail
-    file="${MYLLAMA_HOME:-$HOME/.myllama}/data/launch-token"
-    [[ -f "$file" ]] || { echo "no launch token yet: start myllama first (just dev or just start)" >&2; exit 1; }
+    server="${MYLLAMA_PORT:-7331}"
     port="{{port}}"
     if [[ -z "$port" ]]; then
       # the dev UI if it runs, else the server that serves the built UI
-      if nc -z 127.0.0.1 "${MYLLAMA_WEB_PORT:-5173}" 2>/dev/null; then port="${MYLLAMA_WEB_PORT:-5173}"; else port="${MYLLAMA_PORT:-7331}"; fi
+      if nc -z 127.0.0.1 "${MYLLAMA_WEB_PORT:-5173}" 2>/dev/null; then port="${MYLLAMA_WEB_PORT:-5173}"; else port="$server"; fi
     fi
-    url="http://localhost:$port/?token=$(cat "$file")"
-    echo "$url"
-    open "$url" 2>/dev/null || xdg-open "$url" 2>/dev/null || true
+    curl -sf -X POST -H "content-type: application/json" -d "{\"port\":$port}" "http://127.0.0.1:$server/api/session/open" >/dev/null \
+      || { echo "myllama doesn't answer on port $server (start it first, or set MYLLAMA_PORT)" >&2; exit 1; }
+    echo "opened http://localhost:$port in the default browser"
 
 # Build the UI and serve it from the server on http://127.0.0.1:7331
 start:

@@ -1,5 +1,5 @@
 // The launch token (M26, SEC.md): myllama's own API (/api) answers only a browser that opened myllama
-// from its link. The token is kept in the data folder (readable only by you) until it's rotated; opening
+// from its link. The links the server opens or prints carry a one-time code instead (M28). The token is kept in the data folder (readable only by you) until it's rotated; opening
 // http://localhost:<port>/?token=… sets a cookie for that browser, so bookmarks keep working. Other
 // programs on this computer can't use /api without it; they use the OpenAI-compatible /v1 with a key.
 // Nobody has to handle the link: the server opens it in the default browser when it starts, and a
@@ -20,6 +20,8 @@ const YEAR = 365 * 24 * 3600;
 export class LaunchToken {
   private value: string | null = null;
   private seenAt = 0;
+  /** one-time sign-in codes (M28): code → when it expires */
+  private codes = new Map<string, number>();
 
   constructor(
     readonly file: string,
@@ -58,9 +60,25 @@ export class LaunchToken {
     return timingSafeEqual(a, b);
   }
 
-  /** The link that signs a browser in. */
-  link(port: number): string {
-    return `http://localhost:${port}/?token=${this.get()}`;
+  /**
+   * The link that signs a browser in. It carries a one-time code, not the token (M28): the link is
+   * passed to `open` on the command line and printed in the log, where others can see it, and a code
+   * works once, for a few minutes.
+   */
+  link(port: number, ttlMs = 2 * 60_000): string {
+    const code = randomBytes(24).toString("hex");
+    const now = Date.now();
+    for (const [c, until] of this.codes) if (until < now) this.codes.delete(c);
+    this.codes.set(code, now + ttlMs);
+    return `http://localhost:${port}/?token=${code}`;
+  }
+
+  /** Use a one-time code (true once, while it is fresh). */
+  redeem(code: string | undefined | null): boolean {
+    if (!code) return false;
+    const until = this.codes.get(code);
+    this.codes.delete(code);
+    return until !== undefined && until >= Date.now();
   }
 
   signIn(c: Context): void {
@@ -137,7 +155,7 @@ export function mountSessionRoutes(app: Hono, t: LaunchToken, enabled: () => boo
   app.post("/api/session", async (c) => {
     if (!enabled()) return c.json({ signedIn: true });
     const body = (await c.req.json().catch(() => null)) as { token?: unknown } | null;
-    if (typeof body?.token !== "string" || !t.matches(body.token)) return c.json({ error: "This sign-in link is old: use the Sign in button.", code: "launch_token" }, 401);
+    if (typeof body?.token !== "string" || !(t.redeem(body.token) || t.matches(body.token))) return c.json({ error: "This sign-in link is old: use the Sign in button.", code: "launch_token" }, 401);
     t.signIn(c);
     return c.json({ signedIn: true });
   });
