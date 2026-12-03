@@ -16,8 +16,9 @@ and Vibe subscription, §1.4a, §1.5) and the later changes listed in ROAD.md §
 use in chats and a wiki (§7), the research workspace (§8) and the first project template. The v0.8
 line (phase 3) has added privacy for images, addresses, birth dates and agents (M30, §11), retrieval
 quality (M31, §5), MCP and skills (M32, §10), everyday polish (M33, §2, §12), APIs the model learns
-itself (M46, §10) and personal assistants that answer only from the user's facts (M45, §3.3); next
-are M36 images once Ollama serves them, then M28–M29, in the order of ROAD.md §5. For users: the
+itself (M46, §10), personal assistants that answer only from the user's facts (M45, §3.3) and a
+security review with its fixes (M28, SEC.md); next are M29 and M36 images once Ollama serves them, in
+the order of ROAD.md §5. For users: the
 [User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup, and the [reference](reference.md) every setting and file.
 

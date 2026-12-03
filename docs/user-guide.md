@@ -98,8 +98,10 @@ live.
 **Opening myllama.** Starting myllama opens it in your default browser, signed in. A browser that
 isn't signed in yet shows **Sign in to myllama**: the Sign in button opens myllama, signed in, in
 your default browser, and the page you clicked it on follows. After that the browser stays signed in
-and bookmarks work. Signing in keeps other programs on your computer off myllama. For a browser that
-isn't your default one, open the link the server printed when it started (`just open` prints it too).
+and bookmarks work. Signing in keeps other programs on your computer off myllama, and so do pages
+that other programs serve on your Mac: myllama answers only its own pages. For a browser that isn't
+your default one, open the link the server printed when it started: it works once, within ten
+minutes. `just open` opens a new one in the default browser.
 
 ![A chat in the Lisbon trip project: the sidebar with projects and chats, the chat's header controls, an answer with numbered source chips, and the composer](images/chat.png)
 
@@ -439,6 +441,10 @@ With **Web search** on, answers cite numbered sources and list them under the an
 The search provider is set in Settings → Search: a self-hosted SearXNG, Brave or Tavily (with a
 key), or DuckDuckGo and Wikipedia as key-free fallbacks. Pages are only fetched from the public
 web, never from your local network.
+
+A page whose address the model wrote itself (no message, search result or page in the chat named it)
+waits for **Allow**: its address could carry what's in the chat to whoever runs the site. Setting
+*Read web pages* to run in the Tools menu reads such pages without asking.
 
 ### Attached files
 
@@ -1163,14 +1169,22 @@ A project's page lists the skills too, with a switch each: a skill turned off th
 project's chats only, and one turned on there works there even when it's off on the Skills page.
 
 Some skills come with scripts (a Python file that fills a form, say). In agent mode the model can run
-them in the chat's folder, after you allow each run, in a sandbox on your Mac: no internet, and it
-can write only in that folder.
+them in the chat's folder, after you allow each run, in a sandbox on your Mac: no internet, it can
+write only in that folder, and it can't read where keys and sign-ins are kept (`~/.ssh`, the
+Keychains, browser data, myllama's data folder) or start other apps. A skill's rules that run
+commands run in the same sandbox.
 
 ### MCP servers
 
 MCP servers add tools: a file system, your notes, an issue tracker. Set them up in Settings → MCP
 (paste your Claude Desktop configuration, or edit `mcp.yaml`). Each server shows its status, tools
 and log; switch it on for a chat in the Tools menu. Their tools ask first by default.
+
+A server that runs on your Mac (a command) runs as you, with your files. `sandbox: true` in its
+`mcp.yaml` entry runs it in the sandbox skill scripts use: it can't read your keys, writes only in
+its folder, the temporary folders and package caches, and has no internet
+(`sandbox: {network: true}` gives it the internet). Settings → MCP says so next to the server. It is
+off by default, because many servers are there to work on your files.
 
 A server can also offer **resources** (documents, records) and **prompts** (ready-made requests).
 Type `@` in the message box to attach a resource: it is read and sent like an attached file. Type `/`
@@ -1192,11 +1206,19 @@ the address of its description, and its key (kept in the Keychain), then tick th
 may use: "list notes", "add a note". Switch the API on in the Tools menu like an MCP server. Reading
 runs by itself; anything that changes data asks you first.
 
+A call to your Mac or your local network (`localhost`, a NAS, a router, a `.local` name) asks first
+too, reads included: the answer shows **Always for this API** next to Allow, and Settings → APIs
+shows the APIs allowed so, with a box to take it back. A key goes only to the address it was saved
+for: a service that redirects somewhere else isn't followed.
+
 **Learning an API.** With web search on, a model can integrate a service it has no tools for. Ask for
 something the service does ("Use Open-Meteo to get tomorrow's high in Lyon"), and the model reads the
 service's API documentation, writes down the calls it needs, and tries them in the answer:
 
-- Calls that only read run by themselves; a call that changes something waits for **Allow**.
+- Calls that only read run by themselves; a call that changes something waits for **Allow**, and so
+  does any call to your Mac or your local network.
+- A saved key stays with its address: a new draft that points the same name somewhere else is
+  refused, and the model has to use a new name, which asks for its own key.
 - If the service needs a key, the answer shows a key field (with a link to where keys are made). What
   you paste goes to the Keychain; the model never sees it.
 - What worked is saved as a profile and waits in the memory inbox (Memory graph → Suggested). Once you
@@ -1216,6 +1238,8 @@ project's or a skill's `rules.yaml`): never fetch an internal host, ask before a
 to an API, black out card numbers in tool results, don't send a message that contains a password,
 add "check the numbers" under answers that have numbers, or run your own script to decide. A rule
 that fires shows in the answer, so you always see why a call was blocked or a result changed.
+`sandbox: true` on a rule runs its script in the sandbox (no internet unless
+`sandbox: {network: true}`); a skill's scripts always run there.
 
 ![An answer that listed and added notes through an API; deleting a note was blocked, shown by a row reading Rule “Notes are never deleted” · Blocked api__notes__deleteNote](images/rule-blocked.png)
 
@@ -1273,6 +1297,10 @@ Guardrails keep every agent inside its folder, whatever the model says: reading 
 elsewhere, `ls ~/Documents`, `cd ..`, `sudo` or piping a download into a shell are stopped, and the
 answer shows why. You can add folders, forbid or allow commands, limit which websites are used, and
 cap what one answer may spend in tokens, minutes or dollars (Settings → General → Guardrails).
+
+Guardrails check every command in a line (`npm test; sudo …` is stopped too) and paths written with
+`..` or `$HOME`. The shell can still say a thing in ways no check foresees, so they are the second
+line: the first is that a command asks you before it runs.
 
 ### Limits
 

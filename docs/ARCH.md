@@ -273,7 +273,8 @@ names, the hooks and the UI, so myllama reads as a reference implementation.
 | M36 images | an `images` extension (a tool, a composer mode, image documents with versions) once Ollama serves image models; diffusers in the worker as the fallback |
 | M46 API integrations learned once (built, v0.8.5) | `define_api`, `api_call`, `save_api` in the `apis` extension (`learn.ts`), drafts checked and written as OpenAPI specs by `@myllama/agents/learnApi`; profiles as `api` proposals in agent memory through the `memoryInbox` contract, decisions back through `apiProfiles`; keys asked for in the chat through `ToolContext.askSecret` (`chat/keyRequest.ts`); `offer_tools` gets the message and whether web search is on |
 | M45 personal assistant (built, v0.8.6) | the `assistant` extension (strict instructions, `before_send` for online models, an `assistant_report` part from `after_answer`); project `reads` (`Projects.reads`, `ctx.projects`), seen by agent memory, `memory.md` and the graph; `facts` parts in the `context` hook merged after the graph part (`facts.ts`), `local` ones kept from online models; the `calendar` extension (`.ics`, recurrences, date phrases); Assistants in the sidebar |
-| M28, M29 (v0.9) | the security review SEC.md lists, then a check against the live provider APIs |
+| M28 security review (built, v0.9.0) | `security.ts` (Origin on myllama's ports, `Sec-Fetch-Site`, body limits); one-time sign-in codes in `launchToken.ts`; `@myllama/common/net` (local addresses, `hostKind`, `publicOnly` checks the connected address); the API gate asks for local hosts (`gateApiCall`, `local:` in apis.yaml, `ToolVerdict.always`); `web_fetch` asks for unnamed addresses (`urlSeen`); `sandbox.ts` profile with hidden places, `sandboxArgv` for rule commands and MCP servers; `just audit` |
+| M29 (v0.9) | a check against the live provider APIs |
 
 ---
 
