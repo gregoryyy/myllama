@@ -847,6 +847,44 @@ notes for you and aren't sent. Each part shows how many tokens it costs per mess
 **off**. The page warns when pinned documents take a large share of the model's window. For many or
 large documents, send them [in parts](#reading-documents-in-parts) instead.
 
+### Reading other projects
+
+A project can **read** other projects (Settings → Assistant and other projects → Reads). Its chats
+then also see their memory (both `memory.md` and long-term memory) and their knowledge graphs,
+read-only: nothing is copied, and a chat can't change or forget what belongs to a project it only
+reads. Reading goes down a hierarchy: a "Me" project that reads "Work" also sees what "Work" reads.
+
+### Personal assistants
+
+An assistant is a project whose chats answer only from your own facts: the project's knowledge graph
+with what its sources say, its memory, the projects it reads, and the calendars open to it. Assistants
+have their own section in the sidebar, above Projects; its **+** makes a new one. You can have
+several, say a "Me" that reads your work and family projects, and a "Health" one that reads only
+its own notes. Any project can also be switched to an assistant, and back, in its settings
+(Assistant and other projects).
+
+- **Cited, or declined.** Each statement cites its source, like `[2]`, or `(memory)`. A question
+  your facts don't answer gets "I can't answer that from your facts" and what's missing, not a
+  guess.
+- **A report under each answer.** One line says how many statements your facts back and whether
+  anything left this Mac. Open it for the things and sources the answer used, the statements nothing
+  backs, statements that cite only the web, and where the answer was made.
+- **Local models only**, unless you tick **Online models may answer**. Then names and identifiers are
+  always masked, and facts kept on this Mac (a calendar, by default) are left out; the model is told
+  they exist, and the report names them.
+
+An assistant's page says that it answers only from your facts and how many projects it reads.
+
+### Calendars
+
+Settings → **Calendar** adds a calendar from an `.ics` file or a published calendar address (Apple
+Calendar, Google and Outlook can publish one). Tick the projects whose chats may see it (or every
+chat). In those chats, the events a question is about come with it as facts to cite: the days it
+names ("tomorrow", "on Friday", "next week", "4 December"), else the next two weeks, plus events its
+words match ("the dentist"), a recurring one once. Only attendees' names are kept, not their
+addresses. By default a calendar's events never go to an online model; its switch allows them
+(masked). Addresses are read again every 30 minutes, files when they change.
+
 ### Projects from templates
 
 A **template** is a research strategy for a project. The **Templates** page (in the sidebar) lists
@@ -882,6 +920,16 @@ it.
 The project keeps its own copy of the template, `template.yaml` (and its vocabulary) in the
 project's folder: edit it to add points, allow the web for one, or change what counts as good
 enough. Your own templates go in `~/.myllama/templates/<name>/template.yaml`.
+
+### Limits
+
+- The assistant's check reads citations, not meaning: a statement that cites a fact counts as
+  backed even if the fact doesn't say quite that. Check the sources it lists.
+- The graph part comes from the things a question names or its words find; a fact the graph or its
+  quotes don't hold isn't seen, even if a library file has it.
+- Calendars are read, never written; time zones are read as times on this Mac, and only daily,
+  weekly, monthly and yearly repeats are expanded. Questions about dates are understood in English.
+- Episodes ("last time in this project") come only from the project itself, not the ones it reads.
 
 ---
 
@@ -1430,9 +1478,9 @@ episodes, fading and forgetting), the knowledge graph's ontologies, vaults, wiki
 chats, the research workspace and the deal-room template. The v0.8 line started with privacy for
 images, addresses and agents. Next: better library search (a reranker, folder scopes, searchable
 project documents and long attachments, audio transcripts), MCP and skills completed, everyday
-polish, image generation once Ollama serves image models, services the model learns to call, and a
-personal assistant that answers strictly from your knowledge graph. Last come a security review and
-a check against the live provider APIs.
+polish, services the model learns to call, and the personal assistant, which answers strictly from
+your own facts. Image generation waits until Ollama serves image models. Last come a security
+review and a check against the live provider APIs.
 
 ---
 

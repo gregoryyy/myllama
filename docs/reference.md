@@ -17,6 +17,7 @@ Everything lives in `~/.myllama/` (`MYLLAMA_HOME` moves it):
 | `AGENTS.md` | the global system prompt (Settings → Prompt) |
 | `memory.md` | what every chat is told about you |
 | `projects/<id>/` | `project.yaml`, `AGENTS.md`, `prompts/*.md`, `docs/`, `skills/`, `memory.md`, `rules.yaml`, `workflows/` |
+| `calendar.yaml` | calendars from `.ics` files or URLs, and the projects that see them (§13) |
 | `skills/<name>/SKILL.md` | your skills |
 | `config.yaml` | general settings (§2) |
 | `providers.yaml`, `models.yaml` | providers and per-model settings (§3) |
@@ -278,3 +279,35 @@ block:
 
 A key the service needs is asked for in the chat and stored as `api-<name>` in the secret store.
 Without agent memory, a saved API is accepted at once.
+
+## 13. Projects, the assistant and calendars
+
+In `project.yaml` (M45):
+
+| Key | Default | Effect |
+|---|---|---|
+| `reads` | `[]` | project ids whose `memory.md`, long-term memory and knowledge graph this project's chats see, read-only; their own `reads` count too |
+| `assistant.on` | false | assistant mode: answers only from the project's facts, each cited, with a report per answer |
+| `assistant.online` | false | online models may answer; turning it on also turns `pseudonymize` and `mask` on, and a chat that turns either off isn't sent online |
+
+In assistant mode the graph part comes with every message (not only with the Library on), finds
+things by the message's words as well as by name, and carries a quote from each place. Facts from
+the projects it reads follow under their own headings. An answer records which source numbers are
+the user's facts (`params.facts`) and what was kept from an online model (`params.withheld`); the
+report is a part of the answer (`assistant_report`).
+
+`calendar.yaml`:
+
+```yaml
+calendars:
+  personal:
+    source: https://example.com/calendar.ics   # or a file, relative to ~/.myllama
+    projects: [me]                              # "*": every chat
+    online: false                               # true: its events may go to online models (masked)
+```
+
+Addresses are fetched at start and every 30 minutes (the last copy is kept for offline use in
+`data/calendar/`); files are read again when they change. For a question, a calendar gives the events
+of the days it names, else the next two weeks, and up to 15 events its words match (a recurring one
+once, at its next occurrence), at most 30 per calendar, each cited on its own.
+
