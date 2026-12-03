@@ -6,7 +6,16 @@ import { privacyChat } from "@myllama/privacy/pseudonyms";
 import { HttpError, parse, withErrors } from "./http.ts";
 import { resolveModel, type ChatCtx } from "./models.ts";
 
-const Body = z.object({ text: z.string().min(1).max(100_000), instruction: z.string().trim().min(1).max(2000), modelRef: z.string().min(3), conversationId: z.string().nullable().optional() });
+const Body = z.object({
+  text: z.string().min(1).max(100_000),
+  instruction: z.string().trim().min(1).max(2000),
+  modelRef: z.string().min(3),
+  conversationId: z.string().nullable().optional(),
+  /** a chat not created yet: its project and privacy switches (M28), so it is masked as it will be */
+  projectId: z.string().nullable().optional(),
+  pseudonymize: z.boolean().nullable().optional(),
+  mask: z.boolean().nullable().optional(),
+});
 
 export function rewritePrompt(text: string, instruction: string): ChatMessage[] {
   return [
@@ -37,7 +46,8 @@ export const handleRewrite = withErrors<ChatCtx>(async (c, ctx) => {
   const rm = await resolveModel(ctx.providers, b.modelRef);
   const conv = b.conversationId ? ctx.store.getConversation(b.conversationId) : undefined;
   if (b.conversationId && !conv) throw new HttpError(404, "conversation not found");
-  const chat = privacyChat(conv ? ctx.privacy(conv, rm.providerId) : null, (r, s) => rm.provider.chat(r, s));
+  const draft = { id: "rewrite", projectId: b.projectId ?? null, pseudonymize: b.pseudonymize ?? null, mask: b.mask ?? null };
+  const chat = privacyChat(ctx.privacy(conv ?? draft, rm.providerId), (r, s) => rm.provider.chat(r, s));
   let out = "";
   for await (const ev of chat({ model: rm.modelId, messages: rewritePrompt(b.text, b.instruction), effort: "off" }, AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(5 * 60_000)]))) {
     if (ev.type === "text_delta") out += ev.text;

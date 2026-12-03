@@ -208,7 +208,7 @@ export const api = {
   mcpAttachResource: (server: string, uri: string) => request<UploadInfo & { name: string }>(`/api/mcp/${encodeURIComponent(server)}/resources/attach`, json("POST", { uri })),
   mcpPrompt: (server: string, prompt: string, args: Record<string, string>) =>
     request<{ text: string; description?: string }>(`/api/mcp/${encodeURIComponent(server)}/prompts/${encodeURIComponent(prompt)}`, json("POST", { arguments: args })),
-  rewrite: (b: { text: string; instruction: string; modelRef: string; conversationId: string | null }) => request<{ text: string }>("/api/rewrite", json("POST", b)),
+  rewrite: (b: { text: string; instruction: string; modelRef: string; conversationId: string | null; projectId?: string | null; pseudonymize?: boolean | null; mask?: boolean | null }) => request<{ text: string }>("/api/rewrite", json("POST", b)),
   openOffer: (nodeId: string, index: number) => request<{ documentId: string }>(`/api/nodes/${nodeId}/offers/${index}/open`, { method: "POST" }),
   stopAnswer: (nodeId: string) => request<{ ok: boolean }>(`/api/nodes/${nodeId}/stop`, { method: "POST" }),
   runningAnswers: () => request<Array<{ conversationId: string; nodeId: string }>>("/api/answers/running"),
