@@ -2,7 +2,7 @@
 # recipes here call them, and add what pnpm doesn't cover: instances, services, documents, releases.
 #   just setup           a fresh clone: check tools, install, list optional tools
 #   just extension add NAME   an optional extension at your own risk (claude-code, codex, vibe, pymupdf)
-#   just check           typecheck + tests + code metrics (before a commit)
+#   just check           typecheck + tests + code metrics + dependency audits (before a commit)
 #   just instance NAME   a separate myllama with its own data folder and ports (test, demo, …)
 #   just worker [EXTRA]  install the Python worker's packages (ner: GLiNER, tts: Kokoro)
 #   just searxng-up      local web search in Docker (searxng-down stops it)
@@ -101,8 +101,23 @@ typecheck:
 metrics *ARGS:
     pnpm -s metrics {{ARGS}}
 
-# Everything to run before a commit: types, tests (including the metrics limits), the docs' wording
-check: typecheck test unslop
+# Everything to run before a commit: types, tests (including the metrics limits), the docs' wording, audits
+check: typecheck test unslop audit
+
+# Known vulnerabilities in the npm packages and the Python worker's (OSV); skipped without a network
+audit:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    cd "{{justfile_directory()}}"
+    if ! curl -sf --max-time 5 -o /dev/null https://registry.npmjs.org/; then echo "audit skipped: no network"; exit 0; fi
+    fail=0
+    pnpm audit || fail=1
+    if command -v uv >/dev/null; then
+      (cd services/py-worker && uv audit --preview-features audit-command --frozen) || fail=1
+    else
+      echo "uv missing: the Python worker's packages were not audited"
+    fi
+    exit $fail
 
 # Headings and stock phrases of generated text in the docs (.claude/skills/unslop/SKILL.md)
 unslop *FILES:

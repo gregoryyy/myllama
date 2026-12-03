@@ -3,7 +3,7 @@ name = "myllama-worker"
 version = "0.1.0"
 license = "Apache-2.0"
 description = "Document and web page extraction for myllama (PDF with tables, Office, HTML pages), served over a Unix socket"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
   # PDF: pdfplumber (MIT), and pypdfium2 (Apache-2.0/BSD) to render scanned pages for OCR
