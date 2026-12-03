@@ -212,7 +212,8 @@ export const api = {
   openOffer: (nodeId: string, index: number) => request<{ documentId: string }>(`/api/nodes/${nodeId}/offers/${index}/open`, { method: "POST" }),
   stopAnswer: (nodeId: string) => request<{ ok: boolean }>(`/api/nodes/${nodeId}/stop`, { method: "POST" }),
   runningAnswers: () => request<Array<{ conversationId: string; nodeId: string }>>("/api/answers/running"),
-  approveTool: (id: string, approve: boolean, remember?: boolean) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve, remember })),
+  /** `value`: a key the tool asked for (M46), which goes to the Keychain */
+  approveTool: (id: string, approve: boolean, remember?: boolean, value?: string) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve, remember, value })),
 
   // ----- pseudonymization (privacy)
   setMaskPatterns: (p: MaskPatterns) => request<PseudonymsView>("/api/pseudonyms/patterns", json("PUT", p)),

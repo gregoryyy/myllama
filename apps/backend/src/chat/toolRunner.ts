@@ -17,9 +17,19 @@ import type { ChatCtx, ResolvedModel } from "./models.ts";
 /** files a skill may run (M32) */
 const SCRIPT = /\.(py|sh|bash|js|mjs|ts|rb)$/i;
 
-export function toolsForTurn(ctx: ChatCtx, rm: ResolvedModel, selected: string[], hasAttachments: boolean, native: boolean, projectId: string | null): ToolDef[] {
+export function toolsForTurn(
+  ctx: ChatCtx,
+  rm: ResolvedModel,
+  selected: string[],
+  hasAttachments: boolean,
+  native: boolean,
+  projectId: string | null,
+  turn: { text?: string; web?: boolean } = {},
+): ToolDef[] {
   if (!rm.model.capabilities.tools) return [];
   const want = new Set(selected);
+  // web search is on: myllama searches first or the provider does (turn.web), or the model has the web tools
+  const web = !!turn.web || want.has("web_search") || want.has("web_fetch");
   if (hasAttachments) want.add("read_attachment");
   if (ctx.skills.enabled(projectId).length) {
     want.add("load_skill");
@@ -29,7 +39,7 @@ export function toolsForTurn(ctx: ChatCtx, rm: ResolvedModel, selected: string[]
   }
   if (native) want.delete("web_search");
   // features add theirs (memory offers remember)
-  ctx.hooks.each("offer_tools", { projectId, want });
+  ctx.hooks.each("offer_tools", { projectId, want, text: turn.text, web });
   const policies = ctx.providers.config.toolPolicies;
   // MCP: "mcp:<server>" selects a server's tools; full names (from a retried answer) select one tool
   const mcp = ctx.mcp.defs(want).filter((d) => (policies[d.name] ?? ctx.mcp.defaultPolicy(d.name)) !== "deny");
@@ -58,6 +68,8 @@ export interface ToolTurn {
   delegate?: (task: string, signal: AbortSignal) => Promise<{ text: string; steps: string[] }>;
   /** an MCP server asks for a model answer while its tool runs (M32) */
   sample?: ToolContext["sample"];
+  /** a tool asks you for a key (M46) */
+  askSecret?: ToolContext["askSecret"];
   /** what library_search may return (M31) */
   libraryScope?: { library: boolean; folders: string[]; scopes: string[] };
 }
@@ -117,6 +129,7 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
         libraryScope: t.libraryScope,
         conversationId: t.conversation.id,
         sample: t.sample,
+        askSecret: t.askSecret,
         saveScratch: (item) => ctx.scratch.save(t.conversation.id, item),
       });
       if (out.pulled) rec.pulled = out.pulled;

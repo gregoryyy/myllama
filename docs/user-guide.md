@@ -1144,6 +1144,23 @@ the address of its description, and its key (kept in the Keychain), then tick th
 may use: "list notes", "add a note". Switch the API on in the Tools menu like an MCP server. Reading
 runs by itself; anything that changes data asks you first.
 
+**Learning an API.** With web search on, a model can integrate a service it has no tools for. Ask for
+something the service does ("Use Open-Meteo to get tomorrow's high in Lyon"), and the model reads the
+service's API documentation, writes down the calls it needs, and tries them in the answer:
+
+- Calls that only read run by themselves; a call that changes something waits for **Allow**.
+- If the service needs a key, the answer shows a key field (with a link to where keys are made). What
+  you paste goes to the Keychain; the model never sees it.
+- What worked is saved as a profile and waits in the memory inbox (Memory graph → Suggested). Once you
+  accept it, any chat whose message names the service gets those calls as tools, without reading the
+  docs again, also with web search off.
+- If a saved call starts failing as if the service changed (the address is gone), the model is told
+  so and, with web search on, learns that part again; the new version waits in the inbox, and the old
+  one stays in `~/.myllama/apis/history/`.
+
+Learned APIs show in Settings → APIs with their version, where they stand and the docs they came from,
+and can be switched off or removed there like the others.
+
 ### Rules
 
 Rules are what myllama enforces whatever the model says. Write them in Settings → Rules (or in a
@@ -1158,9 +1175,11 @@ that fires shows in the answer, so you always see why a call was blocked or a re
 
 ### Limits
 
-- A skill's switch applies everywhere, its scripts never run, and `@skill` isn't built (use
-  `/skill name`).
-- MCP brings tools only: no resources, prompts, sampling or OAuth sign-in (use a token header).
+- Skill scripts run only in agent mode (and on macOS, in its sandbox).
+- MCP sampling answers only while one of that server's tools runs in a chat.
+- A model learns an API only with web search on, and reads its docs only on public sites. A learned
+  API runs plain HTTP calls with JSON: no sign-in flows (OAuth), file uploads or paging. A new version
+  keeps only the calls tried in that version.
 
 ---
 

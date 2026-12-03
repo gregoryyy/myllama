@@ -10,13 +10,13 @@ multi-provider endpoints, a full chat UX, tools (files, web, deep research, RAG)
 context management. Everything runs on `localhost`; state lives in `~/.myllama/`.
 
 Status: implemented, revised 2026-12-02. Built: M1–M27 (M19 as v1, M25 without images), M30–M35,
-M37–M44 and M47 (ROAD.md), plus privacy (pseudonymization and masking, §11), Mistral (API
+M37–M44, M46 and M47 (ROAD.md), plus privacy (pseudonymization and masking, §11), Mistral (API
 and Vibe subscription, §1.4a, §1.5) and the later changes listed in ROAD.md §1. The v0.7 line
 (phase 2) added agent memory (§3.4a), the knowledge graph with ontologies, vaults, named graphs, its
 use in chats and a wiki (§7), the research workspace (§8) and the first project template. The v0.8
 line (phase 3) has added privacy for images, addresses, birth dates and agents (M30, §11), retrieval
-quality (M31, §5), MCP and skills (M32, §10) and everyday polish (M33, §2, §12); next are M36 images,
-M46 API integrations and M45 the personal assistant, then M28–M29, in the order of ROAD.md §5. For users: the
+quality (M31, §5), MCP and skills (M32, §10), everyday polish (M33, §2, §12) and APIs the model learns
+itself (M46, §10); next are M36 images and M45 the personal assistant, then M28–M29, in the order of ROAD.md §5. For users: the
 [User Guide](user-guide.md) describes what the app does and how it works; the
 [README](../README.md) covers setup, and the [reference](reference.md) every setting and file.
 

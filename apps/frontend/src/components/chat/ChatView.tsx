@@ -328,9 +328,9 @@ export function ChatView({
                 })()}
                 steers={l ? l.steers : steerMarks(n.content)}
                 approval={l?.approval}
-                onApprove={(id, ok, remember) => {
+                onApprove={(id, ok, remember, value) => {
                   setLive((x) => (x ? { ...x, approval: null } : x));
-                  void api.approveTool(id, ok, remember).catch((err: Error) => setActionError(err.message));
+                  void api.approveTool(id, ok, remember, value).catch((err: Error) => setActionError(err.message));
                 }}
                 onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
                 onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}

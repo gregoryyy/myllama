@@ -1,4 +1,5 @@
-// API tools (ROAD.md §2 M18): OpenAPI specs in apis.yaml become tools. Routes, under /api/ext/apis:
+// API tools (ROAD.md §2 M18): OpenAPI specs in apis.yaml become tools; with web search on, the model
+// can learn a service's API itself (M46, learn.ts). Routes, under /api/ext/apis:
 //   GET    /                     the APIs, their operations and state
 //   POST   /                     {name, spec, baseUrl?, auth?: {type, name?}, key?}  add or change one
 //   PUT    /:name/operations     {operations: [operationId…]}  which become tools
@@ -10,6 +11,7 @@ import { z } from "zod";
 import { Apis } from "@myllama/agents/apis";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import { defineExtension } from "@myllama/extension-api/server";
+import { gateApiCall, LEARN_TOOLS, learnTools } from "./learn.ts";
 
 const SaveBody = z.object({
   name: z.string().min(1).max(32),
@@ -24,16 +26,38 @@ let apis: Apis;
 export default defineExtension({
   init(ctx) {
     apis = new Apis({
+      home: ctx.home,
       resolve: (ref) => ctx.secrets.resolve(ref),
       setSecret: (name, value) => ctx.secrets.set(name, value),
       onChange: () => ctx.broadcast({ type: "apis_changed" }),
     });
     void apis.load().then(() => apis.watch());
+    // what you decide in the memory inbox about a learned API (M46)
+    ctx.provide("apiProfiles", {
+      decided: (name, decision) => {
+        if (!apis.learnedApi(name)) return;
+        apis.setLearned(name, (l) => {
+          if (decision === "rejected") l.status = "rejected";
+          else {
+            l.status = l.stale.length ? "stale" : "accepted";
+            l.accepted ??= new Date().toISOString();
+          }
+        });
+      },
+    });
   },
-  hooks: () => ({
+  hooks: (ctx) => ({
     extra_tools: ({ want }) => apis.defs(want),
     tool_impl: ({ name }) => apis.tool(name),
+    offer_tools: (s) => {
+      // with web search on, the model can learn a service's API (and read its docs)
+      if (s.web) for (const t of [...LEARN_TOOLS, "web_fetch"]) s.want.add(t);
+      // a message that names a learned API gets its tools
+      for (const name of apis.named(s.text ?? "")) s.want.add(`api:${name}`);
+    },
+    before_tool: ({ call }) => gateApiCall(apis, ctx.config().toolPolicies, call),
   }),
+  tools: (ctx) => learnTools(() => apis, ctx),
   stop: () => apis.close(),
   routes(app, ctx) {
     const list = () => apis.list(ctx.config().toolPolicies);

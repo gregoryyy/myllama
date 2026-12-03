@@ -319,8 +319,41 @@ export interface Transcriber {
   transcribe(path: string, o?: { timeoutMs?: number }): Promise<{ text: string; model: string; ms: number }>;
 }
 
+/** A learned API's profile, as the memory inbox shows and keeps it (M46). */
+export interface ApiProfile {
+  /** its name in apis.yaml ("open-meteo") */
+  name: string;
+  title: string;
+  /** what it is for, in a line */
+  summary: string;
+  baseUrl: string;
+  auth: "none" | "bearer" | "header" | "query";
+  docs: string[];
+  /** the operations that worked when tested */
+  operations: Array<{ id: string; method: string; path: string; summary: string }>;
+  /** the spec file (relative to ~/.myllama) and its version */
+  spec: string;
+  version: number;
+  /** when it was tested */
+  tested: string;
+}
+
+/** The memory inbox (agent memory, M39), for profiles other extensions propose (M46). */
+export interface MemoryInbox {
+  /** propose a learned API: it waits in the inbox, or is kept at once when Settings → Memory says so; null when memory is off */
+  proposeApi(p: ApiProfile, w: { projectId: string | null; conversationId: string | null }): { id: string; status: "pending" | "accepted" } | null;
+}
+
+/** Learned APIs (the apis extension, M46): told what you decided in the memory inbox. */
+export interface ApiProfiles {
+  /** accepted: its tools are offered in chats that name it; rejected: no longer offered */
+  decided(name: string, decision: "accepted" | "rejected"): void;
+}
+
 export interface Provided {
   memoryFile: MemoryFileAccess;
+  memoryInbox: MemoryInbox;
+  apiProfiles: ApiProfiles;
   transcriber: Transcriber;
   research: ResearchRunner;
   researchWorkspace: ResearchWorkspace;

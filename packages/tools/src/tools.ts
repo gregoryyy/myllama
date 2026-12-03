@@ -46,6 +46,11 @@ export interface ToolContext {
     model: string;
     stopReason: "endTurn" | "maxTokens" | "stopSequence";
   }>;
+  /**
+   * Ask the user for a key in the chat (M46): `store` gets what they type (for the Keychain), and the
+   * model only learns whether one was given. False when they skipped it or the answer stopped.
+   */
+  askSecret?: (req: { title: string; label: string; url?: string | null; store: (value: string) => void; signal: AbortSignal }) => Promise<boolean>;
 }
 
 export interface ToolResult {
@@ -400,12 +405,19 @@ export function findTool(name: string): BuiltIn | undefined {
 
 const pending = new Map<string, (ok: boolean) => void>();
 
-/** Ask the user (via the chat stream) and wait; denied after `timeoutMs` or when the request stops. */
-export function requestApproval(signal: AbortSignal, timeoutMs = 5 * 60_000): { id: string; decision: Promise<boolean> } {
+/** where a key asked for goes (M46): the answer brings it, and it is stored before the asker hears yes */
+const secretStores = new Map<string, (value: string) => void>();
+
+/**
+ * Ask the user (via the chat stream) and wait; denied after `timeoutMs` or when the request stops.
+ * With `store`, it asks for a key: the answer must bring one, which goes to `store`, not to the asker.
+ */
+export function requestApproval(signal: AbortSignal, timeoutMs = 5 * 60_000, store?: (value: string) => void): { id: string; decision: Promise<boolean> } {
   const id = randomUUID();
   const decision = new Promise<boolean>((resolve) => {
     const done = (ok: boolean) => {
       pending.delete(id);
+      secretStores.delete(id);
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
       resolve(ok);
@@ -414,6 +426,7 @@ export function requestApproval(signal: AbortSignal, timeoutMs = 5 * 60_000): { 
     const timer = setTimeout(() => done(false), timeoutMs);
     signal.addEventListener("abort", onAbort);
     pending.set(id, done);
+    if (store) secretStores.set(id, store);
   });
   return { id, decision };
 }
@@ -426,10 +439,23 @@ export function approvalRemembered(id: string): boolean {
   return remembered.delete(id);
 }
 
-export function answerApproval(id: string, ok: boolean, remember = false): boolean {
+export function answerApproval(id: string, ok: boolean, remember = false, value?: string): boolean {
   const f = pending.get(id);
   if (!f) return false;
+  const store = secretStores.get(id);
+  if (store) {
+    // a key request: yes needs the key, which is stored here and never passed on
+    const key = ok ? value?.trim() : "";
+    if (key) store(key);
+    f(!!key);
+    return true;
+  }
   if (ok && remember) remembered.add(id);
   f(ok);
   return true;
+}
+
+/** Whether an approval asks for a key (its answer must bring one). */
+export function approvalWantsSecret(id: string): boolean {
+  return secretStores.has(id);
 }

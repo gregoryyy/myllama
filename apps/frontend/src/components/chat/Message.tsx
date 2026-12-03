@@ -373,8 +373,8 @@ interface AssistantProps {
   /** messages you added while it was written (steering), with where in the text the model took them */
   steers?: SteerMark[];
   /** a call waiting for your approval */
-  approval?: { id: string; callId: string; remember?: boolean } | null;
-  onApprove?: (id: string, ok: boolean, remember?: boolean) => void;
+  approval?: { id: string; callId: string; remember?: boolean; secret?: { label: string; url?: string | null } } | null;
+  onApprove?: (id: string, ok: boolean, remember?: boolean, value?: string) => void;
   /** every call behind this answer (DESIGN.md §3.6), from the chat's stats */
   calls?: ConversationStats["perNode"][string];
   onOpenDocument?: (ref: DocumentRef) => void;
@@ -605,7 +605,14 @@ export function AssistantMessage(p: AssistantProps) {
       <Sources sources={p.sources} searching={p.research ? undefined : p.searching} cited={cited} check={basis.fromAnswer ? undefined : p.citationCheck} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
       {p.toolCalls?.map((c) => (
-        <ToolCallRow key={c.id} call={c} approvalId={p.approval?.callId === c.id ? p.approval.id : undefined} remember={p.approval?.callId === c.id && p.approval.remember} onApprove={p.onApprove} />
+        <ToolCallRow
+          key={c.id}
+          call={c}
+          approvalId={p.approval?.callId === c.id ? p.approval.id : undefined}
+          remember={p.approval?.callId === c.id && p.approval.remember}
+          secret={p.approval?.callId === c.id ? p.approval.secret : undefined}
+          onApprove={p.onApprove}
+        />
       ))}
       {p.rules
         ?.filter((r) => r.event !== "after_answer")

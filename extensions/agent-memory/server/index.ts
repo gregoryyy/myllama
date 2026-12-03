@@ -24,7 +24,7 @@ import type { Hono } from "hono";
 import { HttpError, withErrors } from "@myllama/extension-api/http";
 import type { MemoryBackend, Where } from "./backend.ts";
 import { Episodes } from "./episodes.ts";
-import { Extractor } from "./extract.ts";
+import { Extractor, keepsAtOnce } from "./extract.ts";
 import { Forgetting } from "./forgetting.ts";
 import { Proposals, factsOf, type ProposalStatus } from "./proposals.ts";
 import { AgentMemory, ITEM_KINDS, SEED_RELATIONS, dated, isoDate } from "./store.ts";
@@ -284,10 +284,24 @@ export default defineExtension({
       const file = () => ctx.provided("memoryFile");
       // what you accept from a chat goes into the knowledge graph too (M43): one extraction for both
       const toGraph = (p: Parameters<typeof factsOf>[0]) => {
+        // a learned API you accepted: its tools are offered from now on (M46)
+        if (p.kind === "api") ctx.provided("apiProfiles")?.decided(p.data.name, "accepted");
         const f = factsOf(p);
         if (f) ctx.provided("knowledgeGraph")?.fromChat({ projectId: p.projectId, conversationId: p.conversationId!, nodeId: p.nodeId, ...f });
       };
       proposals = new Proposals(ctx.db, backend, () => ctx.broadcast({ type: "memory_changed" }), file, toGraph);
+      const kept = proposals;
+      apiDecided = (name) => ctx.provided("apiProfiles")?.decided(name, "rejected");
+      // learned APIs (M46) wait in the inbox like any suggestion
+      ctx.provide("memoryInbox", {
+        proposeApi: (profile, w) => {
+          if (!ctx.config().memoryEnabled) return null;
+          const against = kept.lastApiItem(profile.name);
+          const s = { kind: "api" as const, data: profile, source: "model_inferred" as const, bearing: against ? ("updates" as const) : ("new" as const), against, quote: null, date: null };
+          const p = kept.add(s, { ...w, nodeId: null }, keepsAtOnce(ctx.config().memoryExtract.confirm, s));
+          return { id: p.id, status: p.status === "accepted" ? "accepted" : "pending" };
+        },
+      });
       extractor = new Extractor(ctx, backend, proposals, file);
       // what happened in a chat, once it is compacted or has gone quiet (M40)
       episodes = new Episodes(ctx, backend, proposals);
@@ -359,6 +373,8 @@ export default defineExtension({
 });
 
 const STATUSES: ProposalStatus[] = ["pending", "accepted", "rejected"];
+/** tells the API tools a learned API was turned down (M46) */
+let apiDecided: ((name: string) => void) | null = null;
 
 /** The inbox's endpoints. */
 function mountProposalRoutes(app: Hono): void {
@@ -384,7 +400,10 @@ function mountProposalRoutes(app: Hono): void {
       const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; keep?: unknown };
       return c.json(p.accept(id, { text: typeof body.text === "string" ? body.text : undefined, keep: body.keep === "both" ? "both" : body.keep === "new" ? "new" : undefined }));
     }
-    return c.json(what === "reject" ? p.reject(id) : p.undo(id));
+    const done = what === "reject" ? p.reject(id) : p.undo(id);
+    // a learned API turned down (or taken back) is no longer offered (M46)
+    if (done.kind === "api" && done.status === "rejected") apiDecided?.(done.data.name);
+    return c.json(done);
   });
   const acceptAll = withErrors<null>(async (c) => {
     const { proposals: p } = need();

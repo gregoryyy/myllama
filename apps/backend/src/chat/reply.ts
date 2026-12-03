@@ -236,6 +236,8 @@ class ReplyTurn {
       attachments.length > 0,
       native,
       this.conversation.projectId ?? null,
+      // the message names a service learned before, or web search is on to learn one (M46)
+      { text: nodeText(this.args.userNode), web: !!this.args.webSearch },
     );
     this.retrieval = retrieval;
     store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));

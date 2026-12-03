@@ -5,9 +5,10 @@
 // and decisions (M40) come the same way, citing the episodes they rest on.
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import type { ApiProfile } from "@myllama/extension-api/server";
 import type { AgentMemory, ItemKind, Scope, Source, Where } from "./store.ts";
 
-export type ProposalKind = "item" | "relation" | "value" | "retire";
+export type ProposalKind = "item" | "relation" | "value" | "retire" | "api";
 export type ProposalStatus = "pending" | "accepted" | "rejected";
 /** how a suggestion stands to what memory holds: new, a later state of it, or in conflict with it */
 export type Bearing = "new" | "updates" | "contradicts";
@@ -41,6 +42,9 @@ export interface ValueData {
   value: string;
 }
 
+/** a learned API's profile (M46): kept as an `api` thing with its values, and a procedure item saying how to use it */
+export type ApiData = ApiProfile;
+
 /** A line of memory.md (or a project's) that a suggestion updates or contradicts. */
 export interface FileLine {
   projectId: string | null;
@@ -63,7 +67,8 @@ export type Suggestion =
   | ({ kind: "item"; data: ItemData } & Common)
   | ({ kind: "relation"; data: RelationData } & Common)
   | ({ kind: "value"; data: ValueData } & Common)
-  | ({ kind: "retire"; data: RetireData } & Common);
+  | ({ kind: "retire"; data: RetireData } & Common)
+  | ({ kind: "api"; data: ApiData } & Common);
 
 /** What the memory extension offers for memory.md (absent when it is off). */
 export interface MemoryFile {
@@ -107,9 +112,16 @@ const now = () => new Date().toISOString();
 /** The line a suggestion shows as. */
 export function labelOf(s: Suggestion): string {
   if (s.kind === "item") return s.data.text;
+  if (s.kind === "api") return apiText(s.data);
   if (s.kind === "retire") return `No longer true: ${s.data.text}`;
   if (s.kind === "relation") return `${s.data.src} —${s.data.rel}→ ${s.data.dst}`;
   return `${s.data.entity}: ${s.data.key} = ${s.data.value}`;
+}
+
+/** A learned API as a memory: what it is for, where it answers, its operations and where it was learned. */
+export function apiText(d: ApiData): string {
+  const ops = d.operations.map((o) => `${o.id} (${o.method} ${o.path})`).join(", ");
+  return `API ${d.title}: ${d.summary.trim().replace(/[.!]+$/, "")}. Base URL ${d.baseUrl}${d.auth !== "none" ? `, key as ${d.auth}` : ", no key"}; operations ${ops}; tested ${d.tested.slice(0, 10)}${d.docs.length ? `; docs ${d.docs.join(", ")}` : ""}.`;
 }
 
 /** What a turn's suggestions come to, for the line under the answer. */
@@ -265,6 +277,7 @@ export class Proposals {
 
   private apply(p: Proposal, w: Where, opts: { text?: string; keep?: "new" | "both" }): string {
     if (p.kind === "retire") return this.retireOne(p, w);
+    if (p.kind === "api") return this.keepApi(p, w);
     const base = { source: p.source, quote: p.quote, validFrom: p.date ?? undefined };
     if (p.kind === "item" && p.line && (p.bearing === "updates" || (p.bearing === "contradicts" && opts.keep !== "both"))) {
       // the old one is a line of memory.md: the new wording takes its place there (dates and history stay with agent memory's own records)
@@ -281,6 +294,34 @@ export class Proposals {
     if (p.kind === "relation") return this.mem.relate({ ...base, src: p.data.src, rel: p.data.rel, dst: p.data.dst, single: p.data.single, srcType: p.data.srcType, dstType: p.data.dstType }, w).edge.id;
     const r = this.mem.setAttr({ ...base, entity: p.data.entity, entityType: p.data.entityType, key: p.data.key, value: p.data.value }, w);
     return `${r.attr.entityId}#${r.attr.key}`;
+  }
+
+  /**
+   * A learned API (M46): the service as a thing of type `api` (its name as another name for it), its
+   * values (base URL, spec, version, docs, when tested: earlier ones stay in their history), and a
+   * procedure item with the profile, replacing the one an earlier version left.
+   */
+  private keepApi(p: Proposal & { kind: "api" }, w: Where): string {
+    const d = p.data;
+    const scope = "user";
+    this.mem.resolve(d.title, w, { type: "api", scope, aliases: [d.name], summary: d.summary });
+    const replaces = p.against?.startsWith("i_") && this.mem.item(p.against)?.status === "active" ? p.against : null;
+    const r = this.mem.memorize({ text: apiText(d), kind: "procedure", about: [d.title], scope, importance: 6, source: p.source, replaces, nodeId: p.nodeId }, w);
+    const values: Array<[string, string]> = [
+      ["base_url", d.baseUrl],
+      ["spec", `${d.spec} (version ${d.version})`],
+      ["tested", d.tested.slice(0, 10)],
+      ["docs", d.docs.join(", ") || "—"],
+    ];
+    for (const [key, value] of values) this.mem.setAttr({ entity: d.title, entityType: "api", key, value, type: key === "tested" ? "date" : "text", scope, source: p.source }, w);
+    return r.item.id;
+  }
+
+  /** The item the last accepted profile of this API became (its next version replaces it). */
+  lastApiItem(name: string): string | null {
+    const rows = this.db.prepare("SELECT data, result_id FROM amem_proposal WHERE kind = 'api' AND status = 'accepted' ORDER BY decided_at DESC").all() as Row[];
+    const hit = rows.find((r) => (JSON.parse(r.data as string) as ApiData).name === name);
+    return (hit?.result_id as string | undefined) ?? null;
   }
 
   /** Turn a suggestion down (for a contradiction: keep the old memory). */
@@ -320,6 +361,7 @@ export class Proposals {
 /** What an accepted suggestion gives the knowledge graph (M43): its things and relations, the fact or the user's words as the quote. Null for a retirement or outside a chat. */
 export function factsOf(p: Proposal): { entities: Array<{ name: string; type?: string }>; relations: Array<{ src: string; rel: string; dst: string }>; quote: string } | null {
   if (!p.conversationId || p.kind === "retire") return null;
+  if (p.kind === "api") return { entities: [{ name: p.data.title, type: "api" }], relations: [], quote: p.label };
   if (p.kind === "item") return p.data.about.length ? { entities: p.data.about.map((name) => ({ name })), relations: [], quote: p.data.text } : null;
   if (p.kind === "relation")
     return { entities: [{ name: p.data.src, type: p.data.srcType }, { name: p.data.dst, type: p.data.dstType }], relations: [{ src: p.data.src, rel: p.data.rel, dst: p.data.dst }], quote: p.quote ?? p.label };

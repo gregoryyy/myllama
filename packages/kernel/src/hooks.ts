@@ -44,8 +44,11 @@ export interface HookMap {
   context: (s: ContextScope) => ContextContribution | null;
   /** other names for what a library search asks about (the knowledge graph's aliases): added to the search */
   expand_query: (s: { query: string }) => string[];
-  /** which built-in tools a turn offers (add or remove names) */
-  offer_tools: (s: { projectId: string | null; want: Set<string> }) => void;
+  /**
+   * which built-in tools a turn offers (add or remove names); `text` is the user's message and `web`
+   * whether web search is on (API learning, M46)
+   */
+  offer_tools: (s: { projectId: string | null; want: Set<string>; text?: string; web?: boolean }) => void;
   /** before a request goes to the model: block it, or change its messages */
   before_send: (s: { conversation: Conversation; providerId: string; messages: ChatMessage[] }) => Promise<SendVerdict | void> | SendVerdict | void;
   /** before a tool runs: block it with a reason the model sees, make it ask first, or change its arguments */
