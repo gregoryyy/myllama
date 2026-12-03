@@ -45,10 +45,45 @@ function within(path: string, roots: string[]): boolean {
   return roots.some((r) => p === r || p.startsWith(r.endsWith(sep) ? r : r + sep));
 }
 
-/** The words of a command that look like paths (absolute, ~, or climbing out with ..). */
+/**
+ * The words of a command that look like paths: absolute, ~ and $HOME, or climbing out with .. anywhere
+ * in them (`a/../../x`), also after an option's = (`--out=/etc/x`).
+ */
 export function commandPaths(cmd: string): string[] {
-  return (cmd.match(/(?:^|[\s=;|&(<>'"])((?:~|\/|\.\.\/|\.\.$)[^\s;|&)<>'"]*)/g) ?? []).map((m) => m.replace(/^[\s=;|&(<>'"]/, ""));
+  const out: string[] = [];
+  for (let w of cmd.replace(/\$\{?HOME\}?(?=\/|\b)/g, "~").split(/[\s;|&()<>`'"{}]+/)) {
+    w = w.replace(/^(?:-{1,2}[\w-]+|[A-Za-z_]\w*)=(?=[~/.])/, "");
+    if (/^(?:~|\/(?!\/))/.test(w) || /(?:^|\/)\.\.(?:\/|$)/.test(w)) out.push(w);
+  }
+  return out;
 }
+
+/** Words that run what follows them: `env X=1 sudo …` is still sudo. */
+const PREFIX = /^(?:(?:[A-Za-z_]\w*=\S*|env|exec|command|nohup|time|nice|builtin|\S*\/env)\s+)+/;
+
+/**
+ * The simple commands in a command line (M28): split at ; && || | & and line breaks, and inside $( ),
+ * backticks and `sh -c '…'`, each without the words that only run it (env, exec, VAR=…). A deny
+ * rule matches if it matches the whole line or any of these. A guardrail is a second line of defence:
+ * the shell can always say a thing in a way no pattern foresees; asking before a command is the first.
+ */
+export function commandParts(cmd: string): string[] {
+  const parts: string[] = [];
+  const add = (s: string) => {
+    for (const raw of s.split(/\n|;|&&|\|\||\||&|\$\(|`|\)/)) {
+      const p = raw.trim().replace(PREFIX, "").trim();
+      if (!p) continue;
+      parts.push(p);
+      const inner = /^(?:\S*\/)?(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-c\s+(['"])([\s\S]*)\1\s*$/.exec(p);
+      if (inner) add(inner[2]!);
+    }
+  };
+  add(cmd);
+  return parts;
+}
+
+/** Whether a command line pipes something into a shell (`curl … | sh`), however it's spaced. */
+const PIPE_TO_SHELL = /\|\s*(?:\S*\/)?(?:sudo\s+)?(?:env\s+)?(?:ba|z|da|k)?sh\b(?!\S)/;
 
 /** Why this call is outside the guardrails, or null when it's fine. `cwd`: the chat's working folder. */
 export function checkCall(g: Guardrails, cwd: string | null, call: { name: string; arguments: Record<string, unknown> }): string | null {
@@ -66,9 +101,12 @@ export function checkCall(g: Guardrails, cwd: string | null, call: { name: strin
   if (typeof cmd === "string" && cmd.trim()) {
     const c = cmd.trim();
     const deny = [...DEFAULT_DENY, ...g.commands.deny];
-    const hit = deny.find((d) => globMatch(d, c));
+    const parts = commandParts(c);
+    const hit = deny.find((d) => globMatch(d, c) || parts.some((p) => globMatch(d, p)));
     if (hit) return `the command matches “${hit}”, which isn't allowed`;
-    if (g.commands.allow.length && !g.commands.allow.some((a) => globMatch(a, c))) return "the command isn't on the list of allowed commands";
+    if (PIPE_TO_SHELL.test(c)) return "the command pipes into a shell, which isn't allowed";
+    // with an allow list, every command in the line must be on it
+    if (g.commands.allow.length && !parts.every((p) => g.commands.allow.some((a) => globMatch(a, p)))) return "the command isn't on the list of allowed commands";
     if (cwd) {
       // a command may not reach outside the folder (absolute paths, ~, cd ..)
       if (/(^|[;&|]\s*)cd\s+(\.\.|\/|~)/.test(c) && !roots.some((r) => c.includes(r))) return "the command leaves the working folder (cd)";
