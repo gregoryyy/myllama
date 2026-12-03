@@ -8,6 +8,8 @@ export interface ProjectSummary {
   id: string;
   name: string;
   description?: string;
+  /** "assistant": a personal assistant (M45), listed in the sidebar's Assistants section */
+  kind?: "assistant";
 }
 
 export interface PromptModuleInfo {

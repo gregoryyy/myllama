@@ -130,7 +130,7 @@ export class Projects {
     for (const id of readdirSync(this.dir)) {
       if (!ID.test(id) || !existsSync(join(this.dir, id, "project.yaml"))) continue;
       const { data } = this.readYaml(id);
-      out.push({ id, name: data.name, description: data.description });
+      out.push({ id, name: data.name, description: data.description, ...(data.assistant?.on ? { kind: "assistant" as const } : {}) });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }

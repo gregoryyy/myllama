@@ -30,6 +30,11 @@ describe("project reads and the assistant switch (M45)", () => {
     expect(projects.get(id).assistant).toBeUndefined();
     projects.update(id, { assistant: { on: true, online: false } });
     expect(projects.get(id)).toMatchObject({ assistant: { on: true, online: false }, pseudonymize: false, mask: false });
+    // the sidebar lists it under Assistants; there may be several
+    const other = projects.create({ name: "Health" }).id;
+    projects.update(other, { assistant: { on: true, online: false } });
+    projects.create({ name: "Garden" });
+    expect(projects.list().map((p) => [p.name, p.kind ?? null])).toEqual([["Garden", null], ["Health", "assistant"], ["Life", "assistant"]]);
     projects.update(id, { assistant: { on: true, online: true } });
     expect(projects.get(id)).toMatchObject({ assistant: { on: true, online: true }, pseudonymize: true, mask: true });
     projects.update(id, { assistant: null });
