@@ -3,7 +3,7 @@
 // by themselves; writes and commands ask first (config.yaml `tools:` can change that). Guardrails
 // (guardrails.ts) check every call against the folder, the command rules and the hosts.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { BuiltIn, ToolContext, ToolResult } from "@myllama/tools/tools";
 
@@ -11,6 +11,15 @@ export const WORKSPACE_TOOLS = ["list_files", "read_file", "search_files", "writ
 const SKIP = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".cache", ".DS_Store"]);
 const MAX_READ = 60_000;
 const MAX_OUT = 30_000;
+
+const there = (p: string) => {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** A path inside the workspace (relative to it, or absolute inside it), or an error saying why not. */
 export function inside(cwd: string, p: string): { abs: string; rel: string } | { error: string } {
@@ -21,7 +30,8 @@ export function inside(cwd: string, p: string): { abs: string; rel: string } | {
   // the nearest part that exists, with its links resolved, plus the rest (a new file in a new folder)
   let base = abs;
   let rest = "";
-  while (!existsSync(base) && dirname(base) !== base) {
+  // lstat, not exists: a link to a place that doesn't exist yet is there, and must not be written through (M28)
+  while (!there(base) && dirname(base) !== base) {
     rest = rest ? join(base.slice(dirname(base).length + 1), rest) : base.slice(dirname(base).length + 1);
     base = dirname(base);
   }
@@ -29,7 +39,7 @@ export function inside(cwd: string, p: string): { abs: string; rel: string } | {
   try {
     real = rest ? join(realpathSync(base), rest) : realpathSync(base);
   } catch {
-    real = abs;
+    return { error: `${raw} is a link to a place that doesn't exist` };
   }
   const root = realpathSync(cwd);
   if (real !== root && !real.startsWith(root + sep)) return { error: `${raw} is outside the working folder` };

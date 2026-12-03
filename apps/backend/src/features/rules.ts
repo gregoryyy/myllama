@@ -5,7 +5,7 @@ import { activePath, nodeText, type ChatMessage, type Conversation, type RuleFir
 import { broadcast } from "@myllama/kernel/events";
 import type { Feature, Kernel } from "../kernel/feature.ts";
 import { PROJECTS_DIR } from "../projects.ts";
-import { rewrite, rewriteDeep, Rules, runCommand, textMatches, type Rule, type RuleEvent } from "@myllama/agents/rules";
+import { rewrite, rewriteDeep, ruleSandbox, Rules, runCommand, textMatches, type Rule, type RuleEvent } from "@myllama/agents/rules";
 
 /** Skills loaded in a chat: asked for with `/skill name`, or loaded by the model (load_skill). */
 export function loadedSkills(k: Pick<Kernel, "store">, conv: Conversation): string[] {
@@ -74,7 +74,7 @@ export function rulesFeature(): Feature {
             firings.push(fire(r, "before_send", `Told the model: ${r.message}`, conv));
           } else if (r.action === "command") {
             const last = [...msgs].reverse().find((m) => m.role === "user");
-            const res = await runCommand(r.command!, input(r, "before_send", conv, { text: last?.content ?? "" }), r.timeout);
+            const res = await runCommand(r.command!, input(r, "before_send", conv, { text: last?.content ?? "" }), r.timeout, undefined, ruleSandbox(r));
             if (res.error) firings.push(fire(r, "before_send", `The rule's command failed (${res.error}); sent anyway`, conv));
             else if (res.decision === "deny") {
               const why = res.message ?? r.message ?? "the rule's command said no";
@@ -106,7 +106,7 @@ export function rulesFeature(): Feature {
             args = rewriteDeep(r, args);
             firings.push(fire(r, "before_tool", `Changed the arguments of ${call.name}`, conv, call.name));
           } else if (r.action === "command") {
-            const res = await runCommand(r.command!, input(r, "before_tool", conv, { tool: call.name, arguments: args }), r.timeout);
+            const res = await runCommand(r.command!, input(r, "before_tool", conv, { tool: call.name, arguments: args }), r.timeout, undefined, ruleSandbox(r));
             if (res.error) firings.push(fire(r, "before_tool", `The rule's command failed (${res.error}); the call went ahead`, conv, call.name));
             else if (res.decision === "deny") {
               const why = res.message ?? r.message ?? "the rule's command said no";
@@ -137,7 +137,7 @@ export function rulesFeature(): Feature {
             text = rewrite(r, text);
             firings.push(fire(r, "after_tool", `Changed the result of ${call.name} before the model saw it`, conv, call.name));
           } else if (r.action === "command") {
-            const res = await runCommand(r.command!, input(r, "after_tool", conv, { tool: call.name, arguments: call.arguments, content: text }), r.timeout);
+            const res = await runCommand(r.command!, input(r, "after_tool", conv, { tool: call.name, arguments: call.arguments, content: text }), r.timeout, undefined, ruleSandbox(r));
             if (res.error) firings.push(fire(r, "after_tool", `The rule's command failed (${res.error})`, conv, call.name));
             else if (res.decision === "deny") {
               text = `The result was withheld by a rule: ${res.message ?? r.message ?? r.name}.`;
@@ -158,7 +158,7 @@ export function rulesFeature(): Feature {
           if (!textMatches(r, text)) continue;
           if (r.action === "note") firings.push(fire(r, "after_answer", r.message ?? r.name, conv));
           else if (r.action === "command") {
-            const res = await runCommand(r.command!, input(r, "after_answer", conv, { text }), r.timeout);
+            const res = await runCommand(r.command!, input(r, "after_answer", conv, { text }), r.timeout, undefined, ruleSandbox(r));
             if (res.error) firings.push(fire(r, "after_answer", `The rule's command failed (${res.error})`, conv));
             else if (res.decision === "deny" || res.message) firings.push(fire(r, "after_answer", res.message ?? r.message ?? `Flagged by “${r.name}”`, conv));
           }

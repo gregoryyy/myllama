@@ -45,6 +45,11 @@ describe("workspace tools", () => {
     expect(inside(root, "../../etc/passwd")).toMatchObject({ error: expect.stringMatching(/outside/) });
     expect(inside(root, "etc-link/passwd")).toMatchObject({ error: expect.stringMatching(/outside/) });
     expect(inside(root, "~/.ssh")).toMatchObject({ error: expect.stringMatching(/outside/) });
+    // a link to a file that doesn't exist yet would be written through, outside (M28)
+    const target = join(mkdtempSync(join(tmpdir(), "myllama-ws-out-")), "planted.txt");
+    symlinkSync(target, join(root, "dangling"));
+    expect(inside(root, "dangling")).toMatchObject({ error: expect.stringMatching(/link to a place that doesn't exist/) });
+    expect(inside(root, "new/file.txt")).toMatchObject({ rel: "new/file.txt" });
     expect(simpleDiff("a\nb\nc", "a\nB\nc", "f")).toBe("--- f\n+++ f\n@@ -1 +1 @@\n a\n-b\n+B\n c");
   });
 });
