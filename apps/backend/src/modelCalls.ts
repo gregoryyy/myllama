@@ -1,14 +1,15 @@
-// Model calls outside a chat's own reply (ModelCalls in @myllama/extension-api/server): ⌘K rewrites,
-// claim checks, compaction, MCP sampling and the extensions' calls (graph extraction, templates, memory,
-// the research tree). One path for all of them, so each is masked like its chat or project, stops at a
-// used-up budget and has its usage recorded. A chat's reply has its own loop (chat/roundLoop.ts).
+// Every model call (ModelCalls in @myllama/extension-api/server): a chat's reply and its tool rounds
+// (chat/roundLoop.ts), ⌘K rewrites, claim checks, compaction, MCP sampling and the extensions' calls
+// (graph extraction, templates, memory, the research tree). One path for all of them, so each is masked
+// like its chat or project, stops at a used-up budget (a chat's own reply only warns: budget: false) and
+// has its usage recorded.
 import type { BudgetStatus, ChatEvent, ChatRequest } from "@myllama/core";
 import { BudgetBlocked, ModelFailed, type ModelCalls } from "@myllama/extension-api/server";
 import type { HookBus } from "@myllama/kernel/hooks";
 import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "@myllama/stats/usage";
 import type { Store } from "@myllama/store/db";
-import { resolveModel } from "./chat/models.ts";
+import { resolveModel, type HostCallOptions, type HostModelCalls, type ResolvedModel } from "./chat/models.ts";
 import type { Providers } from "./providers.ts";
 
 export interface ModelCallDeps {
@@ -41,9 +42,9 @@ export function modelOptions(providers: Providers, ref: string): { keepAlive?: s
   };
 }
 
-export function modelCalls(d: ModelCallDeps): ModelCalls {
-  async function* stream(ref: string, req: Omit<ChatRequest, "model">, opts: Parameters<ModelCalls["stream"]>[2]): AsyncIterable<ChatEvent> {
-    const rm = await resolveModel(d.providers, ref);
+export function modelCalls(d: ModelCallDeps): HostModelCalls {
+  async function* stream(model: string | ResolvedModel, req: Omit<ChatRequest, "model">, opts: HostCallOptions): AsyncIterable<ChatEvent> {
+    const rm = typeof model === "string" ? await resolveModel(d.providers, model) : model;
     const billing = d.providers.billingOf(rm.providerId);
     const projectId = opts.conversation ? (opts.conversation.projectId ?? null) : (opts.projectId ?? null);
     if (opts.budget !== false && billing === "api") {
@@ -78,7 +79,9 @@ export function modelCalls(d: ModelCallDeps): ModelCalls {
               contextWindow: rm.model.contextWindow,
               conversationId: opts.conversation?.id ?? null,
               nodeId: opts.nodeId ?? null,
-              projectId,
+              // a chat's usage goes with the chat (its project is looked up when counted, so it follows a move)
+              projectId: opts.conversation?.id ? null : projectId,
+              ...(opts.segments ? { segments: opts.segments } : {}),
             },
             ev.usage,
             { contextUsedAtSend: ev.usage.inputTokens },

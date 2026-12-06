@@ -44,8 +44,8 @@ function setup(o: { billing?: "api" | "local" | "subscription"; reply?: ChatEven
 const spent = (b: Partial<BudgetStatus>): BudgetStatus =>
   ({ scope: "total", period: "day", limitUsd: 5, spentUsd: 6, exceeded: true, id: undefined, ...b }) as BudgetStatus;
 
-describe("model calls outside a chat's reply", () => {
-  it("fill in the model's options and record the usage with the chat and project", async () => {
+describe("model calls", () => {
+  it("fill in the model's options and record the usage with the chat (its project is looked up when counted)", async () => {
     const { calls, sent, usage } = setup();
     const text = await calls.ask("p:m", [{ role: "user", content: "Hi" }], {
       kind: "template",
@@ -62,11 +62,33 @@ describe("model calls outside a chat's reply", () => {
         modelRef: "p:m",
         conversationId: "c1",
         nodeId: "n1",
-        projectId: "deal",
+        projectId: null,
         inputTokens: 10,
         billing: "api",
       }),
     ]);
+  });
+
+  it("record a call outside a chat with its project", async () => {
+    const { calls, usage } = setup();
+    await calls.ask("p:m", [], { kind: "template", projectId: "deal" });
+    expect(usage[0]).toMatchObject({ conversationId: null, projectId: "deal" });
+  });
+
+  it("take a model the reply already resolved, and what its first call sent", async () => {
+    const { calls, sent, usage } = setup();
+    const provider = {
+      chat: async function* (): AsyncGenerator<ChatEvent> {
+        yield { type: "usage", usage: { inputTokens: 5, outputTokens: 1 } };
+        yield { type: "done", stopReason: "end" };
+      },
+    };
+    const rm = { ref: "q:x", providerId: "q", modelId: "x", provider, model: { contextWindow: 4000 } } as never;
+    for await (const _ of calls.stream(rm, { messages: [] }, { kind: "chat", conversation: { id: "c1" }, segments: { system: 3 } as never, budget: false })) {
+      // drain
+    }
+    expect(sent).toEqual([]);
+    expect(usage[0]).toMatchObject({ kind: "chat", provider: "q", modelRef: "q:x", contextWindow: 4000, segments: { system: 3 } });
   });
 
   it("mask an online model's text as the chat or project says, and never a local one's", async () => {

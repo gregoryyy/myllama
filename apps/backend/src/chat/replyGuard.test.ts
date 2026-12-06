@@ -52,6 +52,8 @@ function loop(chat: (req: ChatRequest, sig: AbortSignal) => AsyncGenerator<ChatE
     mcp: { tool: () => undefined },
     skills: { enabled: () => [] },
     documents: {},
+    // ModelCalls without masking or counting: straight to the fake model
+    calls: { stream: (rm: { provider: { chat: typeof chat } }, req: ChatRequest, o: { signal: AbortSignal }) => rm.provider.chat(req, o.signal) },
   };
   const turn = {
     ctx,

@@ -37,9 +37,8 @@ import {
   type AssembleArgs,
 } from "../context.ts";
 import { documentChanged } from "../routes/documentRoutes.ts";
-import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
+import type { NameMap } from "@myllama/privacy/pseudonyms";
 import { activeSearchProvider } from "../search.ts";
-import { usageEvent } from "@myllama/stats/usage";
 import { AGENT_PROVIDERS, chatFolders, libraryScope, resolveModel, workspaceFor, type ChatCtx, type LibraryScope, type ResolvedModel } from "./models.ts";
 import { WORKSPACE_TOOLS } from "@myllama/agents/workspace";
 import { presearch, type SourcesPart } from "./presearch.ts";
@@ -383,21 +382,15 @@ class ReplyTurn {
       workspace: this.workspace ?? undefined,
       libraryScope: this.libScope ?? undefined,
     };
+    // a step's model: masked like the chat, counted with this answer (ModelCalls)
     const chatFor = async (ref: string) => {
       const rm = await resolveModel(providers, ref);
-      const map = ctx.privacy(conversation, rm.providerId);
-      const chat = (r: ChatRequest, s: AbortSignal) => rm.provider.chat(r, s);
-      return { rm, chat: map ? pseudonymizedChat(chat, map) : chat };
+      const chat = (r: ChatRequest, s: AbortSignal) =>
+        ctx.calls.stream(rm, r, { kind: "tool_loop", conversation, nodeId: assistantNode.id, budget: false, signal: s });
+      return { rm, chat };
     };
     const outputs: Record<string, StepOutput> = {};
     const trace: NonNullable<ReplyParams["workflow"]>["steps"] = [];
-    const usageBase = {
-      conversationId: conversation.id,
-      nodeId: assistantNode.id,
-      provider: this.args.rm.providerId,
-      modelRef: this.args.rm.ref,
-      billing: providers.billingOf(this.args.rm.providerId),
-    };
     const row = async (rec: ToolCallRecord) => {
       const at = writer.parts.findIndex((p) => p.type === "tool_call" && p.call.id === rec.id);
       if (at >= 0) writer.parts[at] = { type: "tool_call", call: rec };
@@ -448,10 +441,6 @@ class ReplyTurn {
                 return runToolCall(sub, call);
               },
               signal,
-              onUsage: (u) =>
-                store.insertUsage(
-                  usageEvent({ ...usageBase, provider: rm.providerId, modelRef: rm.ref, billing: providers.billingOf(rm.providerId), kind: "tool_loop" }, u),
-                ),
             });
           let output: string;
           let steps = 0;

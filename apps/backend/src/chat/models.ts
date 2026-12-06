@@ -1,5 +1,16 @@
 // What a chat turn works with: the services it needs (ChatCtx) and the model it runs on.
-import { clampEffort, parseModelRef, type AttachmentRef, type Conversation, type Effort, type MessageNode, type ModelInfo } from "@myllama/core";
+import {
+  clampEffort,
+  parseModelRef,
+  type AttachmentRef,
+  type ChatEvent,
+  type ChatRequest,
+  type Conversation,
+  type Effort,
+  type MessageNode,
+  type ModelInfo,
+  type UsageEvent,
+} from "@myllama/core";
 import type { HookBus } from "@myllama/kernel/hooks";
 import type { Scratch } from "@myllama/retrieval/scratch";
 import type { Workflows } from "@myllama/agents/workflows";
@@ -14,7 +25,7 @@ import type { Projects } from "../projects.ts";
 import type { Providers } from "../providers.ts";
 import type { NameMap } from "@myllama/privacy/pseudonyms";
 import type { ResearchBudget } from "@myllama/research/research";
-import type { ModelCalls, ResearchRunner } from "@myllama/extension-api/server";
+import type { ModelCallOptions, ModelCalls, ResearchRunner } from "@myllama/extension-api/server";
 import type { Skills } from "../skills.ts";
 import type { Uploads } from "@myllama/retrieval/uploads";
 import { HttpError } from "./http.ts";
@@ -44,11 +55,21 @@ export function workspaceFor(o: {
   return o.callsTools ? { cwd: o.agent.cwd } : null;
 }
 
+/** The host's own options: what the first call of an answer sent, for the context meter. */
+export interface HostCallOptions extends ModelCallOptions {
+  segments?: UsageEvent["segments"];
+}
+
+/** ModelCalls as the host uses them: a model already resolved (a chat's reply), and the host's options. */
+export interface HostModelCalls extends ModelCalls {
+  stream(model: string | ResolvedModel, req: Omit<ChatRequest, "model">, opts: HostCallOptions): AsyncIterable<ChatEvent>;
+}
+
 export interface ChatCtx {
   store: Store;
   providers: Providers;
-  /** model calls outside the reply itself (rewrites, claim checks, compaction, sampling): masked, within the budgets, counted */
-  calls: ModelCalls;
+  /** every model call, the reply's own included: masked, within the budgets, counted */
+  calls: HostModelCalls;
   /** current web search settings (config + keys) */
   search: () => SearchSettings;
   /** current deep research budget (config.yaml `research:`) */

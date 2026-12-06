@@ -110,10 +110,11 @@ rather than `resolve()` and the provider's `chat()`. Each call is then handled t
 - **Failures.** `ask()` throws `ModelFailed` (503) when the model fails or declines without text.
 
 The model's options from `models.yaml` fill in what the request leaves out. The backend's own calls
-outside a chat's reply use the same path (`apps/backend/src/modelCalls.ts`): ⌘K rewrites, claim
-checks, compaction, MCP sampling, titles and next-message suggestions. The calls that stay outside it
-are the chat's own reply, deep research jobs and the OpenAI-compatible endpoint (each masks, checks
-budgets and records usage itself), and local name detection for masking.
+use the same path (`apps/backend/src/modelCalls.ts`): a chat's reply and its tool rounds, sub-chats
+and workflow steps, ⌘K rewrites, claim checks, compaction, MCP sampling, titles and next-message
+suggestions. A chat's reply passes `budget: false`, so a used-up budget shows a warning instead of
+stopping it. The calls that stay outside are deep research jobs and the OpenAI-compatible endpoint
+(each masks, checks budgets and records usage itself), and local name detection for masking.
 
 Helpers for routes are in `@myllama/extension-api/http`: `parse(c, schema)` reads a JSON body with a
 zod schema, `HttpError` and `withErrors()` turn errors into JSON responses, `BudgetBlocked` and

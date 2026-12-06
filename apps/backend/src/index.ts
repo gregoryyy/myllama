@@ -68,7 +68,7 @@ const kernel = {
   workflows: new Workflows(),
   provided: {},
 } as Kernel;
-// model calls outside a chat's reply: masked, within the budgets, counted (modelCalls.ts)
+// every model call, a chat's reply included: masked, within the budgets, counted (modelCalls.ts)
 kernel.calls = modelCalls({ providers, store, hooks: kernel.hooks, budgets: () => kernel.stats.budgets(settings.config.budgets) });
 // sound files you attach are transcribed by the voice extension when it runs (M31)
 kernel.uploads.transcriber = () => kernel.provided.transcriber;

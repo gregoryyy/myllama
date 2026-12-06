@@ -23,11 +23,11 @@ import { keyAsker } from "./keyRequest.ts";
 import { sampler } from "./sampling.ts";
 import { goalNote, overBudget, parseGoal } from "@myllama/agents/guardrails";
 import { costOf } from "@myllama/stats/pricing";
-import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
+import type { NameMap } from "@myllama/privacy/pseudonyms";
 import { RETRIEVAL_TOOLS, type RetrievalScope } from "@myllama/tools/retrieval";
 import { mayBeSkillRequest } from "../skills.ts";
-import { addUsage, usageEvent, type UsageBase } from "@myllama/stats/usage";
-import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, type ChatCtx, type ResolvedModel } from "./models.ts";
+import { addUsage } from "@myllama/stats/usage";
+import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, MAX_TOOL_ROUNDS, type ChatCtx, type HostCallOptions, type ResolvedModel } from "./models.ts";
 import type { SourcesPart } from "./presearch.ts";
 import { cutNote, ReplyGuard, ThinkTagFilter, type CutReason } from "./replyGuard.ts";
 import { answerSkillRequest } from "./skillRequests.ts";
@@ -118,13 +118,12 @@ export class RoundLoop {
   private readonly tools: ToolTurn;
   private readonly toolSources: SourcesPart["results"];
   private sources: SourcesPart | null;
-  private readonly modelChat: (req: ChatRequest, sig: AbortSignal) => AsyncGenerator<ChatEvent>;
+  private readonly modelChat: (req: ChatRequest, sig: AbortSignal, use: Pick<HostCallOptions, "kind" | "segments">) => AsyncGenerator<ChatEvent>;
   private readonly agentRows: AgentRows;
   private readonly hostTools: ChatRequest["hostTools"];
   private readonly agent: ChatRequest["agent"];
   private readonly steer = { take: () => [this.takeSteer()].filter((n): n is string => !!n) };
   private readonly request: Pick<ChatRequest, "model" | "effort" | "keepAlive" | "options">;
-  private readonly usageBase: Omit<UsageBase, "kind">;
   private readonly maxRounds: number;
   private readonly guard: ChatCtx["providers"]["config"]["guardrails"];
   private readonly started = Date.now();
@@ -215,14 +214,6 @@ export class RoundLoop {
     this.agent =
       agentProvider && conversation.agent ? { ...this.agentRows.request(conversation.agent), ...(turn.workspace ? { ownTools: false } : {}) } : undefined;
     this.modelChat = this.ruledChat();
-    this.usageBase = {
-      conversationId: conversation.id,
-      nodeId: assistantNode.id,
-      provider: rm.providerId,
-      modelRef: rm.ref,
-      billing: providers.billingOf(rm.providerId),
-      contextWindow: rm.model.contextWindow,
-    };
     this.tools.delegate = (task, sig) => this.delegate(task, sig);
     // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §3.4)
     this.skillByText = !turn.skillsByTool && ctx.skills.enabled(conversation.projectId).length > 0;
@@ -231,13 +222,13 @@ export class RoundLoop {
 
   /**
    * The model's chat with rules first (they see real values; each shows once per answer; a block ends
-   * the answer) and masking after (the request goes out with placeholders, the answer comes back real).
+   * the answer), then through ModelCalls: masked (the request goes out with placeholders, the answer
+   * comes back real) and counted. A used-up budget doesn't stop a chat; the browser warns instead.
    */
-  private ruledChat(): (req: ChatRequest, sig: AbortSignal) => AsyncGenerator<ChatEvent> {
-    const { ctx, conversation, rm, pseudo } = this.turn;
-    const masked = pseudo ? pseudonymizedChat((r, s) => rm.provider.chat(r, s), pseudo) : (r: ChatRequest, s: AbortSignal) => rm.provider.chat(r, s);
+  private ruledChat(): RoundLoop["modelChat"] {
+    const { ctx, conversation, rm, pseudo, assistantNode } = this.turn;
     const self = this;
-    return async function* (req, sig) {
+    return async function* (req, sig, use) {
       const v = await ctx.hooks.beforeSend({ conversation, providerId: rm.providerId, messages: req.messages });
       for (const f of v.firings) {
         const key = `${f.source}/${f.rule}`;
@@ -246,7 +237,11 @@ export class RoundLoop {
         self.writer.parts.push({ type: "rule", firing: f });
       }
       if (v.block) return yield { type: "done", stopReason: "error", error: `Not sent: ${v.block}` };
-      yield* masked({ ...req, messages: v.messages }, sig);
+      yield* ctx.calls.stream(
+        rm,
+        { ...req, messages: v.messages },
+        { ...use, conversation, nodeId: assistantNode.id, privacy: pseudo, budget: false, signal: sig },
+      );
     };
   }
 
@@ -269,7 +264,7 @@ export class RoundLoop {
       retrieval: retrieval ? { ...retrieval, budget: { used: 0, limit: retrieval.budget.limit } } : undefined,
     };
     return runSubchat({
-      chat: this.modelChat,
+      chat: (req, s) => this.modelChat(req, s, { kind: "tool_loop" }),
       request: this.request,
       task,
       toolDefs: subDefs,
@@ -279,7 +274,6 @@ export class RoundLoop {
         return { ...out, summary: row?.type === "tool_call" ? row.call.summary : undefined };
       },
       signal: sig,
-      onUsage: (u) => ctx.store.insertUsage(usageEvent({ ...this.usageBase, kind: "tool_loop" }, u)),
     });
   }
 
@@ -385,7 +379,8 @@ export class RoundLoop {
     this.continueFrom = undefined;
     // its own signal, so a cut-off stops the model too (Ollama keeps generating until the request ends)
     const call = new AbortController();
-    for await (const ev of this.modelChat(req, AbortSignal.any([this.turn.signal, call.signal]))) {
+    const use = round === 0 ? { kind: "chat" as const, segments: this.t.sent.segments } : { kind: "tool_loop" as const };
+    for await (const ev of this.modelChat(req, AbortSignal.any([this.turn.signal, call.signal]), use)) {
       await this.onEvent(ev, r);
       if (this.cut) {
         call.abort();
@@ -506,15 +501,10 @@ export class RoundLoop {
     await this.relay(await this.writer.feed(text));
   }
 
-  /** The round's usage recorded; the first model call also calibrates the context meter. */
+  /** The answer's usage so far (ModelCalls has recorded the round's); the first model call also calibrates the context meter. */
   private async recordUsage(round: number, u: Usage | undefined): Promise<void> {
     if (!u) return;
     const { store } = this.turn.ctx;
-    store.insertUsage(
-      usageEvent({ ...this.usageBase, kind: round === 0 ? "chat" : "tool_loop", segments: round === 0 ? this.t.sent.segments : undefined }, u, {
-        contextUsedAtSend: u.inputTokens,
-      }),
-    );
     // calibrate on the context of the first model call (an agent's usage sums all its calls)
     const reported = u.contextTokens === null ? 0 : (u.contextTokens ?? u.inputTokens);
     if (round === 0 && !u.estimated && reported > 0)
