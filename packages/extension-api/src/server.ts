@@ -2,12 +2,12 @@
 // `defineExtension({...})`; the backend gives it an ExtensionContext: narrow views of what the server
 // shares, never the server's own objects. Its routes are mounted at /api/ext/<id>.
 import type { DatabaseSync } from "node:sqlite";
-import type { AttachmentRef, ChatMessage, Clarification, ClarifyAnswer, Conversation, Effort, GraphChoice, GraphSelection, ModelInfo, ResearchLimits, ResearchState, Provider, ServerChatEvent, WebSource } from "@myllama/core";
+import type { AttachmentRef, ChatEvent, ChatMessage, ChatRequest, Clarification, ClarifyAnswer, Conversation, Effort, GraphChoice, GraphSelection, ModelInfo, ResearchLimits, ResearchState, Provider, ServerChatEvent, UsageKind, WebSource } from "@myllama/core";
 import type { Documents } from "@myllama/documents/documents";
 import type { ServerEvent } from "@myllama/kernel/events";
 import type { ContextContribution, ContextScope, FactsPart, HookMap, HookName, ToolVerdict } from "@myllama/kernel/hooks";
 import type { Service } from "@myllama/kernel/services";
-import type { NameMap, PrivacyParts } from "@myllama/privacy/pseudonyms";
+import type { NameMap, PrivacyConv, PrivacyParts } from "@myllama/privacy/pseudonyms";
 import type { ResearchBudget } from "@myllama/research/research";
 import type { Store } from "@myllama/store/db";
 import type { BuiltIn } from "@myllama/tools/tools";
@@ -15,6 +15,7 @@ import type { Worker } from "@myllama/retrieval/worker";
 import type { Library } from "@myllama/retrieval/library";
 import type { Hono } from "hono";
 
+export { BudgetBlocked, ModelFailed } from "./http.ts";
 export type { BuiltIn, ContextContribution, ContextScope, FactsPart, Service, ServerEvent, HookMap, HookName, ToolVerdict };
 
 /** Hooks an extension registers: a hook, or { fn, priority } (lower runs first). */
@@ -103,6 +104,53 @@ export interface ResolvedModel {
   ref: string;
 }
 
+/**
+ * How a model call outside a chat's own reply is made (`ctx.models.ask` and `stream`). Every such call
+ * goes through one path, so each one is masked, held to the budgets and counted the same way:
+ * - masking: an online model sees the chat's (or else the project's) masked text; a local one the real text;
+ * - budgets: a call to an API model stops with `BudgetBlocked` when a budget for it is used up;
+ * - usage: what the provider reports is recorded under `kind`, with the chat and project.
+ */
+export interface ModelCallOptions {
+  /** what the call is for, in the usage statistics */
+  kind: UsageKind;
+  /** a chat: its masking switches apply, and the usage counts toward it (no id: a chat not created yet) */
+  conversation?: PrivacyConv | null;
+  /** an answer in that chat the call is about (the usage is shown with it) */
+  nodeId?: string | null;
+  /** the project whose masking and budget apply when there is no chat (null: the defaults) */
+  projectId?: string | null;
+  /** the name map to use instead of the chat's or project's; null sends the real text */
+  privacy?: NameMap | null;
+  /** false: don't stop at a used-up budget (for calls that are part of sending a chat, which only warns) */
+  budget?: boolean;
+  signal?: AbortSignal;
+}
+
+/** A one-off question: `ask` returns the reply's text. */
+export interface ModelAskOptions extends ModelCallOptions {
+  /** thinking (default: the model's own default; "off" for none) */
+  effort?: Effort;
+  temperature?: number;
+  maxOutputTokens?: number;
+  /** stop waiting after this long (default 10 minutes) */
+  timeoutMs?: number;
+}
+
+export interface ModelCalls {
+  /**
+   * Ask once and return the reply's text. Throws `ModelFailed` (503) when the model fails or declines
+   * without text, and `BudgetBlocked` (429) when a budget is used up; route handlers turn both into
+   * JSON errors (withErrors).
+   */
+  ask(ref: string, messages: ChatMessage[], opts: ModelAskOptions): Promise<string>;
+  /**
+   * The model's events for one request, masked and counted (`model` is filled in, and the model's
+   * options from models.yaml where the request leaves them out). Throws `BudgetBlocked` before sending.
+   */
+  stream(ref: string, req: Omit<ChatRequest, "model">, opts: ModelCallOptions): AsyncIterable<ChatEvent>;
+}
+
 export interface ExtensionContext {
   readonly id: string;
   /** ~/.myllama (or $MYLLAMA_HOME) */
@@ -146,6 +194,10 @@ export interface ExtensionContext {
     billing(providerId: string): "local" | "api" | "subscription";
     /** the model's options from models.yaml, and the provider's output limit */
     options(ref: string): { keepAlive?: string; numCtx?: number; temperature?: number; maxOutputTokens?: number };
+    /** ask a model once, masked, within the budgets and counted (ModelCalls) */
+    ask: ModelCalls["ask"];
+    /** a model's events for one request, masked, within the budgets and counted (ModelCalls) */
+    stream: ModelCalls["stream"];
   };
   search: {
     /** the web search set up in Settings → Search */

@@ -14,6 +14,7 @@ import { loadFeatures, type Kernel } from "./kernel/feature.ts";
 import { HookBus } from "@myllama/kernel/hooks";
 import { mountServiceRoutes, ServiceRegistry } from "@myllama/kernel/services";
 import { costOf } from "@myllama/stats/pricing";
+import { modelCalls } from "./modelCalls.ts";
 import { ProjectDocs } from "./projectDocs.ts";
 import { Projects, PROJECTS_DIR } from "./projects.ts";
 import { Providers } from "./providers.ts";
@@ -65,6 +66,8 @@ const kernel = {
   workflows: new Workflows(),
   provided: {},
 } as Kernel;
+// model calls outside a chat's reply: masked, within the budgets, counted (modelCalls.ts)
+kernel.calls = modelCalls({ providers, store, hooks: kernel.hooks, budgets: () => kernel.stats.budgets(settings.config.budgets) });
 // sound files you attach are transcribed by the voice extension when it runs (M31)
 kernel.uploads.transcriber = () => kernel.provided.transcriber;
 

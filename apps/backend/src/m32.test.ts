@@ -28,7 +28,9 @@ function turn(reply = "Thursday.") {
     },
   } as never;
   const writer = { parts: [] as Array<{ type: string; call?: ToolCallRecord }> };
-  const t = { conversationId: `c-${Math.random()}`, rm, pseudo: null, writer, send: async (e: ServerChatEvent) => void sent.push(e), signal: new AbortController().signal };
+  // the chat's model, as modelCalls asks it (the model id filled in)
+  const calls = { stream: (_ref: string, r: object, o: { signal?: AbortSignal }) => (rm as { provider: { chat: (r: unknown, s?: AbortSignal) => AsyncIterable<ChatEvent> } }).provider.chat({ model: "test", ...r }, o.signal) } as never;
+  const t = { conversationId: `c-${Math.random()}`, rm, pseudo: null, calls, writer, send: async (e: ServerChatEvent) => void sent.push(e), signal: new AbortController().signal };
   return { t, sent, asked, writer };
 }
 const req = (server = "notes") => ({ server, messages: [{ role: "user" as const, text: "When do we deploy?" }], systemPrompt: "One sentence.", maxTokens: 50, signal: new AbortController().signal });

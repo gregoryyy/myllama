@@ -14,7 +14,7 @@ import type { Projects } from "../projects.ts";
 import type { Providers } from "../providers.ts";
 import type { NameMap } from "@myllama/privacy/pseudonyms";
 import type { ResearchBudget } from "@myllama/research/research";
-import type { ResearchRunner } from "@myllama/extension-api/server";
+import type { ModelCalls, ResearchRunner } from "@myllama/extension-api/server";
 import type { Skills } from "../skills.ts";
 import type { Uploads } from "@myllama/retrieval/uploads";
 import { HttpError } from "./http.ts";
@@ -42,6 +42,8 @@ export function workspaceFor(o: { agent: { cwd: string } | null | undefined; pro
 export interface ChatCtx {
   store: Store;
   providers: Providers;
+  /** model calls outside the reply itself (rewrites, claim checks, compaction, sampling): masked, within the budgets, counted */
+  calls: ModelCalls;
   /** current web search settings (config + keys) */
   search: () => SearchSettings;
   /** current deep research budget (config.yaml `research:`) */

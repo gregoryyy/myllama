@@ -4,10 +4,26 @@ import type { z } from "zod";
 
 export class HttpError extends Error {
   constructor(
-    readonly status: 400 | 404 | 409 | 413 | 500 | 503,
+    readonly status: 400 | 404 | 409 | 413 | 429 | 500 | 503,
     message: string,
   ) {
     super(message);
+  }
+}
+
+/** A model call wasn't sent: a budget for its provider or project is used up (429). */
+export class BudgetBlocked extends HttpError {
+  constructor(reason: string) {
+    super(429, `Not sent: ${reason} (Stats → Budgets).`);
+    this.name = "BudgetBlocked";
+  }
+}
+
+/** A model failed or declined without giving any text (503). */
+export class ModelFailed extends HttpError {
+  constructor(message: string) {
+    super(503, message);
+    this.name = "ModelFailed";
   }
 }
 

@@ -1387,7 +1387,7 @@ the browser.
 ## 17. Usage, cost and budgets
 
 Every model call is recorded on your machine: answers, and the calls you don't see (research steps,
-compaction, citation checks, knowledge-graph extraction). Each record has the tokens the provider
+compaction, citation checks, knowledge-graph extraction, templates, memory suggestions, titles). Each record has the tokens the provider
 reported, the price at the time, the speed, and how full the context was.
 
 - **Per answer:** the stats line and its details ([How an answer was made](#how-an-answer-was-made)).
@@ -1398,8 +1398,9 @@ reported, the price at the time, the speed, and how full the context was.
 - **Prices:** Claude API prices are built in; others can be set per model. Subscription and local
   answers have no per-token cost.
 - **Budgets:** daily or monthly limits for all API use, one provider or one project. The composer
-  warns before a message that would go over one, and deep research and extraction stop at a used-up
-  budget.
+  warns before a message that would go over one. Work outside a chat's answer stops at a used-up
+  budget: deep research, graph extraction, project templates, the research tree, ⌘K rewrites and
+  claim checks.
 
 ![The Stats page: total tokens, API cost, calls and cache hit rate; a chart of tokens per day by provider; tables by provider and by model](images/stats.png)
 

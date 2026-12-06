@@ -1,10 +1,10 @@
 // ⌘K in the editor (ROAD.md M33): the chat's model rewrites a selection as you ask ("shorter", "in
-// German"), masked like the chat, and the editor shows the result to replace the selection with.
+// German"), masked like the chat and counted as an editor command, and the editor shows the result to
+// replace the selection with.
 import { z } from "zod";
 import type { ChatMessage } from "@myllama/core";
-import { privacyChat } from "@myllama/privacy/pseudonyms";
 import { HttpError, parse, withErrors } from "./http.ts";
-import { resolveModel, type ChatCtx } from "./models.ts";
+import type { ChatCtx } from "./models.ts";
 
 const Body = z.object({
   text: z.string().min(1).max(100_000),
@@ -43,16 +43,17 @@ export function cleanRewrite(reply: string, original: string): string {
 
 export const handleRewrite = withErrors<ChatCtx>(async (c, ctx) => {
   const b = await parse(c, Body);
-  const rm = await resolveModel(ctx.providers, b.modelRef);
   const conv = b.conversationId ? ctx.store.getConversation(b.conversationId) : undefined;
   if (b.conversationId && !conv) throw new HttpError(404, "conversation not found");
-  const draft = { id: "rewrite", projectId: b.projectId ?? null, pseudonymize: b.pseudonymize ?? null, mask: b.mask ?? null };
-  const chat = privacyChat(ctx.privacy(conv ?? draft, rm.providerId), (r, s) => rm.provider.chat(r, s));
-  let out = "";
-  for await (const ev of chat({ model: rm.modelId, messages: rewritePrompt(b.text, b.instruction), effort: "off" }, AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(5 * 60_000)]))) {
-    if (ev.type === "text_delta") out += ev.text;
-    else if (ev.type === "done" && ev.stopReason === "error") throw new HttpError(503, ev.error ?? "the model failed");
-  }
+  // a chat not created yet: masked as it will be (M28)
+  const draft = { projectId: b.projectId ?? null, pseudonymize: b.pseudonymize ?? null, mask: b.mask ?? null };
+  const out = await ctx.calls.ask(b.modelRef, rewritePrompt(b.text, b.instruction), {
+    kind: "editor",
+    conversation: conv ?? draft,
+    effort: "off",
+    signal: c.req.raw.signal,
+    timeoutMs: 5 * 60_000,
+  });
   if (!out.trim()) throw new HttpError(503, "the model returned nothing");
   return c.json({ text: cleanRewrite(out, b.text) });
 });

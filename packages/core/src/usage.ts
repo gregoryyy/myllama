@@ -16,7 +16,15 @@ export type UsageKind =
   /** the knowledge graph's extraction from library files (M15) */
   | "extraction"
   /** a request from another app through the OpenAI-compatible endpoint (M26) */
-  | "api";
+  | "api"
+  /** a project template's classification, extraction and report (M27) */
+  | "template"
+  /** memory suggestions read from a chat by a local model (M39) */
+  | "memory"
+  /** an MCP server asking the chat's model for an answer (M32) */
+  | "sampling"
+  /** the helper model's guess of your next message (M33) */
+  | "suggestion";
 
 export type Billing = "api" | "subscription" | "local";
 

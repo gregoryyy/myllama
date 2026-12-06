@@ -6,20 +6,14 @@ import { checkCitationClaims } from "@myllama/research/citationCheck";
 import type { Store } from "@myllama/store/db";
 import type { Uploads } from "@myllama/retrieval/uploads";
 import type { Providers } from "../providers.ts";
-import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
-import { usageEvent } from "@myllama/stats/usage";
-import type { Conversation } from "@myllama/core";
+import { HttpError } from "@myllama/extension-api/http";
+import type { ModelCalls } from "@myllama/extension-api/server";
 
 const Body = z.object({ conversationId: z.string(), modelRef: z.string().min(3).optional() });
 
 export async function handleCheckCitations(
   c: Context,
-  {
-    store,
-    providers,
-    privacy,
-    uploads,
-  }: { store: Store; providers: Providers; privacy?: (conv: Conversation, providerId: string) => NameMap | null; uploads: Pick<Uploads, "readPage"> },
+  { store, providers, calls, uploads }: { store: Store; providers: Providers; calls: ModelCalls; uploads: Pick<Uploads, "readPage"> },
 ): Promise<Response> {
   const parsed = Body.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid body" }, 400);
@@ -38,7 +32,7 @@ export async function handleCheckCitations(
 
   const modelRef = parsed.data.modelRef ?? node.modelRef;
   if (!modelRef) return c.json({ error: "no model to check with" }, 400);
-  const { provider: providerId, model: modelId } = parseModelRef(modelRef);
+  const { provider: providerId } = parseModelRef(modelRef);
   const provider = providers.get(providerId);
   const model = await providers.model(modelRef);
   if (!provider || !model?.capabilities.chat) return c.json({ error: `model "${modelRef}" is not available` }, 400);
@@ -49,27 +43,24 @@ export async function handleCheckCitations(
   const abort = new AbortController();
   c.req.raw.signal.addEventListener("abort", () => abort.abort());
 
-  const checked = await checkCitationClaims(
-    basis.body,
-    sources,
-    {
-      llm: (req, signal) =>
-        privacyChat(privacy?.(conv, providerId) ?? null, (r, s) => provider.chat(r, s))(
-          { model: modelId, messages: req.messages, effort: req.effort, options: anthropic ? { maxOutputTokens: 8000 } : undefined },
-          signal,
-        ),
-      fetchPage: (url, signal) => uploads.readPage(url, { signal, maxChars: 20_000 }),
-      onUsage: (u) =>
-        store.insertUsage(
-          usageEvent(
-            { conversationId: conv.id, nodeId: node.id, provider: providerId, modelRef, kind: "citation_check", billing: providers.billingOf(providerId), contextWindow: model.contextWindow },
-            u,
-          ),
-        ),
-    },
-    abort.signal,
-    { modelRef, effort },
-  );
+  let checked: Awaited<ReturnType<typeof checkCitationClaims>>;
+  try {
+    checked = await checkCitationClaims(
+      basis.body,
+      sources,
+      {
+        // masked like the chat, within the budgets, counted as a citation check with this answer
+        llm: (req, signal) =>
+          calls.stream(modelRef, { messages: req.messages, effort: req.effort, options: anthropic ? { maxOutputTokens: 8000 } : undefined }, { kind: "citation_check", conversation: conv, nodeId: node.id, signal }),
+        fetchPage: (url, signal) => uploads.readPage(url, { signal, maxChars: 20_000 }),
+      },
+      abort.signal,
+      { modelRef, effort },
+    );
+  } catch (err) {
+    if (err instanceof HttpError) return c.json({ error: err.message }, err.status);
+    throw err;
+  }
   if (abort.signal.aborted) return c.json({ error: "stopped" }, 400);
   const result = { ...checked, basis: basis.fromAnswer ? ("answer" as const) : ("search" as const) };
 

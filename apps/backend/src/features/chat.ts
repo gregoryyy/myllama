@@ -47,6 +47,7 @@ export function chatFeature(): Feature {
       ctx = {
         store: k.store,
         providers: k.providers,
+        calls: k.calls,
         projects: k.projects,
         documents: k.documents,
         projectDocs: k.projectDocs,

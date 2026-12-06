@@ -31,18 +31,12 @@ function setup(replies: Array<(req: Req) => string>, opts: { exchanges?: number;
     config: () => ({ memoryEnabled: true, memoryExtract: { enabled: true, confirm: "all", model: "ollama:x" } }),
     chats: { getConversation: (id: string) => (id === "c1" ? conv : undefined), ancestors: () => nodes, listConversations: () => [conv] },
     models: {
-      resolve: async () => ({
-        ref: "ollama:x",
-        providerId: "ollama",
-        modelId: "x",
-        provider: {
-          chat: async function* (req: Req) {
-            asked.push(req.messages.map(text).join("\n"));
-            yield { type: "text_delta", text: replies.shift()?.(req) ?? "{}" };
-            yield { type: "done", stopReason: "end" };
-          },
-        },
-      }),
+      resolve: async () => ({ ref: "ollama:x", providerId: "ollama", modelId: "x" }),
+      ask: async (_ref: string, messages: ChatMessage[]) => {
+        const req = { messages };
+        asked.push(messages.map(text).join("\n"));
+        return replies.shift()?.(req) ?? "{}";
+      },
       billing: () => "local",
       options: () => ({}),
       list: async () => [],

@@ -66,13 +66,12 @@ function kernel(replies: string[], o: { titles?: boolean; nextPrompt?: boolean; 
     providers: {
       models: async () => [{ ref: "ollama:small:8b", provider: "ollama", capabilities: { chat: true }, details: { sizeBytes: 5e9, parameterSize: "8B" } }],
       billingOf: () => "local",
-      get: () => ({
-        chat: async function* (req: unknown): AsyncGenerator<ChatEvent> {
-          asked.push(req);
-          yield { type: "text_delta", text: replies.shift() ?? "" };
-          yield { type: "done", stopReason: "end" };
-        },
-      }),
+    },
+    calls: {
+      ask: async (_ref: string, messages: unknown) => {
+        asked.push(messages);
+        return replies.shift() ?? "";
+      },
     },
     store: {
       getConversation: () => conv,

@@ -4,7 +4,7 @@ import type { Usage, UsageEvent } from "@myllama/core";
 
 /** Who made the call and what it was for. */
 export type UsageBase = Pick<UsageEvent, "provider" | "modelRef" | "kind" | "billing"> &
-  Partial<Pick<UsageEvent, "conversationId" | "nodeId" | "documentId" | "contextWindow" | "segments">>;
+  Partial<Pick<UsageEvent, "conversationId" | "nodeId" | "projectId" | "documentId" | "contextWindow" | "segments">>;
 
 export function usageEvent(base: UsageBase, u: Usage, extra: Partial<Pick<UsageEvent, "contextUsedAtSend" | "segments">> = {}): Omit<UsageEvent, "id" | "ts"> {
   return {

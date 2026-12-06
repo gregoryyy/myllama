@@ -315,9 +315,6 @@ importers:
       '@myllama/privacy':
         specifier: workspace:*
         version: link:../../packages/privacy
-      '@myllama/stats':
-        specifier: workspace:*
-        version: link:../../packages/stats
       '@myllama/ui':
         specifier: workspace:*
         version: link:../../packages/ui

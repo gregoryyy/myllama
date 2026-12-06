@@ -2,7 +2,7 @@
 // answer, and after each answer guesses your next message (shown in gray in the empty composer). Both
 // run after the answer, in the background, so nothing waits for them; neither ever uses an online
 // model, so what they read stays on this machine.
-import { parseModelRef, type ChatMessage, type Conversation } from "@myllama/core";
+import type { ChatMessage, Conversation } from "@myllama/core";
 import { broadcast } from "@myllama/kernel/events";
 import { pickDetectionModel } from "@myllama/privacy/nameFinder";
 import { titleFrom } from "../chat/handlers.ts";
@@ -52,35 +52,44 @@ export function oneLine(text: string, max: number): string {
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 }
 
-/** The helper: which local model, and one short answer from it. */
-export function helper(k: Pick<Kernel, "providers" | "settings">) {
+/** The helper: which local model, and one short answer from it (null when there is none, or it fails). */
+export function helper(k: Pick<Kernel, "providers" | "settings" | "calls">) {
   const model = async () => {
     const cfg = k.settings.config.helper;
     const m = pickDetectionModel(await k.providers.models(), (x) => k.providers.billingOf(x.provider) === "local", cfg.model);
-    return m ? { ref: m.ref, provider: k.providers.get(m.provider), id: parseModelRef(m.ref).model } : null;
+    return m ? { ref: m.ref } : null;
   };
-  const ask = async (messages: ChatMessage[], maxOutputTokens: number): Promise<string | null> => {
+  const ask = async (messages: ChatMessage[], maxOutputTokens: number, use: { kind: "title" | "suggestion"; conversationId: string }): Promise<string | null> => {
     const m = await model();
-    if (!m?.provider) return null;
-    let text = "";
-    for await (const ev of m.provider.chat({ model: m.id, messages, effort: "off", options: { temperature: 0.3, maxOutputTokens } }, AbortSignal.timeout(60_000))) {
-      if (ev.type === "text_delta") text += ev.text;
-      else if (ev.type === "done" && ev.stopReason === "error") return null;
+    if (!m) return null;
+    try {
+      // a local model: the real text, no budget; counted with the chat
+      return await k.calls.ask(m.ref, messages, {
+        kind: use.kind,
+        conversation: { id: use.conversationId },
+        privacy: null,
+        budget: false,
+        effort: "off",
+        temperature: 0.3,
+        maxOutputTokens,
+        timeoutMs: 60_000,
+      });
+    } catch {
+      return null;
     }
-    return text;
   };
   return { model, ask };
 }
 
 /** After an answer: the chat's title (first answer, not renamed), the proposed next message. */
 export async function afterAnswer(
-  k: Pick<Kernel, "providers" | "settings" | "store">,
+  k: Pick<Kernel, "providers" | "settings" | "store" | "calls">,
   a: { conversation: Conversation; nodeId: string; question: string; answer: string; firstAnswer: boolean },
 ): Promise<void> {
   const cfg = k.settings.config.helper;
   const h = helper(k);
   if (cfg.titles && a.firstAnswer && a.conversation.title === titleFrom(a.question)) {
-    const t = oneLine((await h.ask(titlePrompt(a.question, a.answer), 40)) ?? "", 60);
+    const t = oneLine((await h.ask(titlePrompt(a.question, a.answer), 40, { kind: "title", conversationId: a.conversation.id })) ?? "", 60);
     // still the title it had (you may have renamed it meanwhile)
     if (t && k.store.getConversation(a.conversation.id)?.title === a.conversation.title) {
       k.store.updateConversation(a.conversation.id, { title: t }, { touch: false });
@@ -88,7 +97,7 @@ export async function afterAnswer(
     }
   }
   if (cfg.nextPrompt && a.answer.trim()) {
-    const next = oneLine((await h.ask(nextPromptPrompt(a.question, a.answer), 60)) ?? "", 200);
+    const next = oneLine((await h.ask(nextPromptPrompt(a.question, a.answer), 60, { kind: "suggestion", conversationId: a.conversation.id })) ?? "", 200);
     if (next) broadcast({ type: "next_prompt", conversationId: a.conversation.id, nodeId: a.nodeId, text: next });
   }
 }

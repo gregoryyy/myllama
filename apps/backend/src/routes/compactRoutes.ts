@@ -10,16 +10,15 @@ import type { Projects } from "../projects.ts";
 import type { Store } from "@myllama/store/db";
 import type { Providers } from "../providers.ts";
 import type { Uploads } from "@myllama/retrieval/uploads";
-import { privacyChat, type NameMap } from "@myllama/privacy/pseudonyms";
-import { usageEvent } from "@myllama/stats/usage";
+import type { ModelCalls } from "@myllama/extension-api/server";
 import type { HookBus } from "@myllama/kernel/hooks";
 
 interface Ctx {
   store: Store;
   providers: Providers;
   context: ContextService;
-  /** pseudonymization for a chat and provider (none: off) */
-  privacy?: (conv: Conversation, providerId: string) => NameMap | null;
+  /** model calls: masked like the chat and counted (modelCalls.ts) */
+  calls: ModelCalls;
   hooks?: HookBus;
   projects?: Projects;
 }
@@ -29,7 +28,7 @@ interface Ctx {
  * summary node. Returns null when there is nothing old enough to compact.
  */
 export async function runCompaction(
-  { store, providers, context, privacy, hooks, projects }: Ctx,
+  { store, providers, context, calls, hooks, projects }: Ctx,
   conv: Conversation,
   path: MessageNode[],
   opts: { auto: boolean; modelRef?: string; chatModelRef?: string; focus?: string },
@@ -51,29 +50,13 @@ export async function runCompaction(
   const provider = providers.get(parseModelRef(ref).provider);
   if (!model || !provider || !model.capabilities.chat) throw new Error(`summarizer model "${ref}" is not available`);
   const anthropic = providers.typeOf(model.provider) === "anthropic";
-  const o = providers.override(ref);
 
   const previous = prev ? summaryText(prev.summary) : null;
   const text = await summarize(
     {
+      // masked like the chat and counted as compaction; never stopped by a budget, since it is part of sending the chat, which only warns
       llm: (req, s) =>
-        privacyChat(privacy?.(conv, model.provider) ?? null, (r, sig) => provider.chat(r, sig))(
-          {
-            model: model.model,
-            messages: req.messages,
-            effort: req.effort,
-            keepAlive: o?.keepAlive,
-            options: { numCtx: o?.numCtx, maxOutputTokens: anthropic ? 8000 : undefined },
-          },
-          s,
-        ),
-      onUsage: (u) =>
-        store.insertUsage(
-          usageEvent(
-            { conversationId: conv.id, provider: model.provider, modelRef: ref, kind: "compaction", billing: providers.billingOf(model.provider), contextWindow: model.contextWindow },
-            u,
-          ),
-        ),
+        calls.stream(ref, { messages: req.messages, effort: req.effort, options: { maxOutputTokens: anthropic ? 8000 : undefined } }, { kind: "compaction", conversation: conv, budget: false, signal: s }),
     },
     { previous, prefs, nodes: prefix, focus: opts.focus, summarizerWindow: (await context.windowInfo(model, provider)).window ?? undefined, effort: clampEffort(model.capabilities.effortLevels, "low") },
     signal,

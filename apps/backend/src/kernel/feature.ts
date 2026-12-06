@@ -16,7 +16,7 @@ import type { Secrets } from "../secrets.ts";
 import type { Skills } from "../skills.ts";
 import type { Stats } from "@myllama/stats/stats";
 import { registerTool, setToolsOff, type BuiltIn } from "@myllama/tools/tools";
-import type { Provided } from "@myllama/extension-api/server";
+import type { ModelCalls, Provided } from "@myllama/extension-api/server";
 import { Hono as HonoApp } from "hono";
 import type { Uploads } from "@myllama/retrieval/uploads";
 import type { Worker } from "@myllama/retrieval/worker";
@@ -51,6 +51,8 @@ export interface Kernel {
   context: ContextService;
   /** contracts extensions offer the core (M34): deep research */
   provided: Partial<Provided>;
+  /** model calls outside a chat's reply, masked, within the budgets and counted (modelCalls.ts) */
+  calls: ModelCalls;
 }
 
 /** Hooks a feature registers (its id is recorded with each). */

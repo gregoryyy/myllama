@@ -23,7 +23,6 @@
     "@myllama/extension-api": "workspace:*",
     "@myllama/markdown": "workspace:*",
     "@myllama/privacy": "workspace:*",
-    "@myllama/stats": "workspace:*",
     "@myllama/ui": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "cytoscape": "3.35.0",

@@ -10,6 +10,7 @@ import { broadcast } from "@myllama/kernel/events";
 import { webSearch } from "@myllama/search";
 import { resolveModel } from "../chat/models.ts";
 import { DATA_DIR, HOME } from "../config.ts";
+import { budgetBlock, modelOptions } from "../modelCalls.ts";
 import { documentChanged } from "../routes/documentRoutes.ts";
 import { activeSearchProvider, searchSettings } from "../search.ts";
 import type { Feature, Kernel } from "./feature.ts";
@@ -85,16 +86,9 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
       list: (refresh) => providers.models(refresh),
       resolve: (ref) => resolveModel(providers, ref),
       billing: (pid) => providers.billingOf(pid),
-      options: (ref) => {
-        const o = providers.override(ref);
-        const anthropic = providers.typeOf(ref.slice(0, ref.indexOf(":"))) === "anthropic";
-        return {
-          keepAlive: o?.keepAlive,
-          numCtx: o?.numCtx,
-          temperature: o?.temperature,
-          maxOutputTokens: o?.maxOutputTokens ?? (anthropic ? providers.config.maxOutputTokens : undefined),
-        };
-      },
+      options: (ref) => modelOptions(providers, ref),
+      ask: (ref, messages, opts) => k.calls.ask(ref, messages, opts),
+      stream: (ref, req, opts) => k.calls.stream(ref, req, opts),
     },
     search: {
       web: async (q, signal) => {
@@ -105,14 +99,7 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
       page: (url, signal, maxChars) => k.uploads.readPage(url, { signal, maxChars }),
     },
     budgets: {
-      blocked: (providerId, projectId) => {
-        const hit = stats
-          .budgets(settings.config.budgets)
-          .find((b) => b.exceeded && (b.scope === "total" || (b.scope === "provider" && b.id === providerId) || (b.scope === "project" && b.id === projectId)));
-        if (!hit) return null;
-        const which = hit.scope === "total" ? "" : `${hit.id} `;
-        return `the ${hit.period === "day" ? "daily" : "monthly"} ${which}budget ($${hit.limitUsd}) is used up`;
-      },
+      blocked: (providerId, projectId) => budgetBlock(stats.budgets(settings.config.budgets), providerId, projectId),
     },
     privacy: {
       namesFor: (parts, conversationId) => k.hooks.first("privacy_parts", { parts, conversationId }),

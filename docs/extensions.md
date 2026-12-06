@@ -86,15 +86,36 @@ objects.
 | `prompts.system()` | the system prompt a chat in a project starts from (M26) |
 | `uploads.add()` | keep a file the extension made (a sound, M25); a tool returns it in `files` and the answer shows it |
 | `worker` | the Python worker: `addExtras()`, `addRuntime()` (packages for `uv run --with` and environment variables), status, voices, speech |
-| `models` | resolve a model reference, its billing, its options |
+| `models` | resolve a model reference, its billing, its options; `ask()` and `stream()` call a model (below) |
 | `search.web()` | the web search set up in Settings → Search |
 | `budgets.blocked()` | whether a budget stops a request |
 | `privacy.namesFor()`, `privacy.forRequest()` | the name map that masks a chat, or a request outside a chat (a project's switches, M26) |
 | `provide(name, impl)` | offer a contract the core or another extension uses (`research`, the deep research runner; `rdf`, the RDF parsers; `knowledgeGraph`, the part of a graph a research run starts from; `memoryFile`, memory.md line by line for memory suggestions) |
 | `provided(name)` | the contract another extension provides, or undefined (ask at call time: it may load later) |
 
+**Calling a model.** `ctx.models.ask(ref, messages, opts)` returns the reply's text, and
+`ctx.models.stream(ref, request, opts)` its events. Use them for every model call an extension makes,
+rather than `resolve()` and the provider's `chat()`. Each call is then handled the same way:
+
+- **Masking.** An online model sees the text masked by the chat's switches (`conversation`), or else
+  by the project's (`projectId`). A local model sees the real text. `privacy` sets the name map
+  instead; `null` sends the real text.
+- **Budgets.** A call to an API model throws `BudgetBlocked` (429) when a budget for its provider or
+  project is used up. `budget: false` turns that off for a call that is part of sending a chat, since
+  a chat only warns.
+- **Usage.** What the provider reports is recorded under `kind` (`extraction`, `template`, `research`,
+  `memory`…), with the chat, the answer (`nodeId`) and the project, and appears on the Stats page.
+- **Failures.** `ask()` throws `ModelFailed` (503) when the model fails or declines without text.
+
+The model's options from `models.yaml` fill in what the request leaves out. The backend's own calls
+outside a chat's reply use the same path (`apps/backend/src/modelCalls.ts`): ⌘K rewrites, claim
+checks, compaction, MCP sampling, titles and next-message suggestions. The calls that stay outside it
+are the chat's own reply, deep research jobs and the OpenAI-compatible endpoint (each masks, checks
+budgets and records usage itself), and local name detection for masking.
+
 Helpers for routes are in `@myllama/extension-api/http`: `parse(c, schema)` reads a JSON body with a
-zod schema, `HttpError` and `withErrors()` turn errors into JSON responses.
+zod schema, `HttpError` and `withErrors()` turn errors into JSON responses, `BudgetBlocked` and
+`ModelFailed` included.
 
 **Provider types.** `providers()` returns `{ type, create({ id, options }) }`. A `providers.yaml` entry
 of that `type` is then built by the extension; `options` holds the entry's other fields (`binary`,

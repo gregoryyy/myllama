@@ -1,7 +1,7 @@
 // The local model memory reads chats with (M39, M40): the one set in Settings → General → Memory,
 // else the chat's when it is local, else a small local one. Never an online model: what it reads is
 // the user's own conversation.
-import type { ChatEvent, ChatMessage } from "@myllama/core";
+import type { ChatMessage } from "@myllama/core";
 import type { ExtensionContext } from "@myllama/extension-api/server";
 import { pickDetectionModel } from "@myllama/privacy/nameFinder";
 
@@ -25,20 +25,10 @@ export async function memoryModel(ctx: ExtensionContext, chatModel: string | nul
   return pickDetectionModel(all, (m) => models.billing(m.provider) === "local", null)?.ref ?? null;
 }
 
-/** Ask once (temperature 0, no thinking, five minutes at most) and return the reply's text. */
-export async function askMemoryModel(ctx: ExtensionContext, ref: string, messages: ChatMessage[], maxOutputTokens = 2000): Promise<string> {
-  const m = await ctx.models.resolve(ref);
-  const opts = ctx.models.options(m.ref);
-  let text = "";
-  let error: string | undefined;
-  const events: AsyncIterable<ChatEvent> = m.provider.chat(
-    { model: m.modelId, messages, effort: "off", keepAlive: opts.keepAlive, options: { numCtx: opts.numCtx, temperature: 0, maxOutputTokens } },
-    AbortSignal.timeout(5 * 60_000),
-  );
-  for await (const ev of events) {
-    if (ev.type === "text_delta") text += ev.text;
-    else if (ev.type === "done" && (ev.stopReason === "error" || ev.stopReason === "refusal")) error = ev.error ?? ev.stopReason;
-  }
-  if (error && !text) throw new Error(`${ref}: ${error}`);
-  return text;
+/**
+ * Ask once (temperature 0, no thinking, five minutes at most) and return the reply's text. The model
+ * is local (memoryModel), so nothing is masked and no budget applies; the usage is counted as memory.
+ */
+export function askMemoryModel(ctx: ExtensionContext, ref: string, messages: ChatMessage[], maxOutputTokens = 2000): Promise<string> {
+  return ctx.models.ask(ref, messages, { kind: "memory", privacy: null, budget: false, effort: "off", temperature: 0, maxOutputTokens, timeoutMs: 5 * 60_000 });
 }

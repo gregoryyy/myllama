@@ -88,6 +88,10 @@ const KIND_LABEL: Record<string, string> = {
   embedding: "Embeddings",
   rerank: "Reranking",
   tool_loop: "Tool calls",
+  template: "Project templates",
+  memory: "Memory suggestions",
+  sampling: "MCP sampling",
+  suggestion: "Next-message suggestions",
 };
 
 const sel = "rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700";

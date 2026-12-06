@@ -471,7 +471,7 @@ function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: nu
   );
 }
 
-const CALL_KIND: Record<string, string> = { chat: "answer", research: "research", citation_check: "citation check", compaction: "compaction", tool_loop: "tool call" };
+const CALL_KIND: Record<string, string> = { chat: "answer", research: "research", citation_check: "citation check", compaction: "compaction", tool_loop: "tool call", sampling: "MCP sampling call" };
 
 function usageDetails(u: Usage, calls?: ConversationStats["perNode"][string]): string {
   const lines = [

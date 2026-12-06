@@ -16,7 +16,17 @@ const GROUPS: Array<{ key: string; label: string; kinds: string[] }> = [
 ];
 const GROUP_OF = new Map(GROUPS.flatMap((g) => g.kinds.map((k) => [k, g.key] as const)));
 
-const KIND_LABEL: Record<string, string> = { chat: "answers", research: "research", citation_check: "citation checks", compaction: "compactions", tool_loop: "tool calls" };
+const KIND_LABEL: Record<string, string> = {
+  chat: "answers",
+  research: "research",
+  citation_check: "citation checks",
+  compaction: "compactions",
+  tool_loop: "tool calls",
+  title: "titles",
+  suggestion: "next-message suggestions",
+  sampling: "MCP sampling",
+  editor: "editor commands",
+};
 
 function usd(n: number): string {
   return n === 0 ? "–" : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;

@@ -140,6 +140,7 @@ Extensions (§2.1) import `@myllama/extension-api`, `@myllama/ui` and library pa
 |---|---|
 | Chat | `chat/handlers.ts` (endpoints), `chat/reply.ts` (one streamed reply: context and compaction, research, search first, the model's rounds), `chat/toolRunner.ts` (tools for the turn, running a call, an agent's rows and approvals), `chat/presearch.ts`, `chat/skillRequests.ts`, `chat/models.ts`, `chat/http.ts` |
 | Context | `context.ts` (assembly, meter, calibration), `compaction.ts` + `compactRoutes.ts` |
+| Model calls | `modelCalls.ts`: every model call outside a chat's reply (rewrites, claim checks, compaction, sampling, the helper model, the extensions' `ctx.models.ask`/`stream`), masked, held to the budgets and counted |
 | Providers | `providers.ts` (config → adapters, billing), `ollamaAdmin.ts` (Local models), `huggingface.ts` (GGUF repositories, M25), `packages/providers`: `ollama.ts`, `anthropic.ts`, `openai.ts`, `mistral.ts`, `claudeCode.ts`, `codex.ts`, `vibe.ts`, `hostMcp.ts` (myllama's tools for agents) |
 | Tools | `@myllama/tools/tools` (built-ins, approvals), `mcp.ts` + `mcpRoutes.ts`, `skills.ts` + `skillRoutes.ts`, `agentRoutes.ts` |
 | Documents | `@myllama/documents` (`documents`, `canvasWriter` + `docstream`: the `<document>`/`<edit>` convention), `routes/documentRoutes.ts`, `projectDocs.ts`, `files.ts` (in-app file editor) |

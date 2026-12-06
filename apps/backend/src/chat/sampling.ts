@@ -1,11 +1,11 @@
 // MCP sampling (ROAD.md M32): an MCP server, while one of its tools runs in a chat, asks for a model
 // answer. myllama shows the request as a row in the answer and asks first (Allow, Deny, or Allow for
 // this chat: this server then samples without asking until the server restarts myllama); the chat's
-// own model answers, masked like the chat, and the server gets the text back.
+// own model answers, masked like the chat and counted as sampling, and the server gets the text back.
 import { randomUUID } from "node:crypto";
 import type { ChatMessage, ServerChatEvent, ToolCallRecord } from "@myllama/core";
 import type { NameMap } from "@myllama/privacy/pseudonyms";
-import { privacyChat } from "@myllama/privacy/pseudonyms";
+import type { ModelCalls } from "@myllama/extension-api/server";
 import { approvalRemembered, requestApproval, type ToolContext } from "@myllama/tools/tools";
 import type { ResolvedModel } from "./models.ts";
 
@@ -16,6 +16,8 @@ export interface SamplingTurn {
   conversationId: string;
   rm: ResolvedModel;
   pseudo: NameMap | null;
+  /** how the model is asked: with the chat's masking, counted as sampling */
+  calls: ModelCalls;
   writer: { parts: Array<{ type: "tool_call"; call: ToolCallRecord } | { type: string }> };
   send: (e: ServerChatEvent) => Promise<void>;
   signal: AbortSignal;
@@ -50,11 +52,16 @@ export function sampler(t: SamplingTurn): NonNullable<ToolContext["sample"]> {
     await t.send({ type: "tool", call: { ...rec } });
     const t0 = performance.now();
     const messages: ChatMessage[] = [...(req.systemPrompt ? [{ role: "system" as const, content: req.systemPrompt }] : []), ...req.messages.map((m) => ({ role: m.role, content: m.text }))];
-    const chat = privacyChat(t.pseudo, (r, s) => t.rm.provider.chat(r, s));
     let text = "";
     let stop = "end";
+    // the chat's masking; part of the chat's answer, so a budget only warns (in the composer), as for the answer itself
+    const events = t.calls.stream(
+      t.rm.ref,
+      { messages, effort: "off", options: { maxOutputTokens: req.maxTokens, temperature: req.temperature } },
+      { kind: "sampling", conversation: { id: t.conversationId }, privacy: t.pseudo, budget: false, signal: AbortSignal.any([t.signal, req.signal]) },
+    );
     try {
-      for await (const ev of chat({ model: t.rm.modelId, messages, effort: "off", options: { maxOutputTokens: req.maxTokens, ...(req.temperature !== undefined ? { temperature: req.temperature } : {}) } }, AbortSignal.any([t.signal, req.signal]))) {
+      for await (const ev of events) {
         if (ev.type === "text_delta") text += ev.text;
         else if (ev.type === "done") {
           stop = ev.stopReason;

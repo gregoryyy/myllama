@@ -3,10 +3,9 @@
 // endpoint and recorded here), the model's suggestions, and one report written from the answered tree.
 import type { Context, Hono } from "hono";
 import { z } from "zod";
-import type { ChatEvent, ChatMessage, ContentPart, ResearchState, WebSource } from "@myllama/core";
+import type { ChatMessage, ContentPart, ResearchState, WebSource } from "@myllama/core";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import type { ExtensionContext } from "@myllama/extension-api/server";
-import { privacyChat } from "@myllama/privacy/pseudonyms";
 import { claimsOf, combineFindings, parseSuggestions, reportBody, suggestPrompt, synthesisPrompt, type Finding } from "@myllama/research/workspace";
 import { QuestionTree, type Question } from "./tree.ts";
 
@@ -148,24 +147,8 @@ export function mountTreeRoutes(app: Hono, ctx: ExtensionContext, tree: Question
     });
   };
 
-  /** One model call's text, masked like the project's chats when the model is online. */
-  const ask = async (projectId: string, modelRef: string, messages: ChatMessage[]) => {
-    const m = await ctx.models.resolve(modelRef);
-    const pseudo = ctx.models.billing(m.providerId) === "local" ? null : ctx.privacy.forRequest(projectId, m.providerId);
-    const opts = ctx.models.options(m.ref);
-    let text = "";
-    let error: string | undefined;
-    const events: AsyncIterable<ChatEvent> = privacyChat(pseudo, (r, s) => m.provider.chat(r, s))(
-      { model: m.modelId, messages, keepAlive: opts.keepAlive, options: { numCtx: opts.numCtx, temperature: opts.temperature, maxOutputTokens: opts.maxOutputTokens } },
-      AbortSignal.timeout(10 * 60_000),
-    );
-    for await (const ev of events) {
-      if (ev.type === "text_delta") text += ev.text;
-      else if (ev.type === "done" && (ev.stopReason === "error" || ev.stopReason === "refusal")) error = ev.error ?? ev.stopReason;
-    }
-    if (error && !text) throw new HttpError(503, `the model failed: ${error}`);
-    return text;
-  };
+  /** One model call's text: masked like the project's chats, within its budget, counted as research. */
+  const ask = (projectId: string, modelRef: string, messages: ChatMessage[]) => ctx.models.ask(modelRef, messages, { kind: "research", projectId });
 
   app.get(
     "/projects/:pid/tree",

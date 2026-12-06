@@ -178,7 +178,7 @@ export class RoundLoop {
       libraryScope: turn.libraryScope ?? undefined,
       workspace: turn.workspace ?? undefined,
       // an MCP tool's server may ask this chat's model for an answer (M32)
-      sample: sampler({ conversationId: conversation.id, rm: turn.rm, pseudo: turn.pseudo, writer: this.writer, send, signal: turn.signal }),
+      sample: sampler({ conversationId: conversation.id, rm: turn.rm, pseudo: turn.pseudo, calls: ctx.calls, writer: this.writer, send, signal: turn.signal }),
       // a tool may ask you for a service's key, which goes to the Keychain (M46)
       askSecret: keyAsker({ writer: this.writer, send, signal: turn.signal }),
       // what the model has seen: web_fetch reads the pages named here without asking (M28)
