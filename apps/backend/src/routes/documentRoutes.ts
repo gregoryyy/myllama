@@ -12,6 +12,7 @@ import { DocumentConflict, type Documents } from "@myllama/documents/documents";
 import { broadcast } from "@myllama/kernel/events";
 import type { ProjectDocs } from "../projectDocs.ts";
 import { ProjectError, slugify, type Projects } from "../projects.ts";
+import { parse } from "@myllama/extension-api/http";
 
 interface Deps {
   store: Store;
@@ -117,12 +118,6 @@ const NewProjectDoc = z.object({
   context: z.enum(["pinned", "manual", "off"]).optional(),
 });
 
-async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
-  const parsed = schema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) throw new ProjectError(400, parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-  return parsed.data;
-}
-
 function wrap(fn: (c: Context) => Promise<Response> | Response) {
   return async (c: Context) => {
     try {
@@ -163,7 +158,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
   app.post(
     "/api/documents",
     wrap(async (c) => {
-      const b = await body(c, Create);
+      const b = await parse(c, Create);
       if (b.conversationId && !store.getConversation(b.conversationId)) throw new ProjectError(404, "conversation not found");
       const view = documents.create({ ...b, conversationId: b.conversationId ?? null, author: "user", nodeId: b.nodeId ?? null });
       if (b.conversationId && b.open !== false) setOpen(b.conversationId, view.document.id, true);
@@ -193,7 +188,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
     "/api/documents/:id/content",
     wrap(async (c) => {
       const doc = need(c.req.param("id")!);
-      const b = await body(c, Content);
+      const b = await parse(c, Content);
       const meta = documents.userEdit(doc.id, b.content, b.baseVersionId, b.nodeId ?? null);
       documentChanged(d, doc.id, meta.id, b.content);
       return c.json({ version: meta });
@@ -204,7 +199,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
     "/api/documents/:id/restore",
     wrap(async (c) => {
       const doc = need(c.req.param("id")!);
-      const b = await body(c, Restore);
+      const b = await parse(c, Restore);
       const old = documents.versionMeta(b.versionId);
       if (!old || old.documentId !== doc.id) throw new ProjectError(404, "version not found");
       const content = documents.content(old.id);
@@ -224,7 +219,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
     "/api/documents/:id",
     wrap(async (c) => {
       const doc = need(c.req.param("id")!);
-      const b = await body(c, z.object({ title: z.string().min(1).max(200) }));
+      const b = await parse(c, z.object({ title: z.string().min(1).max(200) }));
       const updated = documents.update(doc.id, { title: b.title });
       broadcast({ type: "document_changed", id: doc.id });
       return c.json(updated);
@@ -247,7 +242,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
     "/api/documents/:id/save-to-project",
     wrap(async (c) => {
       const doc = need(c.req.param("id")!);
-      const b = await body(c, SaveToProject);
+      const b = await parse(c, SaveToProject);
       if (!projects.exists(b.projectId)) throw new ProjectError(404, "project not found");
       const view = documents.resolve(doc.id)!;
       const samePath = doc.path?.startsWith(`projects/${b.projectId}/docs/`);
@@ -342,7 +337,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
         broadcast({ type: "projects_changed" });
         return c.json({ files, errors, docs: projectDocs.list(id) }, files.length ? 201 : 400);
       }
-      const b = await body(c, NewProjectDoc);
+      const b = await parse(c, NewProjectDoc);
       files.push(projectDocs.addMarkdown(id, { title: b.title, content: b.content, context: b.context }));
       broadcast({ type: "projects_changed" });
       return c.json({ files, errors: [], docs: projectDocs.list(id) }, 201);
@@ -353,7 +348,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
     "/api/projects/:id/docs/:file",
     wrap(async (c) => {
       const id = c.req.param("id")!;
-      projectDocs.setContext(id, c.req.param("file")!, (await body(c, DocContext)).context);
+      projectDocs.setContext(id, c.req.param("file")!, (await parse(c, DocContext)).context);
       broadcast({ type: "projects_changed" });
       return c.json(projectDocs.list(id));
     }),

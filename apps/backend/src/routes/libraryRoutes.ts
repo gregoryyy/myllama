@@ -9,15 +9,11 @@
 //   PUT  /api/library/embed-model {model}  set the embedding model (rebuilds the vectors)
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import type { Context, Hono } from "hono";
+import type { Hono } from "hono";
 import { z } from "zod";
 import type { Settings } from "../config.ts";
 import { rootPath, type Library } from "@myllama/retrieval/library";
-
-async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T | Response> {
-  const parsed = schema.safeParse(await c.req.json().catch(() => null));
-  return parsed.success ? parsed.data : c.json({ error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") }, 400);
-}
+import { parse } from "@myllama/extension-api/http";
 
 const Roots = z.object({
   roots: z
@@ -55,22 +51,20 @@ export function mountLibraryRoutes(app: Hono, library: Library, settings: Settin
   // the library's folders, for choosing which ones a chat searches (M31)
   app.get("/api/library/folders", (c) => c.json(library.folders()));
   app.post("/api/library/query", async (c) => {
-    const b = await body(
+    const b = await parse(
       c,
       z.object({ query: z.string().min(1).max(4000), k: z.number().int().min(1).max(40).optional(), rerank: z.string().min(1).max(200).optional() }),
     );
-    if (b instanceof Response) return b;
     // rerank: "off" or a model, instead of the setting (the retrieval eval compares them, M31)
     return c.json(await library.search(b.query, { k: b.k, rerank: b.rerank }));
   });
   app.post("/api/library/reindex", async (c) => {
-    const b = (await c.req.json().catch(() => ({}))) as { full?: boolean };
-    library.reindex(!!b.full);
+    const b = await parse(c, z.object({ full: z.boolean().optional() }).nullable());
+    library.reindex(!!b?.full);
     return c.json(library.status());
   });
   app.put("/api/library/roots", async (c) => {
-    const b = await body(c, Roots);
-    if (b instanceof Response) return b;
+    const b = await parse(c, Roots);
     for (const r of b.roots) {
       const abs = rootPath(r.path);
       if (!existsSync(abs) || !statSync(abs).isDirectory()) return c.json({ error: `${r.path} is not a folder` }, 400);
@@ -84,8 +78,7 @@ export function mountLibraryRoutes(app: Hono, library: Library, settings: Settin
     return c.json(library.status());
   });
   app.put("/api/library/embed-model", async (c) => {
-    const b = await body(c, z.object({ model: z.string().min(3).nullable() }));
-    if (b instanceof Response) return b;
+    const b = await parse(c, z.object({ model: z.string().min(3).nullable() }));
     try {
       settings.apply("config", [b.model ? { path: ["library", "embedModel"], value: b.model } : { path: ["library", "embedModel"], delete: true }]);
     } catch (err) {

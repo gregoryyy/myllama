@@ -25,3 +25,6 @@ __pycache__/
 *.md.html
 .pdfstamps/
 .instances/
+
+# Claude Code worktrees (agents working in parallel); each is its own checkout
+.claude/worktrees/

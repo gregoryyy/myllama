@@ -16,6 +16,8 @@ import { skillScriptTool } from "@myllama/agents/sandbox";
 import { readFileSync, realpathSync } from "node:fs";
 import { checkCall } from "@myllama/agents/guardrails";
 import type { RuleFiring } from "@myllama/core";
+import { z } from "zod";
+import { parse } from "@myllama/extension-api/http";
 
 export const settingsFeature: Feature = {
   id: "settings",
@@ -167,8 +169,8 @@ export const agentsFeature: Feature = {
     app.post("/api/conversations/:id/workspace/run", async (c) => {
       const cwd = folderOf(c.req.param("id"));
       if (!cwd) return c.json({ error: "this chat has no working folder" }, 404);
-      const body = (await c.req.json().catch(() => null)) as { command?: unknown } | null;
-      const command = typeof body?.command === "string" ? body.command.trim() : "";
+      const body = await parse(c, z.object({ command: z.string().max(20_000) }), "no command");
+      const command = body.command.trim();
       if (!command) return c.json({ error: "no command" }, 400);
       const r = await runShell(command, realpathSync(cwd), 120, c.req.raw.signal);
       return c.json({ command, output: r.out.slice(-60_000), code: r.code, timedOut: r.timedOut });

@@ -26,6 +26,7 @@ import { Scratch } from "@myllama/retrieval/scratch";
 import { Workflows } from "@myllama/agents/workflows";
 import { Uploads } from "@myllama/retrieval/uploads";
 import { Worker } from "@myllama/retrieval/worker";
+import { HttpError } from "@myllama/extension-api/http";
 
 // the release version, kept in the root package.json (just release checks it matches the tag)
 const VERSION: string = JSON.parse(readFileSync(fileURLToPath(new URL("../../../package.json", import.meta.url)), "utf8")).version;
@@ -73,6 +74,12 @@ kernel.calls = modelCalls({ providers, store, hooks: kernel.hooks, budgets: () =
 kernel.uploads.transcriber = () => kernel.provided.transcriber;
 
 const app = new Hono();
+// a route that throws HttpError (a body that doesn't fit, a chat not found) answers with its status
+app.onError((err, c) => {
+  if (err instanceof HttpError) return c.json({ error: err.message }, err.status);
+  console.error(err);
+  return c.text("Internal Server Error", 500);
+});
 // in development the UI is Vite's port
 const uiPort = process.env.NODE_ENV === "production" ? settings.config.port : Number(process.env.MYLLAMA_WEB_PORT) || 5173;
 // requests from myllama's own pages only (its ports, not other pages on localhost), of a bounded size

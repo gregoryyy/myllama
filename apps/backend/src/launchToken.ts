@@ -14,6 +14,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { dirname } from "node:path";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
 
 const YEAR = 365 * 24 * 3600;
 
@@ -158,8 +159,8 @@ export function mountSessionRoutes(app: Hono, t: LaunchToken, enabled: () => boo
   let openedAt = 0;
   app.post("/api/session", async (c) => {
     if (!enabled()) return c.json({ signedIn: true });
-    const body = (await c.req.json().catch(() => null)) as { token?: unknown } | null;
-    if (typeof body?.token !== "string" || !(t.redeem(body.token) || t.matches(body.token)))
+    const body = z.object({ token: z.string() }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success || !(t.redeem(body.data.token) || t.matches(body.data.token)))
       return c.json({ error: "This sign-in link is old: use the Sign in button.", code: "launch_token" }, 401);
     t.signIn(c);
     return c.json({ signedIn: true });
@@ -169,8 +170,8 @@ export function mountSessionRoutes(app: Hono, t: LaunchToken, enabled: () => boo
   app.post("/api/session/open", async (c) => {
     if (!enabled()) return c.json({ opened: false, signedIn: true });
     if (Date.now() - openedAt < 5000) return c.json({ error: "Just opened: look for the new tab." }, 429);
-    const body = (await c.req.json().catch(() => null)) as { port?: unknown } | null;
-    const port = opts.uiPorts.find((p) => p === body?.port) ?? opts.uiPorts[0]!;
+    const body = z.object({ port: z.number().int() }).safeParse(await c.req.json().catch(() => null));
+    const port = opts.uiPorts.find((p) => body.success && p === body.data.port) ?? opts.uiPorts[0]!;
     openedAt = Date.now();
     open(t.link(port));
     return c.json({ opened: true });

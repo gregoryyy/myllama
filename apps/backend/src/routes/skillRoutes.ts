@@ -8,6 +8,8 @@ import { HOME } from "../config.ts";
 import type { Store } from "@myllama/store/db";
 import { PROJECTS_DIR, writeAtomic } from "../projects.ts";
 import type { Skills } from "../skills.ts";
+import { z } from "zod";
+import { parse } from "@myllama/extension-api/http";
 
 interface SettingsLike {
   config: { skills: { disabled: string[] } };
@@ -51,8 +53,13 @@ export function mountSkillRoutes(
   });
 
   app.put("/api/skills/:name/enabled", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { enabled?: boolean; projectId?: string; reset?: boolean } | null;
-    if (typeof body?.enabled !== "boolean" && !body?.reset) return c.json({ error: "enabled must be true or false" }, 400);
+    const body = await parse(
+      c,
+      z
+        .object({ enabled: z.boolean().optional(), projectId: z.string().optional(), reset: z.boolean().optional() })
+        .refine((b) => typeof b.enabled === "boolean" || b.reset),
+      "enabled must be true or false",
+    );
     const name = c.req.param("name");
     // in a project (M32): the project's own switch; `reset` goes back to the global one
     if (body.projectId) {
@@ -71,15 +78,19 @@ export function mountSkillRoutes(
   });
 
   app.post("/api/skills", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { name?: string; description?: string; projectId?: string | null } | null;
-    const name = body?.name?.trim() ?? "";
+    const body = await parse(
+      c,
+      z.object({ name: z.string().max(200), description: z.string().max(2000).optional(), projectId: z.string().nullable().optional() }),
+      "a name is lowercase letters, digits and dashes (up to 64)",
+    );
+    const name = body.name.trim();
     if (!SkillsName.test(name)) return c.json({ error: "a name is lowercase letters, digits and dashes (up to 64)" }, 400);
-    const pid = body?.projectId ? project(body.projectId) : null;
-    if (body?.projectId && !pid) return c.json({ error: "project not found" }, 404);
+    const pid = body.projectId ? project(body.projectId) : null;
+    if (body.projectId && !pid) return c.json({ error: "project not found" }, 404);
     const dir = pid ? join(PROJECTS_DIR, pid, "skills", name) : join(HOME, "skills", name);
     if (existsSync(dir) || skills.get(name, pid)?.name === name) return c.json({ error: `a skill named ${name} already exists` }, 409);
     mkdirSync(dir, { recursive: true });
-    const description = (body?.description ?? "").replace(/\s+/g, " ").trim() || `What ${name} does, and when to use it.`;
+    const description = (body.description ?? "").replace(/\s+/g, " ").trim() || `What ${name} does, and when to use it.`;
     writeAtomic(
       join(dir, "SKILL.md"),
       `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n# ${name}\n\nInstructions the model follows when this skill is loaded.\n`,
@@ -91,8 +102,8 @@ export function mountSkillRoutes(
 
   /** Copy a Claude Code skill into ~/.myllama/skills: it becomes a myllama skill you can edit. */
   app.post("/api/skills/import", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { name?: string } | null;
-    const s = claudeSkills().find((x) => x.name === body?.name);
+    const body = await parse(c, z.object({ name: z.string() }), "name is needed");
+    const s = claudeSkills().find((x) => x.name === body.name);
     if (!s) return c.json({ error: "no Claude Code skill by that name" }, 404);
     try {
       mkdirSync(join(HOME, "skills"), { recursive: true });

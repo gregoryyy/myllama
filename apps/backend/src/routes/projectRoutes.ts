@@ -5,6 +5,7 @@ import { EFFORTS } from "@myllama/core";
 import type { Store } from "@myllama/store/db";
 import { broadcast } from "@myllama/kernel/events";
 import { ProjectError, type Projects } from "../projects.ts";
+import { parse } from "@myllama/extension-api/http";
 
 const Create = z.object({ name: z.string().min(1).max(120), description: z.string().max(2000).optional() });
 const Patch = z.object({
@@ -34,12 +35,6 @@ const Patch = z.object({
 });
 const AddModule = z.object({ title: z.string().min(1).max(120) });
 
-async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
-  const parsed = schema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) throw new ProjectError(400, parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-  return parsed.data;
-}
-
 function wrap(fn: (c: Context) => Promise<Response> | Response) {
   return async (c: Context) => {
     try {
@@ -58,7 +53,7 @@ export function mountProjectRoutes(app: Hono, projects: Projects, store: Store):
   app.post(
     "/api/projects",
     wrap(async (c) => {
-      const p = projects.create(await body(c, Create));
+      const p = projects.create(await parse(c, Create));
       changed();
       return c.json(p, 201);
     }),
@@ -70,7 +65,7 @@ export function mountProjectRoutes(app: Hono, projects: Projects, store: Store):
   app.patch(
     "/api/projects/:id",
     wrap(async (c) => {
-      const p = projects.update(c.req.param("id")!, await body(c, Patch));
+      const p = projects.update(c.req.param("id")!, await parse(c, Patch));
       changed();
       return c.json(p);
     }),
@@ -89,7 +84,7 @@ export function mountProjectRoutes(app: Hono, projects: Projects, store: Store):
     "/api/projects/:id/modules",
     wrap(async (c) => {
       const id = c.req.param("id")!;
-      const file = projects.addModule(id, (await body(c, AddModule)).title);
+      const file = projects.addModule(id, (await parse(c, AddModule)).title);
       changed();
       return c.json({ file, project: projects.get(id) }, 201);
     }),

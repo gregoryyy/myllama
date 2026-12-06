@@ -27,9 +27,13 @@ export class ModelFailed extends HttpError {
   }
 }
 
-export async function parse<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
+/**
+ * The request's JSON body, checked with a zod schema (a missing or broken body is null). A body that
+ * doesn't fit throws HttpError 400: with `message` when given, else zod's issues by field.
+ */
+export async function parse<T>(c: Context, schema: z.ZodType<T>, message?: string): Promise<T> {
   const parsed = schema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) throw new HttpError(400, parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+  if (!parsed.success) throw new HttpError(400, message ?? parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
   return parsed.data;
 }
 

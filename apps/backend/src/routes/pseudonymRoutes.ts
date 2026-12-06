@@ -18,8 +18,21 @@ import type { Providers } from "../providers.ts";
 import { findNamesPrompt, parseFoundNames } from "@myllama/privacy/nameFinder";
 import { parseNameList, type Pseudonyms } from "@myllama/privacy/pseudonyms";
 import type { Uploads } from "@myllama/retrieval/uploads";
+import { z } from "zod";
+import { parse } from "@myllama/extension-api/http";
 
-const KINDS: PseudonymKind[] = ["person", "org", "place", "other"];
+const Kind = z.enum(["person", "org", "place", "other"]) satisfies z.ZodType<PseudonymKind>;
+const NameEntry = z.object({ name: z.string().min(1).max(200), aliases: z.array(z.string().max(200)).max(50).optional(), kind: Kind.optional() });
+const Patterns = z.object({
+  email: z.boolean().optional(),
+  phone: z.boolean().optional(),
+  iban: z.boolean().optional(),
+  card: z.boolean().optional(),
+  ip: z.boolean().optional(),
+  address: z.boolean().optional(),
+  birthdate: z.boolean().optional(),
+  custom: z.array(z.object({ label: z.string().max(100), regex: z.string().max(1000) })).optional(),
+});
 const CHUNK = 8000;
 
 export { findNamesPrompt, parseFoundNames };
@@ -47,26 +60,15 @@ export function mountPseudonymRoutes(
   app.get("/api/pseudonyms", (c) => c.json(view()));
 
   app.post("/api/pseudonyms", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { names?: Array<{ name?: unknown; aliases?: unknown; kind?: unknown }> } | null;
-    const names = (body?.names ?? []).flatMap((n) =>
-      typeof n?.name === "string"
-        ? [
-            {
-              name: n.name,
-              aliases: Array.isArray(n.aliases) ? n.aliases.filter((a): a is string => typeof a === "string") : [],
-              kind: KINDS.includes(n.kind as PseudonymKind) ? (n.kind as PseudonymKind) : undefined,
-            },
-          ]
-        : [],
-    );
+    const body = await parse(c, z.object({ names: z.array(NameEntry).max(2000) }), "no names given");
+    const names = body.names.map((n) => ({ name: n.name, aliases: n.aliases ?? [], kind: n.kind }));
     if (!names.length) return c.json({ error: "no names given" }, 400);
     pseudonyms.add(names);
     return c.json(view());
   });
 
   app.put("/api/pseudonyms/patterns", async (c) => {
-    const b = (await c.req.json().catch(() => null)) as Partial<MaskPatterns> | null;
-    if (!b) return c.json({ error: "invalid body" }, 400);
+    const b: Partial<MaskPatterns> = await parse(c, Patterns);
     const cur = pseudonyms.patterns();
     const flag = (k: keyof Omit<MaskPatterns, "custom">) => (typeof b[k] === "boolean" ? (b[k] as boolean) : cur[k]);
     const custom = Array.isArray(b.custom)
@@ -87,12 +89,12 @@ export function mountPseudonymRoutes(
 
   /** What a text looks like when sent, with the current names and patterns. */
   app.post("/api/pseudonyms/preview", async (c) => {
-    const b = (await c.req.json().catch(() => null)) as { text?: string } | null;
-    return c.json({ text: pseudonyms.preview(String(b?.text ?? "").slice(0, 20_000)) });
+    const b = await parse(c, z.object({ text: z.string() }).nullable());
+    return c.json({ text: pseudonyms.preview((b?.text ?? "").slice(0, 20_000)) });
   });
 
   app.post("/api/pseudonyms/import", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { text?: string } | null;
+    const body = await parse(c, z.object({ text: z.string().max(1_000_000) }).nullable());
     const names = parseNameList(body?.text ?? "");
     if (!names.length) return c.json({ error: 'no names found: one per line, e.g. "Anna Schmidt; Anna, Frau Schmidt"' }, 400);
     pseudonyms.add(names);
@@ -100,8 +102,14 @@ export function mountPseudonymRoutes(
   });
 
   app.patch("/api/pseudonyms", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { name?: string; patch?: { name?: string; aliases?: string[]; kind?: PseudonymKind } } | null;
-    if (!body?.name || !body.patch) return c.json({ error: "name and patch are needed" }, 400);
+    const body = await parse(
+      c,
+      z.object({
+        name: z.string().min(1),
+        patch: z.object({ name: z.string().min(1).optional(), aliases: z.array(z.string()).optional(), kind: Kind.optional() }),
+      }),
+      "name and patch are needed",
+    );
     try {
       pseudonyms.update(body.name, body.patch);
     } catch (err) {
@@ -130,23 +138,19 @@ export function mountPseudonymRoutes(
     return c.json(pseudonyms.foundNames().filter((f) => (!conv || f.conversationId === conv) && (!unreviewed || !f.reviewed)));
   });
   app.patch("/api/pseudonyms/found", async (c) => {
-    const b = (await c.req.json().catch(() => null)) as { name?: unknown; status?: unknown } | null;
-    if (typeof b?.name !== "string" || (b.status !== "auto" && b.status !== "ignored"))
-      return c.json({ error: "name and status (auto or ignored) are needed" }, 400);
+    const b = await parse(c, z.object({ name: z.string(), status: z.enum(["auto", "ignored"]) }), "name and status (auto or ignored) are needed");
     pseudonyms.setFoundStatus(b.name, b.status);
     return c.json(pseudonyms.foundNames());
   });
   app.post("/api/pseudonyms/found/review", async (c) => {
-    const b = (await c.req.json().catch(() => null)) as { conversationId?: unknown } | null;
-    if (typeof b?.conversationId !== "string") return c.json({ error: "conversationId is needed" }, 400);
+    const b = await parse(c, z.object({ conversationId: z.string() }), "conversationId is needed");
     pseudonyms.reviewFound(b.conversationId);
     return c.json({ ok: true });
   });
   app.post("/api/pseudonyms/found/list", async (c) => {
-    const b = (await c.req.json().catch(() => null)) as { name?: unknown; aliases?: unknown } | null;
-    if (typeof b?.name !== "string") return c.json({ error: "name is needed" }, 400);
+    const b = await parse(c, z.object({ name: z.string(), aliases: z.array(z.string()).optional() }), "name is needed");
     try {
-      pseudonyms.promoteFound(b.name, Array.isArray(b.aliases) ? b.aliases.filter((a): a is string => typeof a === "string") : []);
+      pseudonyms.promoteFound(b.name, b.aliases ?? []);
     } catch (err) {
       return c.json({ error: (err as Error).message }, 404);
     }
@@ -162,7 +166,17 @@ export function mountPseudonymRoutes(
 
   /** Names a local model finds in a chat, an uploaded file or pasted text. */
   app.post("/api/pseudonyms/suggest", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { conversationId?: string; sha?: string; text?: string; modelRef?: string } | null;
+    const body = await parse(
+      c,
+      z
+        .object({
+          conversationId: z.string().optional(),
+          sha: z.string().optional(),
+          text: z.string().max(1_000_000).optional(),
+          modelRef: z.string().optional(),
+        })
+        .nullable(),
+    );
     let text = body?.text ?? "";
     if (body?.conversationId) {
       const conv = deps.store.getConversation(body.conversationId);

@@ -6,8 +6,9 @@ import type { AgentSettings } from "@myllama/core";
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
-import { HttpError } from "../chat/http.ts";
+import { HttpError, parse } from "../chat/http.ts";
 import type { Store } from "@myllama/store/db";
+import { z } from "zod";
 
 /** A working folder for agent mode: an existing folder, by absolute path (~ allowed), not / or your home itself. */
 export function agentFolder(path: string): string {
@@ -25,7 +26,7 @@ export function agentFolder(path: string): string {
 
 export function mountAgentRoutes(app: Hono, store: Store) {
   app.post("/api/agent/folder", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { path?: string } | null;
+    const body = await parse(c, z.object({ path: z.string().max(4000) }).nullable());
     try {
       return c.json({ cwd: agentFolder(body?.path ?? "") });
     } catch (err) {

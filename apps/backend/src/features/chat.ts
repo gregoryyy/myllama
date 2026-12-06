@@ -18,6 +18,8 @@ import type { PrivacyConv } from "@myllama/privacy/pseudonyms";
 import { researchBudgetFrom } from "@myllama/research/research";
 import { activeSearchProvider, searchSettings } from "../search.ts";
 import { toolInfos } from "@myllama/tools/tools";
+import { z } from "zod";
+import { parse } from "@myllama/extension-api/http";
 
 export function chatFeature(): Feature {
   let ctx: ChatCtx;
@@ -84,10 +86,9 @@ export function chatFeature(): Feature {
       const tools = () => toolInfos(settings.config.toolPolicies, { search: !!activeSearchProvider(ctx.search()) });
       app.get("/api/tools", (c) => c.json(tools()));
       app.put("/api/tools/:name/policy", async (c) => {
-        const body = (await c.req.json().catch(() => null)) as { policy?: string } | null;
+        const body = await parse(c, z.object({ policy: z.enum(["auto", "ask", "deny"]) }), "policy must be auto, ask or deny");
         const name = c.req.param("name");
-        if (!body?.policy || !["auto", "ask", "deny"].includes(body.policy) || !/^[A-Za-z0-9_-]{1,64}$/.test(name))
-          return c.json({ error: "policy must be auto, ask or deny" }, 400);
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return c.json({ error: "no tool by that name" }, 400);
         try {
           settings.apply("config", [{ path: ["tools", name], value: body.policy }]);
         } catch (err) {
@@ -144,8 +145,7 @@ export function chatFeature(): Feature {
       app.post("/api/nodes/:id/steer", (c) => handleSteer(c, ctx));
       // keep a message word for word through compaction (M21)
       app.put("/api/nodes/:id/keep", async (c) => {
-        const body = (await c.req.json().catch(() => null)) as { kept?: unknown } | null;
-        if (typeof body?.kept !== "boolean") return c.json({ error: "kept (true or false) is needed" }, 400);
+        const body = await parse(c, z.object({ kept: z.boolean() }), "kept (true or false) is needed");
         const node = store.getNode(c.req.param("id"));
         if (!node || (node.role !== "user" && node.role !== "assistant")) return c.json({ error: "message not found" }, 404);
         return c.json(store.setKept(node.id, body.kept));

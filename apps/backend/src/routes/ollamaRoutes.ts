@@ -6,6 +6,7 @@ import { broadcast } from "@myllama/kernel/events";
 import { OllamaAdmin } from "../ollamaAdmin.ts";
 import type { Providers } from "../providers.ts";
 import { hfRepo } from "../huggingface.ts";
+import { parse } from "@myllama/extension-api/http";
 
 const NAME = z
   .string()
@@ -38,11 +39,6 @@ export function mountOllamaRoutes(app: Hono, providers: Providers): void {
       return c.json({ error: (err as Error).message }, 400);
     }
   };
-  const body = async <T>(c: Context, schema: z.ZodType<T>): Promise<T> => {
-    const parsed = schema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) throw new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-    return parsed.data;
-  };
 
   app.get(
     "/api/ollama/models",
@@ -67,7 +63,7 @@ export function mountOllamaRoutes(app: Hono, providers: Providers): void {
   );
   app.post(
     "/api/ollama/pull",
-    run(async (c) => admin(c).pull((await body(c, z.object({ name: NAME }))).name)),
+    run(async (c) => admin(c).pull((await parse(c, z.object({ name: NAME }))).name)),
   );
   app.delete(
     "/api/ollama/pulls/:id",
@@ -80,26 +76,26 @@ export function mountOllamaRoutes(app: Hono, providers: Providers): void {
   app.post(
     "/api/ollama/copy",
     run(async (c) => {
-      const b = await body(c, z.object({ source: NAME, destination: NAME, rename: z.boolean().optional() }));
+      const b = await parse(c, z.object({ source: NAME, destination: NAME, rename: z.boolean().optional() }));
       return b.rename ? admin(c).rename(b.source, b.destination) : admin(c).copy(b.source, b.destination);
     }),
   );
   app.post(
     "/api/ollama/create",
     run(async (c) => {
-      const b = await body(c, z.object({ name: NAME, modelfile: z.string().min(1).max(200_000) }));
+      const b = await parse(c, z.object({ name: NAME, modelfile: z.string().min(1).max(200_000) }));
       return admin(c).create(b.name, b.modelfile);
     }),
   );
   app.post(
     "/api/ollama/load",
     run(async (c) => {
-      const b = await body(c, z.object({ name: NAME }));
+      const b = await parse(c, z.object({ name: NAME }));
       return admin(c).load(b.name, providers.override(`${c.req.query("provider") || "ollama"}:${b.name}`)?.keepAlive);
     }),
   );
   app.post(
     "/api/ollama/unload",
-    run(async (c) => admin(c).unload((await body(c, z.object({ name: NAME }))).name)),
+    run(async (c) => admin(c).unload((await parse(c, z.object({ name: NAME }))).name)),
   );
 }

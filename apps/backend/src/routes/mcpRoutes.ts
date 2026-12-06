@@ -5,6 +5,8 @@ import type { Hono } from "hono";
 import type { McpStatus, ToolPolicy, UploadInfo } from "@myllama/core";
 import { parseDesktopConfig, type Mcp } from "../mcp.ts";
 import { OAUTH_CALLBACK_PATH, takeState } from "../mcpAuth.ts";
+import { z } from "zod";
+import { parse } from "@myllama/extension-api/http";
 
 const page = (title: string, text: string) =>
   `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px system-ui;margin:3rem;max-width:36rem"><h1 style="font-size:1.3rem">${title}</h1><p>${text}</p></body>`;
@@ -52,8 +54,7 @@ export function mountMcpRoutes(
   });
 
   app.put("/api/mcp/:name/enabled", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { enabled?: boolean } | null;
-    if (typeof body?.enabled !== "boolean") return c.json({ error: "enabled must be true or false" }, 400);
+    const body = await parse(c, z.object({ enabled: z.boolean() }), "enabled must be true or false");
     try {
       await mcp.setEnabled(c.req.param("name"), body.enabled);
     } catch (err) {
@@ -64,8 +65,7 @@ export function mountMcpRoutes(
 
   /** A resource, read now and stored as an upload, to attach to the next message (@ in the composer). */
   app.post("/api/mcp/:name/resources/attach", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { uri?: unknown } | null;
-    if (typeof body?.uri !== "string" || !body.uri) return c.json({ error: "uri is needed" }, 400);
+    const body = await parse(c, z.object({ uri: z.string().min(1).max(4000) }), "uri is needed");
     try {
       const r = await mcp.readResource(c.req.param("name"), body.uri);
       const name = resourceFileName(r.name, r.mimeType);
@@ -78,8 +78,8 @@ export function mountMcpRoutes(
 
   /** A prompt filled in with its arguments, as text for the composer (/ in the composer). */
   app.post("/api/mcp/:name/prompts/:prompt", async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { arguments?: Record<string, unknown> };
-    const args = Object.fromEntries(Object.entries(body.arguments ?? {}).filter(([, v]) => typeof v === "string" && v !== "")) as Record<string, string>;
+    const body = await parse(c, z.object({ arguments: z.record(z.string(), z.unknown()).optional() }).nullable());
+    const args = Object.fromEntries(Object.entries(body?.arguments ?? {}).filter(([, v]) => typeof v === "string" && v !== "")) as Record<string, string>;
     try {
       return c.json(await mcp.getPrompt(c.req.param("name"), c.req.param("prompt"), args));
     } catch (err) {
@@ -108,7 +108,7 @@ export function mountMcpRoutes(
 
   /** Add servers from pasted JSON (Claude Desktop's config, or just its mcpServers). */
   app.post("/api/mcp/servers", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { json?: string } | null;
+    const body = await parse(c, z.object({ json: z.string().max(200_000) }).nullable());
     try {
       const added = await mcp.addServers(parseDesktopConfig(body?.json ?? ""));
       return c.json({ added, status: status() }, 201);

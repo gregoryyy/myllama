@@ -9,6 +9,7 @@ import { SUBSCRIPTION_TYPES, type Providers } from "../providers.ts";
 import { webSearch } from "@myllama/search";
 import { searchSettings, searchView } from "../search.ts";
 import { SECRET_NAME, type Secrets } from "../secrets.ts";
+import { parse } from "@myllama/extension-api/http";
 
 const KEYED_TYPES = new Set(["anthropic", "openai", "mistral"]);
 const KEYCHAIN_REF = /^\$\{keychain:([a-z0-9][a-z0-9_-]*)\}$/;
@@ -156,8 +157,7 @@ export function mountSettingsRoutes(app: Hono, settings: Settings, secrets: Secr
     const id = c.req.param("id");
     const x = providers.extensionOf(id);
     if (!x?.risk) return c.json({ error: "this provider has no terms to accept" }, 400);
-    const body = (await c.req.json().catch(() => null)) as { accepted?: unknown } | null;
-    if (typeof body?.accepted !== "boolean") return c.json({ error: "invalid body" }, 400);
+    const body = await parse(c, z.object({ accepted: z.boolean() }), "accepted (true or false) is needed");
     try {
       settings.apply("providers", [
         body.accepted
