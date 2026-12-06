@@ -33,8 +33,14 @@ describe("voice", () => {
     expect(new Voice(() => ({ model: null, language: "auto" }), [dir]).status().dictation.available).toBe(false);
     writeFileSync(join(dir, "ggml-tiny.en.bin"), "");
     const st = new Voice(() => ({ model: null, language: "de" }), [dir]).status().dictation;
-    if (findBinary("whisper-cli") && findBinary("ffmpeg")) expect(st).toMatchObject({ available: true, model: "ggml-tiny.en.bin", language: "en", problem: null });
-    expect(new Voice(() => ({ model: join(dir, "nope.bin"), language: "auto" }), [dir]).status().dictation.problem).toMatch(/doesn't exist/);
+    const missing = new Voice(() => ({ model: join(dir, "nope.bin"), language: "auto" }), [dir]).status().dictation.problem;
+    if (findBinary("whisper-cli") && findBinary("ffmpeg")) {
+      expect(st).toMatchObject({ available: true, model: "ggml-tiny.en.bin", language: "en", problem: null });
+      expect(missing).toMatch(/doesn't exist/);
+    } else {
+      // without whisper.cpp or ffmpeg, that is what it says first (CI, Linux)
+      expect(missing).toMatch(/isn't installed/);
+    }
   });
 
   // Runs whisper.cpp for real when this machine has it (and macOS `say` to make the recording).

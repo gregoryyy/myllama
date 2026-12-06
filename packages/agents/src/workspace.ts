@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { BuiltIn, ToolContext, ToolResult } from "@myllama/tools/tools";
+import { killGroup, OWN_GROUP } from "@myllama/common/processGroup";
 
 export const WORKSPACE_TOOLS = ["list_files", "read_file", "search_files", "write_file", "edit_file", "run_command"];
 const SKIP = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".cache", ".DS_Store"]);
@@ -100,7 +101,7 @@ export function simpleDiff(before: string, after: string, path: string): string 
 /** Run a command in the folder with sh; output (stdout and stderr together) and the exit code. */
 export function runShell(command: string, cwd: string, timeoutSec: number, signal?: AbortSignal): Promise<{ out: string; code: number | null; timedOut: boolean }> {
   return new Promise((done) => {
-    const child = spawn("/bin/sh", ["-c", command], { cwd, env: { ...process.env, MYLLAMA_AGENT: "1" } });
+    const child = spawn("/bin/sh", ["-c", command], { ...OWN_GROUP, cwd, env: { ...process.env, MYLLAMA_AGENT: "1" } });
     let out = "";
     let timedOut = false;
     const add = (c: Buffer) => {
@@ -111,9 +112,9 @@ export function runShell(command: string, cwd: string, timeoutSec: number, signa
     child.stderr.on("data", add);
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      killGroup(child);
     }, timeoutSec * 1000);
-    const onAbort = () => child.kill("SIGKILL");
+    const onAbort = () => killGroup(child);
     signal?.addEventListener("abort", onAbort);
     child.on("close", (code) => {
       clearTimeout(timer);

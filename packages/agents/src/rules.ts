@@ -16,6 +16,7 @@ import { HOME } from "@myllama/common/paths";
 import { readYaml, watchFile } from "@myllama/common/yamlFile";
 import { globMatch } from "@myllama/common/glob";
 import { sandboxArgv, sandboxAvailable, sandboxEnv, TEMP_DIRS } from "./sandbox.ts";
+import { killGroup, OWN_GROUP } from "@myllama/common/processGroup";
 
 export const RULES_FILE = join(HOME, "rules.yaml");
 
@@ -127,10 +128,10 @@ export function runCommand(
     if (sandbox && !sandboxAvailable()) return resolve({ error: "the rule runs in macOS's sandbox (sandbox-exec), which isn't here" });
     const argv = sandbox ? sandboxArgv(["/bin/sh", "-c", command], sandbox) : ["/bin/sh", "-c", command];
     const env = sandbox ? sandboxEnv({ MYLLAMA_RULE: "1" }) : { ...process.env, MYLLAMA_RULE: "1" };
-    const child = spawn(argv[0]!, argv.slice(1), { cwd: existsSync(cwd) ? cwd : undefined, stdio: ["pipe", "pipe", "pipe"], env });
+    const child = spawn(argv[0]!, argv.slice(1), { ...OWN_GROUP, cwd: existsSync(cwd) ? cwd : undefined, stdio: ["pipe", "pipe", "pipe"], env });
     let out = "";
     let err = "";
-    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutSec * 1000);
+    const timer = setTimeout(() => killGroup(child), timeoutSec * 1000);
     child.stdout.on("data", (c: Buffer) => (out = (out + c.toString()).slice(-200_000)));
     child.stderr.on("data", (c: Buffer) => (err = (err + c.toString()).slice(-4000)));
     child.on("error", (e) => {

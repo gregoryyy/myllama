@@ -1,10 +1,12 @@
 # Static analysis
 
-Static metrics of the codebase, measured by `just metrics` (`utils/sca/metrics.mjs`), comparing
-**v0.4.4** (the last version before any structural work) with **v0.5.1** (after the hotspot refactor
-in v0.4.5 and the package structure in v0.5.0 and v0.5.1). The script parses every source file under
-`apps/<app>/src` and `packages/<package>/src` (tests excluded) with the TypeScript parser that Vite
-already brings. `just metrics --json` prints the raw numbers; `METRICS_ROOT=<checkout>` measures
+Static metrics of the codebase, measured by `just metrics` (`utils/sca/metrics.mjs`). Most of this
+page compares **v0.4.4** (the last version before any structural work) with **v0.5.1** (after the
+hotspot refactor in v0.4.5 and the package structure in v0.5.0 and v0.5.1); [v0.9 with the
+extensions](#v09-with-the-extensions) has the state since the extensions are measured too. The script
+parses every source file under `apps/<app>/src`, `packages/<package>/src` and the extensions'
+`server/` and `web/` folders (tests excluded) with the TypeScript parser that Vite already brings.
+Until v0.9.0 it left the extensions out, about a third of the code. `just metrics --json` prints the raw numbers; `METRICS_ROOT=<checkout>` measures
 another checkout, such as an older version in a worktree. `utils/sca/metrics.test.ts` runs with the
 other tests and keeps the limits below.
 
@@ -33,8 +35,13 @@ Ce, Ca, I, A, D and H are Robert C. Martin's package metrics; here they treat `a
 
 ## Limits enforced by the tests
 
-- **No function above complexity 50.** There were four at v0.4.4; the highest now is 49.
+- **No function above complexity 50.** There were four at v0.4.4; the highest now is 50
+  (`runResearch`).
 - **No import cycles.** There were four at v0.4.4; there are none now, and the test allows none.
+
+Both limits cover the extensions since v0.9.0. Measuring them found one cycle, between agent
+memory's store and its backend interface (types only); their shared types moved to
+`agent-memory/server/types.ts`.
 
 ## v0.4.4 → v0.5.1
 
@@ -122,6 +129,32 @@ one thing (parts), and how wide is its surface (entry files).
 The internal ratio and H stay in the report, but they say little about a 3-file package; parts says
 it directly.
 
+## v0.9 with the extensions
+
+Measured after the extensions were added to the measured set. Each extension counts as a package
+(`extensions/<name>`, `extensions/optional/<name>`).
+
+| Measure | v0.5.1 | v0.9 |
+|---|---|---|
+| Files, lines | 197 files, 38,260 lines | 371 files, 61,707 lines |
+| Functions | 4,579 | 7,627 |
+| Highest complexity | 49 | 50 |
+| Functions at 21–50 | — | 69 |
+| Import cycles | 0 | 0 |
+| Propagation cost | 10.1% | 6.8% |
+| Modularity Q | 0.37 | 0.41 |
+| Largest file | `backend/src/context.ts`, 784 lines | `extensions/knowledge-graph/server/index.ts`, 975 lines |
+
+Propagation cost fell because the extensions are leaves: nothing imports them, so most of their
+files reach only `extension-api` and the libraries below it. Q rose for the same reason: an
+extension's imports stay mostly inside it or go down to one interface.
+
+The largest files now are `knowledge-graph/server/index.ts` (975 lines: about 38 routes in one
+`routes()` function of 515 lines), `core/src/chat.ts` (944), `backend/src/context.ts` (895),
+`knowledge-graph/server/store.ts` (756), `frontend/.../Message.tsx` (739) and
+`agent-memory/server/store.ts` (733). `context.ts` grew from 784 lines instead of being split
+(below, item 3).
+
 ## Packages at v0.4.4
 
 | Package | Files | Lines | Mean / max cx | Ce | Ca | I | A | D |
@@ -199,12 +232,14 @@ rendering rather than logic.
 1. **Split the tool contract from the built-in tools** (`tools`, D 0.48), so packages depend on types.
 2. **The remaining hotspots at 40–49**, starting with `runToolCall` (deepest nesting) and
    `assembleContext`, then the large components (`DocPane`, `App`, `ChatView`).
-3. **`context.ts` (784 lines)**, the largest file: split assembly, the meter and calibration; it stays
+3. **`context.ts` (784 lines at v0.5.1, 895 at v0.9)**: split assembly, the meter and calibration; it stays
    in the backend because it needs settings, projects, project documents, skills and providers
    (GAPS.md G19).
 4. **`core/src/chat.ts` (781 lines)**: models, the conversation tree and the HTTP API reference each
    other; separating them needs a few shared types moved first.
-5. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
+5. **The knowledge graph's routes** (`routes()`, 515 lines) belong in a `graphRoutes.ts` of their
+   own, as its wiki's already are.
+6. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
    tests, so changes there are checked by hand.
 
 Update this page with each release that changes the structure (`just metrics`).

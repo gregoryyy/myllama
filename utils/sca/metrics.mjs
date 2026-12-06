@@ -20,9 +20,10 @@ const FUNCTION = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFun
 const NESTING = new Set(["IfStatement", "ForStatement", "ForOfStatement", "ForInStatement", "WhileStatement", "DoWhileStatement", "SwitchStatement", "TryStatement"]);
 const BRANCH = new Set(["IfStatement", "ConditionalExpression", "ForStatement", "ForInStatement", "ForOfStatement", "WhileStatement", "DoWhileStatement", "CatchClause"]);
 
-// The source files measured: everything in apps/<app>/src and packages/<package>/src except tests.
+// The source files measured: everything in apps/<app>/src, packages/<package>/src and the extensions'
+// server/ and web/ folders (extensions/<name>, extensions/optional/<name>), except tests.
 export function sourceFiles(root = ROOT) {
-  return execSync("git ls-files 'apps/*/src/**' 'packages/*/src/**'", { cwd: root })
+  return execSync("git ls-files 'apps/*/src/**' 'packages/*/src/**' 'extensions/*/server/**' 'extensions/*/web/**' 'extensions/optional/*/server/**' 'extensions/optional/*/web/**'", { cwd: root })
     .toString()
     .trim()
     .split("\n")
@@ -115,8 +116,8 @@ export function analyze(root = ROOT) {
   };
 }
 
-/** The workspace package a file belongs to: apps/backend, packages/store… */
-const packageOf = (file) => file.split("/").slice(0, 2).join("/");
+/** The workspace package a file belongs to: apps/backend, packages/store, extensions/voice, extensions/optional/codex… */
+const packageOf = (file) => file.split("/").slice(0, file.startsWith("extensions/optional/") ? 3 : 2).join("/");
 
 /** "@myllama/store/db" → "packages/store"; apps are named @myllama/backend and @myllama/frontend. */
 function workspaceTarget(spec) {
@@ -330,7 +331,7 @@ export function report(m) {
   const cx = m.functions.map((f) => f.complexity).sort((a, b) => a - b);
   const at = (p) => cx[Math.min(cx.length - 1, Math.floor(cx.length * p))];
   const band = (lo, hi) => m.functions.filter((f) => f.complexity >= lo && f.complexity <= hi).length;
-  const short = (f) => f.replace(/^(apps|packages)\//, "");
+  const short = (f) => f.replace(/^(apps|packages|extensions)\//, "");
   const out = [];
   const lines = m.files.reduce((n, f) => n + f.lines, 0);
   out.push(`${m.files.length} files, ${lines} lines, ${m.functions.length} functions`);

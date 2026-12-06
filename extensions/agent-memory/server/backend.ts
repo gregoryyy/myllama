@@ -3,7 +3,7 @@
 // FalkorDB graph…) can be another one: implement this, return it from `createBackend`, and the tools,
 // the per-turn card and the page work unchanged. Optional parts (`query`, `relate`, `setAttr`) are
 // for backends with a graph; without them those tools aren't offered.
-import type { Attr, Edge, Entity, Item, ItemKind, Source, Where } from "./store.ts";
+import type { Attr, Edge, Entity, Item, ItemKind, Source, Where } from "./types.ts";
 
 export type { Attr, Edge, Entity, Item, ItemKind, Source, Where };
 

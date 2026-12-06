@@ -10,6 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { DATA_DIR } from "@myllama/common/paths";
 import type { BuiltIn, ToolContext } from "@myllama/tools/tools";
+import { killGroup, OWN_GROUP } from "@myllama/common/processGroup";
 
 export const SANDBOX = "/usr/bin/sandbox-exec";
 const MAX_OUT = 20_000;
@@ -91,7 +92,7 @@ export function runSandboxed(
 ): Promise<{ out: string; code: number | null; timedOut: boolean }> {
   const [cmd, ...args] = sandboxArgv(argv, { writable: [cwd, ...TEMP_DIRS] });
   return new Promise((done) => {
-    const child = spawn(cmd!, args, { cwd, env: sandboxEnv(o.env) });
+    const child = spawn(cmd!, args, { ...OWN_GROUP, cwd, env: sandboxEnv(o.env) });
     let out = "";
     let timedOut = false;
     const add = (c: Buffer) => {
@@ -102,9 +103,9 @@ export function runSandboxed(
     child.stderr.on("data", add);
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      killGroup(child);
     }, o.timeoutSec * 1000);
-    const onAbort = () => child.kill("SIGKILL");
+    const onAbort = () => killGroup(child);
     o.signal?.addEventListener("abort", onAbort);
     child.on("close", (code) => {
       clearTimeout(timer);
