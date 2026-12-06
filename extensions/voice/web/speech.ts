@@ -6,6 +6,7 @@
 import type { KokoroVoice } from "@myllama/core";
 import { useSyncExternalStore } from "react";
 import { storage } from "@myllama/ui/util";
+import { fetchApi } from "@myllama/ui/request";
 
 const KEY = "myllama.readAloud";
 
@@ -341,7 +342,7 @@ export class Reader {
     if (e?.kind !== "kokoro" || i >= this.list.length) return Promise.resolve(null);
     let p = this.prepared.get(i);
     if (!p) {
-      p = fetch("/api/ext/voice/speak", {
+      p = fetchApi("/api/ext/voice/speak", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text: this.list[i], voice: e.id, speed: this.s.rate }),

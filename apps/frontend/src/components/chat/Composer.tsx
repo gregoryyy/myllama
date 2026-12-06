@@ -45,9 +45,8 @@ interface Props {
   skills?: Array<{ name: string; description: string }>;
   /** workflows for `/workflow name` (suggested while typing it) */
   workflows?: Array<{ name: string; title: string; description?: string; inputs: Array<{ name: string; default?: string }> }>;
-  /** the helper model's guess at the next message (M33): gray in the empty box; Tab fills it in, Enter sends it */
+  /** the helper model's guess at the next message (M33): gray in the empty box; Tab fills it in */
   ghost?: string | null;
-  onSendGhost?: (text: string) => void;
   /** what @ and / offer besides skills and workflows (M32): MCP resources and prompts, project documents */
   pick?: PickSources;
   /** attach an MCP resource (read now, like a file) */
@@ -270,15 +269,11 @@ export function Composer(p: Props) {
                 return;
               }
             }
-            // the proposed next message (M33): Tab fills it in to edit, Enter sends it as it is
+            // the proposed next message (M33): Tab fills it in; Enter on the empty box does nothing, so a
+            // stray Enter never sends words the user didn't write
             if (ghostOn && e.key === "Tab" && !e.shiftKey) {
               e.preventDefault();
               p.onChange(p.ghost!);
-              return;
-            }
-            if (ghostOn && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && p.onSendGhost && p.canSend) {
-              e.preventDefault();
-              p.onSendGhost(p.ghost!);
               return;
             }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -290,7 +285,7 @@ export function Composer(p: Props) {
           placeholder={
             p.streaming ? "Write the next message: Enter queues it, ⌘↵ steers the running answer" : ghostOn ? p.ghost! : (p.placeholder ?? "Send a message")
           }
-          title={ghostOn ? "Suggested: Tab to edit it, Enter to send it, or type your own" : undefined}
+          title={ghostOn ? "Suggested: Tab puts it in the box, or type your own" : undefined}
           className="block max-h-[40vh] w-full resize-none bg-transparent px-3 py-2 leading-6 outline-none placeholder:text-neutral-400"
         />
         <div className="flex flex-wrap items-center gap-1 pt-1">

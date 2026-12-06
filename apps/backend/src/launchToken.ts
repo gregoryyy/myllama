@@ -17,6 +17,9 @@ import { getCookie, setCookie } from "hono/cookie";
 
 const YEAR = 365 * 24 * 3600;
 
+/** How long a sign-in link works: opened by the server right away, or printed for someone to copy. */
+export const LINK_MINUTES = { opened: 2, printed: 10 } as const;
+
 export class LaunchToken {
   private value: string | null = null;
   private seenAt = 0;
@@ -61,11 +64,11 @@ export class LaunchToken {
   }
 
   /**
-   * The link that signs a browser in. It carries a one-time code, not the token (M28): the link is
+   * The link that signs a browser in (LINK_MINUTES: opened at once by the server, or printed in the log). It carries a one-time code, not the token (M28): the link is
    * passed to `open` on the command line and printed in the log, where others can see it, and a code
    * works once, for a few minutes.
    */
-  link(port: number, ttlMs = 2 * 60_000): string {
+  link(port: number, ttlMs = LINK_MINUTES.opened * 60_000): string {
     const code = randomBytes(24).toString("hex");
     const now = Date.now();
     for (const [c, until] of this.codes) if (until < now) this.codes.delete(c);

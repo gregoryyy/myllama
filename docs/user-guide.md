@@ -241,8 +241,8 @@ to the end. Only **Stop** ends an answer early; what it wrote so far is kept.
 
 After a chat's first answer, a small local model (the *helper*) gives the chat a short title, unless
 you have renamed it already. After each answer it also guesses what you'll likely write next; the
-guess shows in gray in the empty composer. **Tab** puts it in the box to edit, **Enter** sends it as
-it is, and typing anything replaces it. Both run after the answer, so nothing waits for them, and
+guess shows in gray in the empty composer. **Tab** puts it in the box, where **Enter** sends it, and
+typing anything replaces it. Enter on the empty box sends nothing. Both run after the answer, so nothing waits for them, and
 neither ever uses an online model. Settings → General → Helper model picks the model (by default the
 smallest local chat model of 7 to 15 billion parameters) and switches titles or the guess off.
 

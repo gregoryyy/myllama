@@ -64,7 +64,7 @@ import type {
   SettingsView,
 } from "@myllama/core";
 
-import { ApiError, json, request } from "@myllama/ui/request";
+import { ApiError, fetchApi, json, request } from "@myllama/ui/request";
 export { ApiError, json, request };
 
 function statsQuery(f: StatsFilter): string {
@@ -190,7 +190,7 @@ export const api = {
   uploadProjectDocs: (id: string, files: File[]) => {
     const form = new FormData();
     for (const f of files) form.append("file", f);
-    return fetch(`/api/projects/${id}/docs`, { method: "POST", body: form }).then(
+    return fetchApi(`/api/projects/${id}/docs`, { method: "POST", body: form }).then(
       async (r) => (await r.json()) as { files?: string[]; errors?: string[]; docs?: ProjectDoc[]; error?: string },
     );
   },
@@ -227,12 +227,12 @@ export const api = {
   uploadFiles: (files: File[]) => {
     const form = new FormData();
     for (const f of files) form.append("file", f);
-    return fetch("/api/uploads", { method: "POST", body: form }).then(
+    return fetchApi("/api/uploads", { method: "POST", body: form }).then(
       async (r) => (await r.json()) as { files?: UploadInfo[]; errors?: string[]; error?: string },
     );
   },
   upload: (sha: string) => request<UploadInfo>(`/api/uploads/${sha}`),
-  uploadText: (sha: string) => fetch(`/api/uploads/${sha}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+  uploadText: (sha: string) => fetchApi(`/api/uploads/${sha}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
   uploadRawUrl: (sha: string) => `/api/uploads/${sha}/raw`,
   worker: () => request<WorkerStatus>("/api/worker"),
 
@@ -315,7 +315,7 @@ export const api = {
   libraryFiles: (q: { root?: string; status?: string; q?: string } = {}) =>
     request<LibraryFileInfo[]>(`/api/library/files?${new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString()}`),
   libraryFile: (id: number) => request<LibraryFileInfo>(`/api/library/files/${id}`),
-  libraryFileText: (id: number) => fetch(`/api/library/files/${id}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+  libraryFileText: (id: number) => fetchApi(`/api/library/files/${id}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
   libraryReveal: (id: number) => request<{ ok: boolean }>(`/api/library/files/${id}/reveal`, { method: "POST" }),
   libraryFolders: () => request<Array<{ path: string; root: string; rel: string; files: number }>>("/api/library/folders"),
   libraryQuery: (query: string, k = 8) => request<LibraryHit[]>("/api/library/query", json("POST", { query, k })),
@@ -363,7 +363,7 @@ function streamUrl(req: StreamRequest): string {
 
 /** POST a chat request and yield its SSE events. */
 export async function* streamChat(req: StreamRequest, signal: AbortSignal): AsyncGenerator<ServerChatEvent> {
-  const res = await fetch(streamUrl(req), {
+  const res = await fetchApi(streamUrl(req), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(req.body),

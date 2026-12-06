@@ -1,6 +1,6 @@
 // The notebook extension's endpoints (/api/ext/notebook), and the chat's attached files it hands in.
 import type { ConversationDetail } from "@myllama/core";
-import { json, request } from "@myllama/ui/request";
+import { fetchApi, json, request } from "@myllama/ui/request";
 import type { CellOutput } from "./cells.ts";
 
 export const api = {
@@ -16,7 +16,7 @@ export async function chatFiles(conversationId: string): Promise<Array<{ name: s
   for (const n of detail.nodes) for (const p of n.content) if (p.type === "attachment") byName.set(p.file.name, p.file.sha);
   const out: Array<{ name: string; data: ArrayBuffer }> = [];
   for (const [name, sha] of byName) {
-    const res = await fetch(`/api/uploads/${sha}/raw`);
+    const res = await fetchApi(`/api/uploads/${sha}/raw`);
     if (res.ok) out.push({ name: name.replace(/[/\\]/g, "_"), data: await res.arrayBuffer() });
   }
   return out;

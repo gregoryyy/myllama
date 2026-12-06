@@ -4,7 +4,7 @@
 import type { AppInfo, ModelInfo, ProjectDetail, ResearchLimits, ServerChatEvent } from "@myllama/core";
 import { onServerEvent } from "@myllama/ui/events";
 import { IconChevronLeft, IconFlask, IconPlus, IconTrash } from "@myllama/ui/icons";
-import { json, request } from "@myllama/ui/request";
+import { fetchApi, json, request } from "@myllama/ui/request";
 import { navigate } from "@myllama/ui/router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -89,7 +89,7 @@ async function startRun(q: QuestionView, o: { projectId: string; modelRef: strin
     .filter(Boolean)
     .join("\n\n");
   const ac = new AbortController();
-  const res = await fetch("/api/messages", {
+  const res = await fetchApi("/api/messages", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -141,7 +141,7 @@ async function startRun(q: QuestionView, o: { projectId: string; modelRef: strin
 /** Go on without the clarifying questions (M14): resume the run, and let go of its stream once it goes on. */
 async function skipQuestions(nodeId: string): Promise<void> {
   const ac = new AbortController();
-  const res = await fetch(`${base}/${nodeId}/resume`, {
+  const res = await fetchApi(`${base}/${nodeId}/resume`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ skip: true }),

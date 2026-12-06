@@ -1,6 +1,6 @@
 // The server (ARCH.md §1, §10.2): the kernel everything shares, then the features in order
 // (features/index.ts), each adding its routes, tools, hooks and services.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
@@ -20,14 +20,15 @@ import { Projects, PROJECTS_DIR } from "./projects.ts";
 import { Providers } from "./providers.ts";
 import { Secrets } from "./secrets.ts";
 import { loopbackOnly, sizeLimit } from "./security.ts";
-import { LaunchToken, launchTokenGuard, mountSessionRoutes, openOnStart } from "./launchToken.ts";
+import { LINK_MINUTES, LaunchToken, launchTokenGuard, mountSessionRoutes, openOnStart } from "./launchToken.ts";
 import { Stats } from "@myllama/stats/stats";
 import { Scratch } from "@myllama/retrieval/scratch";
 import { Workflows } from "@myllama/agents/workflows";
 import { Uploads } from "@myllama/retrieval/uploads";
 import { Worker } from "@myllama/retrieval/worker";
 
-const VERSION = "0.1.0";
+// the release version, kept in the root package.json (just release checks it matches the tag)
+const VERSION: string = JSON.parse(readFileSync(fileURLToPath(new URL("../../../package.json", import.meta.url)), "utf8")).version;
 
 const settings = new Settings();
 for (const n of FILE_NAMES) {
@@ -124,6 +125,9 @@ const { host, port } = settings.config;
 serve({ fetch: app.fetch, hostname: host, port }, (addr) => {
   console.log(`myllama ${VERSION} listening on http://${host}:${addr.port}  (home: ${HOME}, secrets: ${secrets.backend})`);
   // a one-time code (M28): the log may be read by others, the token stays in its file
-  if (tokenOn()) console.log(`open myllama (this link works once, for 10 minutes; later: just open): ${launchToken.link(uiPort, 10 * 60_000)}`);
+  if (tokenOn())
+    console.log(
+      `open myllama (this link works once, for ${LINK_MINUTES.printed} minutes; later: just open): ${launchToken.link(uiPort, LINK_MINUTES.printed * 60_000)}`,
+    );
   void openOnStart(launchToken, { uiPort, tokenOn: tokenOn(), enabled: settings.config.openBrowser });
 });

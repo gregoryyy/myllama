@@ -83,8 +83,9 @@ chats can stream at once; within one chat, the next message is queued or steers.
 by default the smallest local chat model of 7–15B, never an online one) for the chat's title after its
 first answer, unless it was renamed meanwhile, and for the likely next message. Both run in the
 background on the `after_answer` hook and arrive as `conversation_changed` and `next_prompt` events.
-The composer shows the proposed message as its placeholder: Tab fills it in, Enter on the empty box
-sends it, typing replaces it. A pasted image (a screenshot, not only a copied file) becomes an
+The composer shows the proposed message as its placeholder: Tab fills it in and typing replaces it.
+Enter on the empty box does nothing: until v0.9 it sent the proposal, and a stray Enter sent words
+the user hadn't written. A pasted image (a screenshot, not only a copied file) becomes an
 attachment.
 
 *Not built:* the slash commands `/model`, `/effort`, `/tools`, `/project`, `/research`, `/search`,

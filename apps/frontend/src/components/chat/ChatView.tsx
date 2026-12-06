@@ -426,7 +426,6 @@ export function ChatView({
         onChange={setDraft}
         onSend={() => send()}
         ghost={nextPrompt}
-        onSendGhost={(text) => send(text)}
         onStop={() => {
           if (!ext.some((e) => e.c.stop?.())) stop();
           cmp.stop();

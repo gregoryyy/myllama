@@ -35,7 +35,7 @@ export function nextPromptPrompt(question: string, answer: string): ChatMessage[
   ];
 }
 
-/** A model's one-line reply, cleaned: quotes, a "Title:" lead-in and a closing period go. */
+/** A model's one-line reply, cleaned: quotes, a "Title:" lead-in, Markdown and a closing period go. */
 export function oneLine(text: string, max: number): string {
   const line = text
     .replace(/<think>[\s\S]*?<\/think>/g, "")
@@ -44,6 +44,12 @@ export function oneLine(text: string, max: number): string {
     .find(Boolean);
   if (!line) return "";
   const clean = line
+    // Markdown small models add: a heading or list mark, bold and italics, code ticks, links
+    .replace(/^(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g, "$1$2")
+    .replace(/`+([^`]*)`+/g, "$1")
     .replace(/^(title|next message|user)\s*:\s*/i, "")
     .replace(/\.$/, "")
     .replace(/^["'“”‘’«»]+|["'“”‘’«»]+$/g, "")

@@ -202,6 +202,7 @@ release version message:
     [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "main differs from origin/main: push or pull first" >&2; exit 1; }
     ! git rev-parse -q --verify "refs/tags/$v" >/dev/null || { echo "tag $v exists" >&2; exit 1; }
     grep -q "^## $v " docs/RELEASE.md || { echo "docs/RELEASE.md has no '## $v' entry yet" >&2; exit 1; }
+    [[ "$(node -p 'require("./package.json").version')" == "{{version}}" ]] || { echo "package.json's version isn't {{version}}: set it and commit first" >&2; exit 1; }
     git tag -a "$v" -m "{{message}}"
     git push origin "$v"
     echo "tagged $v on $(git rev-parse --short HEAD)"
