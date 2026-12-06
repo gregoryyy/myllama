@@ -7,7 +7,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api.ts";
 import { navigate } from "../../router.ts";
 import { formatBytes, modelLabel } from "../../util.ts";
+import { IconBooks } from "../ui/icons.tsx";
 import { btn, input } from "../ui/ui.tsx";
+import { PageLayout } from "@myllama/ui/page";
 import { findQuote, highlight } from "./findQuote.ts";
 
 function hitLabel(h: Pick<LibraryHit, "rel" | "pageFrom" | "pageTo">): string {
@@ -54,138 +56,134 @@ function LibraryHome({ models }: { models: ModelInfo[] }) {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 pb-16 pt-2">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Library</h1>
-          <p className="text-sm text-neutral-500">
-            Folders of documents the models can search: PDFs, Office files, notes. Files are read where they are and indexed on this machine; turn on Library in
-            the composer's Tools menu to use them. Answers cite file and page.
-          </p>
+    <PageLayout
+      title="Library"
+      icon={IconBooks}
+      width="wide"
+      description="Folders of documents the models can search: PDFs, Office files, notes. Files are read where they are and indexed on this machine; turn on Library in the composer's Tools menu to use them. Answers cite file and page."
+    >
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {error}
         </div>
-        {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-            {error}
-          </div>
-        )}
+      )}
 
-        <section>
-          <h2 className="mb-2 font-medium">Folders</h2>
-          <div className="flex flex-col gap-1.5">
-            {(s?.roots ?? []).map((r) => (
-              <div key={r.path} className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800">
-                <span className="min-w-0 flex-1 truncate font-mono text-xs" title={r.path}>
-                  {r.path}
-                </span>
-                <span className={`text-xs ${r.exists ? "text-neutral-500" : "text-red-600"}`}>
-                  {r.exists ? `${r.indexed} of ${r.files} files indexed${r.errors ? ` · ${r.errors} couldn't be read` : ""}` : "folder not found"}
-                </span>
-                <button
-                  type="button"
-                  className="text-xs text-neutral-500 hover:text-red-600"
-                  onClick={() => void setRoots((s?.roots ?? []).filter((x) => x.path !== r.path))}
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-            {s && s.roots.length === 0 && <p className="text-sm text-neutral-500">No folders yet.</p>}
-          </div>
-          <form
-            className="mt-2 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!newPath.trim() || !s) return;
-              void setRoots([...s.roots, { path: newPath.trim(), exists: true, files: 0, indexed: 0, errors: 0 }]).then(() => setNewPath(""));
-            }}
-          >
-            <input
-              value={newPath}
-              onChange={(e) => setNewPath(e.target.value)}
-              placeholder="~/Documents/Papers"
-              className={`${input} flex-1 font-mono`}
-              aria-label="Folder to add"
-            />
-            <button type="submit" className={btn} disabled={!newPath.trim()}>
-              Add folder
-            </button>
-          </form>
-          <p className="mt-1 text-xs text-neutral-500">
-            Hidden folders, node_modules and ~/Library are skipped. Changes in these folders are picked up automatically.
-          </p>
-        </section>
-
-        {s && (
-          <section className="rounded-2xl border border-neutral-200 p-4 text-sm dark:border-neutral-800">
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              <span>
-                <span className="text-lg font-semibold tabular-nums">{s.indexed.toLocaleString()}</span> <span className="text-neutral-500">files indexed</span>
+      <section>
+        <h2 className="mb-2 font-medium">Folders</h2>
+        <div className="flex flex-col gap-1.5">
+          {(s?.roots ?? []).map((r) => (
+            <div key={r.path} className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs" title={r.path}>
+                {r.path}
               </span>
-              <span>
-                <span className="text-lg font-semibold tabular-nums">{s.chunks.toLocaleString()}</span> <span className="text-neutral-500">passages</span>
+              <span className={`text-xs ${r.exists ? "text-neutral-500" : "text-red-600"}`}>
+                {r.exists ? `${r.indexed} of ${r.files} files indexed${r.errors ? ` · ${r.errors} couldn't be read` : ""}` : "folder not found"}
               </span>
-              {s.pending > 0 && <span className="text-neutral-500">{s.pending} waiting</span>}
-              {s.errors > 0 && <span className="text-red-600">{s.errors} couldn't be read</span>}
-              <span className={s.state === "idle" ? "text-neutral-500" : "animate-pulse text-violet-600"}>
-                {s.state === "idle" ? "up to date" : s.state === "scanning" ? "looking for changes…" : `indexing ${s.current ?? ""}…`}
-              </span>
-              <div className="flex-1" />
-              <button type="button" className={btn} onClick={() => void api.libraryReindex(false).then((x) => qc.setQueryData(["library", "status"], x))}>
-                Rescan
-              </button>
               <button
                 type="button"
-                className={btn}
-                onClick={() =>
-                  confirm("Read and embed every file again? This can take a while for a large library.") &&
-                  void api.libraryReindex(true).then((x) => qc.setQueryData(["library", "status"], x))
-                }
+                className="text-xs text-neutral-500 hover:text-red-600"
+                onClick={() => void setRoots((s?.roots ?? []).filter((x) => x.path !== r.path))}
               >
-                Rebuild index
+                Remove
               </button>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-              <span>Search by meaning with</span>
-              <select
-                value={s.embedModel ?? ""}
-                onChange={(e) =>
-                  confirm("Changing the embedding model rebuilds the whole index. Continue?") &&
-                  void api.librarySetEmbedModel(e.target.value || null).then((x) => qc.setQueryData(["library", "status"], x))
-                }
-                className="rounded-md border border-neutral-200 bg-transparent px-1.5 py-0.5 dark:border-neutral-700"
-                aria-label="Embedding model"
-              >
-                <option value="">{embedModels.length ? "first installed embedding model" : "no embedding model installed"}</option>
-                {embedModels.map((m) => (
-                  <option key={m.ref} value={m.ref}>
-                    {modelLabel(m.ref)}
-                  </option>
-                ))}
-              </select>
-              <span>
-                {s.vectors
-                  ? `· ${s.dimensions} dimensions, plus keyword search`
-                  : embedModels.length
-                    ? "· keyword search until files are embedded"
-                    : "· keyword search only (pull one in Settings → Local models, e.g. qwen3-embedding:0.6b)"}
-              </span>
-            </div>
-            {s.recentErrors.length > 0 && (
-              <ul className="mt-3 space-y-0.5 text-xs text-red-700 dark:text-red-400">
-                {s.recentErrors.map((e) => (
-                  <li key={e.id}>
-                    {e.rel}: {e.error}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+          ))}
+          {s && s.roots.length === 0 && <p className="text-sm text-neutral-500">No folders yet.</p>}
+        </div>
+        <form
+          className="mt-2 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newPath.trim() || !s) return;
+            void setRoots([...s.roots, { path: newPath.trim(), exists: true, files: 0, indexed: 0, errors: 0 }]).then(() => setNewPath(""));
+          }}
+        >
+          <input
+            value={newPath}
+            onChange={(e) => setNewPath(e.target.value)}
+            placeholder="~/Documents/Papers"
+            className={`${input} flex-1 font-mono`}
+            aria-label="Folder to add"
+          />
+          <button type="submit" className={btn} disabled={!newPath.trim()}>
+            Add folder
+          </button>
+        </form>
+        <p className="mt-1 text-xs text-neutral-500">
+          Hidden folders, node_modules and ~/Library are skipped. Changes in these folders are picked up automatically.
+        </p>
+      </section>
 
-        <TestSearch />
-        <Files />
-      </div>
-    </div>
+      {s && (
+        <section className="rounded-2xl border border-neutral-200 p-4 text-sm dark:border-neutral-800">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span>
+              <span className="text-lg font-semibold tabular-nums">{s.indexed.toLocaleString()}</span> <span className="text-neutral-500">files indexed</span>
+            </span>
+            <span>
+              <span className="text-lg font-semibold tabular-nums">{s.chunks.toLocaleString()}</span> <span className="text-neutral-500">passages</span>
+            </span>
+            {s.pending > 0 && <span className="text-neutral-500">{s.pending} waiting</span>}
+            {s.errors > 0 && <span className="text-red-600">{s.errors} couldn't be read</span>}
+            <span className={s.state === "idle" ? "text-neutral-500" : "animate-pulse text-violet-600"}>
+              {s.state === "idle" ? "up to date" : s.state === "scanning" ? "looking for changes…" : `indexing ${s.current ?? ""}…`}
+            </span>
+            <div className="flex-1" />
+            <button type="button" className={btn} onClick={() => void api.libraryReindex(false).then((x) => qc.setQueryData(["library", "status"], x))}>
+              Rescan
+            </button>
+            <button
+              type="button"
+              className={btn}
+              onClick={() =>
+                confirm("Read and embed every file again? This can take a while for a large library.") &&
+                void api.libraryReindex(true).then((x) => qc.setQueryData(["library", "status"], x))
+              }
+            >
+              Rebuild index
+            </button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+            <span>Search by meaning with</span>
+            <select
+              value={s.embedModel ?? ""}
+              onChange={(e) =>
+                confirm("Changing the embedding model rebuilds the whole index. Continue?") &&
+                void api.librarySetEmbedModel(e.target.value || null).then((x) => qc.setQueryData(["library", "status"], x))
+              }
+              className="rounded-md border border-neutral-200 bg-transparent px-1.5 py-0.5 dark:border-neutral-700"
+              aria-label="Embedding model"
+            >
+              <option value="">{embedModels.length ? "first installed embedding model" : "no embedding model installed"}</option>
+              {embedModels.map((m) => (
+                <option key={m.ref} value={m.ref}>
+                  {modelLabel(m.ref)}
+                </option>
+              ))}
+            </select>
+            <span>
+              {s.vectors
+                ? `· ${s.dimensions} dimensions, plus keyword search`
+                : embedModels.length
+                  ? "· keyword search until files are embedded"
+                  : "· keyword search only (pull one in Settings → Ollama, e.g. qwen3-embedding:0.6b)"}
+            </span>
+          </div>
+          {s.recentErrors.length > 0 && (
+            <ul className="mt-3 space-y-0.5 text-xs text-red-700 dark:text-red-400">
+              {s.recentErrors.map((e) => (
+                <li key={e.id}>
+                  {e.rel}: {e.error}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <TestSearch />
+      <Files />
+    </PageLayout>
   );
 }
 
@@ -335,44 +333,39 @@ function LibraryFile({ id, page, quote }: { id: number; page: number | null; quo
   }, [page, quote, text.data]);
   const f = info.data;
   return (
-    <div ref={ref} className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3 px-6 pb-16 pt-2">
-        <a
-          href="/library"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("/library");
-          }}
-          className="text-sm text-neutral-500 hover:underline"
-        >
-          ← Library
-        </a>
-        {f && (
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <h1 className="break-words text-xl font-semibold">{f.title || f.rel.split("/").pop()}</h1>
-              <p className="break-all font-mono text-xs text-neutral-500">{f.path}</p>
-              <p className="text-xs text-neutral-500">
-                {[
-                  formatBytes(f.size),
-                  f.pages ? `${f.pages} pages` : null,
-                  f.chunks ? `${f.chunks} passages` : null,
-                  f.extractor ? `read with ${f.extractor}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                {text.data ? ` · ≈${formatTokens(Math.ceil(text.data.length / 4))} tokens` : ""}
-              </p>
-            </div>
-            <button type="button" className={btn} onClick={() => void api.libraryReveal(id)}>
-              Show in Finder
-            </button>
-          </div>
-        )}
-        {text.isError && <p className="text-sm text-neutral-500">{f?.status === "error" ? f.error : "Not indexed yet."}</p>}
-        {missed && <p className="text-xs text-neutral-500">The quoted passage wasn't found in this text{page ? `; showing page ${page}` : ""}.</p>}
-        {text.data && <Markdown text={md} className="answer" />}
-      </div>
-    </div>
+    <PageLayout
+      scrollRef={ref}
+      back={{ label: "Library", to: "/library" }}
+      title={f ? f.title || f.rel.split("/").pop() : "…"}
+      description={
+        f && (
+          <>
+            <p className="break-all font-mono text-xs">{f.path}</p>
+            <p className="text-xs">
+              {[
+                formatBytes(f.size),
+                f.pages ? `${f.pages} pages` : null,
+                f.chunks ? `${f.chunks} passages` : null,
+                f.extractor ? `read with ${f.extractor}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              {text.data ? ` · ≈${formatTokens(Math.ceil(text.data.length / 4))} tokens` : ""}
+            </p>
+          </>
+        )
+      }
+      actions={
+        f && (
+          <button type="button" className={btn} onClick={() => void api.libraryReveal(id)}>
+            Show in Finder
+          </button>
+        )
+      }
+    >
+      {text.isError && <p className="text-sm text-neutral-500">{f?.status === "error" ? f.error : "Not indexed yet."}</p>}
+      {missed && <p className="text-xs text-neutral-500">The quoted passage wasn't found in this text{page ? `; showing page ${page}` : ""}.</p>}
+      {text.data && <Markdown text={md} className="answer" />}
+    </PageLayout>
   );
 }

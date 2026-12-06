@@ -9,6 +9,8 @@ import { api } from "../../api.ts";
 import { navigate } from "../../router.ts";
 import { modelLabel, providerLabel } from "../../util.ts";
 import { OTHER, seriesColor, StackedBars, StatTile, type BarRow } from "../ui/charts.tsx";
+import { IconChart } from "../ui/icons.tsx";
+import { PageLayout } from "@myllama/ui/page";
 
 /** model name, with the provider when it isn't local Ollama (the same model can come from two providers) */
 function modelName(ref: string): string {
@@ -102,64 +104,69 @@ export function StatsPage() {
   const o = q.data;
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 pb-16 pt-2">
-        <div className="flex flex-wrap items-end gap-2">
-          <h1 className="mr-4 text-2xl font-semibold tracking-tight">Stats</h1>
-          <select className={sel} value={range} onChange={(e) => setRange(e.target.value as RangeId)} aria-label="Date range">
-            {RANGES.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-          <FilterSelect
-            label="All providers"
-            value={filter.provider}
-            options={o?.options.providers ?? []}
-            render={providerLabel}
-            onChange={(v) => setFilter((x) => ({ ...x, provider: v }))}
-          />
-          <FilterSelect
-            label="All models"
-            value={filter.model}
-            options={o?.options.models ?? []}
-            render={modelName}
-            onChange={(v) => setFilter((x) => ({ ...x, model: v }))}
-          />
-          <FilterSelect
-            label="All projects"
-            value={filter.project}
-            options={o?.options.projects ?? []}
-            render={projectName}
-            onChange={(v) => setFilter((x) => ({ ...x, project: v }))}
-          />
-          <FilterSelect
-            label="All kinds"
-            value={filter.kind}
-            options={o?.options.kinds ?? []}
-            render={(k) => KIND_LABEL[k] ?? k}
-            onChange={(v) => setFilter((x) => ({ ...x, kind: v }))}
-          />
-          <div className="flex-1" />
+    <PageLayout
+      title="Stats"
+      icon={IconChart}
+      width="wide"
+      description="Tokens, costs and speed of every model call, from the local database."
+      actions={
+        <>
           <a className="text-sm text-neutral-500 hover:underline" href={api.statsExportUrl(f, "csv")}>
             Export CSV
           </a>
           <a className="text-sm text-neutral-500 hover:underline" href={api.statsExportUrl(f, "json")}>
             JSON
           </a>
-        </div>
-
-        {q.isError && <div className="text-sm text-red-600">Couldn't load statistics: {(q.error as Error).message}</div>}
-        {o && <Overview o={o} f={f} metric={metric} setMetric={setMetric} stackBy={stackBy} setStackBy={setStackBy} projectName={projectName} />}
-        <Budgets projects={projects} providers={o?.options.providers ?? []} />
-        <p className="text-xs text-neutral-500">
-          Token counts are what each provider reported (≈ marks estimates). Costs use list prices per million tokens at the time of each call: built in for
-          Claude API models, or set per model in Settings → Models. Subscription (Claude Code) and local models have no per-token cost. Statistics stay in the
-          local database.
-        </p>
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <select className={sel} value={range} onChange={(e) => setRange(e.target.value as RangeId)} aria-label="Date range">
+          {RANGES.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
+        </select>
+        <FilterSelect
+          label="All providers"
+          value={filter.provider}
+          options={o?.options.providers ?? []}
+          render={providerLabel}
+          onChange={(v) => setFilter((x) => ({ ...x, provider: v }))}
+        />
+        <FilterSelect
+          label="All models"
+          value={filter.model}
+          options={o?.options.models ?? []}
+          render={modelName}
+          onChange={(v) => setFilter((x) => ({ ...x, model: v }))}
+        />
+        <FilterSelect
+          label="All projects"
+          value={filter.project}
+          options={o?.options.projects ?? []}
+          render={projectName}
+          onChange={(v) => setFilter((x) => ({ ...x, project: v }))}
+        />
+        <FilterSelect
+          label="All kinds"
+          value={filter.kind}
+          options={o?.options.kinds ?? []}
+          render={(k) => KIND_LABEL[k] ?? k}
+          onChange={(v) => setFilter((x) => ({ ...x, kind: v }))}
+        />
       </div>
-    </div>
+
+      {q.isError && <div className="text-sm text-red-600">Couldn't load statistics: {(q.error as Error).message}</div>}
+      {o && <Overview o={o} f={f} metric={metric} setMetric={setMetric} stackBy={stackBy} setStackBy={setStackBy} projectName={projectName} />}
+      <Budgets projects={projects} providers={o?.options.providers ?? []} />
+      <p className="text-xs text-neutral-500">
+        Token counts are what each provider reported (≈ marks estimates). Costs use list prices per million tokens at the time of each call: built in for Claude
+        API models, or set per model in Settings → Models. Subscription (Claude Code) and local models have no per-token cost. Statistics stay in the local
+        database.
+      </p>
+    </PageLayout>
   );
 }
 

@@ -5,6 +5,7 @@ import { api } from "../../api.ts";
 import { btn, btnPrimary } from "../ui/ui.tsx";
 import { CommitInput, ErrorNote, Field, Section, input, useSettingsAction } from "./settingsKit.tsx";
 import { safeHref } from "@myllama/markdown";
+import { ConnectionError } from "@myllama/ui/page";
 
 function SearchKeyRow({ name, label, status }: { name: "brave" | "tavily"; label: string; status: SettingsView["search"]["keys"]["brave"] }) {
   const { run, error, busy } = useSettingsAction();
@@ -157,7 +158,7 @@ export function SearchTab({ view }: { view: SettingsView }) {
         </form>
         {test && (
           <div className={`text-sm ${test.ok ? "" : "text-red-700 dark:text-red-400"}`}>
-            <div className="mb-1">{test.text}</div>
+            <div className="mb-1">{test.ok ? test.text : <ConnectionError raw={test.text} />}</div>
             {test.results && (
               <ol className="list-decimal space-y-0.5 pl-5">
                 {test.results.map((r) => (

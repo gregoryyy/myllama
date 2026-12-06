@@ -8,7 +8,9 @@ import { useMemo, useState } from "react";
 import { api } from "../../api.ts";
 import { navigate } from "../../router.ts";
 import { FileEditor } from "../canvas/FileEditor.tsx";
+import { IconSkill } from "../ui/icons.tsx";
 import { btn, input, Switch } from "../ui/ui.tsx";
+import { PageLayout } from "@myllama/ui/page";
 
 const SOURCE_LABEL: Record<SkillInfo["source"], string> = {
   myllama: "myllama",
@@ -65,76 +67,70 @@ export function SkillsPage({ name }: { name: string | null }) {
   if (name) return <SkillView name={name} onToggle={toggle} />;
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-4xl flex-col gap-6 px-6 pb-16 pt-2">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Skills</h1>
-          <p className="text-sm text-neutral-500">
-            myllama's own instructions for particular kinds of tasks: folders with a SKILL.md in <code className="text-xs">~/.myllama/skills</code> (or a
-            project's <code className="text-xs">skills</code> folder), the same format as Claude Code skills. Only a one-line index goes with each chat (
-            {onCount} on, ≈{formatTokens(indexTokens)} tokens); the model loads a skill when a request matches it. Type{" "}
-            <code className="text-xs">/skill name</code> in the composer to use one yourself. Claude Code's skills stay out of myllama unless you import them.
-          </p>
+    <PageLayout
+      title="Skills"
+      icon={IconSkill}
+      description={
+        <>
+          myllama's own instructions for particular kinds of tasks: folders with a SKILL.md in <code className="text-xs">~/.myllama/skills</code> (or a
+          project's <code className="text-xs">skills</code> folder), the same format as Claude Code skills. Only a one-line index goes with each chat ({onCount}{" "}
+          on, ≈{formatTokens(indexTokens)} tokens); the model loads a skill when a request matches it. Type <code className="text-xs">/skill name</code> in the
+          composer to use one yourself. Claude Code's skills stay out of myllama unless you import them.
+        </>
+      }
+    >
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {error}
         </div>
-        {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-            {error}
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search skills" aria-label="Search skills" className={`${input} min-w-0 flex-1`} />
+        <button type="button" className={btn} onClick={() => setImporting((c) => !c)} aria-expanded={importing}>
+          Import from Claude Code…
+        </button>
+        <button type="button" className={btn} onClick={() => setCreating((c) => !c)}>
+          New skill
+        </button>
+      </div>
+      {creating && <NewSkill onDone={() => setCreating(false)} />}
+      {importing && <ImportPanel claudeMode={claudeMode} onClaudeMode={(m) => void setClaude(m)} onError={setError} />}
+
+      <div className="flex flex-col divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        {skills.isLoading && <div className="px-4 py-3 text-sm text-neutral-500">Loading…</div>}
+        {!skills.isLoading && shown.length === 0 && (
+          <div className="px-4 py-3 text-sm text-neutral-500">
+            {list.length ? "No skill matches." : "No skills yet. Create one, import one from Claude Code, or put skill folders in ~/.myllama/skills."}
           </div>
         )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search skills"
-            aria-label="Search skills"
-            className={`${input} min-w-0 flex-1`}
-          />
-          <button type="button" className={btn} onClick={() => setImporting((c) => !c)} aria-expanded={importing}>
-            Import from Claude Code…
-          </button>
-          <button type="button" className={btn} onClick={() => setCreating((c) => !c)}>
-            New skill
-          </button>
-        </div>
-        {creating && <NewSkill onDone={() => setCreating(false)} />}
-        {importing && <ImportPanel claudeMode={claudeMode} onClaudeMode={(m) => void setClaude(m)} onError={setError} />}
-
-        <div className="flex flex-col divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-          {skills.isLoading && <div className="px-4 py-3 text-sm text-neutral-500">Loading…</div>}
-          {!skills.isLoading && shown.length === 0 && (
-            <div className="px-4 py-3 text-sm text-neutral-500">
-              {list.length ? "No skill matches." : "No skills yet. Create one, import one from Claude Code, or put skill folders in ~/.myllama/skills."}
-            </div>
-          )}
-          {shown.map((s) => (
-            <div
-              key={s.name}
-              role="link"
-              tabIndex={0}
-              onClick={() => navigate(`/skills/${encodeURIComponent(s.name)}`)}
-              onKeyDown={(e) => e.key === "Enter" && navigate(`/skills/${encodeURIComponent(s.name)}`)}
-              className="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-900"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className={`font-medium ${s.enabled ? "" : "text-neutral-400"}`}>{s.name}</span>
-                  <span className="rounded bg-neutral-100 px-1.5 text-xs text-neutral-500 dark:bg-neutral-800">{SOURCE_LABEL[s.source]}</span>
-                </div>
-                <div className={`line-clamp-2 text-sm ${s.enabled ? "text-neutral-600 dark:text-neutral-300" : "text-neutral-400"}`}>
-                  {s.description || "(no description)"}
-                </div>
-                <div className="mt-0.5 text-xs text-neutral-500">
-                  ≈{formatTokens(s.tokens)} tokens when loaded{s.resources.length ? ` · ${s.resources.length} file${s.resources.length === 1 ? "" : "s"}` : ""}{" "}
-                  · used {s.uses ? `${s.uses}× · last ${ago(s.lastUsed)}` : "never"}
-                </div>
+        {shown.map((s) => (
+          <div
+            key={s.name}
+            role="link"
+            tabIndex={0}
+            onClick={() => navigate(`/skills/${encodeURIComponent(s.name)}`)}
+            onKeyDown={(e) => e.key === "Enter" && navigate(`/skills/${encodeURIComponent(s.name)}`)}
+            className="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className={`font-medium ${s.enabled ? "" : "text-neutral-400"}`}>{s.name}</span>
+                <span className="rounded bg-neutral-100 px-1.5 text-xs text-neutral-500 dark:bg-neutral-800">{SOURCE_LABEL[s.source]}</span>
               </div>
-              <Switch stopPropagation on={s.enabled} onChange={(v) => void toggle(s, v)} label={`${s.name}: on`} />
+              <div className={`line-clamp-2 text-sm ${s.enabled ? "text-neutral-600 dark:text-neutral-300" : "text-neutral-400"}`}>
+                {s.description || "(no description)"}
+              </div>
+              <div className="mt-0.5 text-xs text-neutral-500">
+                ≈{formatTokens(s.tokens)} tokens when loaded{s.resources.length ? ` · ${s.resources.length} file${s.resources.length === 1 ? "" : "s"}` : ""} ·
+                used {s.uses ? `${s.uses}× · last ${ago(s.lastUsed)}` : "never"}
+              </div>
             </div>
-          ))}
-        </div>
+            <Switch stopPropagation on={s.enabled} onChange={(v) => void toggle(s, v)} label={`${s.name}: on`} />
+          </div>
+        ))}
       </div>
-    </div>
+    </PageLayout>
   );
 }
 
@@ -282,60 +278,60 @@ function SkillView({ name, onToggle }: { name: string; onToggle: (s: SkillInfo, 
   const [preview, setPreview] = useState(false);
   const s = skill.data;
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-4xl flex-col gap-4 px-6 pb-16 pt-2">
-        <button type="button" onClick={() => navigate("/skills")} className="self-start text-sm text-neutral-500 hover:underline">
-          ← Skills
-        </button>
-        {skill.error && <div className="text-sm text-red-600">{(skill.error as Error).message}</div>}
-        {s && (
+    <PageLayout
+      back={{ label: "Skills", to: "/skills" }}
+      title={s?.name ?? name}
+      icon={IconSkill}
+      description={
+        s && (
           <>
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <h1 className="text-2xl font-semibold tracking-tight">{s.name}</h1>
-                <p className="text-sm text-neutral-600 dark:text-neutral-300">{s.description || "(no description)"}</p>
-                <p className="mt-1 break-all font-mono text-xs text-neutral-500">{s.path}</p>
-                <p className="text-xs text-neutral-500">
-                  {SOURCE_LABEL[s.source]} · ≈{formatTokens(s.tokens)} tokens · used {s.uses ? `${s.uses}× · last ${ago(s.lastUsed)}` : "never"}
-                </p>
-              </div>
-              <Switch stopPropagation on={s.enabled} onChange={(v) => void onToggle(s, v).then(() => skill.refetch())} label={`${s.name}: on`} />
-            </div>
-            {s.resources.length > 0 && (
-              <section>
-                <h2 className="mb-1 text-sm font-medium">Files</h2>
-                <p className="mb-1 text-xs text-neutral-500">
-                  The model can read the text files with read_skill_file.
-                  {s.resources.some((r) => /\.(py|sh|js|ts)$/.test(r)) ? " Scripts aren't run; the model is told so." : ""}
-                </p>
-                <ul className="columns-2 font-mono text-xs text-neutral-600 dark:text-neutral-300">
-                  {s.resources.map((r) => (
-                    <li key={r}>{r}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <section className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="flex-1 text-sm font-medium">SKILL.md</h2>
-                {s.file && (
-                  <button type="button" className={btn} onClick={() => setPreview((p) => !p)}>
-                    {preview ? "Edit" : "Preview"}
-                  </button>
-                )}
-              </div>
-              {s.file && !preview ? (
-                <FileEditor path={s.file} className="h-[36rem]" foldFrontmatter onSaved={() => void skill.refetch()} />
-              ) : (
-                <div className="rounded-xl border border-neutral-200 px-5 py-4 dark:border-neutral-800">
-                  {!s.file && <p className="mb-3 text-xs text-neutral-500">Claude Code's skills are read-only here; edit them in ~/.claude/skills.</p>}
-                  <Markdown text={s.body} className="answer" />
-                </div>
-              )}
-            </section>
+            <p className="text-neutral-600 dark:text-neutral-300">{s.description || "(no description)"}</p>
+            <p className="mt-1 break-all font-mono text-xs">{s.path}</p>
+            <p className="text-xs">
+              {SOURCE_LABEL[s.source]} · ≈{formatTokens(s.tokens)} tokens · used {s.uses ? `${s.uses}× · last ${ago(s.lastUsed)}` : "never"}
+            </p>
           </>
-        )}
-      </div>
-    </div>
+        )
+      }
+      actions={s && <Switch stopPropagation on={s.enabled} onChange={(v) => void onToggle(s, v).then(() => skill.refetch())} label={`${s.name}: on`} />}
+    >
+      {skill.error && <div className="text-sm text-red-600">{(skill.error as Error).message}</div>}
+      {s && (
+        <>
+          {s.resources.length > 0 && (
+            <section>
+              <h2 className="mb-1 text-sm font-medium">Files</h2>
+              <p className="mb-1 text-xs text-neutral-500">
+                The model can read these text files when it uses the skill.
+                {s.resources.some((r) => /\.(py|sh|js|ts)$/.test(r)) ? " Scripts aren't run; the model is told so." : ""}
+              </p>
+              <ul className="columns-2 font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                {s.resources.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <section className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="flex-1 text-sm font-medium">SKILL.md</h2>
+              {s.file && (
+                <button type="button" className={btn} onClick={() => setPreview((p) => !p)}>
+                  {preview ? "Edit" : "Preview"}
+                </button>
+              )}
+            </div>
+            {s.file && !preview ? (
+              <FileEditor path={s.file} className="h-[36rem]" foldFrontmatter onSaved={() => void skill.refetch()} />
+            ) : (
+              <div className="rounded-xl border border-neutral-200 px-5 py-4 dark:border-neutral-800">
+                {!s.file && <p className="mb-3 text-xs text-neutral-500">Claude Code's skills are read-only here; edit them in ~/.claude/skills.</p>}
+                <Markdown text={s.body} className="answer" />
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </PageLayout>
   );
 }

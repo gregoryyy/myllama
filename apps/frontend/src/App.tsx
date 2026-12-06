@@ -17,6 +17,7 @@ import { Sidebar } from "./components/pages/Sidebar.tsx";
 import { navigate, useRoute } from "./router.ts";
 import { storage } from "./util.ts";
 import { extensions } from "./extensions.ts";
+import { plainConnectionError } from "@myllama/ui/util";
 
 const SIDEBAR_KEY = "myllama.sidebar";
 
@@ -104,7 +105,8 @@ export function App() {
   const ollamaError = info.isError
     ? "Can't reach the myllama server."
     : ollama && !ollama.available && ollama.error !== "disabled" && models.isSuccess && chatModelCount === 0
-      ? `Ollama is not reachable (${ollama.error ?? "unknown error"}). Start it with \`ollama serve\`, or add an API key in Settings.`
+      ? // in plain words where the error is a known one; Settings → Providers shows the original in a tooltip
+        `Ollama is not reachable${ollama.error && !plainConnectionError(ollama.error) ? ` (${ollama.error})` : ""}. Start it with \`ollama serve\`, or add an API key in Settings.`
       : undefined;
 
   const { data: conversations } = useQuery<Conversation[]>({ queryKey: ["conversations"], queryFn: api.conversations });

@@ -5,6 +5,7 @@ import { api } from "../../api.ts";
 import { providerLabel } from "../../util.ts";
 import { IconAlert, IconCheck } from "../ui/icons.tsx";
 import { btn, btnPrimary } from "../ui/ui.tsx";
+import { ConnectionError } from "@myllama/ui/page";
 import { CommitInput, ErrorNote, Field, Toggle, input, useSettingsAction } from "./settingsKit.tsx";
 
 function keyStatusText(p: ProviderSettingsView, backend: SettingsView["secretsBackend"]): { text: string; warn?: boolean } {
@@ -126,7 +127,7 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
           </div>
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-neutral-500">
             <span className={`inline-block h-2 w-2 rounded-full ${status.cls}`} aria-hidden />
-            <span className="truncate">{status.text}</span>
+            <ConnectionError raw={status.text} className="truncate" />
           </div>
         </div>
         {supported && <Toggle label={`Enable ${providerLabel(p.id)}`} checked={p.enabled} onChange={(v) => void set(["enabled"], v)} />}
@@ -274,7 +275,7 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
         {test && (
           <span className={`flex items-center gap-1 text-sm ${test.ok ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-400"}`}>
             {test.ok ? <IconCheck size={14} /> : <IconAlert size={14} />}
-            {test.text}
+            {test.ok ? test.text : <ConnectionError raw={test.text} />}
           </span>
         )}
       </div>

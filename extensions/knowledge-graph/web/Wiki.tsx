@@ -6,6 +6,10 @@ import { Markdown } from "@myllama/markdown";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { onServerEvent } from "@myllama/ui/events";
+import type { ProjectDetail } from "@myllama/core";
+import { IconBooks } from "@myllama/ui/icons";
+import { PageLayout } from "@myllama/ui/page";
+import { request } from "@myllama/ui/request";
 import { navigate } from "@myllama/ui/router";
 import { sk, wikiApi, type WikiEntry, type WikiStatus, type WikiWhere } from "./api.ts";
 
@@ -161,19 +165,17 @@ export function WikiPanel({ where }: { where: WikiWhere }) {
 
 /** The project's Wiki view: the wiki of the project's graph. */
 export function ProjectWiki({ projectId }: { projectId: string; path: string }) {
+  const project = useQuery({ queryKey: ["project", projectId], queryFn: () => request<ProjectDetail>(`/api/projects/${projectId}`) });
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-5xl flex-col gap-4 px-6 py-6">
-        <header>
-          <h1 className="text-2xl font-semibold">Wiki</h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            A page for each important thing in this project's knowledge graph, written by a local model from the places the graph found it, every paragraph with
-            its sources. New sources add paragraphs; what's on a page, including your edits, stays.
-          </p>
-        </header>
-        <WikiPanel where={{ project: projectId }} />
-      </div>
-    </div>
+    <PageLayout
+      back={{ label: project.data?.name ?? "Project", to: `/p/${projectId}` }}
+      title="Wiki"
+      icon={IconBooks}
+      width="wide"
+      description="A page for each important thing in this project's knowledge graph, written by a local model from the places the graph found it, every paragraph with its sources. New sources add paragraphs; what's on a page, including your edits, stays."
+    >
+      <WikiPanel where={{ project: projectId }} />
+    </PageLayout>
   );
 }
 

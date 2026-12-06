@@ -76,3 +76,21 @@ const PROVIDER_LABELS: Record<string, string> = {
 export function providerLabel(id: string): string {
   return PROVIDER_LABELS[id] ?? id;
 }
+
+/**
+ * A plain sentence for an error from reaching a provider or service (`fetch failed (connect
+ * ECONNREFUSED 127.0.0.1:11434)`), or null when the text isn't one this knows.
+ */
+export function plainConnectionError(raw: string): string | null {
+  if (/ECONNREFUSED/i.test(raw)) return "Not running, or not at this address.";
+  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(raw)) return "The address wasn't found.";
+  if (/ETIMEDOUT|timed? ?out|TimeoutError|aborted/i.test(raw)) return "It didn't answer in time.";
+  if (/ECONNRESET|socket hang up|EPIPE/i.test(raw)) return "The connection was dropped.";
+  if (/EHOSTUNREACH|ENETUNREACH/i.test(raw)) return "The network can't reach it.";
+  if (/certificate|CERT_|SSL routines/i.test(raw)) return "Its certificate wasn't accepted.";
+  if (/\b401\b|unauthori[sz]ed|invalid.{0,10}api.?key/i.test(raw)) return "The key was refused.";
+  if (/\b403\b|forbidden/i.test(raw)) return "Access was refused.";
+  if (/\b429\b|rate.?limit|too many requests/i.test(raw)) return "Too many requests just now; try again in a minute.";
+  if (/fetch failed|network ?error|failed to fetch/i.test(raw)) return "Couldn't connect.";
+  return null;
+}
