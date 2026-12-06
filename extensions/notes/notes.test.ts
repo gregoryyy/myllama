@@ -27,7 +27,7 @@ function chat() {
 
 describe("highlights and notes", () => {
   it("stores a highlight with a note and tags, finds it by search, lists it per tag", () => {
-    const { store, notes, search, tags, conv, a } = chat();
+    const { notes, search, tags, conv, a } = chat();
     const h = notes.add({
       conversationId: conv.id,
       nodeId: a.id,
@@ -71,7 +71,7 @@ describe("highlights and notes", () => {
   });
 
   it("exports a chat with its highlights, and notes by tag", () => {
-    const { store, notes, search, tags, conv, a } = chat();
+    const { store, notes, conv, a } = chat();
     store.updateConversation(conv.id, { tags: ["travel"] });
     notes.add({
       conversationId: conv.id,
