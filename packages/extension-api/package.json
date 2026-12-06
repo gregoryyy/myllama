@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     "./http": "./src/http.ts",
+    "./migrate": "./src/migrate.ts",
     "./manifest": "./src/manifest.ts",
     "./server": "./src/server.ts",
     "./web": "./src/web.ts"

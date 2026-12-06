@@ -2,7 +2,7 @@
 // Masking answers `privacy`, memory adds to `context` and `offer_tools`; rules and guardrails (M18,
 // M22) will use `before_tool` and the others. Hooks run in priority order (lower first), then in the
 // order features registered them.
-import type { ChatMessage, ContentPart, Conversation, RuleFiring, ToolCall, ToolDef, WebSource } from "@myllama/core";
+import type { ChatMessage, ChatSearchExtra, ContentPart, Conversation, RuleFiring, ToolCall, ToolDef, WebSource } from "@myllama/core";
 import type { BuiltIn } from "@myllama/tools/tools";
 import type { NameMap, PrivacyConv, PrivacyParts } from "@myllama/privacy/pseudonyms";
 
@@ -84,6 +84,8 @@ export interface HookMap {
   extra_tools: (s: { want: Set<string> }) => ToolDef[];
   /** …and the tool behind one of those names */
   tool_impl: (s: { name: string }) => BuiltIn | undefined;
+  /** chat search: hits a feature finds for the FTS query outside the messages (the notes extension's highlights) */
+  chat_search: (s: { match: string }) => ChatSearchExtra[];
   /** before older turns are summarized */
   before_compact: (s: { conversationId: string }) => Promise<void> | void;
   /** a chat was deleted (or hidden, when branches still use its messages): what only it supported can go */
@@ -186,6 +188,17 @@ export class HookBus {
       }
     }
     return [...out].slice(0, 12);
+  }
+
+  /** Chat search hits from every feature (a failing one adds nothing). */
+  chatSearch(match: string): ChatSearchExtra[] {
+    return this.list("chat_search").flatMap((e) => {
+      try {
+        return e.fn({ match }) ?? [];
+      } catch {
+        return [];
+      }
+    });
   }
 
   /** Tool definitions features add for this selection. */

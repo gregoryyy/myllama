@@ -2,6 +2,7 @@
 // Only a hash of the key is kept; the key itself is shown once, when the app is added.
 import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { migrate } from "@myllama/extension-api/migrate";
 
 export interface ApiClient {
   id: string;
@@ -21,7 +22,8 @@ const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 
 export class Clients {
   constructor(private readonly db: DatabaseSync) {
-    db.exec(`CREATE TABLE IF NOT EXISTS api_clients (
+    migrate(db, "openai.clients", [
+      `CREATE TABLE IF NOT EXISTS api_clients (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
       key_hash TEXT NOT NULL UNIQUE,
@@ -32,7 +34,8 @@ export class Clients {
       requests INTEGER NOT NULL DEFAULT 0,
       input_tokens INTEGER NOT NULL DEFAULT 0,
       output_tokens INTEGER NOT NULL DEFAULT 0
-    )`);
+    )`,
+    ]);
   }
 
   private static row(r: Record<string, unknown>): ApiClient {

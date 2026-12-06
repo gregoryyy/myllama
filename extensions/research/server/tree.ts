@@ -3,6 +3,7 @@
 // which one, and reads its state from the chat.
 import type { DatabaseSync } from "node:sqlite";
 import type { ResearchLimits } from "@myllama/core";
+import { migrate } from "@myllama/extension-api/migrate";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS research_questions (
@@ -79,7 +80,7 @@ const now = () => new Date().toISOString();
 
 export class QuestionTree {
   constructor(private readonly db: DatabaseSync) {
-    db.exec(SCHEMA);
+    migrate(db, "research.tree", [SCHEMA]);
   }
 
   /** A project's questions, parents before children, siblings in order. */

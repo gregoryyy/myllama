@@ -6,6 +6,7 @@
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import { defineExtension, type ExtensionContext } from "@myllama/extension-api/server";
 import { z } from "zod";
+import { migrate } from "@myllama/extension-api/migrate";
 
 /** What models are told about the notebook type (added to the canvas instructions). */
 export const NOTEBOOK_INSTRUCTIONS = `type="notebook" is a Python notebook the user runs in the canvas: Markdown text with code cells in \`\`\`python fences, run in order in the browser (Pyodide). Use it when the user wants to analyse data or compute something they will run and change themselves. The cells have the standard library, numpy, pandas, matplotlib and other Pyodide packages, but no network and no files except the chat's attached files, readable at /data/<file name> (for example pd.read_csv("/data/sales.csv")). A cell shows the value of its last expression (a DataFrame shows as a table) and every matplotlib figure it draws. Keep each cell short and explain what comes next in the Markdown between them.`;
@@ -37,13 +38,15 @@ const PutBody = z.object({ cells: z.array(CellOutput).max(500) });
 
 /** The table, created on first start (an extension's own table, M34). */
 export function createTables(ctx: Pick<ExtensionContext, "db">): void {
-  ctx.db.exec(`CREATE TABLE IF NOT EXISTS notebook_outputs (
+  migrate(ctx.db, "notebook.outputs", [
+    `CREATE TABLE IF NOT EXISTS notebook_outputs (
     version_id TEXT PRIMARY KEY REFERENCES document_versions(id) ON DELETE CASCADE,
     document_id TEXT NOT NULL,
     cells TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS notebook_outputs_document ON notebook_outputs (document_id);`);
+  CREATE INDEX IF NOT EXISTS notebook_outputs_document ON notebook_outputs (document_id);`,
+  ]);
 }
 
 export default defineExtension({

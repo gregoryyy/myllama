@@ -161,8 +161,15 @@ parts only** for now.
 - A broken extension is listed in Settings → Services with its error and doesn't stop myllama.
 - Turned off, its hooks and tools are skipped and its routes answer 404 at once; turning on one that
   didn't start needs a restart.
-- Tables used before M34 (annotations, stars, research jobs) stay in the core's migrations; a new
-  extension creates its own through `ctx.db`.
+- An extension creates and changes its own tables through `ctx.db` with `migrate(db, name, steps)`
+  from `@myllama/extension-api/migrate`. Each `name` (`knowledge-graph.store`, `notes.annotations`)
+  has its version in the `ext_schema` table; on start the steps after it run, each in a transaction,
+  and a database from a newer myllama is refused. Add a step at the end; never change one that has
+  shipped. The first steps of a table made before v0.9 must accept what is already there
+  (`CREATE TABLE IF NOT EXISTS`, `addColumn`).
+- Stars and research jobs still have their tables in the core's migrations, from before M34. The
+  notes extension's annotations were there too; since v0.9 the extension owns them (the core's
+  migration 23 still creates them in a new database, and the extension's first step accepts that).
 
 ## Writing one
 
@@ -184,7 +191,7 @@ parts only** for now.
 | `knowledge-graph` | a knowledge graph from library files (M15): entities and relations with the file, page and quote they came from, merge suggestions, a glossary, a taxonomy, a `graph` canvas type, exports (Turtle, JSON-LD, CSV, GraphML); named graphs, snapshots, imported ontologies and Obsidian vaults (M16); a wiki the model keeps, a page per important entity (M44) | its own tables and graph files, extraction runs in the background, tools `graph_search` and `graph_neighbors` (`offer_tools` with the library), `context` and `expand_query` hooks, the `rdf` contract when it's there, `provide("knowledgeGraph")` for research (M17) and chat facts (`fromChat`, M43), `after_answer` (a chat's attached and canvas documents, M43), `conversation_deleted` (a deleted chat's facts leave the graph, M41), a project's `knowledge-graph.yaml`, the wiki's pages as canvas documents (M44) | the Knowledge graph page with the wiki, the graph view in the canvas, a project's Research basis section and Wiki view (M44), names marked in answers (M43) |
 | `rdf` | RDF parsers for ontology import (M16): n3, rdfxml-streaming-parser, jsonld | `provide("rdf")`; nothing fetched from the web | none |
 | `memory` | memory files in the context, the `remember` tool | `context`, `offer_tools` hooks, `provide("memoryFile")` (M39) | Settings → Memory, a project's memory, `/remember` |
-| `notes` | highlights, tags and notes on answers | routes, Markdown export | highlighting, the tags menu, the Notes page |
+| `notes` | highlights, tags and notes on answers | its own tables (`annotations`), routes, Markdown export, the `chat_search` hook (highlights found by chat search) | highlighting, the tags menu, the Notes page |
 | `templates` | project templates (M27): due diligence on a deal room | its own tables (`tmpl_*`), template files, the steps in the background; uses `knowledgeGraph`, `researchWorkspace` and the library | the Templates page, a project's Template view |
 | `research` | deep research; the research workspace (M17) | background jobs (`provide("research")`), a project's question tree (`research_questions`, `research_reports`) | the Research switch with its graph choice, the run's card, Stop; a project's Research tab |
 | `openai` | the OpenAI-compatible API for other apps (M26) | `/v1` (`publicPath`, `publicRoutes`), apps and their keys | Settings → Other apps |

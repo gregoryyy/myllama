@@ -81,7 +81,7 @@ export const chatSearchFeature: Feature = {
   title: "Search across chats",
   optional: true,
   routes: (app, k) => {
-    app.get("/api/chats/search", (c) => c.json(k.store.searchChats(c.req.query("q") ?? "")));
+    app.get("/api/chats/search", (c) => c.json(k.store.searchChats(c.req.query("q") ?? "", 30, (match) => k.hooks.chatSearch(match))));
   },
 };
 

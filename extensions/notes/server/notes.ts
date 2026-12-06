@@ -8,7 +8,9 @@
 //   GET    /tags                 every tag with how often it's used
 //   GET    /chats/:id/export     the chat (active path) as Markdown, with its highlights
 //   GET    /export?tag=          highlights as Markdown, by tag
-import { activePath, CHAT_COLORS, cleanTags, nodeText, type Annotation, type Conversation } from "@myllama/core";
+import { activePath, CHAT_COLORS, cleanTags, nodeText, type Conversation } from "@myllama/core";
+import type { Annotation } from "../types.ts";
+import type { Annotations } from "./annotations.ts";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
@@ -37,10 +39,9 @@ const quoteBlock = (a: Annotation) =>
   ].join("");
 
 /** A chat as Markdown: its messages on the active path, each followed by its highlights and notes. */
-export function chatMarkdown(store: ChatStore, conv: Conversation): string {
+export function chatMarkdown(store: ChatStore, conv: Conversation, notes: Annotation[]): string {
   const nodes = store.visibleNodes(conv);
   const path = conv.activeLeafId ? activePath(nodes, conv.activeLeafId) : [];
-  const notes = store.annotations({ conversationId: conv.id });
   const out = [`# ${conv.title}`, ""];
   if (conv.tags?.length) out.push(conv.tags.map((t) => `#${t}`).join(" "), "");
   for (const n of path) {
@@ -75,27 +76,25 @@ const download = (text: string, name: string) =>
     },
   });
 
-export function mountNotesRoutes(app: Hono, ctx: { store: ChatStore; broadcast: (ev: ServerEvent) => void }): void {
-  const { store } = ctx;
+export function mountNotesRoutes(app: Hono, ctx: { store: ChatStore; notes: Annotations; broadcast: (ev: ServerEvent) => void }): void {
+  const { store, notes } = ctx;
   {
     const changed = (conversationId: string) => ctx.broadcast({ type: "annotations_changed", conversationId });
-    app.get("/annotations", (c) =>
-      c.json(store.annotations({ conversationId: c.req.query("conversationId") || undefined, tag: c.req.query("tag") || undefined })),
-    );
+    app.get("/annotations", (c) => c.json(notes.list({ conversationId: c.req.query("conversationId") || undefined, tag: c.req.query("tag") || undefined })));
     const create = withErrors<null>(async (c) => {
       const b = await parse(c, NewAnnotation);
       const conv = store.getConversation(b.conversationId);
       if (!conv) throw new HttpError(404, "chat not found");
       const node = store.getNode(b.nodeId);
       if (!node || (node.conversationId !== conv.id && !store.isVisible(conv, node.id))) throw new HttpError(404, "message not found in this chat");
-      const a = store.addAnnotation({ ...b, color: b.color as Annotation["color"], tags: cleanTags(b.tags) });
+      const a = notes.add({ ...b, color: b.color as Annotation["color"], tags: cleanTags(b.tags) });
       changed(conv.id);
       return c.json(a, 201);
     });
     app.post("/annotations", (c) => create(c, null));
     const patch = withErrors<null>(async (c) => {
       const b = await parse(c, PatchAnnotation);
-      const a = store.updateAnnotation(c.req.param("id")!, {
+      const a = notes.update(c.req.param("id")!, {
         ...b,
         color: b.color as Annotation["color"] | undefined,
         tags: b.tags ? cleanTags(b.tags) : undefined,
@@ -106,20 +105,20 @@ export function mountNotesRoutes(app: Hono, ctx: { store: ChatStore; broadcast: 
     });
     app.patch("/annotations/:id", (c) => patch(c, null));
     app.delete("/annotations/:id", (c) => {
-      const a = store.annotation(c.req.param("id"));
-      if (!a || !store.deleteAnnotation(a.id)) return c.json({ error: "highlight not found" }, 404);
+      const a = notes.get(c.req.param("id"));
+      if (!a || !notes.delete(a.id)) return c.json({ error: "highlight not found" }, 404);
       changed(a.conversationId);
       return c.body(null, 204);
     });
-    app.get("/tags", (c) => c.json(store.tags()));
+    app.get("/tags", (c) => c.json(notes.tags(store.listConversations().map((conv) => conv.tags ?? []))));
     app.get("/chats/:id/export", (c) => {
       const conv = store.getConversation(c.req.param("id"));
       if (!conv) return c.json({ error: "not found" }, 404);
-      return download(chatMarkdown(store, conv), conv.title);
+      return download(chatMarkdown(store, conv, notes.list({ conversationId: conv.id })), conv.title);
     });
     app.get("/export", (c) => {
       const tag = c.req.query("tag") || undefined;
-      return download(notesMarkdown(store.annotations({ tag }), tag), tag ? `notes-${tag}` : "notes");
+      return download(notesMarkdown(notes.list({ tag }), tag), tag ? `notes-${tag}` : "notes");
     });
   }
 }

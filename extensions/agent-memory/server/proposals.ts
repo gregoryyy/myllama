@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { ApiProfile } from "@myllama/extension-api/server";
 import type { AgentMemory, ItemKind, Scope, Source, Where } from "./store.ts";
+import { migrate } from "@myllama/extension-api/migrate";
 
 export type ProposalKind = "item" | "relation" | "value" | "retire" | "api";
 export type ProposalStatus = "pending" | "accepted" | "rejected";
@@ -141,7 +142,7 @@ export class Proposals {
     /** told of each accepted suggestion (the knowledge graph takes its things and relations, M43) */
     private readonly onAccepted?: (p: Proposal) => void,
   ) {
-    db.exec(SCHEMA);
+    migrate(db, "agent-memory.proposals", [SCHEMA]);
   }
 
   private row(r: Row): Proposal {

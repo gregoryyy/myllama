@@ -3,20 +3,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
 import { plainText } from "@myllama/common/plainText";
-import {
-  CHAT_COLORS,
-  type AgentSettings,
-  type Annotation,
-  type ChatColor,
-  type ChatSearchResult,
-  type ContentPart,
-  type Conversation,
-  type MessageNode,
-  type UsageEvent,
-} from "@myllama/core";
+import type { AgentSettings, ChatSearchExtra, ChatSearchResult, ContentPart, Conversation, MessageNode, UsageEvent } from "@myllama/core";
 import { DATA_DIR } from "@myllama/common/paths";
 import { MIGRATIONS, NODE_TEXT_SELECT } from "./migrations.ts";
-import { ftsQuery, json, newId, now, toConversation, toNode, type Row } from "./rows.ts";
+import { ftsQuery, newId, now, toConversation, toNode, type Row } from "./rows.ts";
 
 export { ftsQuery, newId, now };
 
@@ -315,9 +305,10 @@ export class Store {
 
   /**
    * Chats whose messages (or titles) contain every word of `q`, best match first, each shown in a live
-   * chat (its own, or a branch that still shows it after the original was deleted).
+   * chat (its own, or a branch that still shows it after the original was deleted). `extra` gives
+   * hits features find for the same FTS query (the chat_search hook).
    */
-  searchChats(q: string, limit = 30): ChatSearchResult[] {
+  searchChats(q: string, limit = 30, extra?: (match: string) => ChatSearchExtra[]): ChatSearchResult[] {
     const match = ftsQuery(q);
     if (!match) return [];
     const rows = this.db
@@ -351,32 +342,23 @@ export class Store {
       if (entry.hits.length < 3)
         entry.hits.push({ nodeId: node.id, role: node.role, snippet: plainText(r.snip).replace(/\s+/g, " ").trim(), createdAt: node.createdAt });
     }
-    // highlights: their quote, note and tags (M23)
-    const noteRows = this.db
-      .prepare(
-        `SELECT annotation_id, snippet(annotations_fts, 1, char(1), char(2), '…', 16) AS snip, quote, bm25(annotations_fts) AS rank FROM annotations_fts WHERE annotations_fts MATCH ? ORDER BY rank LIMIT 200`,
-      )
-      .all(match) as Array<{ annotation_id: string; snip: string; quote: string; rank: number }>;
-    for (const r of noteRows) {
-      const a = this.annotation(r.annotation_id);
-      const conv = a ? byId.get(a.conversationId) : undefined;
-      if (!a || !conv) continue;
+    // hits features find elsewhere (a highlight's note, M23): shown first, since the user wrote them
+    for (const x of extra?.(match) ?? []) {
+      const conv = byId.get(x.conversationId);
+      if (!conv) continue;
       let entry = out.get(conv.id);
       if (!entry) {
         entry = {
           conversation: { id: conv.id, title: conv.title, projectId: conv.projectId ?? null, updatedAt: conv.updatedAt },
           titleMatch: titleHit(conv.title),
           hits: [],
-          score: r.rank - 1,
+          score: x.rank - 1,
         };
         out.set(conv.id, entry);
       }
-      // notes first: you wrote them
-      const snippet = `“${a.quote.length > 80 ? `${a.quote.slice(0, 77)}…` : a.quote}”${a.note ? ` — ${r.snip.includes("\u0001") ? r.snip : a.note}` : ""}`;
-      if (!entry.hits.some((h) => h.annotationId === a.id))
-        entry.hits.unshift({ nodeId: a.nodeId, role: "note", snippet: snippet.replace(/\s+/g, " ").trim(), createdAt: a.createdAt, annotationId: a.id });
+      if (!x.hit.annotationId || !entry.hits.some((h) => h.annotationId === x.hit.annotationId)) entry.hits.unshift(x.hit);
       entry.hits = entry.hits.slice(0, 4);
-      entry.score = Math.min(entry.score, r.rank - 1);
+      entry.score = Math.min(entry.score, x.rank - 1);
     }
     // chats tagged with a searched word (M23)
     for (const c of live) {
@@ -405,100 +387,6 @@ export class Store {
       .sort((a, b) => a.score - b.score)
       .slice(0, limit)
       .map(({ score: _s, ...r }) => r);
-  }
-
-  // ---------- annotations (M23): highlights with notes and tags
-
-  private toAnnotation(r: Record<string, unknown>): Annotation {
-    return {
-      id: r.id as string,
-      conversationId: r.conversation_id as string,
-      nodeId: r.node_id as string,
-      quote: r.quote as string,
-      occurrence: r.occurrence as number,
-      note: r.note as string,
-      color: ((CHAT_COLORS as readonly string[]).includes(r.color as string) ? r.color : "yellow") as ChatColor,
-      tags: json<string[]>(r.tags) ?? [],
-      createdAt: r.created_at as string,
-      updatedAt: r.updated_at as string,
-      ...(r.chat_title ? { chatTitle: r.chat_title as string } : {}),
-    };
-  }
-
-  private indexAnnotation(a: Annotation): void {
-    this.db.prepare("DELETE FROM annotations_fts WHERE annotation_id = ?").run(a.id);
-    this.db.prepare("INSERT INTO annotations_fts (quote, note, tags, annotation_id) VALUES (?, ?, ?, ?)").run(a.quote, a.note, a.tags.join(" "), a.id);
-  }
-
-  addAnnotation(a: Pick<Annotation, "conversationId" | "nodeId" | "quote" | "occurrence" | "note" | "color" | "tags">): Annotation {
-    const id = newId();
-    const at = now();
-    this.db
-      .prepare(
-        "INSERT INTO annotations (id, conversation_id, node_id, quote, occurrence, note, color, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(id, a.conversationId, a.nodeId, a.quote, a.occurrence, a.note, a.color, JSON.stringify(a.tags), at, at);
-    const out = this.annotation(id)!;
-    this.indexAnnotation(out);
-    return out;
-  }
-
-  annotation(id: string): Annotation | undefined {
-    const r = this.db.prepare("SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE a.id = ?").get(id) as
-      | Record<string, unknown>
-      | undefined;
-    return r ? this.toAnnotation(r) : undefined;
-  }
-
-  updateAnnotation(id: string, patch: Partial<Pick<Annotation, "note" | "color" | "tags">>): Annotation | undefined {
-    const cur = this.annotation(id);
-    if (!cur) return undefined;
-    const next = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as Annotation;
-    this.db
-      .prepare("UPDATE annotations SET note = ?, color = ?, tags = ?, updated_at = ? WHERE id = ?")
-      .run(next.note, next.color, JSON.stringify(next.tags), now(), id);
-    const out = this.annotation(id)!;
-    this.indexAnnotation(out);
-    return out;
-  }
-
-  deleteAnnotation(id: string): boolean {
-    this.db.prepare("DELETE FROM annotations_fts WHERE annotation_id = ?").run(id);
-    return Number(this.db.prepare("DELETE FROM annotations WHERE id = ?").run(id).changes) > 0;
-  }
-
-  /** Highlights of one chat, or all (newest first), or those with a tag. Only chats that aren't deleted. */
-  annotations(opts: { conversationId?: string; tag?: string } = {}): Annotation[] {
-    const rows = (
-      opts.conversationId
-        ? this.db
-            .prepare(
-              "SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE a.conversation_id = ? ORDER BY a.created_at",
-            )
-            .all(opts.conversationId)
-        : this.db
-            .prepare(
-              "SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE c.deleted_at IS NULL ORDER BY a.created_at DESC",
-            )
-            .all()
-    ) as Array<Record<string, unknown>>;
-    const list = rows.map((r) => this.toAnnotation(r));
-    return opts.tag ? list.filter((a) => a.tags.includes(opts.tag!)) : list;
-  }
-
-  /** Every tag, on highlights and on chats, with how often it's used. */
-  tags(): Array<{ tag: string; highlights: number; chats: number }> {
-    const counts = new Map<string, { highlights: number; chats: number }>();
-    const bump = (t: string, k: "highlights" | "chats") => {
-      const c = counts.get(t) ?? { highlights: 0, chats: 0 };
-      c[k]++;
-      counts.set(t, c);
-    };
-    for (const a of this.annotations()) for (const t of a.tags) bump(t, "highlights");
-    for (const c of this.listConversations()) for (const t of c.tags ?? []) bump(t, "chats");
-    return [...counts.entries()]
-      .map(([tag, c]) => ({ tag, ...c }))
-      .sort((a, b) => b.highlights + b.chats - (a.highlights + a.chats) || a.tag.localeCompare(b.tag));
   }
 
   /** Keep a message word for word through compaction, or stop. */

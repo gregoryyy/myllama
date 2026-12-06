@@ -1,5 +1,6 @@
 // The notes extension's endpoints (/api/ext/notes), and the chat fields (tags, colour) it sets.
-import type { Annotation, ChatColor, Conversation } from "@myllama/core";
+import type { ChatColor, Conversation } from "@myllama/core";
+import type { Annotation } from "../types.ts";
 import { json, request } from "@myllama/ui/request";
 
 const base = "/api/ext/notes";

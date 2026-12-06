@@ -376,24 +376,6 @@ export function cleanTag(t: string): string {
 
 export const cleanTags = (tags: string[]) => [...new Set(tags.map(cleanTag).filter(Boolean))].slice(0, 20);
 
-/** A highlighted passage of a message, with your note and tags (M23). */
-export interface Annotation {
-  id: string;
-  conversationId: string;
-  nodeId: string;
-  /** the highlighted text, as selected */
-  quote: string;
-  /** which occurrence of the quote in the message (0: the first) */
-  occurrence: number;
-  note: string;
-  color: ChatColor;
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
-  /** the chat's title (in lists across chats) */
-  chatTitle?: string;
-}
-
 /** A rule or message that compaction keeps word for word. */
 export interface KeptItem {
   text: string;
@@ -529,6 +511,14 @@ export interface ChatSearchResult {
   hits: Array<{ nodeId: string; role: "user" | "assistant" | "note"; snippet: string; createdAt: string; annotationId?: string }>;
   /** the chat's tags that match */
   tagMatch?: string[];
+}
+
+/** A search hit a feature finds outside the chat's messages (a highlight's note, M23), for the chat_search hook. */
+export interface ChatSearchExtra {
+  conversationId: string;
+  /** bm25 rank: lower is better */
+  rank: number;
+  hit: ChatSearchResult["hits"][number];
 }
 
 /** Memory: what chats are told about you (GET /api/memory). */

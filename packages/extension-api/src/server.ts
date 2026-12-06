@@ -99,12 +99,6 @@ export type ChatStore = Pick<
   | "pricer"
   | "setStarred"
   | "starredNodes"
-  | "annotations"
-  | "annotation"
-  | "addAnnotation"
-  | "updateAnnotation"
-  | "deleteAnnotation"
-  | "tags"
 >;
 
 /** The Python worker, for extensions that run models in it. */

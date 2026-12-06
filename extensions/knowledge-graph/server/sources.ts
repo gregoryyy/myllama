@@ -4,6 +4,7 @@
 // places a graph cites ("found in …") name it and link to it like a library file.
 import type { DatabaseSync } from "node:sqlite";
 import { libraryUrl } from "@myllama/core";
+import { migrate } from "@myllama/extension-api/migrate";
 
 export type SourceKind = "chat" | "attachment" | "document";
 
@@ -27,7 +28,7 @@ export class Sources {
   private cache = new Map<number, Source>();
 
   constructor(private readonly db: DatabaseSync) {
-    db.exec(SCHEMA);
+    migrate(db, "knowledge-graph.sources", [SCHEMA]);
   }
 
   private row(r: Row): Source {

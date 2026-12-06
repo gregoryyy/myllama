@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Ontology } from "./ontology.ts";
 import { GraphStore } from "./store.ts";
+import { migrate } from "@myllama/extension-api/migrate";
 
 export const LIBRARY = "library";
 
@@ -107,7 +108,7 @@ export class Graphs {
     private readonly library: GraphStore,
   ) {
     this.dir = join(dataDir, "knowledge-graphs");
-    db.exec(REGISTRY);
+    migrate(db, "knowledge-graph.graphs", [REGISTRY]);
     if (!this.db.prepare("SELECT 1 FROM kg_graphs WHERE id = ?").get(LIBRARY))
       this.db.prepare("INSERT INTO kg_graphs (id, name, is_default, created_at) VALUES (?, 'Library', 1, ?)").run(LIBRARY, new Date().toISOString());
   }

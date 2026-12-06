@@ -11,6 +11,7 @@ import { askText, modelCall, type ModelCall } from "./ask.ts";
 import { sourceUrl } from "./sources.ts";
 import type { Entity, GraphStore, Mention } from "./store.ts";
 import { addToPage, newPage, parseParagraphs, wholeSentences, wikiPrompt, type Excerpt } from "./wikiText.ts";
+import { migrate } from "@myllama/extension-api/migrate";
 
 /** pages a graph gets on its own */
 export const WIKI_PAGES = 25;
@@ -132,7 +133,7 @@ export class Wiki {
     private readonly deps: WikiDeps,
   ) {
     this.db = ctx.db;
-    this.db.exec(SCHEMA);
+    migrate(this.db, "knowledge-graph.wiki", [SCHEMA]);
   }
 
   private row(graph: string, entityId: string): Row | null {

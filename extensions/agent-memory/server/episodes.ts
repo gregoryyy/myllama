@@ -14,6 +14,7 @@ import { jsonOf, keepsAtOnce } from "./extract.ts";
 import { askMemoryModel, memoryModel } from "./llm.ts";
 import type { Proposals, Suggestion } from "./proposals.ts";
 import type { AgentMemory, Where } from "./store.ts";
+import { migrate } from "@myllama/extension-api/migrate";
 
 /** a chat is finished after this long without a message */
 export const IDLE_MS = 3 * 3600_000;
@@ -154,7 +155,7 @@ export class Episodes {
     private readonly mem: AgentMemory,
     private readonly proposals: Proposals,
   ) {
-    ctx.db.exec(SCHEMA);
+    migrate(ctx.db, "agent-memory.episodes", [SCHEMA]);
   }
 
   private on(): boolean {

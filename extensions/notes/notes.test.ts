@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Store } from "@myllama/store/db";
+import { Annotations } from "./server/annotations.ts";
 import { chatMarkdown, cleanTags, notesMarkdown } from "./server/notes.ts";
 
 function chat() {
@@ -17,13 +18,17 @@ function chat() {
     content: [{ type: "text", text: "The Gulbenkian has a superb collection. The Tile Museum is in Xabregas." }],
   });
   store.updateConversation(conv.id, { activeLeafId: a.id, rootId: u.id });
-  return { store, conv: store.getConversation(conv.id)!, a };
+  const notes = new Annotations(store.db);
+  // chat search asks the notes extension for its hits, as the chat_search hook does
+  const search = (q: string) => store.searchChats(q, 30, (m) => notes.searchHits(m));
+  const tags = () => notes.tags(store.listConversations().map((c) => c.tags ?? []));
+  return { store, notes, search, tags, conv: store.getConversation(conv.id)!, a };
 }
 
 describe("highlights and notes", () => {
   it("stores a highlight with a note and tags, finds it by search, lists it per tag", () => {
-    const { store, conv, a } = chat();
-    const h = store.addAnnotation({
+    const { store, notes, search, tags, conv, a } = chat();
+    const h = notes.add({
       conversationId: conv.id,
       nodeId: a.id,
       quote: "The Tile Museum is in Xabregas",
@@ -35,40 +40,40 @@ describe("highlights and notes", () => {
     expect(h.tags).toEqual(["transport", "rainy-day"]);
     expect(h.chatTitle).toBe("Lisbon trip");
     // search finds the note, and the quote
-    const byNote = store.searchChats("759 bus");
+    const byNote = search("759 bus");
     expect(byNote).toHaveLength(1);
     expect(byNote[0]!.hits[0]).toMatchObject({ role: "note", nodeId: a.id, annotationId: h.id });
     expect(byNote[0]!.hits[0]!.snippet).toContain("“The Tile Museum is in Xabregas”");
-    expect(store.searchChats("Xabregas")[0]!.hits.some((x) => x.role === "note")).toBe(true);
+    expect(search("Xabregas")[0]!.hits.some((x) => x.role === "note")).toBe(true);
     // per tag
-    expect(store.annotations({ tag: "transport" }).map((x) => x.id)).toEqual([h.id]);
-    expect(store.annotations({ tag: "food" })).toEqual([]);
-    expect(store.tags()).toEqual([
+    expect(notes.list({ tag: "transport" }).map((x) => x.id)).toEqual([h.id]);
+    expect(notes.list({ tag: "food" })).toEqual([]);
+    expect(tags()).toEqual([
       { tag: "rainy-day", highlights: 1, chats: 0 },
       { tag: "transport", highlights: 1, chats: 0 },
     ]);
     // editing re-indexes; deleting removes it from search
-    store.updateAnnotation(h.id, { note: "Tram 28 doesn't go there" });
-    expect(store.searchChats("759")).toEqual([]);
-    expect(store.searchChats("tram")[0]!.hits[0]!.role).toBe("note");
-    expect(store.deleteAnnotation(h.id)).toBe(true);
-    expect(store.searchChats("tram")).toEqual([]);
+    notes.update(h.id, { note: "Tram 28 doesn't go there" });
+    expect(search("759")).toEqual([]);
+    expect(search("tram")[0]!.hits[0]!.role).toBe("note");
+    expect(notes.delete(h.id)).toBe(true);
+    expect(search("tram")).toEqual([]);
   });
 
   it("tags and colours chats, and finds chats by tag", () => {
-    const { store, conv } = chat();
+    const { store, search, tags, conv } = chat();
     store.updateConversation(conv.id, { tags: cleanTags(["Travel", "2027"]), color: "blue" });
     const c = store.getConversation(conv.id)!;
     expect([c.tags, c.color]).toEqual([["travel", "2027"], "blue"]);
-    const r = store.searchChats("travel");
+    const r = search("travel");
     expect(r[0]!.tagMatch).toEqual(["travel"]);
-    expect(store.tags().find((t) => t.tag === "travel")).toEqual({ tag: "travel", highlights: 0, chats: 1 });
+    expect(tags().find((t) => t.tag === "travel")).toEqual({ tag: "travel", highlights: 0, chats: 1 });
   });
 
   it("exports a chat with its highlights, and notes by tag", () => {
-    const { store, conv, a } = chat();
+    const { store, notes, search, tags, conv, a } = chat();
     store.updateConversation(conv.id, { tags: ["travel"] });
-    store.addAnnotation({
+    notes.add({
       conversationId: conv.id,
       nodeId: a.id,
       quote: "superb collection",
@@ -77,12 +82,12 @@ describe("highlights and notes", () => {
       color: "yellow",
       tags: ["museums"],
     });
-    const md = chatMarkdown(store, store.getConversation(conv.id)!);
+    const md = chatMarkdown(store, store.getConversation(conv.id)!, notes.list({ conversationId: conv.id }));
     expect(md).toContain("# Lisbon trip\n\n#travel\n\n## You\n\nWhich museums on a rainy day?");
     expect(md).toContain("## Answer (ollama:x)");
     expect(md).toContain("**Highlights**\n\n> superb collection\n\nClosed Tuesdays\n\n#museums");
-    const notes = notesMarkdown(store.annotations());
-    expect(notes).toContain("## #museums\n\n> superb collection");
-    expect(notes).toContain("— Lisbon trip, ");
+    const byTag = notesMarkdown(notes.list());
+    expect(byTag).toContain("## #museums\n\n> superb collection");
+    expect(byTag).toContain("— Lisbon trip, ");
   });
 });

@@ -2,7 +2,8 @@
 // A highlight is stored as the quoted text and which occurrence of it in its message, so it survives
 // re-rendering; it is painted with the CSS Custom Highlight API, which leaves React's DOM alone.
 // Select text in a message to highlight it; click a highlight to add or change its note and tags.
-import { CHAT_COLORS, type Annotation, type ChatColor, type Conversation } from "@myllama/core";
+import { CHAT_COLORS, type ChatColor, type Conversation } from "@myllama/core";
+import type { Annotation } from "../types.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { IconDownload, IconHighlighter, IconTag, IconTrash } from "@myllama/ui/icons";

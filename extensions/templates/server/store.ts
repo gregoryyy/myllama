@@ -3,6 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Attempt, Confidence, Status } from "./checklist.ts";
 import type { Level } from "./template.ts";
+import { migrate } from "@myllama/extension-api/migrate";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS tmpl_projects (
@@ -94,7 +95,7 @@ type Row = Record<string, unknown>;
 
 export class TemplateStore {
   constructor(private readonly db: DatabaseSync) {
-    db.exec(SCHEMA);
+    migrate(db, "templates.store", [SCHEMA]);
   }
 
   setup(projectId: string): Setup | null {

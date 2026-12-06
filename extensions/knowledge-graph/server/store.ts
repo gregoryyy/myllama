@@ -1,6 +1,7 @@
 // The knowledge graph's store (ROAD.md M15): entities, relations, and the mentions that tie each to the
 // place in a library file it was found. The extension's own tables (M34), created on first start.
 import { DatabaseSync } from "node:sqlite";
+import { addColumn, hasColumn, migrate } from "@myllama/extension-api/migrate";
 
 export interface Entity {
   id: string;
@@ -198,15 +199,15 @@ export class GraphStore {
     readonly o: { readOnly?: boolean } = {},
   ) {
     if (o.readOnly) return;
-    db.exec(SCHEMA);
-    // M16: what an ontology brought in stays when no file mentions it
-    for (const t of ["kg_entities", "kg_relations"]) {
-      const cols = db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>;
-      if (!cols.some((c) => c.name === "imported")) db.exec(`ALTER TABLE ${t} ADD COLUMN imported INTEGER NOT NULL DEFAULT 0`);
-    }
-    // M16: class hierarchies (a type's broader type)
-    if (!(db.prepare("PRAGMA table_info(kg_schemas)").all() as Array<{ name: string }>).some((c) => c.name === "parent"))
-      db.exec("ALTER TABLE kg_schemas ADD COLUMN parent TEXT");
+    migrate(db, "knowledge-graph.store", [
+      SCHEMA,
+      (d) => {
+        // M16: what an ontology brought in stays when no file mentions it; class hierarchies
+        addColumn(d, "kg_entities", "imported", "INTEGER NOT NULL DEFAULT 0");
+        addColumn(d, "kg_relations", "imported", "INTEGER NOT NULL DEFAULT 0");
+        addColumn(d, "kg_schemas", "parent", "TEXT");
+      },
+    ]);
   }
 
   /** The schema's broader classes, by class name (cached until the schema changes). */
@@ -747,7 +748,7 @@ export class GraphStore {
 
   schema(): SchemaTerm[] {
     // a snapshot from before class hierarchies has no parent column
-    const parent = (this.db.prepare("PRAGMA table_info(kg_schemas)").all() as Array<{ name: string }>).some((c) => c.name === "parent");
+    const parent = hasColumn(this.db, "kg_schemas", "parent");
     return this.db
       .prepare(`SELECT kind, name, label, description${parent ? ", parent" : ""} FROM kg_schemas ORDER BY kind, name`)
       .all() as unknown as SchemaTerm[];

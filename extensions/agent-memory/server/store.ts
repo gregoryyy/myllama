@@ -12,6 +12,7 @@ import type { MemoryBackend } from "./backend.ts";
 
 export * from "./types.ts";
 import { ITEM_KINDS, type Attr, type AttrType, type Edge, type Entity, type Item, type ItemKind, type Scope, type Source, type Where } from "./types.ts";
+import { migrate } from "@myllama/extension-api/migrate";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS amem_entity (
@@ -108,7 +109,7 @@ export class AgentMemory implements MemoryBackend {
     private readonly db: DatabaseSync,
     private readonly onChange?: () => void,
   ) {
-    db.exec(SCHEMA);
+    migrate(db, "agent-memory.store", [SCHEMA]);
   }
 
   // ---------- scope: what a chat sees, where a write lands
