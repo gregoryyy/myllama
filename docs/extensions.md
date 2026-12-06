@@ -147,7 +147,10 @@ an answer, with a card on hover: the knowledge graph's entities, M43), slash com
 message being sent, and its own Stop.
 
 Shared UI (icons, the settings kit, requests, live events, navigation) comes from `@myllama/ui`; parts
-of the app an extension uses but that stay in the app (the file editor) from `@myllama/ui/host`.
+of the app an extension uses but that stay in the app (the file editor) from `@myllama/ui/host`. A
+page or project view wraps its content in `PageLayout` from `@myllama/ui/page`: it gives the page its
+heading (title, icon, description, actions on the right, a link back) and one of three widths,
+`text` for reading and forms, `wide` for tables, graphs and panels side by side, or `full`.
 
 The app imports the browser parts of the extensions that are on when the page loads, before it
 renders, so the slots don't change while it runs; turning one on or off takes effect after a reload.

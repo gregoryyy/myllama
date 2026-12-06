@@ -143,9 +143,9 @@ logged in"). You can switch model at any point in a chat.
 
 ### Local models
 
-**Settings → Local models** manages Ollama: see what's loaded, pull new models (also GGUF models
-from Hugging Face: paste the repository, pick a size), load or unload them, and make variants (for
-example with a larger context). **Search Ollama** and **Search Hugging Face** next to the two pull
+**Settings → Ollama** manages the models Ollama runs on this machine: see what's loaded, pull new
+models (also GGUF models from Hugging Face: paste the repository, pick a size), load or unload them,
+and make variants (for example with a larger context). **Search Ollama** and **Search Hugging Face** next to the two pull
 fields open the model search on the site, for what you typed.
 
 ### Chatting through your plans
@@ -1430,9 +1430,10 @@ Everything is in `~/.myllama/`:
 | `rules.yaml`, `apis.yaml` | rules around every chat turn; APIs that become tools |
 | `workflows/` | workflows (`/workflow name`) |
 
-**Settings** has tabs for General, Prompt, Memory, Voice, Providers, Models, Local models, Search,
-MCP, APIs, Other apps, Privacy, Rules, Services and Files. Each edits these same files, keeping your
-comments; you can also edit them by hand and the app picks the change up at once. A file with a
+**Settings** lists its tabs down the left in four groups: Chats (General, Prompt, Memory, Voice,
+Privacy), Providers and models (Providers, Models, Ollama), Tools (Search, MCP, APIs, Calendar,
+Other apps, Rules) and System (Services, Files). In a narrow window they are in a menu above the
+page. Each tab edits these same files, keeping your comments; you can also edit them by hand and the app picks the change up at once. A file with a
 mistake isn't applied: the last good version stays in use and Settings shows the error. The
 [reference](reference.md) lists every key of these files and the environment variables.
 
