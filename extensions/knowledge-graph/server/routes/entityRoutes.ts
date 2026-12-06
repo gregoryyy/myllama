@@ -11,7 +11,7 @@ import { z } from "zod";
 import { readProjectSelection } from "../basis.ts";
 import { marksIn } from "../context.ts";
 import type { Graphs } from "../graphs.ts";
-import { fileNamer } from "../outputs.ts";
+import { fileNamer } from "../fileNames.ts";
 import { sourceUrl } from "../sources.ts";
 import type { GraphStore, Mention } from "../store.ts";
 import type { Wiki } from "../wiki.ts";

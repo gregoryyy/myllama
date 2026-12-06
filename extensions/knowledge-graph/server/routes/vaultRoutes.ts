@@ -4,7 +4,7 @@ import { HttpError, parse } from "@myllama/extension-api/http";
 import type { ExtensionContext } from "@myllama/extension-api/server";
 import type { Hono } from "hono";
 import { z } from "zod";
-import { fileNamer } from "../outputs.ts";
+import { fileNamer } from "../fileNames.ts";
 import { proposeNotes, readNotes, vaults, writeNotes } from "../vault.ts";
 import { type RequestKit, route } from "./kit.ts";
 

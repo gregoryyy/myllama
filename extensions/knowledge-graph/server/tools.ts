@@ -2,7 +2,8 @@
 // entities, graph_neighbors reads how one relates to others; both cite where the library says so.
 import type { WebSource } from "@myllama/core";
 import type { BuiltIn, ExtensionContext } from "@myllama/extension-api/server";
-import { type FileName, fileNamer } from "./outputs.ts";
+import { fileNamer } from "./fileNames.ts";
+import type { FileName } from "./outputs.ts";
 import { sourceUrl } from "./sources.ts";
 import type { GraphStore, Mention } from "./store.ts";
 

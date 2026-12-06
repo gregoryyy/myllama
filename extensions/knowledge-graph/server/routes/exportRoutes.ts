@@ -7,7 +7,8 @@ import type { ExtensionContext } from "@myllama/extension-api/server";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { sourceLine } from "../graphs.ts";
-import { fileNamer, glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle } from "../outputs.ts";
+import { fileNamer } from "../fileNames.ts";
+import { glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle } from "../outputs.ts";
 import { type RequestKit, route } from "./kit.ts";
 
 const Doc = z.object({
