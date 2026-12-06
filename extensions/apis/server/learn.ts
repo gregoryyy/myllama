@@ -92,7 +92,7 @@ export function learnTools(apis: () => Apis, ctx: ExtensionContext): BuiltIn[] {
           return fail(`Error: ${(e as Error).message}`, `Learning ${d.title}: ${(e as Error).message}`);
         }
         const api = apis().learnedApi(d.name);
-        if (!api || api.status !== "ready") return fail(`The API couldn't be loaded: ${api?.error ?? "unknown error"}`, `Learning ${d.title}: ${api?.error ?? "failed"}`);
+        if (api?.status !== "ready") return fail(`The API couldn't be loaded: ${api?.error ?? "unknown error"}`, `Learning ${d.title}: ${api?.error ?? "failed"}`);
         let keyNote = "";
         if (apis().keyMissing(d.name)) {
           const where = d.auth.type === "bearer" ? "sent as a bearer token" : `sent as the ${d.auth.type} ${d.auth.name ?? (d.auth.type === "query" ? "api_key" : "X-Api-Key")}`;

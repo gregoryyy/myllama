@@ -7,7 +7,7 @@ import type { ChatMessage, ContentPart, ResearchState, WebSource } from "@myllam
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import type { ExtensionContext } from "@myllama/extension-api/server";
 import { claimsOf, combineFindings, parseSuggestions, reportBody, suggestPrompt, synthesisPrompt, type Finding } from "@myllama/research/workspace";
-import { QuestionTree, type Question } from "./tree.ts";
+import type { QuestionTree, Question } from "./tree.ts";
 
 const MAX_SUGGESTIONS = 5;
 

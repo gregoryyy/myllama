@@ -90,7 +90,7 @@ describe("launch token (M26)", () => {
   });
 
   it("never opens the link on a port the UI isn't served on", async () => {
-    const { t, app, opened } = setup();
+    const { app, opened } = setup();
     await app.request("/api/session/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port: 9999 }) });
     expect(opened[0]).toMatch(/^http:\/\/localhost:5173\/\?token=/);
   });

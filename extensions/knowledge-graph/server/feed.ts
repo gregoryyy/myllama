@@ -89,7 +89,7 @@ export class ChatFeed {
   afterAnswer(conversation: Conversation, nodeId: string): void {
     const g = this.graphOf(conversation.projectId ?? null);
     // a graph nobody built isn't started from a chat
-    if (!g || !g.store.stats().entities) return;
+    if (!g?.store.stats().entities) return;
     // a source is made only for a text long enough to read
     const texts = [...this.attachments(conversation, nodeId), ...this.documents(conversation, nodeId)]
       .filter((t) => t.text.length >= MIN_CHARS)

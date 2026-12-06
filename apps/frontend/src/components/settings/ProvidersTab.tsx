@@ -1,5 +1,5 @@
 // The Providers tab: each provider with its key, status and options, and adding one.
-import { type ProviderSettingsView, type SettingsView } from "@myllama/core";
+import type { ProviderSettingsView, SettingsView } from "@myllama/core";
 import { useState } from "react";
 import { api } from "../../api.ts";
 import { providerLabel } from "../../util.ts";

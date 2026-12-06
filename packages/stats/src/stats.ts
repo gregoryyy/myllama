@@ -258,7 +258,7 @@ export class Stats {
     return {
       path: sum(pathRows),
       all: sum(allRows.filter((r) => !r.nodeId || own.has(r.nodeId as string) || onPath.has(r.nodeId as string))),
-      branches: branches && branches.calls ? { ...branches, chats: branchIds.length } : null,
+      branches: branches?.calls ? { ...branches, chats: branchIds.length } : null,
       byKind,
       perNode,
       growth,
@@ -299,5 +299,5 @@ export function toCsv(rows: Row[]): string {
     const s = String(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return [cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n") + "\n";
+  return `${[cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n")}\n`;
 }

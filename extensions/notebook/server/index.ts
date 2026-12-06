@@ -54,7 +54,7 @@ export default defineExtension({
   routes(app, ctx) {
     const notebook = (id: string) => {
       const doc = ctx.documents.get(id);
-      if (!doc || doc.type !== "notebook") throw new HttpError(404, "notebook not found");
+      if (doc?.type !== "notebook") throw new HttpError(404, "notebook not found");
       return doc;
     };
     const get = withErrors<null>(async (c) => {

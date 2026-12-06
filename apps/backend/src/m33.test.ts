@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatEvent, ServerChatEvent } from "@myllama/core";
+import type { ServerChatEvent } from "@myllama/core";
 import { RunningAnswer } from "./chat/running.ts";
 import { cleanRewrite, rewritePrompt } from "./chat/rewrite.ts";
 import { afterAnswer, oneLine } from "./features/helper.ts";

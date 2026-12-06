@@ -25,6 +25,7 @@ export function useChatScroll(o: {
     const el = scrollRef.current;
     if (el && stick.current && o.streaming) el.scrollTop = el.scrollHeight;
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => {
     stick.current = true;
     const el = scrollRef.current;
@@ -33,6 +34,7 @@ export function useChatScroll(o: {
 
   // a link to one message: show its branch, scroll to it, highlight it
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     const target = new URLSearchParams(location.search).get("node");
     const nodes = detail?.nodes;
@@ -49,7 +51,7 @@ export function useChatScroll(o: {
     setHighlightId(target);
     const t = setTimeout(() => setHighlightId(null), 2500);
     return () => clearTimeout(t);
-  }, [conversationId, detail, path]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [conversationId, detail, path]);
 
   return { scrollRef, onScroll, highlightId };
 }

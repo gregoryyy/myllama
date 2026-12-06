@@ -20,7 +20,7 @@ import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import { StreamClock } from "@myllama/providers/timing";
 import { TextBreaks } from "@myllama/providers/textBreaks";
 import type { AccountInfo, HookJSONOutput, ModelInfo as SdkModelInfo, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ChatEvent, ChatMessage, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, ToolCallRecord, WebSource } from "@myllama/core";
+import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, ToolCallRecord, WebSource } from "@myllama/core";
 import { HOST_SERVER, hostMcpServer } from "@myllama/providers/hostMcp";
 import { transcriptPrompt } from "@myllama/providers/transcript";
 
@@ -191,6 +191,7 @@ export class ClaudeCodeProvider implements Provider {
       let release!: () => void;
       const gate = new Promise<void>((r) => (release = r));
       // streaming-input mode with no messages: lets us call control methods without a prompt
+      // biome-ignore lint/correctness/useYield: yields nothing on purpose; the open stream keeps the SDK waiting for input
       async function* idle(): AsyncGenerator<SDKUserMessage> {
         await gate;
       }

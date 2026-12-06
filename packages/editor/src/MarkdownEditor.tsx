@@ -150,6 +150,7 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
   const count = p.countTokens ?? estimateTokens;
 
   // create once; the doc follows `value` below
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     if (!host.current) return;
     const extensions: Extension[] = [
@@ -211,7 +212,6 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
       v.destroy();
       view.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.readOnly]);
 
   // external value changes (file reloaded, conflict resolved, version restored)

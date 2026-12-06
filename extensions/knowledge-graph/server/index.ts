@@ -20,10 +20,10 @@
 //   POST /graphs { name }  ·  PATCH /graphs/:id { name?, isDefault? }  ·  DELETE /graphs/:id
 //   POST /graphs/:id/snapshots { label? }  ·  DELETE /graphs/:id/snapshots/:sid
 //   POST /ontologies { name, file, content }  import (a new version of that name)  ·  DELETE /ontologies/:id/:version
-import { Sources, sourceTitle, sourceUrl, useSources } from "./sources.ts";
+import { Sources, sourceTitle, sourceUrl, setSources } from "./sources.ts";
 //   POST /ontology { id, version } | { id: null }  use an ontology version in the graph (or none)
 //   POST /vault/read { root }  ·  POST /vault/propose { root, folder, entityIds?, limit? }  ·  POST /vault/write { root, folder, notes }
-import { type GraphChoice, type GraphSelection, type WebSource } from "@myllama/core";
+import type { GraphChoice, GraphSelection, WebSource } from "@myllama/core";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import { defineExtension, type BuiltIn, type ContextContribution, type ContextScope, type ExtensionContext, type FactsPart, type GraphBasis, type GraphSetup } from "@myllama/extension-api/server";
 import type { Context } from "hono";
@@ -364,7 +364,7 @@ export default defineExtension({
     graphs = new Graphs(ctx.db, ctx.dataDir, new GraphStore(ctx.db));
     const src = new Sources(ctx.db);
     sources = src;
-    useSources(src);
+    setSources(src);
     // chats deleted while this was off leave the graph now
     setTimeout(() => {
       try {

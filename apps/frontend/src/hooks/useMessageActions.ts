@@ -21,7 +21,7 @@ export function useMessageActions(o: {
   researchOn: () => boolean;
   setActionError: (msg: string | null) => void;
 }) {
-  const { conversationId, modelRef, nodes, path, busy, run, effortFor, tc, setActionError } = o;
+  const { conversationId, modelRef, nodes, busy, run, effortFor, tc, setActionError } = o;
   const qc = useQueryClient();
   const { patchDetail, upsertNode, touchList } = useChatCache();
 

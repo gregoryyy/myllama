@@ -143,7 +143,7 @@ export function parseExtraction(reply: string): Extracted {
   };
 }
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Where a name occurs in a text as a whole word (case-insensitive; any whitespace between words). */
 export function occurrences(text: string, name: string, max = 20): Array<{ start: number; end: number }> {
@@ -162,7 +162,7 @@ export function occurrences(text: string, name: string, max = 20): Array<{ start
 export function findQuote(text: string, quote: string): { start: number; end: number } | null {
   const q = quote.replace(/^["'“”‘’]+|["'“”‘’.…]+$/g, "").trim();
   if (q.length < 8) return null;
-  const parts = q.split(/\s+/).map((w) => escape(w).replace(/["'“”‘’]/g, "[\"'“”‘’]"));
+  const parts = q.split(/\s+/).map((w) => escapeRe(w).replace(/["'“”‘’]/g, "[\"'“”‘’]"));
   const m = new RegExp(parts.join("\\s+"), "iu").exec(text);
   return m ? { start: m.index, end: m.index + m[0].length } : null;
 }

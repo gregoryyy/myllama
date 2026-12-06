@@ -73,7 +73,7 @@ export class Clients {
 
   /** The app a key belongs to. */
   byKey(key: string | null | undefined): ApiClient | null {
-    if (!key || !key.startsWith("mlk-")) return null;
+    if (!key?.startsWith("mlk-")) return null;
     const r = this.db.prepare("SELECT * FROM api_clients WHERE key_hash = ?").get(hash(key)) as Record<string, unknown> | undefined;
     return r ? Clients.row(r) : null;
   }

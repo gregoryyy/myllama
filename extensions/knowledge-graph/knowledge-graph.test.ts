@@ -42,7 +42,7 @@ function filled() {
 
 describe("extraction", () => {
   it("cuts text into pieces with their ranges, and finds pages and quotes", () => {
-    const ps = pieces("a".repeat(50) + "\n\n" + "b".repeat(50), 60);
+    const ps = pieces(`${"a".repeat(50)}\n\n${"b".repeat(50)}`, 60);
     expect(ps.map((p) => [p.start, p.end])).toEqual([
       [0, 50],
       [50, 102],

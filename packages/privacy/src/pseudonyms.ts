@@ -25,7 +25,7 @@ const PLACEHOLDER = /\[[A-Z][A-Z_]*_\d+\]/;
 export const PLACEHOLDER_NOTE =
   "Some names and identifiers in this conversation are replaced by placeholders such as [PERSON_1] or [EMAIL_1] for privacy. " +
   "Use the placeholders exactly as written wherever you would use the real value; the user sees the real values. Don't ask for them.";
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The name table compiled for replacing (real → placeholder) and restoring (placeholder → real). */
 /** Which kinds of value a chat hides from online models. */
@@ -99,7 +99,7 @@ export class NameMap {
     // longest first, so "Anna Schmidt" wins over "Anna"
     terms.sort((a, b) => b.length - a.length);
     // a name may carry a genitive s ("Annas Bericht"); it's kept after the placeholder
-    this.find = terms.length ? new RegExp(`(?<![${LETTER}])(${terms.map((t) => escape(t).replace(/\s+/g, "\\s+")).join("|")})(s?)(?![${LETTER}])`, "giu") : null;
+    this.find = terms.length ? new RegExp(`(?<![${LETTER}])(${terms.map((t) => escapeRe(t).replace(/\s+/g, "\\s+")).join("|")})(s?)(?![${LETTER}])`, "giu") : null;
     const ph = [...this.byPlaceholder.keys()];
     this.restoreRe = ph.length ? new RegExp(`\\[?(?<![${LETTER}])(${ph.map(escape).join("|")})(?![${LETTER}])\\]?`, "gu") : null;
   }
@@ -315,7 +315,6 @@ export class Pseudonyms {
     if (this.cache) return this.cache;
     this.error = null;
     let out: PseudonymEntry[] = [];
-    {
       try {
         const raw = (readYaml(this.file) as { names?: unknown } | null)?.names;
         out = (Array.isArray(raw) ? raw : []).flatMap((r): PseudonymEntry[] => {
@@ -334,7 +333,6 @@ export class Pseudonyms {
       } catch (err) {
         this.error = `pseudonyms.yaml: ${(err as Error).message}`;
       }
-    }
     // entries without a placeholder get the next free one (saved on the next edit); found names keep theirs
     const used = new Set([...out.flatMap((e) => (e.placeholder ? [e.placeholder] : [])), ...this.found.list().map((f) => f.placeholder)]);
     for (const e of out) if (!e.placeholder) e.placeholder = nextPlaceholder(e.kind, used);

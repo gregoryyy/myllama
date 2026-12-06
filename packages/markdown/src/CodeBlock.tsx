@@ -64,7 +64,7 @@ export function CodeBlock({ code, lang, complete }: { code: string; lang: string
         </span>
       </div>
       {html && complete ? (
-        // Shiki escapes the code; the HTML contains only its own spans.
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: Shiki escapes the code; the HTML contains only its own spans
         <div className={cls} dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
         <div className={cls}>

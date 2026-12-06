@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { marksIn } from "./server/context.ts";
 import { addFacts } from "./server/feed.ts";
 import { pendingUpdates } from "./server/job.ts";
-import { Sources, sourceTitle, sourceUrl, useSources } from "./server/sources.ts";
+import { Sources, sourceTitle, sourceUrl, setSources } from "./server/sources.ts";
 import { GraphStore } from "./server/store.ts";
 
 const fresh = () => {
@@ -14,7 +14,7 @@ const fresh = () => {
 describe("sources besides library files (M43)", () => {
   it("get negative ids, keep their title and link current, and name places", () => {
     const { sources } = fresh();
-    useSources(sources);
+    setSources(sources);
     const a = sources.get("chat:c1", "chat", "chat “Trip”", "/c/c1?node=n1");
     const b = sources.get("doc:d1", "document", "Plan", "/d/d1");
     expect([a.id, b.id]).toEqual([-1, -2]);
@@ -35,7 +35,7 @@ describe("sources besides library files (M43)", () => {
 describe("chat facts (M43)", () => {
   it("go in as things and relations cited to the chat, once per quote", () => {
     const { store, sources } = fresh();
-    useSources(sources);
+    setSources(sources);
     const chat = sources.get("chat:c1", "chat", "chat “Moving”", "/c/c1");
     const f = { entities: [{ name: "the user" }, { name: "Zurich", type: "Place" }], relations: [{ src: "the user", rel: "lives in", dst: "Zurich" }], quote: "The user lives in Zurich." };
     expect(addFacts(store, chat.id, f)).toEqual({ entities: 2, relations: 1 });
@@ -48,7 +48,7 @@ describe("chat facts (M43)", () => {
 
   it("are marked in answers with what the graph says and where it was found", () => {
     const { store, sources } = fresh();
-    useSources(sources);
+    setSources(sources);
     const chat = sources.get("chat:c1", "chat", "chat “Moving”", "/c/c1?node=n1");
     addFacts(store, chat.id, { entities: [{ name: "Zurich" }], relations: [{ src: "Lena", rel: "visits", dst: "Zurich" }], quote: "Lena visits Zurich in May." });
     const marks = marksIn(store, "Lena will like Zürich in spring. zurich is small.", (id) => sourceTitle(id) ?? `file ${id}`);

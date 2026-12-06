@@ -61,6 +61,7 @@ export function NotebookView({ documentId, versionId, content, streaming, conver
   const files = useQuery({ queryKey: ["notebookFiles", conversationId], queryFn: () => chatFileNames(conversationId!), enabled: !!conversationId, staleTime: 30_000 });
   // this version's outputs as they are now (runs here replace saved ones)
   const [mine, setMine] = useState<CellOutput[] | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => setMine(null), [versionId]);
   const own = mine ?? (versionId ? saved.data?.[versionId] : undefined) ?? [];
   const others = Object.entries(saved.data ?? {})

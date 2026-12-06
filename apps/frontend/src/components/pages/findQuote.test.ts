@@ -20,7 +20,7 @@ describe("quotes in links", () => {
     // after the page heading, the later occurrence wins
     expect(locate(page, "hybrid search uses BM25", page.indexOf("later"))!.start).toBe(page.lastIndexOf("hybridsearch"));
     // a long quote that the page renders differently is found by its start
-    expect(locate(page, "Hybrid search uses BM25 and vector search, as a table: | a | b |" + "x".repeat(80))).not.toBeNull();
+    expect(locate(page, `Hybrid search uses BM25 and vector search, as a table: | a | b |${"x".repeat(80)}`)).not.toBeNull();
     expect(locate(page, "nothing of the kind is written here")).toBeNull();
   });
 });

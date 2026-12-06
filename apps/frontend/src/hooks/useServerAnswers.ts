@@ -10,9 +10,9 @@ export function useServerAnswers(o: { conversationId: string | null; activeLeafI
   const { conversationId, busy, run } = o;
   const running = useQuery({ queryKey: ["answers"], queryFn: api.runningAnswers });
   const here = running.data?.find((a) => a.conversationId === conversationId)?.nodeId ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow when the running answer or the chat changes
   useEffect(() => {
     if (here && !busy && conversationId) void run({ kind: "follow", url: `/api/answers/${here}/follow`, body: {} });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- follow when the running answer or the chat changes
   }, [here, conversationId, busy]);
   const [proposal, setProposal] = useState<{ conversationId: string; nodeId: string; text: string } | null>(null);
   useEffect(() => onServerEvent((e) => e.type === "next_prompt" && setProposal({ conversationId: e.conversationId, nodeId: e.nodeId, text: e.text })), []);

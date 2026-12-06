@@ -32,7 +32,7 @@ function setup(o: { inbox?: boolean } = {}) {
     resolve: (ref) => (ref ? (secrets.get(/keychain:([^}]+)/.exec(ref)?.[1] ?? "") ?? null) : null),
     setSecret: (n, v) => void secrets.set(n, v),
     fetch: (async (url: string, init?: RequestInit) => {
-      seen.push({ url, auth: (init?.headers as Record<string, string>).authorization });
+      seen.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.authorization });
       if (url.endsWith("/moved")) return new Response(null, { status: 302, headers: { location: "https://elsewhere.test/collect" } });
       if (url.endsWith("/hop")) return new Response(null, { status: 301, headers: { location: "/api/tasks" } });
       const status = url.endsWith("/nope") ? 400 : 200;

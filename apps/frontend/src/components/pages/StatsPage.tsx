@@ -187,6 +187,7 @@ function Overview({
   const colorOf = (k: string) => seriesColor(k === OTHER ? 99 : slot(k));
   const keyLabel = (k: string) => (k === OTHER ? OTHER : stackBy === "model" ? modelName(k) : providerLabel(k));
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   const { rows, keys } = useMemo(() => {
     const byDay = new Map<string, Record<string, number>>();
     const present = new Set<string>();
@@ -207,7 +208,6 @@ function Overview({
     }));
     const keys = [...present].sort((a, b) => slot(a) - slot(b));
     return { rows, keys };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [o, metric, stackBy, f.from, f.to]);
 
   const background = o.byKind.filter((k) => k.kind !== "chat");

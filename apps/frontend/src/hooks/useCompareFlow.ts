@@ -41,6 +41,7 @@ export function useCompareFlow(o: {
   const chosen = useRef(false);
 
   // once the composer model's answer exists, the other models answer the same message
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     const first = liveHere?.nodeId;
     const models = pending.current;
@@ -58,7 +59,7 @@ export function useCompareFlow(o: {
       o.patchDetail(conv, (d) => ({ ...d, conversation: { ...d.conversation, activeLeafId: first } }));
       void api.patchConversation(conv, { activeLeafId: first }).catch(() => undefined);
     });
-  }, [liveHere?.nodeId, nodes, conversationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [liveHere?.nodeId, nodes, conversationId]);
 
   return {
     reason,

@@ -67,7 +67,7 @@ describe("API tools", () => {
       }) as typeof fetch,
     });
     apis.save("notes", { spec: join(dir, "notes.json"), auth: { type: "bearer" }, key: "sekret" });
-    expect(readFileSync(file, "utf8")).toMatch(/^  notes:\n    spec: .*\n    auth:\n      type: bearer\n      secret: "?\$\{keychain:api-notes\}"?$/m);
+    expect(readFileSync(file, "utf8")).toMatch(/^ {2}notes:\n {4}spec: .*\n {4}auth:\n {6}type: bearer\n {6}secret: "?\$\{keychain:api-notes\}"?$/m);
     expect(readFileSync(file, "utf8")).not.toContain("sekret");
     await apis.load();
     const view = apis.list({}).apis[0]!;

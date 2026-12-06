@@ -3,7 +3,7 @@ import type { ChatEvent } from "@myllama/core";
 import { MistralProvider } from "./mistral.ts";
 
 function sse(frames: unknown[]): Response {
-  const body = frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("") + "data: [DONE]\n\n";
+  const body = `${frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("")}data: [DONE]\n\n`;
   return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 

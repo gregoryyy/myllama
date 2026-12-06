@@ -1,5 +1,5 @@
 // Shared pieces of the settings tabs: saving with error reporting, sections and fields, inputs.
-import { type ModelInfo, type SettingsView } from "@myllama/core";
+import type { SettingsView } from "@myllama/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconAlert } from "./icons.tsx";

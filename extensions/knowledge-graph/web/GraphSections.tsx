@@ -282,7 +282,7 @@ export function Ontologies({ o, busy }: { o: Overview; busy: boolean }) {
                       disabled={busy || working}
                       onClick={() =>
                         void act(async () => {
-                          const n = await api.useOntology({ id: v.id, version: v.version });
+                          const n = await api.applyOntology({ id: v.id, version: v.version });
                           return `Using ${v.name} v${v.version}: ${n.entities} terms and ${n.relations} relations in the graph.`;
                         })
                       }
@@ -300,7 +300,7 @@ export function Ontologies({ o, busy }: { o: Overview; busy: boolean }) {
         </ul>
       )}
       {cur && !o.readOnly && (
-        <button type="button" className={`${btn} self-start`} disabled={busy || working} onClick={() => void act(async () => void (await api.useOntology(null)))}>
+        <button type="button" className={`${btn} self-start`} disabled={busy || working} onClick={() => void act(async () => void (await api.applyOntology(null)))}>
           Use no ontology
         </button>
       )}

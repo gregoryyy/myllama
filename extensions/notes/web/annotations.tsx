@@ -247,6 +247,7 @@ export function HighlightLayer({ conversationId, container }: { conversationId: 
     return () => el.removeEventListener("mouseup", onUp);
   }, [container]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => setPop(null), [conversationId]);
 
   const changed = () => {

@@ -10,6 +10,7 @@ import { IconSearch } from "../ui/icons.tsx";
 
 /** A snippet with its matches (marked \u0001 … \u0002 by the server) highlighted. */
 function Snippet({ text }: { text: string }) {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: \u0001 and \u0002 are the hit markers the search snippet uses
   const parts = text.split(/(\u0001[^\u0002]*\u0002)/);
   return (
     <>

@@ -198,7 +198,7 @@ function memoryOf(r: Raw, turn: Turn, known: Map<string, string>): Suggestion | 
   return { kind: "item", data: { text, kind, about: strs(r.about), scope, importance: imp }, bearing, against: bearing === "new" ? null : against, ...(bearing === "updates" && ids.length > 1 ? { others: ids.slice(1).map((id) => ({ id })) } : {}), ...grounding(r, turn) };
 }
 
-function valueOf(r: Raw, turn: Turn): Suggestion | null {
+function suggestionOf(r: Raw, turn: Turn): Suggestion | null {
   const entity = who(r.entity);
   const key = normRel(str(r.key));
   const value = str(r.value);
@@ -238,7 +238,7 @@ export function parseExtraction(text: string, turn: Turn, kept: Array<string | P
     out.push(s);
   };
   for (const r of list(j.memories, LIMITS.memories)) push(memoryOf(r, turn, known));
-  for (const r of list(j.values, LIMITS.values)) push(valueOf(r, turn));
+  for (const r of list(j.values, LIMITS.values)) push(suggestionOf(r, turn));
   for (const r of list(j.relations, LIMITS.relations)) push(relationOf(r, turn));
   return out;
 }

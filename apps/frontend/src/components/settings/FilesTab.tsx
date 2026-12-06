@@ -1,6 +1,6 @@
 // The Files tab: the config files in the editor.
 import { MarkdownEditor } from "@myllama/editor";
-import { type ConfigFileName, type SettingsView } from "@myllama/core";
+import type { ConfigFileName, SettingsView } from "@myllama/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../api.ts";
@@ -41,7 +41,7 @@ export function FilesTab({ view }: { view: SettingsView }) {
         </div>
       )}
       {/* YAML highlighting (M33); saving checks the file against its schema and names the line of each problem */}
-      <div className="h-[50vh]" aria-label={`${name}.yaml`}>
+      <div className="h-[50vh]" role="group" aria-label={`${name}.yaml`}>
         <MarkdownEditor
           key={name}
           className="h-full"

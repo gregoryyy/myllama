@@ -137,6 +137,7 @@ export function FileEditor({ path, placeholder, className, onSaved, autoFocus, f
     state === "loading" ? "Loading…" : state === "saving" ? "Saving…" : state === "unsaved" ? "Unsaved" : state === "error" ? "Not saved" : "Saved";
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: catches ⌘S from the editor inside; not a control
     <div
       className={`flex min-h-0 flex-col gap-2 ${className ?? ""}`}
       onKeyDown={(e) => {

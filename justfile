@@ -2,7 +2,7 @@
 # recipes here call them, and add what pnpm doesn't cover: instances, services, documents, releases.
 #   just setup           a fresh clone: check tools, install, list optional tools
 #   just extension add NAME   an optional extension at your own risk (claude-code, codex, vibe, pymupdf)
-#   just check           typecheck + tests + code metrics + dependency audits (before a commit)
+#   just check           typecheck + lint + tests + code metrics + dependency audits (before a commit)
 #   just instance NAME   a separate myllama with its own data folder and ports (test, demo, …)
 #   just worker [EXTRA]  install the Python worker's packages (ner: GLiNER, tts: Kokoro)
 #   just searxng-up      local web search in Docker (searxng-down stops it)
@@ -97,12 +97,16 @@ test *ARGS:
 typecheck:
     pnpm -s typecheck
 
+# Lint with Biome (biome.json); FILES narrows it, --write applies the safe fixes
+lint *ARGS:
+    pnpm -s lint {{ARGS}}
+
 # Static code metrics (docs/static-analysis.md)
 metrics *ARGS:
     pnpm -s metrics {{ARGS}}
 
-# Everything to run before a commit: types, tests (including the metrics limits), the docs' wording, audits
-check: typecheck test unslop audit
+# Everything to run before a commit: types, lint, tests (including the metrics limits), the docs' wording, audits
+check: typecheck lint test unslop audit
 
 # Known vulnerabilities in the npm packages and the Python worker's (OSV); skipped without a network
 audit:

@@ -10,7 +10,7 @@ export const handleOpenOffer = withErrors<ChatCtx>(async (c, { store, documents 
   if (!node) throw new HttpError(404, "answer not found");
   const offers = node.content.filter((p) => p.type === "document_offer");
   const offer = offers[at];
-  if (!offer || offer.type !== "document_offer") throw new HttpError(404, "no such offered document");
+  if (offer?.type !== "document_offer") throw new HttpError(404, "no such offered document");
   const conv = store.getConversation(node.conversationId);
   if (!conv) throw new HttpError(404, "conversation not found");
   // opened before: the same document

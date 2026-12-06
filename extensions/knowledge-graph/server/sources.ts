@@ -90,7 +90,7 @@ export class Sources {
 let registry: Sources | null = null;
 
 /** The extension's registry (set in init). */
-export function useSources(s: Sources): void {
+export function setSources(s: Sources): void {
   registry = s;
 }
 

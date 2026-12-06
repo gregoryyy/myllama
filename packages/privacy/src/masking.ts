@@ -179,7 +179,7 @@ export function compileRules(p: MaskPatterns): Rule[] {
     out.push({
       prefix: "PHONE",
       // international (+49…, 0049…) or national (0761…), with spaces, dots, slashes, dashes or (0)
-      re: /(?<![\w+@.\/])(?:(?:\+|00)[1-9]\d{0,2}[ ./-]?(?:\(0\)[ ./-]?)?\d{1,5}(?:[ ./-]?\d{1,8}){1,5}|0[1-9]\d{1,5}(?:[ ./-]?\d{2,8}){1,4})(?![\w])/g,
+      re: /(?<![\w+@./])(?:(?:\+|00)[1-9]\d{0,2}[ ./-]?(?:\(0\)[ ./-]?)?\d{1,5}(?:[ ./-]?\d{1,8}){1,5}|0[1-9]\d{1,5}(?:[ ./-]?\d{2,8}){1,4})(?![\w])/g,
       // +49 761 1234567, 0049 (0) 761-123 45 67 and 0761 1234567 written differently are one number each
       key: (m) => {
         const s = m.replace(/\(0\)/g, "").trim();

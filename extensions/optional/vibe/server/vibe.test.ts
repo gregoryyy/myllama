@@ -83,7 +83,7 @@ describe("Mistral Vibe", () => {
   });
 
   it("continues its session with only the new message, and starts over when it can't", async () => {
-    const v = fakeVibe((c, n) =>
+    const v = fakeVibe((_c, n) =>
       n === 0 ? { code: 1, stdout: "" } : { code: 0, stdout: "ok", export: { session_id: "s-new", outcome: "finished", usage: { prompt_tokens: 5, completion_tokens: 1 } } },
     );
     const p = new VibeProvider({ executable: "/bin/vibe", cwd, run: v.run });

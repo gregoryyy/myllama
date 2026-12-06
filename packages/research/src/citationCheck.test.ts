@@ -79,7 +79,7 @@ describe("checkCitationClaims", () => {
     expect(seen).toHaveLength(3);
     const toA = seen.find((m) => m.at(-1)!.content.includes("a.example"))!.at(-1)!.content;
     expect(toA).toContain("1. Paris is the capital of France.\n2. Its population is about 2.1 million.");
-    expect(toA).toContain("<source>\n" + PAGE_A.slice(0, 40));
+    expect(toA).toContain(`<source>\n${PAGE_A.slice(0, 40)}`);
   });
 
   it("marks claims unclear when the checker's reply can't be parsed, and errors when every source fails", async () => {

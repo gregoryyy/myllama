@@ -180,7 +180,7 @@ export function operationDef(api: string, op: Operation): ToolDef {
 /** The request for a call: URL with path and query parameters, headers, body. */
 export function buildRequest(base: string, op: Operation, args: Record<string, unknown>, auth: { type: string; name?: string; value: string | null }): { url: string; init: RequestInit } {
   let path = op.path;
-  const url = new URL(base.replace(/\/+$/, "") + "/");
+  const url = new URL(`${base.replace(/\/+$/, "")}/`);
   const headers: Record<string, string> = { accept: "application/json, text/plain;q=0.9, */*;q=0.5" };
   const query = new URLSearchParams();
   for (const p of op.params) {

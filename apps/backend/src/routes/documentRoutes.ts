@@ -243,7 +243,7 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
       const download = (data: string | Uint8Array, name: string, type: string) =>
         c.body(data as never, 200, { "content-type": type, "content-disposition": `attachment; filename="${name}"` });
       if (format === "html") {
-        const html = doc.type === "markdown" ? markdownToHtml(doc.title, content) : doc.type === "html" ? content : markdownToHtml(doc.title, "```\n" + content + "\n```");
+        const html = doc.type === "markdown" ? markdownToHtml(doc.title, content) : doc.type === "html" ? content : markdownToHtml(doc.title, `\`\`\`\n${content}\n\`\`\``);
         // shown in myllama's own window to print it: the policy keeps a script in the document from running there
         if (c.req.query("inline")) return c.html(html, 200, { "content-security-policy": EXPORT_CSP, "x-content-type-options": "nosniff" });
         return download(html, `${base}.html`, "text/html; charset=utf-8");

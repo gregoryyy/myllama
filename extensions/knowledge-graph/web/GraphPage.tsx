@@ -154,6 +154,7 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
   };
   const updates = useQuery({ queryKey: ["kg-updates", sk()], queryFn: api.updates, enabled: !running });
   // compared again when a run ends or files change, not while a run reports progress
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => {
     if (!running) void qc.invalidateQueries({ queryKey: ["kg-updates"] });
   }, [qc, running, r?.finishedAt, files.dataUpdatedAt]);

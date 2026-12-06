@@ -54,7 +54,7 @@ function props(text: string): Prop[] {
   return out;
 }
 
-const unescape = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").trim();
+const unescapeIcs = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").trim();
 
 /** A DATE or DATE-TIME value: all-day dates and wall-clock times as local times, "Z" times as UTC. */
 export function parseDate(value: string, params: Record<string, string> = {}): { date: Date; allDay: boolean } | null {
@@ -108,13 +108,13 @@ function toEvent(ps: Prop[]): IcsEvent | null {
   const rid = get("RECURRENCE-ID");
   return {
     uid: get("UID")?.value ?? `${start.date.getTime()}-${get("SUMMARY")?.value ?? ""}`,
-    summary: unescape(get("SUMMARY")?.value ?? "(no title)"),
+    summary: unescapeIcs(get("SUMMARY")?.value ?? "(no title)"),
     start: start.date,
     end,
     allDay: start.allDay,
-    location: get("LOCATION") ? unescape(get("LOCATION")!.value) || null : null,
-    description: get("DESCRIPTION") ? unescape(get("DESCRIPTION")!.value).slice(0, 500) || null : null,
-    attendees: ps.filter((p) => p.name === "ATTENDEE" && p.params.CN).map((p) => unescape(p.params.CN!)),
+    location: get("LOCATION") ? unescapeIcs(get("LOCATION")!.value) || null : null,
+    description: get("DESCRIPTION") ? unescapeIcs(get("DESCRIPTION")!.value).slice(0, 500) || null : null,
+    attendees: ps.filter((p) => p.name === "ATTENDEE" && p.params.CN).map((p) => unescapeIcs(p.params.CN!)),
     rrule,
     exdates,
     recurrenceId: rid ? (parseDate(rid.value, rid.params)?.date.getTime() ?? null) : null,

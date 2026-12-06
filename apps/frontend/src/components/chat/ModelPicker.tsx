@@ -61,6 +61,7 @@ export function ModelPicker({
     return () => window.removeEventListener("keydown", onKey);
   }, [shortcut]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     if (!open) return;
     setQuery("");
@@ -70,7 +71,7 @@ export function ModelPicker({
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const choose = (ref: string) => {
     onChange(ref);

@@ -1,5 +1,4 @@
-// Request helpers for the chat endpoints: body parsing, 400/404 errors as JSON, lookups that 404.
-import type { Context } from "hono";
+
 import type { Conversation, MessageNode } from "@myllama/core";
 import type { Store } from "@myllama/store/db";
 

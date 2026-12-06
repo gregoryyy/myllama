@@ -10,8 +10,10 @@ import { useDictation } from "./useDictation.ts";
 export function DictateButton({ onText, onError }: { onText: (text: string) => void; onError: (message: string | null) => void }) {
   const voice = useQuery({ queryKey: ["voice"], queryFn: api.voice, staleTime: 60_000 });
   const d = useDictation(onText);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => onError(d.error), [d.error]);
   // Escape throws a recording away
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => {
     if (d.state !== "recording" && d.state !== "transcribing") return;
     const onKey = (e: KeyboardEvent) => {

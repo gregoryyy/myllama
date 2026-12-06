@@ -1,5 +1,5 @@
 // The Search tab: the web search provider and its keys.
-import { type SettingsView } from "@myllama/core";
+import type { SettingsView } from "@myllama/core";
 import { useState } from "react";
 import { api } from "../../api.ts";
 import { btn, btnPrimary } from "../ui/ui.tsx";

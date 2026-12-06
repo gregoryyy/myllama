@@ -2,12 +2,11 @@
 // Model lists are cached per provider (Ollama briefly, remote APIs longer) and merged with
 // models.yaml overrides (context window, effort levels).
 import type { ModelInfo, Provider, ProviderStatus } from "@myllama/core";
-import { join } from "node:path";
 import { AnthropicProvider, MistralProvider, OllamaProvider, OpenAIProvider } from "@myllama/providers";
 import type { ExtensionRisk } from "@myllama/extension-api/manifest";
 import type { ProviderType } from "@myllama/extension-api/server";
 import { builtInPricing, type Pricing } from "@myllama/stats/pricing";
-import { HOME, type AppConfig, type ModelOverride, type ProviderConfig } from "./config.ts";
+import type { AppConfig, ModelOverride, ProviderConfig } from "./config.ts";
 import type { Secrets } from "./secrets.ts";
 
 const TTL_MS: Record<string, number> = { ollama: 15_000 };

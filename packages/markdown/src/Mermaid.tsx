@@ -72,7 +72,7 @@ export function Mermaid({ code, complete }: { code: string; complete: boolean })
           </button>
         </span>
       </div>
-      {/* mermaid securityLevel "strict" sanitizes the SVG */}
+      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid securityLevel "strict" sanitizes the SVG */}
       <div className="mdl-diagram-body" dangerouslySetInnerHTML={{ __html: svg }} />
     </div>
   );

@@ -242,7 +242,7 @@ export const api = {
   deleteSnapshot: (id: string, sid: string) => request<{ ok: boolean }>(`${BASE}/graphs/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(sid)}`, { method: "DELETE" }),
   importOntology: (body: { name: string; file: string; content: string }) => request<{ ontology: OntologyVersion }>(`${BASE}/ontologies`, json("POST", body)),
   deleteOntology: (id: string, version: number) => request<{ ok: boolean }>(`${BASE}/ontologies/${encodeURIComponent(id)}/${version}`, { method: "DELETE" }),
-  useOntology: (o: { id: string; version: number } | null) =>
+  applyOntology: (o: { id: string; version: number } | null) =>
     request<{ entities: number; relations: number }>(`${BASE}/ontology${qs()}`, json("POST", o ? { id: o.id, version: o.version } : { id: null })),
   readVault: (root: string) => request<{ notes: number; links: number }>(`${BASE}/vault/read${qs()}`, json("POST", { root })),
   proposeNotes: (body: { root: string; folder: string; entityIds?: string[]; limit?: number }) =>

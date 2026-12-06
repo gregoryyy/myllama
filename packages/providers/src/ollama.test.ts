@@ -37,7 +37,7 @@ describe("OllamaProvider.chat", () => {
         eval_count: 50,
         eval_duration: 1_000_000_000,
       },
-    ].map((l) => JSON.stringify(l) + "\n");
+    ].map((l) => `${JSON.stringify(l)}\n`);
 
     let sentBody: Record<string, unknown> = {};
     const fakeFetch = (async (_url: string, init: RequestInit) => {

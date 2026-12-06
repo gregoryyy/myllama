@@ -39,6 +39,7 @@ export function ProjectDocs({ projectId, model }: { projectId: string; model?: M
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: drop zone for files; the upload button does the same
     <section
       onDragOver={(e) => {
         e.preventDefault();

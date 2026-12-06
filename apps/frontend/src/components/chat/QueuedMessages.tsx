@@ -14,7 +14,7 @@ export function QueuedMessages(p: {
 }) {
   if (!p.queue.length && !p.steering.length) return null;
   return (
-    <div className="mb-2 flex flex-col gap-1 text-sm" aria-label="Waiting messages">
+    <div className="mb-2 flex flex-col gap-1 text-sm" role="group" aria-label="Waiting messages">
       {p.steering.map((m) => (
         <div key={m.id} className="flex items-center gap-2 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 px-3 py-1.5 dark:border-amber-700 dark:bg-amber-950/30">
           <span className="shrink-0 text-xs font-medium text-amber-700 dark:text-amber-300">Steering</span>

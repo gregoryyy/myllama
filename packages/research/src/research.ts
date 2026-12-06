@@ -589,7 +589,7 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
   yield* drain(pool(state.steps, b.concurrency, runStep));
   yield checkpoint();
 
-  const usable = state.steps.map((s, i) => ({ step: s, result: results[i] })).filter((x) => x.result && x.result.notes.trim());
+  const usable = state.steps.map((s, i) => ({ step: s, result: results[i] })).filter((x) => x.result?.notes.trim());
   if (outerSignal.aborted) {
     finish("stopped");
     yield snapshot();

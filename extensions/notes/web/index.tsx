@@ -24,7 +24,7 @@ function Live() {
 }
 
 function ChatColor({ conversation: c }: { conversation: Conversation }) {
-  return c.color ? <span className={`ml-auto size-2 shrink-0 rounded-full ${colorDot[c.color]}`} aria-label={`${c.color} label`} /> : null;
+  return c.color ? <span className={`ml-auto size-2 shrink-0 rounded-full ${colorDot[c.color]}`} role="img" aria-label={`${c.color} label`} /> : null;
 }
 
 function useNotesChat(p: ChatSlotProps) {

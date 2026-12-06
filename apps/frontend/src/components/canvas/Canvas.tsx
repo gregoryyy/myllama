@@ -390,6 +390,7 @@ function SelectionArea({ doc, actions, disabled, children }: { doc: DocumentView
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: reads the selection when a mouse drag ends; not a control
     <div ref={ref} className="relative min-h-0 flex-1" onMouseUp={onUp}>
       {children}
       {sel && actions && (

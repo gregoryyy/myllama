@@ -1,4 +1,4 @@
-import { type Effort, type ModelInfo, type ProviderStatus } from "@myllama/core";
+import type { Effort, ModelInfo, ProviderStatus } from "@myllama/core";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ComposerSlotProps } from "@myllama/extension-api/web";
 import { EffortControl } from "./EffortControl.tsx";
@@ -82,6 +82,7 @@ export function Composer(p: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const model = p.models.find((m) => m.ref === p.modelRef);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -89,6 +90,7 @@ export function Composer(p: Props) {
     el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`;
   }, [p.value]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => {
     ref.current?.focus();
   }, [p.autoFocusKey]);
@@ -158,7 +160,7 @@ export function Composer(p: Props) {
           .map((w) => ({
             name: w.name,
             description: w.description ?? w.title,
-            insert: `/workflow ${w.name} ${w.inputs.map((i) => `${i.name}=${i.default ?? ""}`).join(" ")}`.trimEnd() + " ",
+            insert: `${`/workflow ${w.name} ${w.inputs.map((i) => `${i.name}=${i.default ?? ""}`).join(" ")}`.trimEnd()} `,
             label: `/workflow ${w.name}`,
           }))),
   ].slice(0, 8);
@@ -174,6 +176,7 @@ export function Composer(p: Props) {
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const showSkills = items.length > 0 && dismissed !== p.value && !promptForm;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => setPick(0), [sq, mq, pq]);
 
   return (

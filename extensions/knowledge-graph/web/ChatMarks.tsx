@@ -51,6 +51,7 @@ export function useGraphChat(p: ChatSlotProps) {
   useEffect(() => onServerEvent((ev) => ev.type === "graph_changed" && void qc.invalidateQueries({ queryKey: ["kg-marks"] })), [qc]);
   const graph = marks.data?.graph ?? null;
   // stable per answer, so its text is drawn again only when its marks change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   const byNode = useMemo(() => {
     const out: Record<string, AnswerMark[]> = {};
     for (const [node, list] of Object.entries(marks.data?.marks ?? {})) {
@@ -70,7 +71,7 @@ export function useGraphChat(p: ChatSlotProps) {
       }));
     }
     return out;
-  }, [marks.data, graph]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [marks.data, graph]);
   return {
     message: (m: MessageSlotProps) => {
       const list = m.live ? undefined : byNode[m.node.id];

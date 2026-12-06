@@ -145,6 +145,7 @@ export function StackedBars({
           </table>
         </div>
       ) : (
+        // biome-ignore lint/a11y/noStaticElementInteractions: hover readout; the table view shows the same numbers
         <div ref={ref} className="relative" onMouseLeave={() => setHover(null)}>
           {rows.length === 0 ? (
             <div className="flex items-center justify-center text-sm text-neutral-500" style={{ height }}>
@@ -187,7 +188,7 @@ export function StackedBars({
                         {r.short ?? r.label}
                       </text>
                     )}
-                    {/* hit target: the whole column */}
+                    {/* biome-ignore lint/a11y/noStaticElementInteractions: hit target for the hover readout, the whole column */}
                     <rect x={padL + i * band} y={padT} width={band} height={plotH} fill="transparent" onMouseEnter={() => setHover(i)} />
                   </g>
                 );
@@ -259,6 +260,7 @@ export function StackedArea({
   const max = niceMax(Math.max(0, ...totals, limit && limit.value < Math.max(...totals, 0) * 3 ? limit.value : 0));
   const x = (i: number) => padL + (points.length <= 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
   const y = (v: number) => padT + plotH - (v / max) * plotH;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   const layers = useMemo(() => {
     const out: Array<{ key: string; d: string; line: string }> = [];
     const base = points.map(() => 0);
@@ -271,7 +273,6 @@ export function StackedArea({
       top.forEach((t, i) => (base[i] = t));
     }
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, keys, width, max]);
 
   return (
@@ -301,6 +302,7 @@ export function StackedArea({
           </table>
         </div>
       ) : (
+        // biome-ignore lint/a11y/noStaticElementInteractions: hover readout; the table view shows the same numbers
         <div
           ref={ref}
           className="relative"

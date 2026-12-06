@@ -359,7 +359,10 @@ export class Reader {
   }
 
   private system(text: string, voice: SpeechSynthesisVoice | null, done: () => void): void {
-    if (!systemSpeech()) return done();
+    if (!systemSpeech()) {
+      done();
+      return;
+    }
     const u = new SpeechSynthesisUtterance(text);
     const v = voice ?? voiceFor(text, { ...this.s, voice: null });
     if (v) {

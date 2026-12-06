@@ -124,7 +124,7 @@ export function Sidebar({
       >
         {c.branchedFrom && <IconBranch size={13} className="shrink-0 text-neutral-400" aria-label="branch" />}
         <span className="truncate">{c.title}</span>
-        {runningChats.has(c.id) && <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" title="Answering" aria-label="answering" />}
+        {runningChats.has(c.id) && <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" title="Answering" role="img" aria-label="answering" />}
         {extensions().map((x) => x.web.chatBadge && <x.web.chatBadge key={x.id} conversation={c} />)}
       </a>
       <button

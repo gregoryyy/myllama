@@ -48,7 +48,7 @@ export function SvgBlock({ code, complete }: { code: string; complete: boolean }
   const ok = /<svg[\s>]/i.test(code) && /<\/svg>\s*$/i.test(code.trim());
   return (
     <Frame lang="svg" code={code} complete={complete} error={complete && !ok ? "not a complete <svg> document" : null}>
-      {ok ? <img className="mdl-svg-img" src={svgDataUrl(code)} alt="SVG image" /> : null}
+      {ok ? <img className="mdl-svg-img" src={svgDataUrl(code)} alt="Drawing from the answer" /> : null}
     </Frame>
   );
 }
@@ -63,7 +63,7 @@ export function MathBlock({ code, lang, complete }: { code: string; lang: string
   }, [code]);
   return (
     <Frame lang={lang} code={code} complete={complete} error={complete ? error : null}>
-      {/* KaTeX output with trust: false contains no links or scripts */}
+      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: KaTeX output with trust: false contains no links or scripts */}
       {html ? <div className="mdl-math" dangerouslySetInnerHTML={{ __html: html }} /> : null}
     </Frame>
   );

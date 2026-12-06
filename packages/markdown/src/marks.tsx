@@ -110,13 +110,14 @@ export function MarkChip({ n, children }: { n: number; children: ReactNode }) {
   const [pinned, setPinned] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
   const open = hover || pinned;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useLayoutEffect(() => {
     if (!open || !popRef.current) return;
     const r = popRef.current.getBoundingClientRect();
     const over = r.right - (window.innerWidth - 8);
     const under = 8 - (r.left - shift);
-    setShift(over > 0 ? -over : under > 0 ? under : 0);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    setShift(over > 0 ? -over : Math.max(under , 0));
+  }, [open]);
   useEffect(() => {
     if (!pinned) return;
     const onDown = (e: Event) => !rootRef.current?.contains(e.target as Node) && setPinned(false);
@@ -125,6 +126,7 @@ export function MarkChip({ n, children }: { n: number; children: ReactNode }) {
   }, [pinned]);
   if (!mark) return <>{children}</>;
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hover preview; the button inside takes focus and clicks
     <span ref={rootRef} className="mdl-mark-wrap" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <button type="button" className="mdl-mark" aria-label={mark.label} aria-expanded={open} onClick={() => (mark.onOpen ? mark.onOpen() : setPinned((p) => !p))}>
         {children}

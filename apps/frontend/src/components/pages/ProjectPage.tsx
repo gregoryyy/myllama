@@ -152,6 +152,7 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => setSelected(AGENTS), [projectId]);
   useEffect(() => {
     // the selected module was removed (here or on disk)
@@ -294,6 +295,7 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
               <div className="mt-2 px-1 text-xs font-medium text-neutral-500">Modules, in order</div>
               {p.modules.length === 0 && <div className="px-3 py-1 text-xs text-neutral-500">Modules are optional prompt pieces you can switch on and off.</div>}
               {p.modules.map((m) => (
+                // biome-ignore lint/a11y/noStaticElementInteractions: drag to reorder modules; no keyboard reorder yet
                 <div
                   key={m.file}
                   draggable

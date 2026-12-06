@@ -127,6 +127,7 @@ export function useConversation(o: {
 
   // read the answer aloud while it's written
   const l = o.live;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     if (state === "off" || state === "starting" || !l) return;
     if (l.nodeId !== readingNode.current) {
@@ -150,9 +151,10 @@ export function useConversation(o: {
       reader.current?.update(l.text, l.stopReason !== undefined);
       if (l.text && stateRef.current === "thinking") setState("speaking");
     }
-  }, [l?.nodeId, l?.text, l?.stopReason, l?.steers?.length, state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [l?.nodeId, l?.text, l?.stopReason, l?.steers?.length, state]);
 
   // the answer is done (its live state is gone): read the rest, then listen again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     if (o.busy || stateRef.current === "off") return;
     if (readingNode.current) {
@@ -166,24 +168,26 @@ export function useConversation(o: {
       }
     }
     settle();
-  }, [o.busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [o.busy]);
 
   // stricter speech detection while an answer is read aloud
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     if (state === "off") return;
     const t = setInterval(() => {
       if (listener.current) listener.current.detector.bargeIn = answering();
     }, 150);
     return () => clearInterval(t);
-  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state]);
 
   // another chat ends it (a new chat getting its id doesn't)
   const prevConv = useRef(o.conversationId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     const prev = prevConv.current;
     prevConv.current = o.conversationId;
     if (prev !== null && prev !== o.conversationId && stateRef.current !== "off") end();
-  }, [o.conversationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [o.conversationId]);
 
   useEffect(() => () => listener.current?.stop(), []);
 

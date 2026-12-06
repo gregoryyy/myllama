@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
-import { hitLabel, hitSource, libraryUrl, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type ModelInfo, type WebSource } from "@myllama/core";
+import { hitLabel, hitSource, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type ModelInfo, } from "@myllama/core";
 import { chunkMarkdown } from "@myllama/retrieval/chunk";
 import type { Store } from "@myllama/store/db";
 import { broadcast } from "@myllama/kernel/events";

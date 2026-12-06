@@ -3,15 +3,18 @@
   "name": "myllama",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "dev": "pnpm --parallel --filter @myllama/backend --filter @myllama/frontend run dev",
     "build": "pnpm --filter @myllama/frontend run build",
     "start": "pnpm run build && pnpm --filter @myllama/backend run start",
     "typecheck": "pnpm -r run typecheck",
+    "lint": "biome lint",
     "test": "vitest run",
     "metrics": "node utils/sca/metrics.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

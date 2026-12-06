@@ -155,7 +155,7 @@ export function App() {
       {extensions().map((x) => x.web.App && <x.web.App key={x.id} />)}
       {sidebarOpen && (
         <>
-          <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
+          <button type="button" aria-label="Close the sidebar" className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
             <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"}
               statsActive={route.page === "stats"} activePage={route.page === "ext" ? route.path : null}

@@ -147,7 +147,7 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
         <IconTool size={14} />
         Tools
         {active.length > 0 && (
-          <span className="ml-0.5 rounded-full bg-blue-100 px-1.5 text-xs tabular-nums dark:bg-blue-900/60" aria-label={`${active.length} on`}>
+          <span className="ml-0.5 rounded-full bg-blue-100 px-1.5 text-xs tabular-nums dark:bg-blue-900/60" role="img" aria-label={`${active.length} on`}>
             {active.length}
           </span>
         )}
@@ -198,7 +198,7 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
             {libActive && library.onFolders && <FolderScope chosen={library.folders ?? []} onChange={library.onFolders} />}
             {libActive && library.byTool && <PolicySelect tools={list} names={["library_search"]} title="Library" />}
           </Row>
-          {documents && documents.byTool && (
+          {documents?.byTool && (
             <Row
               title="Documents"
               detail={
@@ -462,6 +462,7 @@ function ToolFile({ file }: { file: NonNullable<ToolCallRecord["files"]>[number]
   const src = `/api/uploads/${file.sha}/raw`;
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      {/* biome-ignore lint/a11y/useMediaCaption: the user's own recording; there are no captions to show */}
       {file.kind === "audio" && <audio controls preload="metadata" src={src} className="h-9 max-w-full" aria-label={file.name} />}
       <a href={src} download={file.name} className="text-xs text-neutral-500 underline hover:text-neutral-800 dark:hover:text-neutral-200">
         {file.name}

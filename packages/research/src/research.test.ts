@@ -36,7 +36,7 @@ describe("parsePlan", () => {
 describe("clarifying questions (M14)", () => {
   it("reads the questions in fences or prose, caps them at four, and reads 'specific' as none", () => {
     const five = Array.from({ length: 5 }, (_, i) => ({ question: `Q${i}?`, suggestion: `s${i}` }));
-    expect(parseClarify("```json\n" + JSON.stringify({ specific: false, questions: five }) + "\n```")).toHaveLength(4);
+    expect(parseClarify(`\`\`\`json\n${JSON.stringify({ specific: false, questions: five })}\n\`\`\``)).toHaveLength(4);
     expect(parseClarify('{"specific": true, "questions": [{"question": "x?"}]}')).toEqual([]);
     expect(parseClarify("no JSON here")).toEqual([]);
     expect(parseClarify('{"specific":false,"questions":[{"question":"  Who for? ","suggestion":" a report for my team "},{"suggestion":"x"}]}')).toEqual([

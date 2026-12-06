@@ -15,7 +15,7 @@ const LEVEL: Record<string, string> = { library: "the deal room", web: "the web"
 /** "party" → "Parties", "obligation" → "Obligations". */
 const plural = (t: string) => {
   const w = t.replace(/_/g, " ");
-  return `${w[0]!.toUpperCase()}${w.slice(1)}`.replace(/([^aeiou])y$/, "$1ie") + "s";
+  return `${`${w[0]!.toUpperCase()}${w.slice(1)}`.replace(/([^aeiou])y$/, "$1ie")}s`;
 };
 
 /** The report's numbered sources, one number per URL. */

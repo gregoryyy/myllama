@@ -13,7 +13,6 @@ export class RunningAnswer {
   readonly abort = new AbortController();
   private events: ServerChatEvent[] = [];
   private listeners = new Set<Listener>();
-  private ended: Promise<void>;
   private end!: () => void;
   done = false;
 
@@ -21,7 +20,7 @@ export class RunningAnswer {
     readonly conversationId: string,
     readonly nodeId: string,
   ) {
-    this.ended = new Promise((r) => (this.end = r));
+    void new Promise<void>((r) => (this.end = r));
   }
 
   /** An event of the answer: kept for later followers, handed to the ones there now. */

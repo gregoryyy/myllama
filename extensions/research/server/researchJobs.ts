@@ -5,14 +5,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clampEffort } from "@myllama/core";
-import type { ChatMessage, ClarifyAnswer, ContentPart, Conversation, Effort, GraphChoice, ModelInfo, Provider, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
+import type { ClarifyAnswer, ContentPart, Conversation, GraphChoice, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import type { DatabaseSync } from "node:sqlite";
 import type { ChatStore, GraphBasis, ResearchJobInput, ResearchRunner, ResolvedModel, ServerEvent } from "@myllama/extension-api/server";
 import type { Documents } from "@myllama/documents/documents";
 import { privacyChat, stripPlaceholders, type NameMap, type PrivacyParts } from "@myllama/privacy/pseudonyms";
 import { usageEvent } from "@myllama/stats/usage";
-import { runResearch, type ResearchBudget, type ResearchCheckpoint, type ResearchDeps, type ResearchOut } from "@myllama/research/research";
+import { runResearch, type ResearchCheckpoint, type ResearchDeps, type ResearchOut } from "@myllama/research/research";
 
 export type JobModel = ResolvedModel;
 

@@ -205,7 +205,7 @@ export class Uploads {
   /** Image bytes for a model, scaled down when too large. */
   image(sha: string): { mime: string; data: string } | null {
     const info = this.get(sha);
-    if (!info || info.kind !== "image") return null;
+    if (info?.kind !== "image") return null;
     let path = this.blobPath(sha, info.name);
     let mime = info.mime;
     if (info.size > MAX_IMAGE_BYTES) {

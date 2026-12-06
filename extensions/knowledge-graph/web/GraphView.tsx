@@ -88,6 +88,7 @@ export function GraphView({ content, streaming }: DocumentViewProps) {
   }, [doc]);
   const color = (t: string) => PALETTE[types.indexOf(t)] ?? OTHER;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     if (!box.current || !doc) return;
     const ink = dark() ? "#e5e5e5" : "#262626";
@@ -162,10 +163,10 @@ export function GraphView({ content, streaming }: DocumentViewProps) {
       c.destroy();
       cy.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc]);
 
   // types switched off
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => {
     cy.current?.nodes().forEach((n) => {
       n.style("display", hidden.has(n.data("type") as string) ? "none" : "element");

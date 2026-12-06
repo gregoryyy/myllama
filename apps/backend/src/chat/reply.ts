@@ -7,7 +7,6 @@ import {
   NATIVE_SEARCH_LABEL,
   activePath,
   nodeText,
-  type ChatMessage,
   type ChatRequest,
   type ContentPart,
   type Conversation,
@@ -17,13 +16,10 @@ import {
   type MessageNode,
   type ReplyParams,
   type ServerChatEvent,
-  type ChatEvent,
   type ToolDef,
   type ToolCallRecord,
   type AttachmentRef,
   type StopReason,
-  type ToolCall,
-  type Usage,
   type WebSearchMode,
 } from "@myllama/core";
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
@@ -31,7 +27,6 @@ import { runCompaction } from "../routes/compactRoutes.ts";
 import {
   assembleContext,
   attachmentsOf,
-  calibrationKey,
   compactablePrefix,
   heuristicTotal,
   keepsThinking,
@@ -43,16 +38,12 @@ import {
 import { documentChanged } from "../routes/documentRoutes.ts";
 import { pseudonymizedChat, type NameMap } from "@myllama/privacy/pseudonyms";
 import { activeSearchProvider } from "../search.ts";
-import { mayBeSkillRequest } from "../skills.ts";
-import { addUsage, usageEvent } from "@myllama/stats/usage";
-import { AGENT_MAX_ROUNDS, AGENT_PROVIDERS, chatFolders, libraryScope, MAX_TOOL_ROUNDS, resolveModel, workspaceFor, type ChatCtx, type LibraryScope, type ResolvedModel } from "./models.ts";
+import { usageEvent } from "@myllama/stats/usage";
+import { AGENT_PROVIDERS, chatFolders, libraryScope, resolveModel, workspaceFor, type ChatCtx, type LibraryScope, type ResolvedModel } from "./models.ts";
 import { WORKSPACE_TOOLS } from "@myllama/agents/workspace";
-import { goalNote, overBudget, parseGoal } from "@myllama/agents/guardrails";
-import { costOf } from "@myllama/stats/pricing";
 import { presearch, type SourcesPart } from "./presearch.ts";
-import { answerSkillRequest } from "./skillRequests.ts";
-import { openInbox, steerNote, type SteerInbox } from "./steering.ts";
-import { AgentRows, runToolCall, toolsForTurn, type ToolTurn } from "./toolRunner.ts";
+import { openInbox, type SteerInbox } from "./steering.ts";
+import { runToolCall, toolsForTurn, type ToolTurn } from "./toolRunner.ts";
 import { docSource, RETRIEVAL_TOOLS, type RetrievalScope } from "@myllama/tools/retrieval";
 import { pool, runSubchat } from "./subchat.ts";
 import { builtIns } from "@myllama/tools/tools";

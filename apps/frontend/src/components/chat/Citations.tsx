@@ -29,7 +29,7 @@ export function citationSources(results: WebSource[], check: CitationCheckResult
   const worst = worstBySource(check);
   return results.map((r, i) => {
     const claims = check?.claims.filter((c) => c.source === i + 1) ?? [];
-    const counts = claims.reduce<Partial<Record<ClaimVerdict, number>>>((m, c) => ({ ...m, [c.verdict]: (m[c.verdict] ?? 0) + 1 }), {});
+    const counts = countVerdicts(claims);
     return {
       title: r.title,
       url: r.url,
@@ -47,8 +47,14 @@ export function VerdictBadge({ verdict }: { verdict: ClaimVerdict }) {
   return <span className={`whitespace-nowrap text-xs font-medium ${TONE[verdict]}`}>{LABEL[verdict]}</span>;
 }
 
+function countVerdicts(claims: CitationCheckResult["claims"]): Partial<Record<ClaimVerdict, number>> {
+  const counts: Partial<Record<ClaimVerdict, number>> = {};
+  for (const c of claims) counts[c.verdict] = (counts[c.verdict] ?? 0) + 1;
+  return counts;
+}
+
 function summary(check: CitationCheckResult): string {
-  const counts = check.claims.reduce<Partial<Record<ClaimVerdict, number>>>((m, c) => ({ ...m, [c.verdict]: (m[c.verdict] ?? 0) + 1 }), {});
+  const counts = countVerdicts(check.claims);
   const parts = (["supported", "partial", "unsupported", "unclear"] as ClaimVerdict[]).filter((v) => counts[v]).map((v) => `${counts[v]} ${LABEL[v].toLowerCase()}`);
   return `${check.claims.length} citation${check.claims.length === 1 ? "" : "s"} checked: ${parts.join(", ")}`;
 }

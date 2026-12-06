@@ -1,5 +1,5 @@
 // The General tab: every config.yaml setting, drawn from its schema.
-import { type ModelInfo, type SettingsView } from "@myllama/core";
+import type { ModelInfo, SettingsView } from "@myllama/core";
 import { api } from "../../api.ts";
 import { ErrorNote, type JsonSchema, SchemaField, Section, getIn, useSettingsAction } from "./settingsKit.tsx";
 

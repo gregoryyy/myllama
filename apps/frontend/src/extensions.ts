@@ -54,5 +54,6 @@ export function documentView(type: string) {
 
 /** Each extension's contribution to a chat. A hook: the list is fixed for the page's life, so the hooks run in the same order every render. */
 export function useExtensionChat(p: ChatSlotProps): Array<{ id: string; c: ChatContribution }> {
+  // biome-ignore lint/correctness/useHookAtTopLevel: the list is fixed for the page's life, so the order of hooks never changes
   return loaded.map((x) => ({ id: x.id, c: x.web.useChat?.(p) ?? {} }));
 }

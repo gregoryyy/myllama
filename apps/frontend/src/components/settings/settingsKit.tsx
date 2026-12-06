@@ -1,8 +1,7 @@
 // Settings pieces that need the app (the model picker); the rest is in @myllama/ui/settingsKit.
 // Shared pieces of the settings tabs: saving with error reporting, sections and fields, inputs.
-import { type ModelInfo, type SettingsView } from "@myllama/core";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ModelInfo, } from "@myllama/core";
+import type { ReactNode } from "react";
 import { ModelPicker } from "../chat/ModelPicker.tsx";
 
 export * from "@myllama/ui/settingsKit";

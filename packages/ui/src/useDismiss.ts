@@ -9,7 +9,7 @@ export function useDismiss(
 ) {
   const close = useRef(onClose);
   close.current = onClose;
-  const { escape = false, ignoreSelector } = opts;
+  const { escape: closeOnEscape = false, ignoreSelector } = opts;
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -20,10 +20,10 @@ export function useDismiss(
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     document.addEventListener("pointerdown", onDown);
-    if (escape) document.addEventListener("keydown", onKey);
+    if (closeOnEscape) document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onDown);
-      if (escape) document.removeEventListener("keydown", onKey);
+      if (closeOnEscape) document.removeEventListener("keydown", onKey);
     };
-  }, [ref, open, escape, ignoreSelector]);
+  }, [ref, open, closeOnEscape, ignoreSelector]);
 }

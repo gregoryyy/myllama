@@ -99,7 +99,7 @@ function Siblings({ nav }: { nav?: SiblingNav }) {
       <ActionButton title="Previous version" onClick={nav.onPrev} disabled={nav.disabled || nav.index === 0}>
         <IconChevronLeft size={14} />
       </ActionButton>
-      <span aria-label={`version ${nav.index + 1} of ${nav.total}`}>
+      <span role="img" aria-label={`version ${nav.index + 1} of ${nav.total}`}>
         {nav.index + 1}/{nav.total}
       </span>
       <ActionButton title="Next version" onClick={nav.onNext} disabled={nav.disabled || nav.index === nav.total - 1}>
@@ -130,6 +130,7 @@ interface UserProps {
 function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () => void; onSave: (t: string) => void }) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -623,7 +624,7 @@ export function AssistantMessage(p: AssistantProps) {
           <RuleRow key={`b${i}`} firing={r} />
         ))}
       {waiting && (
-        <div className="dots py-2 text-2xl leading-none text-neutral-400" aria-label="Waiting for the model">
+        <div className="dots py-2 text-2xl leading-none text-neutral-400" role="status" aria-label="Waiting for the model">
           <span>•</span>
           <span>•</span>
           <span>•</span>

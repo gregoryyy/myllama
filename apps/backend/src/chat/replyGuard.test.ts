@@ -7,7 +7,7 @@ const PARA = "I don't have any recorded information about a **Dr. Johnson** or h
 
 describe("repeating tails", () => {
   it("finds a block of paragraphs written again and again", () => {
-    const t = repeatingTail("Here is what I know.\n\n" + PARA.repeat(12));
+    const t = repeatingTail(`Here is what I know.\n\n${PARA.repeat(12)}`);
     expect(t?.span).toBeGreaterThanOrEqual(PARA.length * 4);
     expect(t?.block.length).toBe(PARA.length);
   });
@@ -15,7 +15,7 @@ describe("repeating tails", () => {
   it("leaves ordinary text, short repeats and rules alone", () => {
     const prose = Array.from({ length: 60 }, (_, i) => `Point ${i}: the sum of ${i} and ${i * 3} is ${i * 4}.`).join("\n");
     expect(repeatingTail(prose)).toBeNull();
-    expect(repeatingTail("Intro.\n\n" + PARA.repeat(3))).toBeNull(); // three times isn't a loop yet
+    expect(repeatingTail(`Intro.\n\n${PARA.repeat(3)}`)).toBeNull(); // three times isn't a loop yet
     expect(repeatingTail("ok\n".repeat(300))).toBeNull(); // a short line: under the span
     expect(repeatingTail("-".repeat(5000))).toBeNull(); // no letters
     expect(repeatingTail("| | | | | | | |\n".repeat(200))).toBeNull();

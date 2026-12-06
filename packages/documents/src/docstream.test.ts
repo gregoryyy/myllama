@@ -90,9 +90,8 @@ describe("CanvasWriter", () => {
   it("creates a document from a streamed answer and keeps the chat text clean", async () => {
     const { documents, writer, sent } = setup();
     const w = writer("n1");
-    let text = "";
-    for (const ch of answer.match(/.{1,5}/gs)!) text += await w.feed(ch);
-    text += await w.finish();
+    for (const ch of answer.match(/.{1,5}/gs)!) await w.feed(ch);
+    await w.finish();
     expect(w.text()).toBe("Here is the report.\n\nLet me know.");
     const ref = w.parts.find((p) => p.type === "document")!;
     expect(ref.type === "document" && ref.ref).toMatchObject({ action: "created", version: 1, title: "Q3 report" });

@@ -17,6 +17,7 @@ export function useCanvas(o: { conversationId: string | null; conversation: Conv
   const [layout, setLayout] = useState<CanvasLayout>("side");
   const [liveDocs, setLiveDocs] = useState<Record<string, LiveDoc>>({});
   const [docFocus, setDocFocus] = useState<{ id: string; versionId?: string; diff?: boolean; nonce: number } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => {
     setActiveDoc(null);
     setCanvasHidden(false);
@@ -59,6 +60,7 @@ export function useCanvas(o: { conversationId: string | null; conversation: Conv
     const heading = /^#{1,3}\s+(.+)$/m.exec(text)?.[1];
     void newDocument({ title: (heading ?? titleFromText(text)).slice(0, 80), type: "markdown", content: text, nodeId: n.id });
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   const codeActions = useMemo(
     () => ({
       openInCanvas: (code: string, lang: string) => {
@@ -67,7 +69,6 @@ export function useCanvas(o: { conversationId: string | null; conversation: Conv
         void newDocument({ title: titleFromText(code), type, language: type === "code" ? l || undefined : undefined, content: code });
       },
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [conversationId, openDocs, conversation?.activeLeafId],
   );
 

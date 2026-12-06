@@ -96,6 +96,7 @@ export function ChatView({
     newChatProject,
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => setActionError(null), [conversationId]);
 
   const conversation = detail.data?.conversation;

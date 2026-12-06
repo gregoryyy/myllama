@@ -124,7 +124,7 @@ describe("name detection", () => {
           { name: "Dr. Prof. Ines Kraft", kind: "person" },
           { name: "Firma Kesselring Bau", kind: "org" },
         ],
-        text + " Herr Okonkwo, Dr. Prof. Ines Kraft, Firma Kesselring Bau.",
+        `${text} Herr Okonkwo, Dr. Prof. Ines Kraft, Firma Kesselring Bau.`,
       ),
     ).toEqual([
       { name: "Paul Weber", kind: "person" },

@@ -41,7 +41,7 @@ describe("OllamaAdmin pull", () => {
       { status: "success" },
     ];
     const fetchImpl = (async () =>
-      new Response(new Blob([lines.map((l) => JSON.stringify(l)).join("\n") + "\n"]).stream(), { status: 200 })) as unknown as typeof fetch;
+      new Response(new Blob([`${lines.map((l) => JSON.stringify(l)).join("\n")}\n`]).stream(), { status: 200 })) as unknown as typeof fetch;
     let changed = 0;
     const admin = new OllamaAdmin(() => "http://ollama", () => changed++, fetchImpl);
     const job = admin.pull("x:1");

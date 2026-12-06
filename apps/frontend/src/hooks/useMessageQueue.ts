@@ -91,6 +91,7 @@ export function useMessageQueue(o: {
 
   // the answer ended: steering it didn't take goes first in the queue; then the queue moves on
   const wasBusy = useRef(busy);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     const ended = wasBusy.current && !busy;
     wasBusy.current = busy;
@@ -105,7 +106,7 @@ export function useMessageQueue(o: {
       save(rest);
       send(first!.text);
     } else save(next);
-  }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [busy]);
 
   /** Send the first queued message now (after a stopped answer, the queue waits for this). */
   const sendNext = () => {

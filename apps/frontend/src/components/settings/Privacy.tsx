@@ -25,6 +25,7 @@ export function SuggestPanel({ source, onDone }: { source: { conversationId?: st
   const qc = useQueryClient();
   const [state, setState] = useState<{ loading: boolean; error?: string; model?: string; list: Array<PseudonymSuggestion & { pick: boolean }> }>({ loading: true, list: [] });
   const key = JSON.stringify(source);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
     let live = true;
     setState({ loading: true, list: [] });
@@ -35,7 +36,6 @@ export function SuggestPanel({ source, onDone }: { source: { conversationId?: st
     return () => {
       live = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const picked = state.list.filter((s) => s.pick && !s.known);
   return (
@@ -451,10 +451,6 @@ const PATTERN_LABEL: Array<[keyof Omit<MaskPatterns, "custom">, string, string]>
   ["birthdate", "Birth dates", "born 3 May 1985, geb. 03.05.1985, né le 3 mai 1985 → [BIRTHDATE_1]; other dates stay"],
 ];
 
-function patternCount(p: MaskPatterns): number {
-  return PATTERN_LABEL.filter(([k]) => p[k]).length + p.custom.length;
-}
-
 /** What the patterns that are on mask, for the chat menu: "email addresses, phone numbers, KD number". */
 function patternNames(p: MaskPatterns): string[] {
   return [...PATTERN_LABEL.filter(([k]) => p[k]).map(([, label]) => label.replace(/^[A-Z][a-z]/, (m) => m.toLowerCase())), ...p.custom.map((c) => c.label)];
@@ -476,6 +472,7 @@ function PatternsSection({ view, onError }: { view: { patterns: MaskPatterns; pa
       onError((err as Error).message);
     }
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
   useEffect(() => {
     if (!sample.trim()) {
       setPreview(null);

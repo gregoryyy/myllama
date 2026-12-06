@@ -69,7 +69,7 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
   const webSearchFor = (ref: ModelRef): WebSearchMode => {
     if (!webSearchOn) return false;
     const how = effectiveHow(ref);
-    return how === "native" ? "native" : how === "first" ? true : false; // "model": the web tools do it
+    return how === "native" ? "native" : how === "first"; // "model": the web tools do it
   };
   /** tools for a model: only models that call tools (the Claude subscription uses its own) */
   const toolsFor = (ref: ModelRef): string[] | undefined => {
