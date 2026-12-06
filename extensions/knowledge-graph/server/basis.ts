@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { sourceUrl } from "./sources.ts";
 import { dirname, join } from "node:path";
+import { globToRegExp } from "@myllama/common/glob";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { writeAtomic } from "@myllama/common/atomicWrite";
@@ -75,21 +76,8 @@ function clean(s: GraphSelection): GraphSelection {
   return out;
 }
 
-/** "**\/*.pdf", "deals/**", "*.md" → RegExp over library paths (as library roots' include globs). */
-export function globToRegExp(glob: string): RegExp {
-  let re = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i]!;
-    if (c === "*" && glob[i + 1] === "*") {
-      re += glob[i + 2] === "/" ? "(?:.*/)?" : ".*";
-      i += glob[i + 2] === "/" ? 2 : 1;
-    } else if (c === "*") re += "[^/]*";
-    else if (c === "?") re += "[^/]";
-    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  // a folder name alone means everything in it
-  return new RegExp(`^${re}${/[*?]/.test(glob) ? "" : "(?:/.*)?"}$`, "i");
-}
+/** A basis glob: a folder name alone means everything in it. */
+export const basisGlob = (glob: string): RegExp => globToRegExp(glob, { folders: true });
 
 export interface Basis {
   text: string;

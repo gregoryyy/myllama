@@ -25,7 +25,7 @@ export function useChatScroll(o: {
     const el = scrollRef.current;
     if (el && stick.current && o.streaming) el.scrollTop = el.scrollHeight;
   });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: to the end when a chat opens or finishes loading
   useEffect(() => {
     stick.current = true;
     const el = scrollRef.current;

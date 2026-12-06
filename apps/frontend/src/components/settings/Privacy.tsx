@@ -515,7 +515,7 @@ function PatternsSection({ view, onError }: { view: { patterns: MaskPatterns; pa
       onError((err as Error).message);
     }
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the preview follows the saved patterns too
   useEffect(() => {
     if (!sample.trim()) {
       setPreview(null);

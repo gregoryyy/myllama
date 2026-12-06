@@ -12,7 +12,7 @@ import { existsSync, statSync } from "node:fs";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import type { Settings } from "../config.ts";
-import { expandHome, type Library } from "@myllama/retrieval/library";
+import { rootPath, type Library } from "@myllama/retrieval/library";
 
 async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T | Response> {
   const parsed = schema.safeParse(await c.req.json().catch(() => null));
@@ -72,7 +72,7 @@ export function mountLibraryRoutes(app: Hono, library: Library, settings: Settin
     const b = await body(c, Roots);
     if (b instanceof Response) return b;
     for (const r of b.roots) {
-      const abs = expandHome(r.path);
+      const abs = rootPath(r.path);
       if (!existsSync(abs) || !statSync(abs).isDirectory()) return c.json({ error: `${r.path} is not a folder` }, 400);
     }
     try {

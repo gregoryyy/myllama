@@ -268,7 +268,7 @@ export function HighlightLayer({ conversationId, container }: { conversationId: 
     return () => el.removeEventListener("mouseup", onUp);
   }, [container]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the popover closes when another chat opens
   useEffect(() => setPop(null), [conversationId]);
 
   const changed = () => {

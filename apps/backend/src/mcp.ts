@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { expandHome } from "@myllama/common/paths";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -135,10 +136,6 @@ export function resultText(r: { content?: unknown; structuredContent?: unknown; 
   if (!parts.length && r.toolResult !== undefined) parts.push(typeof r.toolResult === "string" ? r.toolResult : JSON.stringify(r.toolResult));
   const text = parts.join("\n\n") || "(no output)";
   return text.length > 60_000 ? `${text.slice(0, 60_000)}\n[truncated]` : text;
-}
-
-function expandHome(s: string): string {
-  return s.startsWith("~/") || s === "~" ? join(homedir(), s.slice(2)) : s;
 }
 
 export class Mcp {

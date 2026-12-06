@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AppConfig } from "./config.ts";
 import { Store } from "@myllama/store/db";
-import { embedPrefixes, ftsQuery, globToRegExp, hitLabel, Library } from "@myllama/retrieval/library";
+import { globToRegExp } from "@myllama/common/glob";
+import { embedPrefixes, ftsQuery, hitLabel, Library } from "@myllama/retrieval/library";
 import type { Providers } from "./providers.ts";
 import type { Worker } from "@myllama/retrieval/worker";
 

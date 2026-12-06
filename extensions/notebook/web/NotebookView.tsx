@@ -75,7 +75,7 @@ export function NotebookView({ documentId, versionId, content, streaming, conver
   });
   // this version's outputs as they are now (runs here replace saved ones)
   const [mine, setMine] = useState<CellOutput[] | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the outputs reset for another version
   useEffect(() => setMine(null), [versionId]);
   const own = mine ?? (versionId ? saved.data?.[versionId] : undefined) ?? [];
   const others = Object.entries(saved.data ?? {})

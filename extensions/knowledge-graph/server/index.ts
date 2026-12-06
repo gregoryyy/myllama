@@ -37,7 +37,7 @@ import {
 } from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
-import { globToRegExp, projectFile, readProjectSelection, selectBasis, Selection, writeProjectSelection } from "./basis.ts";
+import { basisGlob, projectFile, readProjectSelection, selectBasis, Selection, writeProjectSelection } from "./basis.ts";
 import { aboutIn, graphPart, marksIn, namedIn, otherNames } from "./context.ts";
 import { Graphs, LIBRARY, type GraphInfo, type SnapshotInfo } from "./graphs.ts";
 import { ChatFeed } from "./feed.ts";
@@ -361,7 +361,7 @@ function basisFor(ctx: ExtensionContext, question: string, projectId: string | n
   const snap = sel.snapshot ? (info.snapshots.find((x) => x.id === sel.snapshot) ?? null) : null;
   const store = graphs.store(info.id, snap?.id ?? null);
   if (!store.stats().entities) return null;
-  const globs = (sel.files ?? []).map(globToRegExp);
+  const globs = (sel.files ?? []).map(basisGlob);
   const files = globs.length
     ? new Set(
         ctx.library

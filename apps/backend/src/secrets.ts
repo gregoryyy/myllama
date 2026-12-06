@@ -1,8 +1,9 @@
 // Secret storage (ARCH.md §3.2). API keys live in the macOS Keychain (service "myllama") and config
 // files refer to them as ${keychain:<name>}. Where no keychain is available — or MYLLAMA_SECRETS=file —
 // they go to ~/.myllama/secrets.env (mode 600) instead. Values never leave the server.
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeAtomic } from "@myllama/common/atomicWrite";
 import type { SecretSource, SecretStatus } from "@myllama/core";
 
 export const SECRET_NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
@@ -75,10 +76,7 @@ export class Secrets {
       "# myllama secrets — written by the app. Keep this file private (mode 600).\n" +
       [...values].map(([k, v]) => `${k}=${JSON.stringify(v)}`).join("\n") +
       "\n";
-    const tmp = `${this.filePath}.tmp-${process.pid}`;
-    writeFileSync(tmp, text, { mode: 0o600 });
-    renameSync(tmp, this.filePath);
-    chmodSync(this.filePath, 0o600);
+    writeAtomic(this.filePath, text, { mode: 0o600 });
   }
 
   // ----- public API -----

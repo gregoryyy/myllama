@@ -1,5 +1,6 @@
 // Stats tab of the context panel (DESIGN.md §3.6): this chat's totals (this path, every version,
 // branched chats), cache hit rate, calls by kind, and how the context grew turn by turn.
+import { formatUsd } from "@myllama/ui/util";
 import { formatTokens, type ConversationStats, type StatsTotals } from "@myllama/core";
 import { useMemo } from "react";
 import { modelLabel } from "../../util.ts";
@@ -28,10 +29,6 @@ const KIND_LABEL: Record<string, string> = {
   editor: "editor commands",
 };
 
-function usd(n: number): string {
-  return n === 0 ? "–" : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
-}
-
 function Row({ label, t, note }: { label: string; t: StatsTotals; note?: string }) {
   return (
     <tr className="border-t border-neutral-100 dark:border-neutral-800">
@@ -46,7 +43,7 @@ function Row({ label, t, note }: { label: string; t: StatsTotals; note?: string 
         {t.inputTokens && t.cacheReadTokens ? `${Math.round((t.cacheReadTokens / t.inputTokens) * 100)}%` : "–"}
       </td>
       <td className="py-1.5 text-right tabular-nums">
-        {usd(t.costUsd)}
+        {formatUsd(t.costUsd)}
         {t.unpricedCalls ? "*" : ""}
       </td>
     </tr>

@@ -166,7 +166,7 @@ export function GraphView({ content, streaming }: DocumentViewProps) {
   }, [doc]);
 
   // types switched off
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: applied again when a new graph is drawn
   useEffect(() => {
     cy.current?.nodes().forEach((n) => {
       n.style("display", hidden.has(n.data("type") as string) ? "none" : "element");

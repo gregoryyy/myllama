@@ -121,8 +121,8 @@ section numbers stay stable.
 - **Lint and format:** Biome, because typescript-eslint needs the compiler API that TypeScript 7 no
   longer has. Rules are the recommended set, with four turned off in biome.json (TypeScript covers
   two; the other two are style). A suppression names its reason at the site
-  (`biome-ignore lint/...: reason`). 16 hooks carry "predates the linter; not reviewed yet" on their
-  dependency lists: that is the backlog. The format commit is in `.git-blame-ignore-revs`; run
+  (`biome-ignore lint/...: reason`); for a hook's dependency list the reason says when it runs. The
+  format commit is in `.git-blame-ignore-revs`; run
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` once to skip it in blame.
 - **Code metrics** (`just metrics`, [static-analysis.md](static-analysis.md)): a test fails on a function
   above complexity 50 or any import cycle. Structural changes are measured before and after.

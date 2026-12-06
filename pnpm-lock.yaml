@@ -1161,6 +1161,9 @@ importers:
 
   packages/retrieval:
     dependencies:
+      '@myllama/common':
+        specifier: workspace:*
+        version: link:../common
       '@myllama/core':
         specifier: workspace:*
         version: link:../core

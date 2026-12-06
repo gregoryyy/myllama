@@ -172,7 +172,7 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: back to AGENTS.md when another project opens
   useEffect(() => setSelected(AGENTS), [projectId]);
   useEffect(() => {
     // the selected module was removed (here or on disk)

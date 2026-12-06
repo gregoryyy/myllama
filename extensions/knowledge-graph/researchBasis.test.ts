@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { globToRegExp, readProjectSelection, selectBasis, writeProjectSelection } from "./server/basis.ts";
+import { basisGlob, readProjectSelection, selectBasis, writeProjectSelection } from "./server/basis.ts";
 import { GraphStore } from "./server/store.ts";
 
 /** A small deal-room graph: parties, a contract, obligations, and a method from another file. */
@@ -91,9 +91,9 @@ describe("the research basis (M17)", () => {
   });
 
   it("matches library paths by folder or glob", () => {
-    expect(globToRegExp("deals/acme").test("deals/acme/contract.pdf")).toBe(true);
-    expect(globToRegExp("deals/acme").test("deals/acmeX/contract.pdf")).toBe(false);
-    expect(globToRegExp("**/*.pdf").test("a/b/c.pdf")).toBe(true);
-    expect(globToRegExp("*.md").test("a/b.md")).toBe(false);
+    expect(basisGlob("deals/acme").test("deals/acme/contract.pdf")).toBe(true);
+    expect(basisGlob("deals/acme").test("deals/acmeX/contract.pdf")).toBe(false);
+    expect(basisGlob("**/*.pdf").test("a/b/c.pdf")).toBe(true);
+    expect(basisGlob("*.md").test("a/b.md")).toBe(false);
   });
 });

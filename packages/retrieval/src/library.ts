@@ -4,8 +4,9 @@
 // Search fuses both rankings with reciprocal rank fusion.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
-import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
+import { expandHome } from "@myllama/common/paths";
+import { globToRegExp } from "@myllama/common/glob";
 import { hitLabel, hitSource, type LibraryFileInfo, type LibraryHit, type LibraryRootConfig, type LibraryStatus, type ModelInfo } from "@myllama/core";
 import { chunkMarkdown } from "@myllama/retrieval/chunk";
 import type { Store } from "@myllama/store/db";
@@ -19,23 +20,9 @@ const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const SKIP_DIRS = new Set(["node_modules", ".git", ".venv", "__pycache__", ".Trash", "Library"]);
 const RRF_K = 60;
 
-export function expandHome(p: string): string {
-  return resolve(p.replace(/^~(?=$|\/)/, homedir()));
-}
-
-/** "**\/*.pdf", "drafts/**", "*.md" → RegExp over paths relative to the root (forward slashes). */
-export function globToRegExp(glob: string): RegExp {
-  let re = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i]!;
-    if (c === "*" && glob[i + 1] === "*") {
-      re += glob[i + 2] === "/" ? "(?:.*/)?" : ".*";
-      i += glob[i + 2] === "/" ? 2 : 1;
-    } else if (c === "*") re += "[^/]*";
-    else if (c === "?") re += "[^/]";
-    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${re}$`, "i");
+/** A library root as an absolute path ("~/…" is the home folder). */
+export function rootPath(p: string): string {
+  return resolve(expandHome(p));
 }
 
 /** Instructions some embedding models expect in front of queries and documents. */
@@ -235,7 +222,7 @@ export class Library {
   start(): void {
     this.stopWatching();
     for (const r of this.roots()) {
-      const dir = expandHome(r.path);
+      const dir = rootPath(r.path);
       if (!existsSync(dir)) continue;
       try {
         const w = watch(dir, { recursive: true, persistent: false }, () => this.scheduleScan());
@@ -292,7 +279,7 @@ export class Library {
   private async scan(): Promise<void> {
     this.state = "scanning";
     this.publish(true);
-    const roots = this.roots().map((r) => ({ ...r, abs: expandHome(r.path) }));
+    const roots = this.roots().map((r) => ({ ...r, abs: rootPath(r.path) }));
     const seen = new Set<string>();
     const upsert = this.db.prepare(
       `INSERT INTO library_files (root, path, rel, size, mtime, status) VALUES (?, ?, ?, ?, ?, 'pending')
@@ -441,7 +428,7 @@ export class Library {
       (this.db.prepare(`SELECT COUNT(*) AS n FROM library_files ${where ? `${where} AND scope IS NULL` : "WHERE scope IS NULL"}`).get(...p) as { n: number }).n;
     const roots = this.roots().map((r) => ({
       ...r,
-      exists: existsSync(expandHome(r.path)),
+      exists: existsSync(rootPath(r.path)),
       files: count("WHERE root = ?", r.path),
       indexed: count("WHERE root = ? AND status = 'indexed'", r.path),
       errors: count("WHERE root = ? AND status = 'error'", r.path),
@@ -666,13 +653,13 @@ export class Library {
   /** The library's folders: each root and every folder below it that holds an indexed file. */
   folders(): Array<{ path: string; root: string; rel: string; files: number }> {
     const out = new Map<string, { path: string; root: string; rel: string; files: number }>();
-    for (const r of this.roots()) out.set(expandHome(r.path), { path: expandHome(r.path), root: r.path, rel: "", files: 0 });
+    for (const r of this.roots()) out.set(rootPath(r.path), { path: rootPath(r.path), root: r.path, rel: "", files: 0 });
     for (const f of this.db.prepare("SELECT root, path, rel FROM library_files WHERE scope IS NULL AND status = 'indexed'").all() as Array<{
       root: string;
       path: string;
       rel: string;
     }>) {
-      const top = expandHome(f.root);
+      const top = rootPath(f.root);
       out.get(top) && out.get(top)!.files++;
       const parts = f.rel.split("/").slice(0, -1);
       for (let i = 1; i <= parts.length; i++) {

@@ -17,7 +17,7 @@ export function useCanvas(o: { conversationId: string | null; conversation: Conv
   const [layout, setLayout] = useState<CanvasLayout>("side");
   const [liveDocs, setLiveDocs] = useState<Record<string, LiveDoc>>({});
   const [docFocus, setDocFocus] = useState<{ id: string; versionId?: string; diff?: boolean; nonce: number } | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the canvas resets when another chat opens
   useEffect(() => {
     setActiveDoc(null);
     setCanvasHidden(false);

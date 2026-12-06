@@ -7,12 +7,13 @@
 import { yamlProblems } from "./yamlCheck.ts";
 import type { Guardrails } from "@myllama/agents/guardrails";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { z } from "zod";
 import { EFFORTS, type ConfigFileName, type Effort, type SettingsOp } from "@myllama/core";
 
+import { writeAtomic } from "@myllama/common/atomicWrite";
 import { DATA_DIR, HOME } from "@myllama/common/paths";
 import type { Budget } from "@myllama/stats/stats";
 
@@ -585,10 +586,7 @@ export class Settings extends EventEmitter {
   }
 
   private writeAtomic(name: ConfigFileName, text: string): void {
-    const p = this.path(name);
-    const tmp = join(HOME, `.${name}.yaml.tmp-${process.pid}`);
-    writeFileSync(tmp, text, "utf8");
-    renameSync(tmp, p);
+    writeAtomic(this.path(name), text);
     this.reload();
   }
 

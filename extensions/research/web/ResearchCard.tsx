@@ -4,7 +4,7 @@
 import { formatTokens, type ClarifyAnswer, type ResearchState, type ResearchStepStatus } from "@myllama/core";
 import { useEffect, useState } from "react";
 import { IconAlert, IconCheck, IconChevronRight, IconFlask } from "@myllama/ui/icons";
-import { formatMs } from "@myllama/ui/util";
+import { formatMs, formatUsd } from "@myllama/ui/util";
 
 const STEP_LABEL: Record<ResearchStepStatus, string> = {
   pending: "Waiting",
@@ -37,10 +37,6 @@ const btnPrimary =
 function elapsed(state: ResearchState, now: number): string {
   const end = state.finishedAt ? Date.parse(state.finishedAt) : now;
   return formatMs(Math.max(0, end - Date.parse(state.startedAt)));
-}
-
-function usd(n: number): string {
-  return n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
 }
 
 /** Clarifying questions before planning (M14): each comes with the answer the model would assume, so starting
@@ -181,7 +177,7 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
                       : "Research failed";
   const spend = [
     state.tokens && state.tokens.input + state.tokens.output > 0 ? `${formatTokens(state.tokens.input + state.tokens.output)} tokens` : null,
-    state.spentUsd ? `${usd(state.spentUsd)}${state.maxCostUsd ? ` of ${usd(state.maxCostUsd)}` : ""}` : null,
+    state.spentUsd ? `${formatUsd(state.spentUsd)}${state.maxCostUsd ? ` of ${formatUsd(state.maxCostUsd)}` : ""}` : null,
   ].filter(Boolean);
   // a run can continue unless it finished cleanly (a limited one can gather the rest)
   const resumable = !running && !waiting && state.steps.length > 0 && (state.status !== "done" || !!state.limited);

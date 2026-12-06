@@ -126,7 +126,7 @@ export function useDictation(onText: (text: string) => void) {
     abort.current?.abort();
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on unmount; cancel uses only refs and a state setter
   useEffect(() => () => cancel(), []);
 
   return { state, error, clearError: () => setError(null), seconds, level, start, stop, cancel };

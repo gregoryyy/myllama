@@ -1,4 +1,5 @@
 import { DocumentOffer, type Offer } from "./DocumentOffer.tsx";
+import { formatUsd } from "@myllama/ui/util";
 import {
   checkCitations,
   citationBasis,
@@ -158,7 +159,7 @@ interface UserProps {
 function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () => void; onSave: (t: string) => void }) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures the box again when its text changes
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -616,10 +617,6 @@ function ReplyDetails(p: {
       )}
     </div>
   );
-}
-
-function formatUsd(n: number): string {
-  return n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
 }
 
 function stats(modelRef: string | undefined, usage: Usage | undefined, stopReason: StopReason | undefined): string {

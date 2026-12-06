@@ -1,6 +1,7 @@
 // Stats page (DESIGN.md §3.6): tokens and cost over time, by provider/model/project/kind, cache hit
 // rates, local model speed, background work, subscriptions, budgets and export. All from the local
 // database; nothing leaves the machine.
+import { formatUsd } from "@myllama/ui/util";
 import { formatTokens, type BudgetConfig, type BudgetStatus, type ProjectSummary, type StatsFilter, type StatsOverview, type StatsTotals } from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
@@ -8,13 +9,6 @@ import { api } from "../../api.ts";
 import { navigate } from "../../router.ts";
 import { modelLabel, providerLabel } from "../../util.ts";
 import { OTHER, seriesColor, StackedBars, StatTile, type BarRow } from "../ui/charts.tsx";
-
-export function formatUsd(n: number): string {
-  if (n === 0) return "$0";
-  if (n < 0.01) return `$${n.toFixed(4)}`;
-  if (n < 100) return `$${n.toFixed(2)}`;
-  return `$${Math.round(n).toLocaleString()}`;
-}
 
 /** model name, with the provider when it isn't local Ollama (the same model can come from two providers) */
 function modelName(ref: string): string {

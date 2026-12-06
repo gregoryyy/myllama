@@ -81,7 +81,7 @@ export function Composer(p: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const model = p.models.find((m) => m.ref === p.modelRef);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures the box again when its text changes
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -89,7 +89,7 @@ export function Composer(p: Props) {
     el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`;
   }, [p.value]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focuses again whenever autoFocusKey changes
   useEffect(() => {
     ref.current?.focus();
   }, [p.autoFocusKey]);
@@ -175,7 +175,7 @@ export function Composer(p: Props) {
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const showSkills = items.length > 0 && dismissed !== p.value && !promptForm;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the picker starts at the top when the query changes
   useEffect(() => setPick(0), [sq, mq, pq]);
 
   return (

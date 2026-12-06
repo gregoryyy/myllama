@@ -24,6 +24,14 @@ export function formatTokens(n: number | undefined): string {
   return String(n);
 }
 
+/** A cost in dollars: "$0", "$0.0042", "$3.50", "$1,204". */
+export function formatUsd(n: number): string {
+  if (n === 0) return "$0";
+  if (n < 0.01) return `$${n.toFixed(4)}`;
+  if (n < 100) return `$${n.toFixed(2)}`;
+  return `$${Math.round(n).toLocaleString()}`;
+}
+
 export function formatBytes(n: number | undefined): string {
   if (!n) return "";
   if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
