@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { skillCommand, userMessage } from "./context.ts";
+import { skillCommand, userMessage } from "./context/attachments.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { claudeSkills, importSkill, mayBeSkillRequest, skillRequest, Skills } from "./skills.ts";
 

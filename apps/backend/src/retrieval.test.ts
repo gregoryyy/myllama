@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { userMessage } from "./context.ts";
+import { userMessage } from "./context/attachments.ts";
 import { docSource, findSection, handlesBlock, outline, outlineText, retrievalTools, type RetrievalScope } from "@myllama/tools/retrieval";
 import type { ToolContext } from "@myllama/tools/tools";
 

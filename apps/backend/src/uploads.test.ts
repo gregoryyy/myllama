@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { userMessage } from "./context.ts";
+import { userMessage } from "./context/attachments.ts";
 import { Store } from "@myllama/store/db";
 import { Uploads } from "@myllama/retrieval/uploads";
 import type { Worker } from "@myllama/retrieval/worker";
