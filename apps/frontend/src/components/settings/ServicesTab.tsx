@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api.ts";
 import { btnSm } from "../ui/ui.tsx";
+import { ConnectionError } from "@myllama/ui/page";
 import { extensionOn } from "../../extensions.ts";
 
 const STATE: Record<ServiceInfo["state"], { label: string; cls: string }> = {
@@ -79,7 +80,9 @@ export function ServicesTab() {
                       {s.state === "ready" && s.kind === "command" ? "Ready" : STATE[s.state].label}
                     </span>
                   </td>
-                  <td className="py-2 pr-3 text-xs text-neutral-600 dark:text-neutral-400">{s.detail}</td>
+                  <td className="py-2 pr-3 text-xs text-neutral-600 dark:text-neutral-400">
+                    {s.detail && s.state !== "ready" ? <ConnectionError raw={s.detail} /> : s.detail}
+                  </td>
                   <td className="py-2 text-right">
                     {s.canRestart && (
                       <button type="button" className={btnSm} disabled={busy === s.id} onClick={() => void restart(s.id)}>

@@ -1,4 +1,4 @@
-// Settings → Local models (DESIGN.md §1.2, M7): everything you'd otherwise do with the ollama CLI.
+// Settings → Ollama (DESIGN.md §1.2, M7): everything you'd otherwise do with the ollama CLI.
 // Running models with memory use and Unload; Pull with live progress (keeps going if you leave the
 // page), also GGUF models from Hugging Face (M25); installed models with Load, Duplicate, Rename,
 // Create variant (Modelfile) and Delete.
@@ -63,7 +63,11 @@ export function OllamaTab() {
   if (models.isError) {
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-        Can't reach Ollama: {(models.error as Error).message}. Start it with <code>ollama serve</code>, or check its address in Settings → Providers.
+        Can't reach Ollama. Start it with <code>ollama serve</code>, or check its address in Settings → Providers.
+        <details className="mt-1 text-xs opacity-80">
+          <summary className="cursor-pointer">Details</summary>
+          <code className="break-all">{(models.error as Error).message}</code>
+        </details>
       </div>
     );
   }

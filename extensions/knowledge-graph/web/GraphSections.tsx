@@ -4,12 +4,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { navigate } from "@myllama/ui/router";
+import { FilePicker, Select } from "@myllama/ui/ui";
 import { api, type GraphInfo, type NoteProposal, type Overview, type Sel } from "./api.ts";
 
 const box = "rounded-xl border border-neutral-200 dark:border-neutral-800";
 const btn = "rounded-lg border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
 const primary = "rounded-lg bg-neutral-900 px-3 py-1 text-sm text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900";
-const field = "rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700";
+const field =
+  "rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-neutral-500";
 
 /** The page's address for a selection. */
 export function go(s: Sel): void {
@@ -49,25 +51,25 @@ export function GraphBar({ o, busy }: { o: Overview | undefined; busy: boolean }
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">
           Graph
-          <select value={g.id} onChange={(e) => go({ graph: e.target.value, snapshot: null })} className={field} aria-label="Graph">
+          <Select value={g.id} onChange={(e) => go({ graph: e.target.value, snapshot: null })} aria-label="Graph">
             {all.data.graphs.map((x: GraphInfo) => (
               <option key={x.id} value={x.id}>
                 {x.name}
                 {x.isDefault ? " (chats)" : ""}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="flex items-center gap-2">
           State
-          <select value={o.snapshot?.id ?? ""} onChange={(e) => go({ graph: g.id, snapshot: e.target.value || null })} className={field} aria-label="Snapshot">
+          <Select value={o.snapshot?.id ?? ""} onChange={(e) => go({ graph: g.id, snapshot: e.target.value || null })} aria-label="Snapshot">
             <option value="">current</option>
             {g.snapshots.map((s) => (
               <option key={s.id} value={s.id}>
                 snapshot {s.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {!o.snapshot && (
           <button
@@ -262,13 +264,7 @@ export function Ontologies({ o, busy }: { o: Overview; busy: boolean }) {
             });
           }}
         >
-          <input
-            type="file"
-            accept=".ttl,.nt,.n3,.trig,.nq,.rdf,.owl,.xml,.jsonld,.json,.csv"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            aria-label="Ontology file"
-            className="text-xs"
-          />
+          <FilePicker label="Pick a file…" accept=".ttl,.nt,.n3,.trig,.nq,.rdf,.owl,.xml,.jsonld,.json,.csv" file={file} onChange={setFile} />
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -431,13 +427,13 @@ export function Vaults({ o, busy }: { o: Overview; busy: boolean }) {
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">
           Vault
-          <select value={vault.root} onChange={(e) => setRoot(e.target.value)} className={field} aria-label="Vault">
+          <Select value={vault.root} onChange={(e) => setRoot(e.target.value)} aria-label="Vault">
             {vaults.map((v) => (
               <option key={v.root} value={v.root}>
                 {v.name} ({v.notes} notes)
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {!o.readOnly && (
           <button

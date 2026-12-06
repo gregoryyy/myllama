@@ -1,4 +1,7 @@
-// Shared UI primitives: the Switch toggle and the common button/input class strings.
+// Shared UI primitives: the Switch toggle, the select and file controls, and the common button/input
+// class strings.
+import type { ReactNode, SelectHTMLAttributes } from "react";
+import { IconChevronDown } from "./icons.tsx";
 
 /** a button in a message's action row (copy, read aloud, star…) */
 export const messageAction =
@@ -45,5 +48,55 @@ export function Switch({
     >
       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all dark:bg-neutral-900 ${on ? "left-[18px]" : "left-0.5"}`} />
     </button>
+  );
+}
+
+/** A select drawn like the app's inputs (not the browser's own), with a chevron on the right. */
+export function Select({ className = "", children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { children: ReactNode }) {
+  return (
+    <span className={`relative inline-flex min-w-0 ${className}`}>
+      <select
+        {...rest}
+        className="w-full min-w-0 appearance-none truncate rounded-lg border border-neutral-200 bg-white py-1 pl-2.5 pr-7 text-sm outline-none hover:border-neutral-300 focus:border-neutral-400 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-neutral-600 dark:focus:border-neutral-500"
+      >
+        {children}
+      </select>
+      <IconChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400" />
+    </span>
+  );
+}
+
+/** Picking a file with a button of the app's own (not the browser's "Choose File"), and the name of the one picked. */
+export function FilePicker({
+  label,
+  accept,
+  file,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  accept?: string;
+  file: File | null;
+  onChange: (f: File | null) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2">
+      <label className={`${btnSm} shrink-0 cursor-pointer focus-within:border-neutral-400 ${disabled ? "pointer-events-none opacity-40" : ""}`}>
+        {label}
+        {/* keyed so that clearing the file lets the same file be picked again */}
+        <input
+          key={file ? "picked" : "empty"}
+          type="file"
+          accept={accept}
+          disabled={disabled}
+          className="sr-only"
+          onChange={(e) => onChange(e.target.files?.[0] ?? null)}
+        />
+      </label>
+      <span className="min-w-0 truncate text-sm text-neutral-500" title={file?.name}>
+        {file ? file.name : "No file picked"}
+      </span>
+    </span>
   );
 }

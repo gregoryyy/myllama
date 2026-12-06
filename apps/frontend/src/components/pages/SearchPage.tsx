@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../api.ts";
 import { navigate } from "../../router.ts";
 import { IconSearch } from "../ui/icons.tsx";
+import { PageLayout } from "@myllama/ui/page";
 
 /** A snippet with its matches (marked \u0001 … \u0002 by the server) highlighted. */
 function Snippet({ text }: { text: string }) {
@@ -56,81 +57,76 @@ export function SearchPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-6">
-        <label className="flex items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2 focus-within:border-neutral-400 dark:border-neutral-700">
-          <IconSearch size={16} className="text-neutral-400" />
-          <input
-            ref={inputRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search your chats"
-            aria-label="Search your chats"
-            className="flex-1 bg-transparent text-base outline-none"
-          />
-        </label>
-        {debounced && results.isSuccess && (
-          <p className="text-xs text-neutral-500">
-            {list.length
-              ? `${list.length} chat${list.length === 1 ? "" : "s"}${list.length >= 30 ? " (the best 30)" : ""}`
-              : `No chats contain “${debounced}”.`}
-          </p>
-        )}
-        {results.isError && <p className="text-sm text-red-600">{(results.error as Error).message}</p>}
-        <div className="flex flex-col gap-2">
-          {list.map((r) => {
-            const project = r.conversation.projectId ? projects.find((p) => p.id === r.conversation.projectId)?.name : null;
-            return (
-              <div key={r.conversation.id} className="rounded-xl border border-neutral-200 px-4 py-3 dark:border-neutral-800">
-                <a
-                  href={`/c/${r.conversation.id}`}
-                  onClick={open(`/c/${r.conversation.id}`)}
-                  className="flex items-baseline justify-between gap-3 hover:underline"
-                >
-                  <span className="truncate font-medium">{r.conversation.title}</span>
-                  <span className="shrink-0 text-xs text-neutral-500">
-                    {project ? `${project} · ` : ""}
-                    {new Date(r.conversation.updatedAt).toLocaleDateString()}
-                  </span>
-                </a>
-                {r.tagMatch?.length ? (
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {r.tagMatch.map((t) => (
-                      <a
-                        key={t}
-                        href={`/notes?tag=${encodeURIComponent(t)}`}
-                        onClick={open(`/notes?tag=${encodeURIComponent(t)}`)}
-                        className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600 hover:underline dark:bg-neutral-800 dark:text-neutral-300"
-                      >
-                        #{t}
-                      </a>
-                    ))}
-                  </div>
-                ) : null}
-                {r.hits.map((h) => {
-                  const href = `/c/${r.conversation.id}?node=${h.nodeId}`;
-                  return (
+    <PageLayout
+      title="Search"
+      icon={IconSearch}
+      description="Finds words in every message and title, in your highlights and notes, and chat tags. Opening a message takes you to it in its chat."
+    >
+      <label className="flex items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2 focus-within:border-neutral-400 dark:border-neutral-700">
+        <IconSearch size={16} className="text-neutral-400" />
+        <input
+          ref={inputRef}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search your chats"
+          aria-label="Search your chats"
+          className="flex-1 bg-transparent text-base outline-none"
+        />
+      </label>
+      {debounced && results.isSuccess && (
+        <p className="text-xs text-neutral-500">
+          {list.length ? `${list.length} chat${list.length === 1 ? "" : "s"}${list.length >= 30 ? " (the best 30)" : ""}` : `No chats contain “${debounced}”.`}
+        </p>
+      )}
+      {results.isError && <p className="text-sm text-red-600">{(results.error as Error).message}</p>}
+      <div className="flex flex-col gap-2">
+        {list.map((r) => {
+          const project = r.conversation.projectId ? projects.find((p) => p.id === r.conversation.projectId)?.name : null;
+          return (
+            <div key={r.conversation.id} className="rounded-xl border border-neutral-200 px-4 py-3 dark:border-neutral-800">
+              <a
+                href={`/c/${r.conversation.id}`}
+                onClick={open(`/c/${r.conversation.id}`)}
+                className="flex items-baseline justify-between gap-3 hover:underline"
+              >
+                <span className="truncate font-medium">{r.conversation.title}</span>
+                <span className="shrink-0 text-xs text-neutral-500">
+                  {project ? `${project} · ` : ""}
+                  {new Date(r.conversation.updatedAt).toLocaleDateString()}
+                </span>
+              </a>
+              {r.tagMatch?.length ? (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {r.tagMatch.map((t) => (
                     <a
-                      key={h.annotationId ?? h.nodeId}
-                      href={href}
-                      onClick={open(href)}
-                      className="mt-1.5 block rounded-lg px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800/60"
+                      key={t}
+                      href={`/notes?tag=${encodeURIComponent(t)}`}
+                      onClick={open(`/notes?tag=${encodeURIComponent(t)}`)}
+                      className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600 hover:underline dark:bg-neutral-800 dark:text-neutral-300"
                     >
-                      <span className="mr-1.5 text-xs font-medium text-neutral-400">{h.role === "user" ? "You" : h.role === "note" ? "Note" : "Answer"}</span>
-                      <Snippet text={h.snippet} />
+                      #{t}
                     </a>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-        {!debounced && (
-          <p className="text-sm text-neutral-500">
-            Finds words in every message and title, in your highlights and notes, and chat tags. Opening a message takes you to it in its chat.
-          </p>
-        )}
+                  ))}
+                </div>
+              ) : null}
+              {r.hits.map((h) => {
+                const href = `/c/${r.conversation.id}?node=${h.nodeId}`;
+                return (
+                  <a
+                    key={h.annotationId ?? h.nodeId}
+                    href={href}
+                    onClick={open(href)}
+                    className="mt-1.5 block rounded-lg px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800/60"
+                  >
+                    <span className="mr-1.5 text-xs font-medium text-neutral-400">{h.role === "user" ? "You" : h.role === "note" ? "Note" : "Answer"}</span>
+                    <Snippet text={h.snippet} />
+                  </a>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
-    </div>
+    </PageLayout>
   );
 }

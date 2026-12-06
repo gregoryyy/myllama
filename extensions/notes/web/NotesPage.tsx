@@ -3,7 +3,9 @@
 import type { Annotation } from "../types.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { IconDownload, IconHighlighter, IconSearch, IconTrash } from "@myllama/ui/icons";
+import { IconDownload, IconHighlighter, IconNote, IconSearch, IconTag, IconTrash } from "@myllama/ui/icons";
+import { PageLayout } from "@myllama/ui/page";
+import { btnSm } from "@myllama/ui/ui";
 import { navigate } from "@myllama/ui/router";
 import { colorBar, colorDot } from "./annotations.tsx";
 import { api } from "./api.ts";
@@ -83,98 +85,90 @@ export function NotesPage({ search }: { search: URLSearchParams }) {
   );
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-6">
-        <header className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold">{tag ? `#${tag}` : "Notes"}</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-              Passages you highlighted in chats, with your notes{tag ? "" : ", by tag"}. Select text in a message to add one.
-            </p>
+    <PageLayout
+      title={tag ? `#${tag}` : "Notes"}
+      icon={tag ? IconTag : IconNote}
+      description={`Passages you highlighted in chats, with your notes${tag ? "" : ", by tag"}. Select text in a message to add one.`}
+      actions={
+        list.length > 0 && (
+          <a href={api.notesExportUrl(tag)} download className={`${btnSm} flex items-center gap-1`}>
+            <IconDownload size={14} /> Export
+          </a>
+        )
+      }
+    >
+      {tags.length > 0 && (
+        <nav aria-label="Tags" className="flex flex-wrap gap-1.5">
+          {chip(null, "All")}
+          {tags.map((t) => chip(t.tag, `#${t.tag}`, t.highlights + t.chats))}
+        </nav>
+      )}
+      {list.length > 5 && (
+        <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm dark:border-neutral-700">
+          <IconSearch size={14} className="text-neutral-400" />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder={`Search ${list.length} notes`}
+            aria-label="Search notes"
+            className="flex-1 bg-transparent outline-none"
+          />
+        </label>
+      )}
+      {chats.length > 0 && (
+        <section>
+          <h2 className="mb-1.5 text-xs font-medium text-neutral-500">Chats tagged #{tag}</h2>
+          <div className="flex flex-col gap-1">
+            {chats.map((c) => (
+              <a
+                key={c.id}
+                href={`/c/${c.id}`}
+                onClick={go(`/c/${c.id}`)}
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              >
+                {c.color && <span className={`size-2 rounded-full ${colorDot[c.color]}`} />}
+                <span className="truncate">{c.title}</span>
+                <span className="ml-auto shrink-0 text-xs text-neutral-500">{new Date(c.updatedAt).toLocaleDateString()}</span>
+              </a>
+            ))}
           </div>
-          {list.length > 0 && (
-            <a
-              href={api.notesExportUrl(tag)}
-              download
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1 text-xs hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            >
-              <IconDownload size={13} /> Export
-            </a>
-          )}
-        </header>
-        {tags.length > 0 && (
-          <nav aria-label="Tags" className="flex flex-wrap gap-1.5">
-            {chip(null, "All")}
-            {tags.map((t) => chip(t.tag, `#${t.tag}`, t.highlights + t.chats))}
-          </nav>
-        )}
-        {list.length > 5 && (
-          <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm dark:border-neutral-700">
-            <IconSearch size={14} className="text-neutral-400" />
-            <input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder={`Search ${list.length} notes`}
-              aria-label="Search notes"
-              className="flex-1 bg-transparent outline-none"
-            />
-          </label>
-        )}
-        {chats.length > 0 && (
-          <section>
-            <h2 className="mb-1.5 text-xs font-medium text-neutral-500">Chats tagged #{tag}</h2>
-            <div className="flex flex-col gap-1">
-              {chats.map((c) => (
-                <a
-                  key={c.id}
-                  href={`/c/${c.id}`}
-                  onClick={go(`/c/${c.id}`)}
-                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                >
-                  {c.color && <span className={`size-2 rounded-full ${colorDot[c.color]}`} />}
-                  <span className="truncate">{c.title}</span>
-                  <span className="ml-auto shrink-0 text-xs text-neutral-500">{new Date(c.updatedAt).toLocaleDateString()}</span>
+        </section>
+      )}
+      {notes.isLoading && <p className="text-sm text-neutral-500">Loading…</p>}
+      {notes.error && <p className="text-sm text-red-600">{(notes.error as Error).message}</p>}
+      {notes.data && list.length === 0 && chats.length === 0 && (
+        <div className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-500 dark:border-neutral-700">
+          <IconHighlighter size={18} className="mx-auto mb-2" />
+          {tag ? `Nothing tagged #${tag}.` : "No notes yet. Select text in a message, pick a colour, and add a note and tags."}
+        </div>
+      )}
+      {tag ? (
+        <div className="flex flex-col gap-2">
+          {shown.map((a) => (
+            <NoteCard key={a.id} a={a} onDelete={() => void del(a)} />
+          ))}
+        </div>
+      ) : (
+        groups.map(([t, items]) => (
+          <section key={t || "untagged"}>
+            <h2 className="mb-1.5 text-sm font-medium">
+              {t ? (
+                <a href={`/notes?tag=${encodeURIComponent(t)}`} onClick={go(`/notes?tag=${encodeURIComponent(t)}`)} className="hover:underline">
+                  #{t}
                 </a>
+              ) : (
+                <span className="text-neutral-500">Untagged</span>
+              )}
+            </h2>
+            <div className="flex flex-col gap-2">
+              {items.map((a) => (
+                <NoteCard key={`${t}-${a.id}`} a={a} onDelete={() => void del(a)} />
               ))}
             </div>
           </section>
-        )}
-        {notes.isLoading && <p className="text-sm text-neutral-500">Loading…</p>}
-        {notes.error && <p className="text-sm text-red-600">{(notes.error as Error).message}</p>}
-        {notes.data && list.length === 0 && chats.length === 0 && (
-          <div className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-500 dark:border-neutral-700">
-            <IconHighlighter size={18} className="mx-auto mb-2" />
-            {tag ? `Nothing tagged #${tag}.` : "No notes yet. Select text in a message, pick a colour, and add a note and tags."}
-          </div>
-        )}
-        {tag ? (
-          <div className="flex flex-col gap-2">
-            {shown.map((a) => (
-              <NoteCard key={a.id} a={a} onDelete={() => void del(a)} />
-            ))}
-          </div>
-        ) : (
-          groups.map(([t, items]) => (
-            <section key={t || "untagged"}>
-              <h2 className="mb-1.5 text-sm font-medium">
-                {t ? (
-                  <a href={`/notes?tag=${encodeURIComponent(t)}`} onClick={go(`/notes?tag=${encodeURIComponent(t)}`)} className="hover:underline">
-                    #{t}
-                  </a>
-                ) : (
-                  <span className="text-neutral-500">Untagged</span>
-                )}
-              </h2>
-              <div className="flex flex-col gap-2">
-                {items.map((a) => (
-                  <NoteCard key={`${t}-${a.id}`} a={a} onDelete={() => void del(a)} />
-                ))}
-              </div>
-            </section>
-          ))
-        )}
-        {q && shown.length === 0 && <p className="text-sm text-neutral-500">No notes match.</p>}
-      </div>
-    </div>
+        ))
+      )}
+      {q && shown.length === 0 && <p className="text-sm text-neutral-500">No notes match.</p>}
+    </PageLayout>
   );
 }

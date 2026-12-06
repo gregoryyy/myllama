@@ -4,7 +4,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { onServerEvent } from "@myllama/ui/events";
-import { IconDownload, IconSearch } from "@myllama/ui/icons";
+import { IconBranch, IconDownload, IconSearch } from "@myllama/ui/icons";
+import { PageLayout } from "@myllama/ui/page";
+import { Select } from "@myllama/ui/ui";
 import { navigate } from "@myllama/ui/router";
 import { api, select, sk, type SchemaTerm, type TypeCount, type Updates } from "./api.ts";
 import { GraphBar, Ontologies, Vaults } from "./GraphSections.tsx";
@@ -36,16 +38,18 @@ export function GraphPage({ search }: { search: URLSearchParams }) {
   const running = o?.run.status === "running";
   const [inGraph, setInGraph] = useState(false);
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-6">
-        <header>
-          <h1 className="text-2xl font-semibold">Knowledge graph</h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Entities and relations extracted from library files by a model, each kept only where the text names it, with the file and page it came from. Chats
-            with the Library switch on can answer from it (graph_search, graph_neighbors).
+    <PageLayout
+      title="Knowledge graph"
+      icon={IconBranch}
+      width="wide"
+      description={
+        <>
+          <p>
+            The things your library files name and how they relate, read by a model. Each is kept only where the text names it, with the file and page it came
+            from. Chats with the Library on can look things up in it and follow how they connect.
           </p>
           {o && (
-            <p className="mt-2 text-sm">
+            <p className="mt-2 text-neutral-800 dark:text-neutral-200">
               {o.entities} entities · {o.relations} relations · {o.mentions} mentions ·{" "}
               <button
                 type="button"
@@ -60,26 +64,27 @@ export function GraphPage({ search }: { search: URLSearchParams }) {
               </button>
             </p>
           )}
-        </header>
-        {overview.error && <p className="text-sm text-red-600">{(overview.error as Error).message}</p>}
-        <GraphBar o={o} busy={running} />
-        {o?.readOnly ? (
-          <p className="text-sm text-neutral-500">
-            A snapshot is read-only: browse it, make documents and export it; to change the graph, switch to its current state.
-          </p>
-        ) : (
-          <Extract inGraph={inGraph} setInGraph={setInGraph} />
-        )}
-        {o && <Ontologies o={o} busy={running} />}
-        {o && <Vaults o={o} busy={running} />}
-        {!!o?.entities && <Outputs types={o.types} />}
-        {!!o?.pendingMerges && !o.readOnly && <Merges />}
-        {!!o?.entities && <Entities types={o.types} />}
-        {!!o?.entities && !o.readOnly && <WikiSection />}
-        {!o?.readOnly && <Schema terms={o?.schema ?? []} />}
-        {!!o?.entities && !o.readOnly && <Clear />}
-      </div>
-    </div>
+        </>
+      }
+    >
+      {overview.error && <p className="text-sm text-red-600">{(overview.error as Error).message}</p>}
+      <GraphBar o={o} busy={running} />
+      {o?.readOnly ? (
+        <p className="text-sm text-neutral-500">
+          A snapshot is read-only: browse it, make documents and export it; to change the graph, switch to its current state.
+        </p>
+      ) : (
+        <Extract inGraph={inGraph} setInGraph={setInGraph} />
+      )}
+      {o && <Ontologies o={o} busy={running} />}
+      {o && <Vaults o={o} busy={running} />}
+      {!!o?.entities && <Outputs types={o.types} />}
+      {!!o?.pendingMerges && !o.readOnly && <Merges />}
+      {!!o?.entities && <Entities types={o.types} />}
+      {!!o?.entities && !o.readOnly && <WikiSection />}
+      {!o?.readOnly && <Schema terms={o?.schema ?? []} />}
+      {!!o?.entities && !o.readOnly && <Clear />}
+    </PageLayout>
   );
 }
 
@@ -203,11 +208,7 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
           <div className="flex items-center gap-2 text-sm">
             <label className="flex items-center gap-2">
               Model
-              <select
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 dark:border-neutral-700"
-              >
+              <Select value={model} onChange={(e) => setModel(e.target.value)} className="max-w-md">
                 <option value="">{models.data?.default ? `${models.data.default} (default)` : "default"}</option>
                 {models.data?.models.map((m) => (
                   <option key={m.ref} value={m.ref}>
@@ -215,7 +216,7 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
                     {m.local ? "" : " (online, names masked)"}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
           {updates.data && (
@@ -230,8 +231,8 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
             />
           )}
           <h3 className="mt-1 text-sm font-medium text-neutral-500">Or pick files</h3>
-          <div className="flex items-center gap-2">
-            <label className="flex flex-1 items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1 text-sm dark:border-neutral-700">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-w-48 flex-1 items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1 text-sm dark:border-neutral-700">
               <IconSearch size={14} className="text-neutral-400" />
               <input
                 value={filter}
@@ -372,15 +373,10 @@ function Outputs({ types }: { types: TypeCount[] }) {
         <button type="button" className={btn} disabled={!!busy} onClick={() => void make("graph")}>
           Graph
         </button>
-        <select
-          value={only}
-          onChange={(e) => setOnly(e.target.value)}
-          aria-label="Types in the graph"
-          className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 dark:border-neutral-700"
-        >
+        <Select value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Types in the graph">
           <option value="">all types (150 most mentioned)</option>
           <TypeOptions types={types} />
-        </select>
+        </Select>
         <span className="ml-auto flex items-center gap-2 text-neutral-500">
           <IconDownload size={14} />
           {(["ttl", "jsonld", "csv", "graphml"] as const).map((f) => (
@@ -445,17 +441,12 @@ function Entities({ types }: { types: TypeCount[] }) {
   });
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="flex-1 text-sm font-medium text-neutral-500">Entities</h2>
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-          aria-label="Type"
-          className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700"
-        >
+        <Select value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
           <option value="">all types</option>
           <TypeOptions types={types} />
-        </select>
+        </Select>
         <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1 text-sm dark:border-neutral-700">
           <IconSearch size={14} className="text-neutral-400" />
           <input

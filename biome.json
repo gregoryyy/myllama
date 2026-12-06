@@ -29,7 +29,7 @@
       "a11y": {
         "noAutofocus": "off",
         "useSemanticElements": "off",
-        "noLabelWithoutControl": { "level": "error", "options": { "inputComponents": ["Switch"] } }
+        "noLabelWithoutControl": { "level": "error", "options": { "inputComponents": ["Switch", "Select"] } }
       }
     }
   },

@@ -3,7 +3,8 @@
 // project's research basis from the knowledge graph); one report is written from the answered tree.
 import type { AppInfo, ModelInfo, ProjectDetail, ResearchLimits, ServerChatEvent } from "@myllama/core";
 import { onServerEvent } from "@myllama/ui/events";
-import { IconChevronLeft, IconFlask, IconPlus, IconTrash } from "@myllama/ui/icons";
+import { IconFlask, IconPlus, IconTrash } from "@myllama/ui/icons";
+import { PageLayout } from "@myllama/ui/page";
 import { fetchApi, json, request } from "@myllama/ui/request";
 import { navigate } from "@myllama/ui/router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -253,150 +254,144 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
   const report = tree.data?.report ?? null;
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-4xl flex-col gap-4 px-6 py-6">
-        <header className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate(`/p/${projectId}`)}
-            className="text-neutral-500 hover:text-neutral-800"
-            aria-label="Back to the project"
-          >
-            <IconChevronLeft size={18} />
-          </button>
-          <h1 className="flex flex-1 items-center gap-2 text-xl font-semibold">
-            <IconFlask size={18} /> Research · {project.data?.name ?? projectId}
-          </h1>
-          <label className="flex items-center gap-1.5 text-sm text-neutral-500">
-            Model
-            <select
-              className={field}
-              value={defaultModel ?? ""}
-              onChange={(e) => setModel(e.target.value)}
-              aria-label="Model for runs, suggestions and the report"
-            >
-              {(models.data ?? []).map((m) => (
-                <option key={m.ref} value={m.ref}>
-                  {m.displayName ?? m.ref}
-                </option>
-              ))}
-            </select>
-          </label>
-        </header>
-        <p className="text-sm text-neutral-500">
+    <PageLayout
+      back={{ label: project.data?.name ?? "Project", to: `/p/${projectId}` }}
+      title="Research"
+      icon={IconFlask}
+      width="wide"
+      description={
+        <>
           A tree of research questions. Each runs as its own deep research chat in this project, starting from the project's research basis in the knowledge
           graph (with the Library on). The model can suggest sub-questions before a run and follow-ups after it. <b>Write report</b> turns the answered
           questions into one cited report.
-        </p>
-        {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-            {error}{" "}
-            <button type="button" className="underline" onClick={() => setError(null)}>
-              dismiss
-            </button>
-          </div>
-        )}
-
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!newQ.trim()) return;
-            void act(api.add(projectId, { question: newQ.trim() })).then(() => setNewQ(""));
-          }}
-        >
-          <input
-            className={`${field} flex-1`}
-            value={newQ}
-            onChange={(e) => setNewQ(e.target.value)}
-            placeholder="A research question"
-            aria-label="New research question"
-          />
-          <button type="submit" className={btn} disabled={!newQ.trim()}>
-            <span className="flex items-center gap-1">
-              <IconPlus size={12} /> Add
-            </span>
+        </>
+      }
+      actions={
+        <label className="flex items-center gap-1.5 text-sm text-neutral-500">
+          Model
+          <select
+            className={field}
+            value={defaultModel ?? ""}
+            onChange={(e) => setModel(e.target.value)}
+            aria-label="Model for runs, suggestions and the report"
+          >
+            {(models.data ?? []).map((m) => (
+              <option key={m.ref} value={m.ref}>
+                {m.displayName ?? m.ref}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+    >
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {error}{" "}
+          <button type="button" className="underline" onClick={() => setError(null)}>
+            dismiss
           </button>
-        </form>
+        </div>
+      )}
 
-        {index.length > 0 && (
-          <section className="flex flex-col gap-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs text-neutral-500">Entities in the findings</span>
-              {index.map(([e, list]) => (
-                <button
-                  key={e}
-                  type="button"
-                  aria-pressed={entity === e}
-                  onClick={() => setEntity(entity === e ? null : e)}
-                  className={`rounded px-1.5 py-0.5 text-xs ${entity === e ? "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400"}`}
-                >
-                  {e} <span className="text-neutral-400">{list.length}</span>
-                </button>
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!newQ.trim()) return;
+          void act(api.add(projectId, { question: newQ.trim() })).then(() => setNewQ(""));
+        }}
+      >
+        <input
+          className={`${field} flex-1`}
+          value={newQ}
+          onChange={(e) => setNewQ(e.target.value)}
+          placeholder="A research question"
+          aria-label="New research question"
+        />
+        <button type="submit" className={btn} disabled={!newQ.trim()}>
+          <span className="flex items-center gap-1">
+            <IconPlus size={12} /> Add
+          </span>
+        </button>
+      </form>
+
+      {index.length > 0 && (
+        <section className="flex flex-col gap-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs text-neutral-500">Entities in the findings</span>
+            {index.map(([e, list]) => (
+              <button
+                key={e}
+                type="button"
+                aria-pressed={entity === e}
+                onClick={() => setEntity(entity === e ? null : e)}
+                className={`rounded px-1.5 py-0.5 text-xs ${entity === e ? "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400"}`}
+              >
+                {e} <span className="text-neutral-400">{list.length}</span>
+              </button>
+            ))}
+          </div>
+          {entity && (
+            <div className="flex flex-col gap-2">
+              <div className="text-xs font-medium">What the findings say about {entity}</div>
+              {[...new Set((byEntity.get(entity) ?? []).map((x) => x.q))].map((q) => (
+                <div key={q.id}>
+                  <div className="text-xs text-neutral-500">{q.question}</div>
+                  <Claims claims={(byEntity.get(entity) ?? []).filter((x) => x.q === q).map((x) => x.c)} onEntity={setEntity} />
+                </div>
               ))}
             </div>
-            {entity && (
-              <div className="flex flex-col gap-2">
-                <div className="text-xs font-medium">What the findings say about {entity}</div>
-                {[...new Set((byEntity.get(entity) ?? []).map((x) => x.q))].map((q) => (
-                  <div key={q.id}>
-                    <div className="text-xs text-neutral-500">{q.question}</div>
-                    <Claims claims={(byEntity.get(entity) ?? []).filter((x) => x.q === q).map((x) => x.c)} onEntity={setEntity} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          {questions.map((q) => (
-            <QuestionRow
-              key={q.id}
-              q={q}
-              projectId={projectId}
-              models={models.data ?? []}
-              act={act}
-              onRun={() => {
-                if (!defaultModel) return setError("Pick a model first.");
-                void act(startRun(q, { projectId, modelRef: defaultModel, path: pathOf(q) }));
-              }}
-              onSuggest={() => (defaultModel ? act(api.suggest(q.id, defaultModel)) : Promise.resolve(setError("Pick a model first.")))}
-              branch={subtree(questions, q.id).length > 1 ? subtree(questions, q.id).filter(needsRun).length : null}
-              onRunBranch={() => act(runBranch(q))}
-              onEntity={setEntity}
-            />
-          ))}
-          {!questions.length && tree.isSuccess && (
-            <div className="text-sm text-neutral-500">No questions yet: add the one this project is about, then let the model suggest sub-questions.</div>
-          )}
-        </div>
-
-        <section className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 text-sm dark:border-neutral-800">
-          <button
-            type="button"
-            className={btn}
-            disabled={!answered || report?.status === "writing" || !defaultModel}
-            onClick={() => void act(api.report(projectId, defaultModel!, `Research report: ${project.data?.name ?? projectId}`))}
-            title="One report from the answered questions, with their sources numbered together"
-          >
-            Write report
-          </button>
-          <span className="text-neutral-500">
-            {report?.status === "writing"
-              ? "Writing the report…"
-              : report?.status === "error"
-                ? `The report failed: ${report.error}`
-                : `${answered} of ${questions.filter((q) => !q.suggested).length} questions answered`}
-          </span>
-          {report?.documentId && report.status !== "writing" && (
-            <button type="button" className={btn} onClick={() => navigate(`/d/${report.documentId}`)}>
-              Open report
-            </button>
           )}
         </section>
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        {questions.map((q) => (
+          <QuestionRow
+            key={q.id}
+            q={q}
+            projectId={projectId}
+            models={models.data ?? []}
+            act={act}
+            onRun={() => {
+              if (!defaultModel) return setError("Pick a model first.");
+              void act(startRun(q, { projectId, modelRef: defaultModel, path: pathOf(q) }));
+            }}
+            onSuggest={() => (defaultModel ? act(api.suggest(q.id, defaultModel)) : Promise.resolve(setError("Pick a model first.")))}
+            branch={subtree(questions, q.id).length > 1 ? subtree(questions, q.id).filter(needsRun).length : null}
+            onRunBranch={() => act(runBranch(q))}
+            onEntity={setEntity}
+          />
+        ))}
+        {!questions.length && tree.isSuccess && (
+          <div className="text-sm text-neutral-500">No questions yet: add the one this project is about, then let the model suggest sub-questions.</div>
+        )}
       </div>
-    </div>
+
+      <section className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 text-sm dark:border-neutral-800">
+        <button
+          type="button"
+          className={btn}
+          disabled={!answered || report?.status === "writing" || !defaultModel}
+          onClick={() => void act(api.report(projectId, defaultModel!, `Research report: ${project.data?.name ?? projectId}`))}
+          title="One report from the answered questions, with their sources numbered together"
+        >
+          Write report
+        </button>
+        <span className="text-neutral-500">
+          {report?.status === "writing"
+            ? "Writing the report…"
+            : report?.status === "error"
+              ? `The report failed: ${report.error}`
+              : `${answered} of ${questions.filter((q) => !q.suggested).length} questions answered`}
+        </span>
+        {report?.documentId && report.status !== "writing" && (
+          <button type="button" className={btn} onClick={() => navigate(`/d/${report.documentId}`)}>
+            Open report
+          </button>
+        )}
+      </section>
+    </PageLayout>
   );
 }
 

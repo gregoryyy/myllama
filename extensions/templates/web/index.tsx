@@ -4,7 +4,8 @@
 import type { AppInfo, LibraryStatus, ModelInfo, ProjectDetail } from "@myllama/core";
 import { defineWebExtension } from "@myllama/extension-api/web";
 import { onServerEvent } from "@myllama/ui/events";
-import { IconLayers } from "@myllama/ui/icons";
+import { IconChecklist } from "@myllama/ui/icons";
+import { PageLayout } from "@myllama/ui/page";
 import { json, request } from "@myllama/ui/request";
 import { navigate } from "@myllama/ui/router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -117,81 +118,75 @@ function TemplatesPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-6">
-        <h1 className="flex items-center gap-2 text-xl font-semibold">
-          <IconLayers size={18} /> Project templates
-        </h1>
-        <p className="text-sm text-neutral-500">
+    <PageLayout
+      title="Project templates"
+      icon={IconChecklist}
+      description={
+        <>
           A template is a research strategy for a project: what documents to expect, what to extract, which risks to check and which questions to research.
           Built-in ones ship with myllama; your own go in <code>~/.myllama/templates/&lt;name&gt;/template.yaml</code>. A project made from one keeps its own
           copy, which you can edit.
-        </p>
-        <div className="flex flex-col gap-2">
-          {templates.data?.templates.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              disabled={!!t.error}
-              onClick={() => setPick(t.id)}
-              aria-pressed={pick === t.id}
-              className={`rounded-xl border px-4 py-3 text-left text-sm ${pick === t.id ? "border-violet-400 bg-violet-50 dark:border-violet-700 dark:bg-violet-950/40" : "border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"}`}
-            >
-              <div className="font-medium">
-                {t.name} <span className="text-xs font-normal text-neutral-400">{t.source}</span>
-              </div>
-              {t.description && <div className="mt-0.5 text-neutral-500">{t.description}</div>}
-              {t.error && <div className="mt-0.5 text-xs text-red-600">{t.error}</div>}
-            </button>
-          ))}
-        </div>
-        {chosen && (
-          <form
-            className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 text-sm dark:border-neutral-800"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void create();
-            }}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {templates.data?.templates.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            disabled={!!t.error}
+            onClick={() => setPick(t.id)}
+            aria-pressed={pick === t.id}
+            className={`rounded-xl border px-4 py-3 text-left text-sm ${pick === t.id ? "border-violet-400 bg-violet-50 dark:border-violet-700 dark:bg-violet-950/40" : "border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"}`}
           >
-            <div className="font-medium">New project from “{chosen.name}”</div>
-            <label className="flex flex-col gap-1">
-              <span className="text-neutral-500">Project name</span>
-              <input className={field} value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme acquisition" required />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-neutral-500">The company it is about</span>
-              <input className={field} value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Acme Corp" />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-neutral-500">The deal-room folder (added to the library if it isn't there)</span>
-              <input
-                className={`${field} font-mono`}
-                value={folder}
-                onChange={(e) => setFolder(e.target.value)}
-                placeholder="~/Deals/Acme/data room"
-                required
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-neutral-500">Model for sorting, extracting, checking and writing</span>
-              <select className={field} value={model ?? defaultModel ?? ""} onChange={(e) => setModel(e.target.value)}>
-                {models.map((m) => (
-                  <option key={m.ref} value={m.ref}>
-                    {m.displayName ?? m.ref}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {error && <div className="text-red-600">{error}</div>}
-            <div>
-              <button type="submit" className={btn} disabled={busy || !name.trim() || !folder.trim()}>
-                {busy ? "Creating…" : "Create the project and start"}
-              </button>
+            <div className="font-medium">
+              {t.name} <span className="text-xs font-normal text-neutral-400">{t.source}</span>
             </div>
-          </form>
-        )}
+            {t.description && <div className="mt-0.5 text-neutral-500">{t.description}</div>}
+            {t.error && <div className="mt-0.5 text-xs text-red-600">{t.error}</div>}
+          </button>
+        ))}
       </div>
-    </div>
+      {chosen && (
+        <form
+          className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 text-sm dark:border-neutral-800"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+        >
+          <div className="font-medium">New project from “{chosen.name}”</div>
+          <label className="flex flex-col gap-1">
+            <span className="text-neutral-500">Project name</span>
+            <input className={field} value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme acquisition" required />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-neutral-500">The company it is about</span>
+            <input className={field} value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Acme Corp" />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-neutral-500">The deal-room folder (added to the library if it isn't there)</span>
+            <input className={`${field} font-mono`} value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="~/Deals/Acme/data room" required />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-neutral-500">Model for sorting, extracting, checking and writing</span>
+            <select className={field} value={model ?? defaultModel ?? ""} onChange={(e) => setModel(e.target.value)}>
+              {models.map((m) => (
+                <option key={m.ref} value={m.ref}>
+                  {m.displayName ?? m.ref}
+                </option>
+              ))}
+            </select>
+          </label>
+          {error && <div className="text-red-600">{error}</div>}
+          <div>
+            <button type="submit" className={btn} disabled={busy || !name.trim() || !folder.trim()}>
+              {busy ? "Creating…" : "Create the project and start"}
+            </button>
+          </div>
+        </form>
+      )}
+    </PageLayout>
   );
 }
 
@@ -223,6 +218,8 @@ function TemplateView({ projectId }: { projectId: string; path: string }) {
     queryFn: () => request<View>(`${base}/projects/${projectId}`),
     refetchInterval: (q) => (q.state.data?.running ? 4000 : false),
   });
+  const project = useQuery({ queryKey: ["project", projectId], queryFn: () => request<ProjectDetail>(`/api/projects/${projectId}`) });
+  const back = { label: project.data?.name ?? "Project", to: `/p/${projectId}` };
   useEffect(
     () =>
       onServerEvent(
@@ -240,35 +237,32 @@ function TemplateView({ projectId }: { projectId: string; path: string }) {
   if (!d) return <div className="p-8 text-sm text-neutral-500">Loading…</div>;
   if (!d.setup)
     return (
-      <div className="mx-auto max-w-3xl px-6 py-8 text-sm text-neutral-500">
-        This project doesn't follow a template.{" "}
-        <button type="button" className="underline" onClick={() => navigate("/templates")}>
-          Make a project from one
-        </button>
-        .
-      </div>
+      <PageLayout back={back} title="Template" icon={IconChecklist}>
+        <p className="text-sm text-neutral-500">
+          This project doesn't follow a template.{" "}
+          <button type="button" className="underline" onClick={() => navigate("/templates")}>
+            Make a project from one
+          </button>
+          .
+        </p>
+      </PageLayout>
     );
   const s = d.setup;
   const rows = d.checklist ?? [];
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-4xl flex-col gap-4 px-6 py-6 text-sm">
-        <header className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate(`/p/${projectId}`)}
-            className="text-neutral-500 hover:text-neutral-800"
-            aria-label="Back to the project"
-          >
-            ‹
-          </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-semibold">{d.template?.name ?? s.templateId}</h1>
-            <div className="text-xs text-neutral-500">
-              {s.target && <>about {s.target} · </>}
-              deal room <code>{s.folder}</code> · {s.modelRef}
-            </div>
-          </div>
+    <PageLayout
+      back={back}
+      title={d.template?.name ?? s.templateId}
+      icon={IconChecklist}
+      width="wide"
+      description={
+        <>
+          {s.target && <>About {s.target} · </>}
+          deal room <code>{s.folder}</code> · {s.modelRef}
+        </>
+      }
+      actions={
+        <>
           {d.running ? (
             <button
               type="button"
@@ -290,7 +284,10 @@ function TemplateView({ projectId }: { projectId: string; path: string }) {
           <button type="button" className={btn} onClick={() => navigate(`/p/${projectId}/research`)}>
             Research tab
           </button>
-        </header>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4 text-sm">
         {(error || d.error) && <div className="rounded-lg bg-red-50 px-3 py-1.5 text-red-800 dark:bg-red-950/40 dark:text-red-300">{error ?? d.error}</div>}
 
         <section className="flex flex-col gap-1 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
@@ -401,11 +398,11 @@ function TemplateView({ projectId }: { projectId: string; path: string }) {
           </section>
         )}
       </div>
-    </div>
+    </PageLayout>
   );
 }
 
 export default defineWebExtension({
-  pages: [{ path: "templates", title: () => "Templates", Component: TemplatesPage, nav: { label: "Templates", icon: IconLayers } }],
-  projectViews: [{ id: "template", label: "Template", icon: IconLayers, Component: TemplateView }],
+  pages: [{ path: "templates", title: () => "Templates", Component: TemplatesPage, nav: { label: "Templates", icon: IconChecklist } }],
+  projectViews: [{ id: "template", label: "Template", icon: IconChecklist, Component: TemplateView }],
 });

@@ -254,3 +254,11 @@ export const IconX = (p: P) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </Icon>
 );
+/** a clipboard with a checklist: project templates */
+export const IconChecklist = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 3.5h6v3H9z" />
+    <path d="M9 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H15" />
+    <path d="M8.5 11.5l1.3 1.3 2.2-2.3M14 11.8h2M8.5 16.5l1.3 1.3 2.2-2.3M14 16.8h2" />
+  </Icon>
+);

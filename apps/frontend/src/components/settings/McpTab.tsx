@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api } from "../../api.ts";
 import { FileEditor } from "../canvas/FileEditor.tsx";
 import { btn, Switch } from "../ui/ui.tsx";
+import { ConnectionError } from "@myllama/ui/page";
 
 const POLICY_LABEL: Record<ToolPolicy, string> = { auto: "runs", ask: "asks first", deny: "off" };
 
@@ -153,7 +154,7 @@ function ServerCard({ sv, onRun }: { sv: McpServerInfo; onRun: (f: () => Promise
             {sv.target}
             {sv.sandboxed ? ` · in the sandbox${sv.sandboxed.network ? ", with network" : ", no network"}` : ""}
           </div>
-          {sv.error && !sv.signIn && <div className="mt-1 text-sm text-red-600 dark:text-red-400">{sv.error}</div>}
+          {sv.error && !sv.signIn && <ConnectionError raw={sv.error} className="mt-1 block text-sm text-red-600 dark:text-red-400" />}
           {sv.signIn && (
             <div className="mt-1 flex items-center gap-2 text-sm">
               <span className="text-neutral-600 dark:text-neutral-400">This server needs you to sign in.</span>

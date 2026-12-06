@@ -1,4 +1,4 @@
-// Settings → Local models → From Hugging Face (ROAD.md §3 M25): paste a repository, see its GGUF
+// Settings → Ollama → From Hugging Face (ROAD.md §3 M25): paste a repository, see its GGUF
 // quantizations with their sizes and whether a vision projector comes along, and pull one through Ollama
 // as hf.co/<repo>:<quant>.
 import type { HfGgufRepo } from "@myllama/core";
