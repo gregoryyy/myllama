@@ -105,7 +105,7 @@ function providerService(providers: Providers, id: string, title: string): Servi
 
 export const ollamaFeature: Feature = {
   id: "ollama",
-  title: "Local models (Ollama)",
+  title: "Ollama",
   services: (k) => [providerService(k.providers, "ollama", "Ollama")],
   routes: (app, k) => mountOllamaRoutes(app, k.providers),
 };

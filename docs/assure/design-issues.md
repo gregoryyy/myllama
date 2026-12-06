@@ -18,10 +18,32 @@ page layout, its own helper. The parts are clean one by one; the duplication is 
 | Stopping a shell, rule or sandbox command left its child processes running on Linux | commands run in their own process group and are stopped as a group (`common/processGroup.ts`) | `f03d674` |
 | Two tests passed only on the developer's Mac | the voice test accepts a missing whisper or ffmpeg; the rules test passed once the process-group bug was fixed | `f03d674` |
 | No linter, formatter or CI; 18 comments switched off a lint rule that nothing ran | Biome lint and format in `just check`; `.github/workflows/check.yml` | `e637f8b`, `c5b8d35`, `d4bc11f` |
+| D11 | Enter on an empty composer no longer sends the proposed message (Tab puts it in the box); chat titles lose their Markdown | `2dfa12e` |
+| D12 | one version in `package.json`, checked by the release recipe; the sign-in link's minutes in one constant; unused dependencies removed; Node 24 in `engines` and `.nvmrc`; a sign-out on every 401, also from extensions; milestone tests named after what they test | `2dfa12e` |
+| D8 | the 16 hook dependency lists reviewed: all were intended, each now says why | `16fdbbf` |
+| D9 | one `globToRegExp`, `expandHome`, `writeAtomic` and `formatUsd`, with tests | `16fdbbf` |
+| D1 | API learning moved to the `apis` extension; the voice, starred and API types to their extensions; the notes extension keeps its highlights and adds them to chat search through a `chat_search` hook | `0a0d25c`, `fbafbae` |
+| D5 | every package lists its exports (no `"./*"`); lint fails on warnings | `0a0d25c` |
+| D2 | `migrate(db, name, steps)` in extension-api: numbered steps per extension, each in a transaction; used by every extension with tables | `fbafbae` |
+| D3 | request bodies read with zod through one `parse()`; the app answers an `HttpError` as `{ error }` | `1c69831` |
+| D6 | a chat's reply, its sub-chats and workflow steps go through `modelCalls`, with `budget: false` so a chat only warns | `cb19a0d` |
+| D4 | the knowledge graph's routes in route files by area; `Library` split into scanning, indexing and searching; `context.ts` into assembly, attachments and budgeting | `8ac3921`, `fc65902`, `d576219` |
+| D7 | a chat context for what a message can do; `Message.tsx` split into the answer, your message, the reply details and the shared buttons | `50e9c9a` |
+| D10 | `PageLayout` in `@myllama/ui` on every page; Settings as a grouped list; styled selects and file picker on the knowledge graph page; tool names and raw connection errors replaced by plain text | `39ddef1` |
 
-## Open issues
+### What is left
 
-Ordered by what they cost now. Effort is a rough size: S is under a day, M a few days, L a week or more.
+- The research and assistant types (`ResearchState`, `AssistantReport`) stay in `core/src/chat.ts`:
+  they are kinds of message part, which the core stores and the chat shows. GAPS.md G31 lists the
+  options.
+- `agent-memory/server/store.ts` (822 lines) stays whole: its reads and writes share about ten
+  private helpers over one schema. See `docs/static-analysis.md`.
+- The frontend's hooks have no tests; D7 was checked in the browser.
+
+## The issues as found
+
+All twelve are fixed on this branch (above). The descriptions are kept as they were found, ordered
+by what they cost then. Effort is a rough size: S is under a day, M a few days, L a week or more.
 
 ### D1 Extension code in the core packages
 

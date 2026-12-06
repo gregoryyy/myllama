@@ -24,18 +24,9 @@ import {
 } from "@myllama/core";
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import { runCompaction } from "../routes/compactRoutes.ts";
-import {
-  assembleContext,
-  attachmentsOf,
-  compactablePrefix,
-  heuristicTotal,
-  keepsThinking,
-  previousSample,
-  skillCommand,
-  skillMentions,
-  type Assembled,
-  type AssembleArgs,
-} from "../context.ts";
+import { assembleContext, compactablePrefix, type Assembled, type AssembleArgs } from "../context/assemble.ts";
+import { attachmentsOf, skillCommand, skillMentions } from "../context/attachments.ts";
+import { heuristicTotal, keepsThinking, previousSample } from "../context/budget.ts";
 import { documentChanged } from "../routes/documentRoutes.ts";
 import type { NameMap } from "@myllama/privacy/pseudonyms";
 import { activeSearchProvider } from "../search.ts";

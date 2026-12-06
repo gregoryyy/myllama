@@ -43,20 +43,6 @@ import { DEFAULT_RETRIEVAL_BUDGET, type Projects } from "./projects.ts";
 import type { Providers } from "./providers.ts";
 import type { Skills } from "./skills.ts";
 
-// chat/ and routes/ still import these from here; new code imports them from context/
-export {
-  type AssembleArgs,
-  type Assembled,
-  assembleContext,
-  compactablePrefix,
-  compactionInfo,
-  modelSwitchNote,
-  summaryFor,
-  summaryText,
-} from "./context/assemble.ts";
-export { attachmentsOf, skillCommand, skillMentions } from "./context/attachments.ts";
-export { calibrationKey, heuristicTotal, keepsThinking, previousSample } from "./context/budget.ts";
-
 /** The text of the last user message on a path (what the next turn is about, for the meter). */
 function lastUserText(path: MessageNode[]): string | null {
   for (let i = path.length - 1; i >= 0; i--) if (path[i]!.role === "user") return nodeText(path[i]!) || null;

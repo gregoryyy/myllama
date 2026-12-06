@@ -17,7 +17,7 @@ import {
   type WebSource,
 } from "@myllama/core";
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
-import { calibrationKey, type previousSample } from "../context.ts";
+import { calibrationKey, type previousSample } from "../context/budget.ts";
 import { documentChanged } from "../routes/documentRoutes.ts";
 import { keyAsker } from "./keyRequest.ts";
 import { sampler } from "./sampling.ts";

@@ -178,8 +178,8 @@ Line counts are as `just metrics` gives them.
 
 Complexity didn't change, since no function was rewritten. Propagation cost rose a little because it
 is a mean over files: each of the 16 new files reaches about what the file it came from reached.
-`context.ts` still re-exports the names that `chat/` and `routes/` import from it, until those import
-from `context/`. `agent-memory/server/store.ts` (823 lines) was left whole: its reads, writes and
+`chat/` and `routes/` import the moved names from `context/`; `context.ts` keeps only
+`ContextService`. `agent-memory/server/store.ts` (823 lines) was left whole: its reads, writes and
 graph queries share about ten private helpers over one schema (scope filters, row mappers, the log),
 and the jobs that could stand alone (forgetting, episodes) are already in their own files.
 
@@ -260,11 +260,9 @@ rendering rather than logic.
 1. **Split the tool contract from the built-in tools** (`tools`, D 0.48), so packages depend on types.
 2. **The remaining hotspots at 40–49**, starting with `runToolCall` (deepest nesting) and
    `assembleContext`, then the large components (`DocPane`, `App`, `ChatView`).
-3. **`chat/` and `routes/` import from `context/`** instead of the re-exports in `context.ts`, which
-   then go (the split itself is done, above).
-4. **`core/src/chat.ts` (781 lines)**: models, the conversation tree and the HTTP API reference each
+3. **`core/src/chat.ts` (781 lines)**: models, the conversation tree and the HTTP API reference each
    other; separating them needs a few shared types moved first.
-5. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
+4. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
    tests, so changes there are checked by hand.
 
 Update this page with each release that changes the structure (`just metrics`).

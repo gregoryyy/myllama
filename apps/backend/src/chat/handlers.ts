@@ -20,7 +20,7 @@ import {
   type WebSearchMode,
 } from "@myllama/core";
 import { agentFolder } from "../routes/agentRoutes.ts";
-import { assembleContext, modelSwitchNote } from "../context.ts";
+import { assembleContext, modelSwitchNote } from "../context/assemble.ts";
 import { answerApproval } from "@myllama/tools/tools";
 import { HttpError, liveConversation, parse, visibleNode, withErrors } from "./http.ts";
 import { chatLibrary, effortFor, nodeEffort, resolveModel, type ChatCtx } from "./models.ts";
