@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { api, streamChat, type StreamRequest } from "../api.ts";
 import type { LiveDoc } from "../components/canvas/Canvas.tsx";
-import type { SourcesPart } from "../components/chat/Message.tsx";
+import type { SourcesPart } from "../components/chat/AssistantMessage.tsx";
 import { navigate } from "../router.ts";
 import { useChatCache } from "./useChatCache.ts";
 

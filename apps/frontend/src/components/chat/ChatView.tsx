@@ -46,7 +46,9 @@ import { AttachmentViewer, PendingChip, useAttachments } from "./Attachments.tsx
 import { usePickSources } from "../../hooks/usePickSources.ts";
 import { useServerAnswers } from "../../hooks/useServerAnswers.ts";
 import { IconLayers } from "../ui/icons.tsx";
-import { AssistantMessage, steerMarks, UserMessage } from "./Message.tsx";
+import { AssistantMessage, steerMarks } from "./AssistantMessage.tsx";
+import { UserMessage } from "./UserMessage.tsx";
+import { type ChatActions, ChatContext } from "./chatContext.tsx";
 import { useExtensionChat } from "../../extensions.ts";
 import { FoundNamesNotice } from "../settings/FoundNames.tsx";
 import { WorkspacePane } from "./WorkspacePane.tsx";
@@ -343,6 +345,7 @@ export function ChatView({
   const answerView = (n: MessageNode, l: Live | null, inGrid = false) => (
     <AssistantMessage
       key={n.id}
+      node={n}
       anchorId={`node-${n.id}`}
       highlight={highlightId === n.id}
       research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
@@ -372,21 +375,9 @@ export function ChatView({
       error={l ? l.error : n.error}
       siblings={inGrid ? undefined : siblingNav(n)}
       onCompare={!inGrid && n.parentId && (siblingNav(n)?.total ?? 0) > 1 ? () => compare.toggle(n.parentId!) : undefined}
-      models={chatModels}
-      onRetry={(ref) => retry(n, ref)}
-      onBranch={() => void branch(n)}
-      busy={busy}
       citationCheck={n.content.find((p): p is Extract<typeof p, { type: "citation_check" }> => p.type === "citation_check")?.result}
-      onCheckCitations={() => void checkCitations(n)}
-      checkingCitations={checkingId === n.id}
       documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
       offers={l ? l.offers : n.content.flatMap((p) => (p.type === "document_offer" ? [p] : []))}
-      onOpenOffer={async (i) => {
-        const r = await api.openOffer(n.id, i).catch((err: Error) => (setActionError(err.message), null));
-        if (!r || !conversationId) return;
-        void qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
-        openDoc(r.documentId);
-      }}
       calls={convStats.data?.perNode[n.id]}
       toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
       rules={n.content.flatMap((p) => (p.type === "rule" ? [p.firing] : []))}
@@ -397,14 +388,34 @@ export function ChatView({
       })()}
       steers={l ? l.steers : steerMarks(n.content)}
       approval={l?.approval}
-      onApprove={(id, ok, remember, value) => {
-        setLive((x) => (x ? { ...x, approval: null } : x));
-        void api.approveTool(id, ok, remember, value).catch((err: Error) => setActionError(err.message));
-      }}
-      onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
-      onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
     />
   );
+
+  // what a message can do in this chat (chatContext.tsx)
+  const chatActions: ChatActions = {
+    conversationId,
+    models: chatModels,
+    busy,
+    checkingId,
+    retry: (n, ref) => retry(n, ref),
+    branch: (n) => void branch(n),
+    edit: (n, t) => edit(n, t),
+    checkCitations: (n) => void checkCitations(n),
+    openOffer: async (n, i) => {
+      const r = await api.openOffer(n.id, i).catch((err: Error) => (setActionError(err.message), null));
+      if (!r || !conversationId) return;
+      void qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
+      openDoc(r.documentId);
+    },
+    approve: (id, ok, remember, value) => {
+      setLive((x) => (x ? { ...x, approval: null } : x));
+      void api.approveTool(id, ok, remember, value).catch((err: Error) => setActionError(err.message));
+    },
+    openDocument: (ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" }),
+    openInCanvas: conversationId ? (n) => openAnswerInCanvas(n) : undefined,
+    openAttachment: (a) => setViewing({ sha: a.sha, name: a.name }),
+    toggleKeep: conversationId ? (n) => void marks.toggleKeep(n) : undefined,
+  };
 
   const pendingHere = pendingUser && pendingUser.conversationId === conversationId ? pendingUser : null;
   const empty = !conversationId && !pendingHere;
@@ -615,92 +626,90 @@ export function ChatView({
   ) : null;
 
   return (
-    <CodeActionsContext.Provider value={conversationId ? codeActions : null}>
-      <div className="flex h-full">
-        <div className="flex h-full min-w-0 flex-1 flex-col">
-          {header}
-          {systemDialog}
-          <div ref={scrollRef} onScroll={onScroll} className="relative flex-1 overflow-y-auto">
-            {ext.map((e) => e.c.overlay && <Fragment key={e.id}>{e.c.overlay}</Fragment>)}
-            <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
-              {path.map((n) => {
-                const divider = origin && n.id === origin.nodeId ? <BranchDivider key={`${n.id}-divider`} origin={origin} /> : null;
+    <ChatContext.Provider value={chatActions}>
+      <CodeActionsContext.Provider value={conversationId ? codeActions : null}>
+        <div className="flex h-full">
+          <div className="flex h-full min-w-0 flex-1 flex-col">
+            {header}
+            {systemDialog}
+            <div ref={scrollRef} onScroll={onScroll} className="relative flex-1 overflow-y-auto">
+              {ext.map((e) => e.c.overlay && <Fragment key={e.id}>{e.c.overlay}</Fragment>)}
+              <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
+                {path.map((n) => {
+                  const divider = origin && n.id === origin.nodeId ? <BranchDivider key={`${n.id}-divider`} origin={origin} /> : null;
 
-                const compacted = summariesAfter.get(n.id)?.map((s) => <CompactionDivider key={s.id} node={s} />) ?? null;
-                if (n.role === "user") {
+                  const compacted = summariesAfter.get(n.id)?.map((s) => <CompactionDivider key={s.id} node={s} />) ?? null;
+                  if (n.role === "user") {
+                    return [
+                      <UserMessage
+                        key={n.id}
+                        node={n}
+                        anchorId={`node-${n.id}`}
+                        text={nodeText(n)}
+                        siblings={siblingNav(n)}
+                        attachments={n.content.flatMap((p) => (p.type === "attachment" ? [p.file] : []))}
+                      />,
+                      divider,
+                      compacted,
+                    ];
+                  }
+                  if (n.role !== "assistant") return null;
+                  const l = liveHere?.nodeId === n.id ? liveHere : null;
+                  const versions = n.parentId && compare.comparing.has(n.parentId) ? siblingsOf(detail.data?.nodes ?? [], n) : [];
+                  if (versions.length > 1) {
+                    return [
+                      <CompareGrid
+                        key={`compare-${n.parentId}`}
+                        answers={versions}
+                        activeId={n.id}
+                        models={chatModels}
+                        wide={!canvasPane}
+                        busy={busy}
+                        render={(v) => answerView(v, compare.liveFor(v), true)}
+                        onChoose={(v) => {
+                          compare.choose();
+                          switchTo(v);
+                        }}
+                        onClose={() => compare.toggle(n.parentId!)}
+                      />,
+                      divider,
+                      compacted,
+                    ];
+                  }
                   return [
-                    <UserMessage
-                      key={n.id}
-                      anchorId={`node-${n.id}`}
-                      text={nodeText(n)}
-                      siblings={siblingNav(n)}
-                      onEdit={(t) => edit(n, t)}
-                      busy={busy}
-                      attachments={n.content.flatMap((p) => (p.type === "attachment" ? [p.file] : []))}
-                      onOpenAttachment={(a) => setViewing({ sha: a.sha, name: a.name })}
-                      kept={n.kept}
-                      onKeep={conversationId ? () => void marks.toggleKeep(n) : undefined}
-                    />,
+                    l?.compacting ? (
+                      <div key={`${n.id}-compacting`} className="flex items-center gap-2 text-sm text-neutral-500">
+                        <IconLayers size={14} />
+                        <span className="animate-pulse">Compacting earlier messages to fit the context…</span>
+                      </div>
+                    ) : null,
+                    answerView(n, l),
                     divider,
                     compacted,
                   ];
-                }
-                if (n.role !== "assistant") return null;
-                const l = liveHere?.nodeId === n.id ? liveHere : null;
-                const versions = n.parentId && compare.comparing.has(n.parentId) ? siblingsOf(detail.data?.nodes ?? [], n) : [];
-                if (versions.length > 1) {
-                  return [
-                    <CompareGrid
-                      key={`compare-${n.parentId}`}
-                      answers={versions}
-                      activeId={n.id}
-                      models={chatModels}
-                      wide={!canvasPane}
-                      busy={busy}
-                      render={(v) => answerView(v, compare.liveFor(v), true)}
-                      onChoose={(v) => {
-                        compare.choose();
-                        switchTo(v);
-                      }}
-                      onClose={() => compare.toggle(n.parentId!)}
-                    />,
-                    divider,
-                    compacted,
-                  ];
-                }
-                return [
-                  l?.compacting ? (
-                    <div key={`${n.id}-compacting`} className="flex items-center gap-2 text-sm text-neutral-500">
-                      <IconLayers size={14} />
-                      <span className="animate-pulse">Compacting earlier messages to fit the context…</span>
-                    </div>
-                  ) : null,
-                  answerView(n, l),
-                  divider,
-                  compacted,
-                ];
-              })}
-              {pendingHere && <UserMessage text={pendingHere.text} pending />}
+                })}
+                {pendingHere && <UserMessage text={pendingHere.text} pending />}
+              </div>
             </div>
+            <div className="mx-auto w-full max-w-3xl px-4 pb-4">{composer}</div>
           </div>
-          <div className="mx-auto w-full max-w-3xl px-4 pb-4">{composer}</div>
+          {workspaceShown && conversationId && agent && (
+            <div className="hidden h-full w-[min(30rem,40%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">
+              <WorkspacePane conversationId={conversationId} nodes={path} onClose={() => setWorkspaceShown(false)} />
+            </div>
+          )}
+          {canvasPane &&
+            (layout === "overlay" ? (
+              <div className="fixed inset-0 z-40 flex bg-black/30 p-4">
+                <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl shadow-2xl">{canvasPane}</div>
+              </div>
+            ) : (
+              <div className="hidden h-full w-[min(52rem,50%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">
+                {canvasPane}
+              </div>
+            ))}
         </div>
-        {workspaceShown && conversationId && agent && (
-          <div className="hidden h-full w-[min(30rem,40%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">
-            <WorkspacePane conversationId={conversationId} nodes={path} onClose={() => setWorkspaceShown(false)} />
-          </div>
-        )}
-        {canvasPane &&
-          (layout === "overlay" ? (
-            <div className="fixed inset-0 z-40 flex bg-black/30 p-4">
-              <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl shadow-2xl">{canvasPane}</div>
-            </div>
-          ) : (
-            <div className="hidden h-full w-[min(52rem,50%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">
-              {canvasPane}
-            </div>
-          ))}
-      </div>
-    </CodeActionsContext.Provider>
+      </CodeActionsContext.Provider>
+    </ChatContext.Provider>
   );
 }

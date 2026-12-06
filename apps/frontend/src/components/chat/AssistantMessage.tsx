@@ -1,3 +1,4 @@
+// An answer: its sources, thinking, tool calls, text with citations, documents and the actions under it.
 import { DocumentOffer, type Offer } from "./DocumentOffer.tsx";
 import { formatUsd } from "@myllama/ui/util";
 import {
@@ -5,12 +6,11 @@ import {
   citationBasis,
   type AssistantReport,
   type CitationCheckResult,
-  type AttachmentRef,
   type ContentPart,
   type ToolCallRecord,
   type ConversationStats,
   type DocumentRef,
-  type ModelInfo,
+  type MessageNode,
   type ReplyParams,
   type ResearchState,
   type RuleFiring,
@@ -18,39 +18,32 @@ import {
   type Usage,
 } from "@myllama/core";
 import { AssistantReportCard } from "./AssistantReport.tsx";
+import { useChat } from "./chatContext.tsx";
 import type { AnswerMark } from "@myllama/extension-api/web";
-import { Markdown, copyText, safeHref } from "@myllama/markdown";
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { formatMs, formatTokens, modelLabel, providerLabel } from "../../util.ts";
+import { Markdown, safeHref } from "@myllama/markdown";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { formatMs } from "../../util.ts";
 import {
   IconBooks,
   IconCanvas,
   IconAlert,
   IconBranch,
-  IconCheck,
   IconChevronDown,
-  IconChevronLeft,
   IconChevronRight,
-  IconCopy,
   IconDownload,
   IconGlobe,
-  IconPencil,
   IconRetry,
-  IconPin,
   IconShield,
   IconColumns,
 } from "../ui/icons.tsx";
-import { AttachmentChip } from "./Attachments.tsx";
 import { ToolCallRow } from "./Tools.tsx";
 import { RetrievalTrace } from "./RetrievalTrace.tsx";
 import { CitationPanel, VerdictBadge, citationSources, worstBySource } from "./Citations.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { useDismiss } from "../../hooks/useDismiss.ts";
-import { messageAction } from "@myllama/ui/ui";
 
-const actionBtn = messageAction;
+import { actionBtn, ActionButton, CopyIcon, Siblings, downloadMarkdown, type SiblingNav } from "./messageActions.tsx";
+import { ReplyDetails, stats } from "./replyDetails.tsx";
 
-/** A rule that fired (rules.yaml…): which, and what it did. */
 function RuleRow({ firing }: { firing: RuleFiring }) {
   return (
     <div className="my-1 flex items-start gap-2 rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-1.5 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
@@ -62,217 +55,6 @@ function RuleRow({ firing }: { firing: RuleFiring }) {
           ({firing.source})
         </span>
       </span>
-    </div>
-  );
-}
-
-function ActionButton({ title, onClick, disabled, children }: { title: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
-  return (
-    <button type="button" title={title} aria-label={title} onClick={onClick} disabled={disabled} className={actionBtn}>
-      {children}
-    </button>
-  );
-}
-
-function CopyIcon({ text, title = "Copy" }: { text: string; title?: string }) {
-  const [ok, setOk] = useState(false);
-  return (
-    <ActionButton
-      title={title}
-      onClick={async () => {
-        if (await copyText(text)) {
-          setOk(true);
-          setTimeout(() => setOk(false), 1500);
-        }
-      }}
-    >
-      {ok ? <IconCheck size={15} /> : <IconCopy size={15} />}
-    </ActionButton>
-  );
-}
-
-/** Save text as a .md file, named after its first heading or line. */
-export function downloadMarkdown(text: string, name?: string) {
-  const first =
-    name ??
-    text
-      .split("\n")
-      .find((l) => l.trim())
-      ?.replace(/^#+\s*/, "") ??
-    "answer";
-  const base =
-    first
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 60) || "answer";
-  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `${base}.md` });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export interface SiblingNav {
-  index: number; // 0-based
-  total: number;
-  onPrev: () => void;
-  onNext: () => void;
-  disabled?: boolean;
-}
-
-function Siblings({ nav }: { nav?: SiblingNav }) {
-  if (!nav || nav.total < 2) return null;
-  return (
-    <span className="flex items-center text-xs tabular-nums text-neutral-500">
-      <ActionButton title="Previous version" onClick={nav.onPrev} disabled={nav.disabled || nav.index === 0}>
-        <IconChevronLeft size={14} />
-      </ActionButton>
-      <span role="img" aria-label={`version ${nav.index + 1} of ${nav.total}`}>
-        {nav.index + 1}/{nav.total}
-      </span>
-      <ActionButton title="Next version" onClick={nav.onNext} disabled={nav.disabled || nav.index === nav.total - 1}>
-        <IconChevronRight size={14} />
-      </ActionButton>
-    </span>
-  );
-}
-
-// ---------- user ----------
-
-interface UserProps {
-  /** element id, so a link can scroll to this message */
-  anchorId?: string;
-  text: string;
-  pending?: boolean;
-  siblings?: SiblingNav;
-  /** omit to hide editing; busy disables it */
-  onEdit?: (text: string) => void;
-  busy?: boolean;
-  attachments?: AttachmentRef[];
-  onOpenAttachment?: (a: AttachmentRef) => void;
-  /** kept word for word through compaction; onKeep toggles it */
-  kept?: boolean;
-  onKeep?: () => void;
-}
-
-function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel: () => void; onSave: (t: string) => void }) {
-  const [value, setValue] = useState(initial);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measures the box again when its text changes
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.5)}px`;
-  }, [value]);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    el?.focus();
-    el?.setSelectionRange(el.value.length, el.value.length);
-  }, []);
-  const save = () => {
-    if (value.trim() && value !== initial) onSave(value);
-    else onCancel();
-  };
-  return (
-    <div className="w-full rounded-3xl bg-neutral-100 p-3 dark:bg-neutral-800">
-      <textarea
-        ref={ref}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onCancel();
-          else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            save();
-          }
-        }}
-        aria-label="Edit message"
-        className="block w-full resize-none bg-transparent px-1 leading-7 outline-none"
-      />
-      <div className="mt-2 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-full px-3 py-1.5 text-sm hover:bg-neutral-200 dark:hover:bg-neutral-700">
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={save}
-          disabled={!value.trim() || value === initial}
-          className="rounded-full bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-30 dark:bg-neutral-100 dark:text-neutral-900"
-        >
-          Send
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function UserMessage({ text, pending, siblings, onEdit, busy, attachments, onOpenAttachment, anchorId, kept, onKeep }: UserProps) {
-  // `rule:` lines are kept word for word through compaction, like a message marked Keep
-  const hasRule = /^[ \t]*(?:rule|regel|règle|regla)[ \t]*:/im.test(text);
-  const [editing, setEditing] = useState(false);
-  if (editing && onEdit) {
-    return (
-      <EditBox
-        initial={text}
-        onCancel={() => setEditing(false)}
-        onSave={(t) => {
-          setEditing(false);
-          onEdit(t);
-        }}
-      />
-    );
-  }
-  return (
-    <div id={anchorId} className="group flex flex-col items-end gap-1">
-      {attachments && attachments.length > 0 && (
-        <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
-          {attachments.map((a) => (
-            <AttachmentChip key={`${a.sha}-${a.name}`} a={a} onOpen={() => onOpenAttachment?.(a)} />
-          ))}
-        </div>
-      )}
-      <div
-        data-hl
-        className={`max-w-[85%] whitespace-pre-wrap break-words rounded-3xl bg-neutral-100 px-4 py-2.5 leading-7 dark:bg-neutral-800 ${
-          pending ? "opacity-70" : ""
-        }`}
-      >
-        {text}
-      </div>
-      {!pending && (
-        <div
-          className={`flex items-center transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
-            siblings && siblings.total > 1 ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          <Siblings nav={siblings} />
-          {onEdit && (
-            <ActionButton title="Edit" onClick={() => setEditing(true)} disabled={busy}>
-              <IconPencil size={15} />
-            </ActionButton>
-          )}
-          {onKeep && (
-            <button
-              type="button"
-              title={kept ? "Kept word for word when the chat is summarized (click to stop)" : "Keep this message word for word when the chat is summarized"}
-              aria-label={kept ? "Stop keeping" : "Keep"}
-              aria-pressed={!!kept}
-              onClick={onKeep}
-              className={kept ? `${actionBtn} !text-teal-600 !opacity-100 dark:!text-teal-400` : actionBtn}
-            >
-              <IconPin size={15} />
-            </button>
-          )}
-          <CopyIcon text={text} />
-        </div>
-      )}
-      {!pending && (kept || hasRule) && (
-        <div className="text-xs text-teal-700 dark:text-teal-400" title="Summaries of this chat carry it on word for word">
-          {kept ? "Kept word for word" : "Rule kept word for word"}
-        </div>
-      )}
     </div>
   );
 }
@@ -359,6 +141,8 @@ function Sources({ sources, searching, cited, check }: { sources?: SourcesPart; 
 }
 
 interface AssistantProps {
+  /** the stored answer: retry, branch, citations and documents act on it, through the chat */
+  node: MessageNode;
   research?: ResearchState;
   /** what extensions add (M34): buttons in the action row, something above the text (deep research) */
   ext?: { actions?: ReactNode; top?: ReactNode; marks?: AnswerMark[] };
@@ -383,18 +167,11 @@ interface AssistantProps {
   stopReason?: StopReason;
   error?: string;
   siblings?: SiblingNav;
-  models?: ModelInfo[];
-  onRetry?: (modelRef?: string) => void;
-  onBranch?: () => void;
-  busy?: boolean;
   citationCheck?: CitationCheckResult;
-  onCheckCitations?: () => void;
-  checkingCitations?: boolean;
   /** canvas documents this answer created or changed */
   documents?: DocumentRef[];
   /** documents offered in the answer (canvas.auto: ask, M33) */
   offers?: Offer[];
-  onOpenOffer?: (index: number) => Promise<void> | void;
   /** tools the model called while answering */
   toolCalls?: ToolCallRecord[];
   /** rules that fired while answering (rules.yaml…) */
@@ -407,11 +184,8 @@ interface AssistantProps {
   steers?: SteerMark[];
   /** a call waiting for your approval */
   approval?: { id: string; callId: string; remember?: boolean | string; secret?: { label: string; url?: string | null } } | null;
-  onApprove?: (id: string, ok: boolean, remember?: boolean, value?: string) => void;
   /** every call behind this answer (DESIGN.md §3.6), from the chat's stats */
   calls?: ConversationStats["perNode"][string];
-  onOpenDocument?: (ref: DocumentRef) => void;
-  onOpenInCanvas?: () => void;
 }
 
 /** A message you added while an answer was written, and where in its text the model took it. */
@@ -504,142 +278,11 @@ function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: nu
   );
 }
 
-const CALL_KIND: Record<string, string> = {
-  chat: "answer",
-  research: "research",
-  citation_check: "citation check",
-  compaction: "compaction",
-  tool_loop: "tool call",
-  sampling: "MCP sampling call",
-};
-
-function usageDetails(u: Usage, calls?: ConversationStats["perNode"][string]): string {
-  const lines = [
-    `Input: ${u.inputTokens.toLocaleString()} tokens${u.estimated ? " (estimated)" : ""}`,
-    u.cacheReadTokens ? `  read from cache: ${u.cacheReadTokens.toLocaleString()}` : "",
-    u.cacheWriteTokens ? `  written to cache: ${u.cacheWriteTokens.toLocaleString()}` : "",
-    `Output: ${u.outputTokens.toLocaleString()} tokens`,
-    u.reasoningTokens ? `  of which reasoning: ${u.reasoningTokens.toLocaleString()}` : "",
-    u.outputTokensPerSec ? `Speed: ${u.outputTokensPerSec} tokens/s` : "",
-    u.ttftMs !== undefined ? `First token after ${formatMs(u.ttftMs)}` : "",
-    u.durationMs !== undefined ? `Total time ${formatMs(u.durationMs)}` : "",
-  ];
-  if (calls) {
-    const kinds = Object.entries(calls.kinds)
-      .map(([k, n]) => `${n} ${CALL_KIND[k] ?? k}${n === 1 ? "" : "s"}`)
-      .join(", ");
-    lines.push(
-      "",
-      `All calls for this answer: ${kinds}`,
-      `  ${calls.inputTokens.toLocaleString()} in · ${calls.outputTokens.toLocaleString()} out${calls.costUsd ? ` · ${formatUsd(calls.costUsd)}` : ""}${calls.priced ? "" : " (some calls have no price)"}`,
-    );
-  }
-  return lines.filter((l) => l !== "").join("\n");
-}
-
-const WEB_LABEL = (w: ReplyParams["webSearch"], provider?: string) =>
-  w === "native" ? `the provider's own search${provider ? ` (${providerLabel(provider)})` : ""}` : w ? "myllama's web search" : "off";
-
-/** What an answer was made with, as label/value rows. */
-export function paramRows(modelRef: string | undefined, params: ReplyParams | undefined, models?: ModelInfo[]): Array<[string, string]> {
-  const rows: Array<[string, string]> = [];
-  if (modelRef) {
-    const i = modelRef.indexOf(":");
-    const provider = modelRef.slice(0, i);
-    rows.push(["Model", models?.find((m) => m.ref === modelRef)?.displayName ?? modelRef.slice(i + 1)]);
-    rows.push(["Provider", `${providerLabel(provider)}${params?.providerType && params.providerType !== provider ? ` (${params.providerType})` : ""}`]);
-  }
-  if (!params) return rows;
-  rows.push(["Effort", params.effort ?? "model default"]);
-  if (params.temperature !== undefined) rows.push(["Temperature", String(params.temperature)]);
-  if (params.contextWindow) rows.push(["Context window", `${formatTokens(params.contextWindow)} tokens`]);
-  if (params.maxOutputTokens) rows.push(["Max output", `${formatTokens(params.maxOutputTokens)} tokens`]);
-  rows.push(["Web search", WEB_LABEL(params.webSearch, params.providerType)]);
-  rows.push(["Library", params.library ? "on" : "off"]);
-  if (params.graph?.length) rows.push(["Knowledge graph", params.graph.join(", ")]);
-  if (params.research) rows.push(["Deep research", "on"]);
-  const tools = (params.tools ?? []).filter((t) => t !== "library_search");
-  if (params.tools) rows.push(["Tools", tools.length ? tools.map((t) => (t.startsWith("mcp__") ? t.replace(/^mcp__/, "MCP ") : t)).join(", ") : "none"]);
-  if (params.agent) rows.push(["Agent mode", `${params.agent.cwd} (${params.agent.approvals === "edits" ? "edits allowed" : "asks first"})`]);
-  if (params.privacy) rows.push(["Masked", [params.privacy.names && "names", params.privacy.mask && "identifiers"].filter(Boolean).join(", ")]);
-  return rows;
-}
-
-/** The answer's stats line; clicking it shows how the answer was made and what it used. */
-function ReplyDetails(p: {
-  modelRef?: string;
-  params?: ReplyParams;
-  usage?: Usage;
-  calls?: ConversationStats["perNode"][string];
-  models?: ModelInfo[];
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  // open below when there's no room above (an answer near the top of the window)
-  const [below, setBelow] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(ref, open, () => setOpen(false));
-  const rows = paramRows(p.modelRef, p.params, p.models);
-  return (
-    <div ref={ref} className="relative ml-1 min-w-0">
-      <button
-        type="button"
-        onClick={() => {
-          setBelow((ref.current?.getBoundingClientRect().top ?? 1000) < 420);
-          setOpen((o) => !o);
-        }}
-        aria-expanded={open}
-        title="How this answer was made"
-        className="block max-w-full truncate rounded px-1 text-left text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-300"
-      >
-        {p.children}
-      </button>
-      {open && (
-        <div
-          className={`absolute ${below ? "top-7" : "bottom-7"} left-0 z-30 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}
-        >
-          <div className="mb-1.5 font-medium text-neutral-700 dark:text-neutral-200">How this answer was made</div>
-          <dl className="grid grid-cols-[7.5rem_1fr] gap-x-2 gap-y-1">
-            {rows.map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-neutral-500">{k}</dt>
-                <dd className="min-w-0 break-words text-neutral-800 dark:text-neutral-200">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          {!p.params && <p className="mt-1.5 text-neutral-500">Settings weren't recorded for answers from before this was added.</p>}
-          {p.usage && (
-            <pre className="mt-2 whitespace-pre-wrap border-t border-neutral-100 pt-2 font-sans text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
-              {usageDetails(p.usage, p.calls)}
-            </pre>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function stats(modelRef: string | undefined, usage: Usage | undefined, stopReason: StopReason | undefined): string {
-  const parts: string[] = [];
-  if (modelRef) {
-    const provider = modelRef.slice(0, modelRef.indexOf(":"));
-    // name the provider unless it's local Ollama, so the same model via two providers is distinguishable
-    parts.push(provider && provider !== "ollama" ? `${providerLabel(provider)} · ${modelLabel(modelRef)}` : modelLabel(modelRef));
-  }
-  if (usage) {
-    const approx = usage.estimated ? "≈" : "";
-    parts.push(`${approx}${formatTokens(usage.inputTokens)} in · ${approx}${formatTokens(usage.outputTokens)} out`);
-    if (usage.reasoningTokens) parts.push(`${formatTokens(usage.reasoningTokens)} reasoning`);
-    if (usage.cacheReadTokens) parts.push(`${formatTokens(usage.cacheReadTokens)} cached`);
-    if (usage.outputTokensPerSec) parts.push(`${usage.outputTokensPerSec} tok/s`);
-    if (usage.ttftMs !== undefined) parts.push(`TTFT ${formatMs(usage.ttftMs)}`);
-  }
-  if (stopReason === "max_tokens") parts.push("stopped: length limit");
-  if (stopReason === "aborted") parts.push("stopped");
-  return parts.join(" · ");
-}
-
 export function AssistantMessage(p: AssistantProps) {
+  const chat = useChat();
+  const n = p.node;
+  const busy = chat?.busy;
+  const models = chat?.models;
   const waiting = p.streaming && !p.text && !p.thinking && !p.searching && !p.research;
   const thinkingActive = p.streaming && !p.text && !!p.thinking;
   const multi = !!p.siblings && p.siblings.total > 1;
@@ -666,7 +309,7 @@ export function AssistantMessage(p: AssistantProps) {
           approvalId={p.approval?.callId === c.id ? p.approval.id : undefined}
           remember={p.approval?.callId === c.id && p.approval.remember}
           secret={p.approval?.callId === c.id ? p.approval.secret : undefined}
-          onApprove={p.onApprove}
+          onApprove={chat?.approve}
         />
       ))}
       {p.rules
@@ -708,10 +351,10 @@ export function AssistantMessage(p: AssistantProps) {
             />
           )}
       {p.documents?.map((r) => (
-        <DocumentCard key={r.versionId} r={r} onOpen={p.onOpenDocument ? () => p.onOpenDocument!(r) : undefined} />
+        <DocumentCard key={r.versionId} r={r} onOpen={chat ? () => chat.openDocument(r) : undefined} />
       ))}
       {p.offers?.map((o, i) => (
-        <DocumentOffer key={i} offer={o} onOpen={p.onOpenOffer ? () => p.onOpenOffer!(i) : undefined} />
+        <DocumentOffer key={i} offer={o} onOpen={chat ? () => chat.openOffer(n, i) : undefined} />
       ))}
       {p.text && !p.streaming && basis.sources.length > 0 && (
         <CitationPanel
@@ -719,8 +362,8 @@ export function AssistantMessage(p: AssistantProps) {
           sources={basis.sources}
           fromAnswer={basis.fromAnswer}
           check={p.citationCheck}
-          onCheck={p.onCheckCitations}
-          checking={p.checkingCitations}
+          onCheck={chat ? () => chat.checkCitations(n) : undefined}
+          checking={chat?.checkingId === n.id}
         />
       )}
       {p.error && (
@@ -747,16 +390,16 @@ export function AssistantMessage(p: AssistantProps) {
               <IconDownload size={15} />
             </ActionButton>
           )}
-          {p.onRetry && (
+          {chat && (
             <span className="flex items-center">
-              <ActionButton title="Retry" onClick={() => p.onRetry!()} disabled={p.busy}>
+              <ActionButton title="Retry" onClick={() => chat.retry(n)} disabled={busy}>
                 <IconRetry size={15} />
               </ActionButton>
-              {p.models && p.models.length > 1 && (
+              {models && models.length > 1 && (
                 <ModelPicker
-                  models={p.models}
+                  models={models}
                   value={p.modelRef ?? null}
-                  onChange={(ref) => p.onRetry!(ref)}
+                  onChange={(ref) => chat.retry(n, ref)}
                   heading="Retry with…"
                   placement="up"
                   renderTrigger={({ toggle }) => (
@@ -765,7 +408,7 @@ export function AssistantMessage(p: AssistantProps) {
                       title="Retry with another model"
                       aria-label="Retry with another model"
                       onClick={toggle}
-                      disabled={p.busy}
+                      disabled={busy}
                       className={`${actionBtn} -ml-1 px-0.5`}
                     >
                       <IconChevronDown size={12} />
@@ -775,8 +418,8 @@ export function AssistantMessage(p: AssistantProps) {
               )}
             </span>
           )}
-          {p.text && p.onOpenInCanvas && (
-            <ActionButton title="Open in canvas" onClick={p.onOpenInCanvas}>
+          {p.text && chat?.openInCanvas && (
+            <ActionButton title="Open in canvas" onClick={() => chat.openInCanvas!(n)}>
               <IconCanvas size={15} />
             </ActionButton>
           )}
@@ -785,13 +428,13 @@ export function AssistantMessage(p: AssistantProps) {
               <IconColumns size={15} />
             </ActionButton>
           )}
-          {p.onBranch && (
-            <ActionButton title="Branch into a new chat" onClick={p.onBranch} disabled={p.busy}>
+          {chat && (
+            <ActionButton title="Branch into a new chat" onClick={() => chat.branch(n)} disabled={busy}>
               <IconBranch size={15} />
             </ActionButton>
           )}
           <RetrievalTrace calls={p.toolCalls} question={p.question} params={p.params} />
-          <ReplyDetails modelRef={p.modelRef} params={p.params} usage={p.usage} calls={p.calls} models={p.models}>
+          <ReplyDetails modelRef={p.modelRef} params={p.params} usage={p.usage} calls={p.calls} models={models}>
             {stats(p.modelRef, p.usage, p.stopReason)}
             {p.calls && p.calls.costUsd > 0 ? ` · ${formatUsd(p.calls.costUsd)}` : ""}
             {p.calls && p.calls.calls > 1 ? ` · ${p.calls.calls} calls` : ""}
