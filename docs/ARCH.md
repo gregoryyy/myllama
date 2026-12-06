@@ -60,7 +60,7 @@ flowchart LR
 
 | Layer | Choice | Why |
 |---|---|---|
-| Monorepo | pnpm workspaces (no task runner needed); TypeScript 7, Vitest | shared types between UI and server |
+| Monorepo | pnpm workspaces (no task runner needed); TypeScript 7, Vitest, Biome (lint and format) | shared types between UI and server |
 | UI | React 19, Vite, Tailwind v4 (+ typography), TanStack Query; hand-written components (shadcn/ui and a state library only if needed later) | fast, conventional |
 | Markdown rendering | `react-markdown` + remark-gfm + remark-math/rehype-katex + Shiki + Mermaid, `rehype-sanitize` | code, math, tables, diagrams; safe by default (DESIGN.md §2.6) |
 | Markdown editor | CodeMirror 6 (`@codemirror/lang-markdown`, YAML frontmatter, search, optional vim keys) + live preview with the shared renderer | light, fast, plain-text source of truth (DESIGN.md §12.1) |

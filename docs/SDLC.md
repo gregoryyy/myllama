@@ -22,7 +22,7 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
 2. **Plan.** The session shows a task list and keeps it current while it works.
 3. **Implement.** In the existing structure (ARCH.md): features as modules on the hook bus, server
    parts in packages, frontend components in feature folders.
-4. **Check.** `just check` (types, tests, code-metric limits), the build, and then a **live check** on
+4. **Check.** `just check` (types, lint and format, tests, code-metric limits), the build, and then a **live check** on
    a test instance with its own data folder and ports (`just instance test 30`), never the owner's
    `~/.myllama`. Live checks use real models (local ones through Ollama, Claude through the
    subscription) and the browser; features without UI tests are checked by hand there.
@@ -72,8 +72,9 @@ The [justfile](../justfile) runs everything (`just` lists it); each Node task is
 |---|---|
 | `just setup` | check Node and pnpm, install, list the optional tools found |
 | `just dev` / `just start` | the dev servers (UI on 5173) / the built UI served on 7331 |
-| `just check` | type check, tests (with the static-analysis limits) and `just unslop`; before every commit |
+| `just check` | type check, lint and format check, tests (with the static-analysis limits), `just unslop` and `just audit`; before every commit |
 | `just test [FILES]` / `just typecheck` | the tests, or some of them / type check every package |
+| `just lint [FILES]` / `just format [FILES]` | Biome's lint rules and format check ([biome.json](../biome.json)); `--write` applies the safe fixes / reformat the code |
 | `just unslop [FILES]` | flag slop in the docs (rules in `.claude/skills/unslop/SKILL.md`) |
 | `just metrics` | complexity, sizes, dependencies and import cycles ([static-analysis.md](static-analysis.md)) |
 | `just instance NAME OFFSET` | a myllama with its own data folder (`.instances/NAME`) and ports (7331 + OFFSET, 5173 + OFFSET); `just instance-reset NAME` clears it |
@@ -114,6 +115,14 @@ section numbers stay stable.
 
 - **Types and tests:** `just check` before every commit. Tests run against recorded provider streams,
   temporary databases and fixtures; the UI has no automated tests yet.
+- **CI** ([check.yml](../.github/workflows/check.yml)) runs the same checks on every push to main and
+  every pull request, on Node 24 with the pnpm in `packageManager`; only the audit stays local.
+- **Lint and format:** Biome, because typescript-eslint needs the compiler API that TypeScript 7 no
+  longer has. Rules are the recommended set, with four turned off in biome.json (TypeScript covers
+  two; the other two are style). A suppression names its reason at the site
+  (`biome-ignore lint/...: reason`). 16 hooks carry "predates the linter; not reviewed yet" on their
+  dependency lists: that is the backlog. The format commit is in `.git-blame-ignore-revs`; run
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` once to skip it in blame.
 - **Code metrics** (`just metrics`, [static-analysis.md](static-analysis.md)): a test fails on a function
   above complexity 50 or any import cycle. Structural changes are measured before and after.
 - **Live checks** with real models and the browser after each feature, on a test instance.

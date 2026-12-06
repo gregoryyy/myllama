@@ -2,7 +2,7 @@
 # recipes here call them, and add what pnpm doesn't cover: instances, services, documents, releases.
 #   just setup           a fresh clone: check tools, install, list optional tools
 #   just extension add NAME   an optional extension at your own risk (claude-code, codex, vibe, pymupdf)
-#   just check           typecheck + lint + tests + code metrics + dependency audits (before a commit)
+#   just check           typecheck + lint/format + tests + code metrics + dependency audits (before a commit)
 #   just instance NAME   a separate myllama with its own data folder and ports (test, demo, …)
 #   just worker [EXTRA]  install the Python worker's packages (ner: GLiNER, tts: Kokoro)
 #   just searxng-up      local web search in Docker (searxng-down stops it)
@@ -97,9 +97,13 @@ test *ARGS:
 typecheck:
     pnpm -s typecheck
 
-# Lint with Biome (biome.json); FILES narrows it, --write applies the safe fixes
+# Lint and check the formatting with Biome (biome.json); FILES narrows it, --write applies the safe fixes
 lint *ARGS:
     pnpm -s lint {{ARGS}}
+
+# Format the code with Biome
+format *FILES:
+    pnpm -s format {{FILES}}
 
 # Static code metrics (docs/static-analysis.md)
 metrics *ARGS:

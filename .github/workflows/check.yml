@@ -1,0 +1,28 @@
+# The checks of `just check` that need no network beyond the install: types, lint and format, tests
+# (with the static-analysis limits), the docs' wording. The dependency audit stays local (just audit).
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4 # the version in package.json's packageManager
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm exec biome ci
+      - run: pnpm test
+      - run: node utils/unslop.mjs
