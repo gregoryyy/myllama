@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { skillMentions, userMessage } from "./context.ts";
+import { skillMentions, userMessage } from "./context/attachments.ts";
 import { projectSkillSwitch } from "./features/tools.ts";
 import { resourceFileName } from "./routes/mcpRoutes.ts";
 import { Skills } from "./skills.ts";

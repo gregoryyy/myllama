@@ -155,6 +155,34 @@ The largest files now are `knowledge-graph/server/index.ts` (975 lines: about 38
 `agent-memory/server/store.ts` (733). `context.ts` grew from 784 lines instead of being split
 (below, item 3).
 
+### Three large files split after v0.9
+
+Three files that did several jobs were split by moving code, not rewriting it (design-issues D4).
+Line counts are as `just metrics` gives them.
+
+| File before | Lines | After |
+|---|---|---|
+| `knowledge-graph/server/index.ts` | 1,000 | `index.ts` 286 (setup, hooks, the list of mounts); `routes/` 9 files of 33–146 lines; `tools.ts` 131; `fileNames.ts` 20 |
+| `backend/src/context.ts` | 917 | `context.ts` 344 (`ContextService`); `context/assemble.ts` 358, `context/budget.ts` 192, `context/attachments.ts` 107 |
+| `retrieval/src/library.ts` | 718 | `library.ts` 224 (`Library`, the file list, the status); `libraryIndex.ts` 264, `librarySearch.ts` 180, `libraryScan.ts` 175 |
+
+| Measure | Before | After |
+|---|---|---|
+| Files, lines | 375 files, 66,614 lines | 391 files, 67,023 lines |
+| Functions | 7,637 | 7,665 (the mount functions and the methods that now delegate) |
+| Largest file | `knowledge-graph/server/index.ts`, 1,000 lines | `core/src/chat.ts`, 854 lines |
+| Longest knowledge-graph function | `routes()`, 515 lines | `mountExtractionRoutes`, 104 lines |
+| Import cycles | 0 | 0 |
+| Propagation cost | 6.4% (4,235 lines) | 6.7% (4,479 lines) |
+| Modularity Q | 0.41 | 0.42 |
+
+Complexity didn't change, since no function was rewritten. Propagation cost rose a little because it
+is a mean over files: each of the 16 new files reaches about what the file it came from reached.
+`context.ts` still re-exports the names that `chat/` and `routes/` import from it, until those import
+from `context/`. `agent-memory/server/store.ts` (823 lines) was left whole: its reads, writes and
+graph queries share about ten private helpers over one schema (scope filters, row mappers, the log),
+and the jobs that could stand alone (forgetting, episodes) are already in their own files.
+
 ## Packages at v0.4.4
 
 | Package | Files | Lines | Mean / max cx | Ce | Ca | I | A | D |
@@ -232,14 +260,11 @@ rendering rather than logic.
 1. **Split the tool contract from the built-in tools** (`tools`, D 0.48), so packages depend on types.
 2. **The remaining hotspots at 40–49**, starting with `runToolCall` (deepest nesting) and
    `assembleContext`, then the large components (`DocPane`, `App`, `ChatView`).
-3. **`context.ts` (784 lines at v0.5.1, 895 at v0.9)**: split assembly, the meter and calibration; it stays
-   in the backend because it needs settings, projects, project documents, skills and providers
-   (GAPS.md G19).
+3. **`chat/` and `routes/` import from `context/`** instead of the re-exports in `context.ts`, which
+   then go (the split itself is done, above).
 4. **`core/src/chat.ts` (781 lines)**: models, the conversation tree and the HTTP API reference each
    other; separating them needs a few shared types moved first.
-5. **The knowledge graph's routes** (`routes()`, 515 lines) belong in a `graphRoutes.ts` of their
-   own, as its wiki's already are.
-6. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
+5. **Tests for the frontend's hooks** (`useChatStream`, `useCompare`, `useMessageQueue`): the UI has no
    tests, so changes there are checked by hand.
 
 Update this page with each release that changes the structure (`just metrics`).

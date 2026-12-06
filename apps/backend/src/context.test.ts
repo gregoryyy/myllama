@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { latestLeaf, type ChatEvent, type MessageNode } from "@myllama/core";
 import { chunkNodes, summarize, summarizePrompt } from "./compaction.ts";
-import { assembleContext, compactablePrefix, summaryFor } from "./context.ts";
+import { assembleContext, compactablePrefix, summaryFor } from "./context/assemble.ts";
 
 let t = 0;
 const node = (id: string, role: MessageNode["role"], text: string, parentId: string | null, modelRef?: string): MessageNode => ({
@@ -141,7 +141,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ModelInfo, Provider } from "@myllama/core";
-import { ContextService, heuristicTotal } from "./context.ts";
+import { ContextService } from "./context.ts";
+import { heuristicTotal } from "./context/budget.ts";
 import { Store } from "@myllama/store/db";
 
 describe("token calibration", () => {
@@ -219,7 +220,7 @@ describe("token calibration", () => {
 
 describe("provider overhead and agent usage", () => {
   it("keeps myllama's segments within tokenizer differences and shows the rest as the provider's own", async () => {
-    const { splitOverhead, calibrationKey } = await import("./context.ts");
+    const { splitOverhead, calibrationKey } = await import("./context/budget.ts");
     // Claude Code in agent mode: 1.2k of ours, 45k reported
     expect(splitOverhead(45_000, 1_200)).toEqual({ scale: 1.25, overhead: 43_500 });
     // a local model a little under the estimate: no overhead
@@ -229,7 +230,7 @@ describe("provider overhead and agent usage", () => {
   });
 
   it("anchors on the first call's context, not the sum of an agent's calls", async () => {
-    const { previousSample } = await import("./context.ts");
+    const { previousSample } = await import("./context/budget.ts");
     const node = (usage: Record<string, unknown>): MessageNode =>
       ({
         id: "a",
@@ -270,7 +271,7 @@ describe("memory in the context", () => {
 
 describe("assistantText", () => {
   it("counts an answer's tool calls in one note instead of repeating each as a line", async () => {
-    const { assistantText } = await import("./context.ts");
+    const { assistantText } = await import("./context/assemble.ts");
     const call = (name: string, status = "done") => ({
       type: "tool_call",
       call: { id: name, name, arguments: {}, status, summary: `Searched the web for “${name}”` },
