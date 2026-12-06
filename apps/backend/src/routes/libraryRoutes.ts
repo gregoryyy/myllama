@@ -20,7 +20,16 @@ async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T | Response> 
 }
 
 const Roots = z.object({
-  roots: z.array(z.object({ path: z.string().min(1).max(1000), name: z.string().max(100).optional(), include: z.array(z.string()).optional(), exclude: z.array(z.string()).optional() })).max(50),
+  roots: z
+    .array(
+      z.object({
+        path: z.string().min(1).max(1000),
+        name: z.string().max(100).optional(),
+        include: z.array(z.string()).optional(),
+        exclude: z.array(z.string()).optional(),
+      }),
+    )
+    .max(50),
 });
 
 export function mountLibraryRoutes(app: Hono, library: Library, settings: Settings): void {
@@ -46,7 +55,10 @@ export function mountLibraryRoutes(app: Hono, library: Library, settings: Settin
   // the library's folders, for choosing which ones a chat searches (M31)
   app.get("/api/library/folders", (c) => c.json(library.folders()));
   app.post("/api/library/query", async (c) => {
-    const b = await body(c, z.object({ query: z.string().min(1).max(4000), k: z.number().int().min(1).max(40).optional(), rerank: z.string().min(1).max(200).optional() }));
+    const b = await body(
+      c,
+      z.object({ query: z.string().min(1).max(4000), k: z.number().int().min(1).max(40).optional(), rerank: z.string().min(1).max(200).optional() }),
+    );
     if (b instanceof Response) return b;
     // rerank: "off" or a model, instead of the setting (the retrieval eval compares them, M31)
     return c.json(await library.search(b.query, { k: b.k, rerank: b.rerank }));

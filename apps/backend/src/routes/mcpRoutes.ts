@@ -10,11 +10,24 @@ const page = (title: string, text: string) =>
   `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px system-ui;margin:3rem;max-width:36rem"><h1 style="font-size:1.3rem">${title}</h1><p>${text}</p></body>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-const EXT: Record<string, string> = { "text/markdown": ".md", "text/plain": ".txt", "application/json": ".json", "text/csv": ".csv", "text/html": ".html", "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg" };
+const EXT: Record<string, string> = {
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "application/json": ".json",
+  "text/csv": ".csv",
+  "text/html": ".html",
+  "application/pdf": ".pdf",
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+};
 
 /** A file name for a resource: its name, with an extension its type implies. */
 export function resourceFileName(name: string, mimeType: string): string {
-  const base = name.replace(/[^\w .()-]+/g, "-").replace(/^[^\w]+/, "").slice(0, 80) || "resource";
+  const base =
+    name
+      .replace(/[^\w .()-]+/g, "-")
+      .replace(/^[^\w]+/, "")
+      .slice(0, 80) || "resource";
   const ext = EXT[mimeType.split(";")[0]!.trim()] ?? (mimeType.startsWith("text/") ? ".txt" : "");
   return /\.[a-z0-9]{1,5}$/i.test(base) ? base : `${base}${ext}`;
 }
@@ -89,7 +102,9 @@ export function mountMcpRoutes(
     }
   });
 
-  app.post("/api/mcp/:name/signout", async (c) => (await mcp.signOut(c.req.param("name")) ? c.json(status()) : c.json({ error: "this server has no sign-in" }, 404)));
+  app.post("/api/mcp/:name/signout", async (c) =>
+    (await mcp.signOut(c.req.param("name"))) ? c.json(status()) : c.json({ error: "this server has no sign-in" }, 404),
+  );
 
   /** Add servers from pasted JSON (Claude Desktop's config, or just its mcpServers). */
   app.post("/api/mcp/servers", async (c) => {

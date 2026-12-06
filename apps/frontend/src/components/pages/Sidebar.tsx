@@ -6,7 +6,21 @@ import { navigate } from "../../router.ts";
 import { extensions } from "../../extensions.ts";
 import { TitleInput, useRenameChat } from "../chat/RenameChat.tsx";
 import { dateBucket, storage, type DateBucket } from "../../util.ts";
-import { IconBooks, IconBrain, IconSearch, IconSkill, IconBranch, IconChart, IconChevronRight, IconFolder, IconGear, IconPencil, IconPlus, IconSidebar, IconTrash } from "../ui/icons.tsx";
+import {
+  IconBooks,
+  IconBrain,
+  IconSearch,
+  IconSkill,
+  IconBranch,
+  IconChart,
+  IconChevronRight,
+  IconFolder,
+  IconGear,
+  IconPencil,
+  IconPlus,
+  IconSidebar,
+  IconTrash,
+} from "../ui/icons.tsx";
 
 const OPEN_KEY = "myllama.openProjects";
 
@@ -106,49 +120,51 @@ export function Sidebar({
         />
       </div>
     ) : (
-    <div
-      key={c.id}
-      className={`group flex items-center rounded-lg ${indent ? "ml-4" : ""} ${
-        c.id === activeId ? "bg-neutral-200/80 dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-900"
-      }`}
-    >
-      <a
-        href={`/c/${c.id}`}
-        onClick={(e) => {
-          if (e.metaKey || e.ctrlKey) return;
-          e.preventDefault();
-          navigate(`/c/${c.id}`);
-        }}
-        className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm"
-        title={c.branchedFrom ? `${c.title} (branch)` : c.title}
+      <div
+        key={c.id}
+        className={`group flex items-center rounded-lg ${indent ? "ml-4" : ""} ${
+          c.id === activeId ? "bg-neutral-200/80 dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-900"
+        }`}
       >
-        {c.branchedFrom && <IconBranch size={13} className="shrink-0 text-neutral-400" aria-label="branch" />}
-        <span className="truncate">{c.title}</span>
-        {runningChats.has(c.id) && <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" title="Answering" role="img" aria-label="answering" />}
-        {extensions().map((x) => x.web.chatBadge && <x.web.chatBadge key={x.id} conversation={c} />)}
-      </a>
-      <button
-        type="button"
-        title="Rename chat"
-        aria-label={`Rename ${c.title}`}
-        onClick={() => setRenaming(c.id)}
-        className="hidden rounded p-1 text-neutral-500 hover:text-neutral-900 group-hover:block dark:hover:text-white"
-      >
-        <IconPencil size={13} />
-      </button>
-      <button
-        type="button"
-        title="Delete chat"
-        aria-label={`Delete ${c.title}`}
-        onClick={() => {
-          if (confirm(`Delete “${c.title}”? This can't be undone.`)) del.mutate(c.id);
-        }}
-        className="mr-1 hidden rounded p-1 text-neutral-500 hover:text-red-600 group-hover:block"
-      >
-        <IconTrash size={14} />
-      </button>
-    </div>
-  );
+        <a
+          href={`/c/${c.id}`}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey) return;
+            e.preventDefault();
+            navigate(`/c/${c.id}`);
+          }}
+          className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm"
+          title={c.branchedFrom ? `${c.title} (branch)` : c.title}
+        >
+          {c.branchedFrom && <IconBranch size={13} className="shrink-0 text-neutral-400" aria-label="branch" />}
+          <span className="truncate">{c.title}</span>
+          {runningChats.has(c.id) && (
+            <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" title="Answering" role="img" aria-label="answering" />
+          )}
+          {extensions().map((x) => x.web.chatBadge && <x.web.chatBadge key={x.id} conversation={c} />)}
+        </a>
+        <button
+          type="button"
+          title="Rename chat"
+          aria-label={`Rename ${c.title}`}
+          onClick={() => setRenaming(c.id)}
+          className="hidden rounded p-1 text-neutral-500 hover:text-neutral-900 group-hover:block dark:hover:text-white"
+        >
+          <IconPencil size={13} />
+        </button>
+        <button
+          type="button"
+          title="Delete chat"
+          aria-label={`Delete ${c.title}`}
+          onClick={() => {
+            if (confirm(`Delete “${c.title}”? This can't be undone.`)) del.mutate(c.id);
+          }}
+          className="mr-1 hidden rounded p-1 text-neutral-500 hover:text-red-600 group-hover:block"
+        >
+          <IconTrash size={14} />
+        </button>
+      </div>
+    );
 
   return (
     <nav className="flex h-full w-64 flex-col bg-neutral-50 dark:bg-neutral-950">
@@ -223,7 +239,9 @@ export function Sidebar({
                       navigate(`/${pg.path}`);
                     }}
                     className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
-                      activePage === pg.path ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
+                      activePage === pg.path
+                        ? "bg-neutral-200/80 dark:bg-neutral-800"
+                        : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
                     }`}
                   >
                     <pg.nav.icon size={16} />
@@ -279,7 +297,9 @@ export function Sidebar({
             navigate("/settings");
           }}
           className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
-            settingsActive ? "bg-neutral-200/80 dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
+            settingsActive
+              ? "bg-neutral-200/80 dark:bg-neutral-800"
+              : "text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-300 dark:hover:bg-neutral-900"
           }`}
         >
           <IconGear size={16} />
@@ -309,7 +329,13 @@ function ProjectSection(p: {
     <div className="mb-3">
       <div className="flex items-center justify-between px-2 pb-1 pt-2">
         <span className="text-xs font-medium text-neutral-500">{p.title}</span>
-        <button type="button" onClick={p.onNew} title={p.newLabel} aria-label={p.newLabel} className="rounded p-0.5 text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800">
+        <button
+          type="button"
+          onClick={p.onNew}
+          title={p.newLabel}
+          aria-label={p.newLabel}
+          className="rounded p-0.5 text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
+        >
           <IconPlus size={14} />
         </button>
       </div>
@@ -323,7 +349,9 @@ function ProjectSection(p: {
         const expanded = p.open(proj.id);
         return (
           <div key={proj.id}>
-            <div className={`flex items-center rounded-lg ${p.active === proj.id ? "bg-neutral-200/80 dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-900"}`}>
+            <div
+              className={`flex items-center rounded-lg ${p.active === proj.id ? "bg-neutral-200/80 dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-900"}`}
+            >
               <button
                 type="button"
                 onClick={() => p.onToggle(proj.id)}
@@ -332,7 +360,11 @@ function ProjectSection(p: {
                 className="rounded p-1 pl-1.5 text-neutral-400"
                 disabled={!chats.length}
               >
-                {chats.length ? <IconChevronRight size={13} className={`transition-transform ${expanded ? "rotate-90" : ""}`} /> : <span className="inline-block w-[13px]" />}
+                {chats.length ? (
+                  <IconChevronRight size={13} className={`transition-transform ${expanded ? "rotate-90" : ""}`} />
+                ) : (
+                  <span className="inline-block w-[13px]" />
+                )}
               </button>
               <a
                 href={`/p/${proj.id}`}

@@ -41,7 +41,15 @@ describe("⌘K rewrite in a chat not created yet (M28)", () => {
     const res = await app.request("/api/rewrite", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: "A long sentence about Anna.", instruction: "shorter", modelRef: "anthropic:claude-x", conversationId: null, projectId: "p1", pseudonymize: true, mask: null }),
+      body: JSON.stringify({
+        text: "A long sentence about Anna.",
+        instruction: "shorter",
+        modelRef: "anthropic:claude-x",
+        conversationId: null,
+        projectId: "p1",
+        pseudonymize: true,
+        mask: null,
+      }),
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ text: "Shorter." });

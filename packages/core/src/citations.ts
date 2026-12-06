@@ -212,7 +212,11 @@ export function findReferenceList(text: string): { start: number; entries: Array
 }
 
 function sameUrl(a: string, b: string): boolean {
-  const norm = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/[/#?]+$/, "").toLowerCase();
+  const norm = (u: string) =>
+    u
+      .replace(/^https?:\/\/(www\.)?/, "")
+      .replace(/[/#?]+$/, "")
+      .toLowerCase();
   return norm(a) === norm(b);
 }
 

@@ -45,7 +45,11 @@ export function useModelChoice(o: {
   }, [chatModels, modelRef, defaultModel]);
 
   // ----- projects: a new chat in a project starts with the project's model and effort
-  const newProject = useQuery({ queryKey: ["project", newChatProject], queryFn: () => api.project(newChatProject!), enabled: !conversationId && !!newChatProject });
+  const newProject = useQuery({
+    queryKey: ["project", newChatProject],
+    queryFn: () => api.project(newChatProject!),
+    enabled: !conversationId && !!newChatProject,
+  });
   const appliedProject = useRef<string | null>(null);
   useEffect(() => {
     const p = newProject.data;

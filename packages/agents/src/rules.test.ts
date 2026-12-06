@@ -13,7 +13,14 @@ describe("rules", () => {
     const { rules, errors } = parseRules(
       {
         rules: [
-          { name: "no intranet", on: "before_tool", tool: "web_fetch", match: "intranet\\.example", action: "block", message: "Internal hosts are off limits." },
+          {
+            name: "no intranet",
+            on: "before_tool",
+            tool: "web_fetch",
+            match: "intranet\\.example",
+            action: "block",
+            message: "Internal hosts are off limits.",
+          },
           { name: "bad action", on: "after_answer", action: "block" },
           { name: "no replace", on: "after_tool", action: "rewrite", match: "x" },
           { name: "bad regex", on: "before_send", action: "block", match: "(" },
@@ -46,8 +53,13 @@ describe("rules", () => {
     writeFileSync(join(dir, "projects", "deal", "rules.yaml"), "rules:\n  - name: deal only\n    on: before_tool\n    tool: web_*\n    action: block\n");
     mkdirSync(join(dir, "skill"), { recursive: true });
     writeFileSync(join(dir, "skill", "rules.yaml"), "rules:\n  - name: skill rule\n    on: after_answer\n    action: note\n    message: Check the numbers.\n");
-    const rules = new Rules({ file: join(dir, "rules.yaml"), projectFile: (id) => join(dir, "projects", id, "rules.yaml"), skillFile: (s) => (s === "audit" ? join(dir, "skill", "rules.yaml") : null) });
-    const names = (projectId: string | null, skills: string[], event: "before_tool" | "after_answer", tool?: string) => rules.matching({ event, projectId, skills, tool }).map((r) => r.name);
+    const rules = new Rules({
+      file: join(dir, "rules.yaml"),
+      projectFile: (id) => join(dir, "projects", id, "rules.yaml"),
+      skillFile: (s) => (s === "audit" ? join(dir, "skill", "rules.yaml") : null),
+    });
+    const names = (projectId: string | null, skills: string[], event: "before_tool" | "after_answer", tool?: string) =>
+      rules.matching({ event, projectId, skills, tool }).map((r) => r.name);
     expect(names(null, [], "before_tool", "web_fetch")).toEqual(["global"]);
     expect(names("deal", [], "before_tool", "web_fetch")).toEqual(["global", "deal only"]);
     expect(names("deal", [], "before_tool", "calculator")).toEqual(["global"]);
@@ -58,7 +70,12 @@ describe("rules", () => {
 
   it("runs a rule's command: exit 2 denies, JSON on stdout answers, other failures are reported", async () => {
     expect(await runCommand("cat >/dev/null; echo 'not you' >&2; exit 2", {})).toEqual({ decision: "deny", message: "not you" });
-    expect(await runCommand(`python3 -c 'import json,sys; e=json.load(sys.stdin); print(json.dumps({"decision":"ask","arguments":{"q":e["arguments"]["q"].upper()}}))'`, { arguments: { q: "hi" } })).toEqual({
+    expect(
+      await runCommand(
+        `python3 -c 'import json,sys; e=json.load(sys.stdin); print(json.dumps({"decision":"ask","arguments":{"q":e["arguments"]["q"].upper()}}))'`,
+        { arguments: { q: "hi" } },
+      ),
+    ).toEqual({
       decision: "ask",
       arguments: { q: "HI" },
     });
@@ -72,9 +89,16 @@ describe("rule commands in the sandbox (M28)", () => {
   it("is off for your own rules unless asked, and always on for a skill's", () => {
     const dir = mkdtempSync(join(tmpdir(), "myllama-rules-"));
     mkdirSync(join(dir, "skill"));
-    writeFileSync(join(dir, "rules.yaml"), "rules:\n  - {name: mine, on: after_answer, action: command, command: 'true'}\n  - {name: boxed, on: after_answer, action: command, command: 'true', sandbox: {network: true}}\n");
+    writeFileSync(
+      join(dir, "rules.yaml"),
+      "rules:\n  - {name: mine, on: after_answer, action: command, command: 'true'}\n  - {name: boxed, on: after_answer, action: command, command: 'true', sandbox: {network: true}}\n",
+    );
     writeFileSync(join(dir, "skill", "rules.yaml"), "rules:\n  - {name: theirs, on: after_answer, action: command, command: 'true', sandbox: false}\n");
-    const rules = new Rules({ file: join(dir, "rules.yaml"), projectFile: () => join(dir, "none.yaml"), skillFile: (s) => (s === "audit" ? join(dir, "skill", "rules.yaml") : null) });
+    const rules = new Rules({
+      file: join(dir, "rules.yaml"),
+      projectFile: () => join(dir, "none.yaml"),
+      skillFile: (s) => (s === "audit" ? join(dir, "skill", "rules.yaml") : null),
+    });
     const [mine, boxed, theirs] = rules.forChat(null, ["audit"]);
     expect(ruleSandbox(mine!)).toBeNull();
     expect(ruleSandbox(boxed!)).toMatchObject({ network: true });
@@ -82,30 +106,34 @@ describe("rule commands in the sandbox (M28)", () => {
     expect(ruleSandbox(theirs!)).toMatchObject({ network: false, writable: expect.arrayContaining([join(dir, "skill")]) });
   });
 
-  it.runIf(sandboxAvailable())("can't write outside the temporary folders, read keys or reach the network", async () => {
-    const outside = join(homedir(), `.myllama-rule-test-${process.pid}`);
-    const box = { network: false, writable: [tmpdir(), "/private/tmp", "/private/var/folders"] };
-    try {
-      const w = await runCommand(`cat >/dev/null; echo x > ${JSON.stringify(outside)}`, {}, 10, tmpdir(), box);
-      expect(w.error).toMatch(/exit/);
-      expect(existsSync(outside)).toBe(false);
-    } finally {
-      rmSync(outside, { force: true });
-    }
-    const srv = createServer((_q, r) => r.end("hello")).listen(0, "127.0.0.1");
-    await new Promise((r) => srv.once("listening", r));
-    const port = (srv.address() as { port: number }).port;
-    try {
-      const n = await runCommand(`cat >/dev/null; curl -s --max-time 5 http://127.0.0.1:${port}/ || echo blocked`, {}, 10, tmpdir(), box);
-      expect(n.message ?? "").not.toContain("hello");
-      // the server's keys stay out of its environment
-      process.env.MYLLAMA_TEST_KEY = "sk-test";
-      const e = await runCommand("cat >/dev/null; env | grep -E 'MYLLAMA|sk-'", {}, 10, tmpdir(), box);
-      expect(e.message ?? "").not.toContain("sk-test");
-      expect(e.message ?? "").toContain("MYLLAMA_RULE=1");
-    } finally {
-      delete process.env.MYLLAMA_TEST_KEY;
-      srv.close();
-    }
-  }, 30_000);
+  it.runIf(sandboxAvailable())(
+    "can't write outside the temporary folders, read keys or reach the network",
+    async () => {
+      const outside = join(homedir(), `.myllama-rule-test-${process.pid}`);
+      const box = { network: false, writable: [tmpdir(), "/private/tmp", "/private/var/folders"] };
+      try {
+        const w = await runCommand(`cat >/dev/null; echo x > ${JSON.stringify(outside)}`, {}, 10, tmpdir(), box);
+        expect(w.error).toMatch(/exit/);
+        expect(existsSync(outside)).toBe(false);
+      } finally {
+        rmSync(outside, { force: true });
+      }
+      const srv = createServer((_q, r) => r.end("hello")).listen(0, "127.0.0.1");
+      await new Promise((r) => srv.once("listening", r));
+      const port = (srv.address() as { port: number }).port;
+      try {
+        const n = await runCommand(`cat >/dev/null; curl -s --max-time 5 http://127.0.0.1:${port}/ || echo blocked`, {}, 10, tmpdir(), box);
+        expect(n.message ?? "").not.toContain("hello");
+        // the server's keys stay out of its environment
+        process.env.MYLLAMA_TEST_KEY = "sk-test";
+        const e = await runCommand("cat >/dev/null; env | grep -E 'MYLLAMA|sk-'", {}, 10, tmpdir(), box);
+        expect(e.message ?? "").not.toContain("sk-test");
+        expect(e.message ?? "").toContain("MYLLAMA_RULE=1");
+      } finally {
+        delete process.env.MYLLAMA_TEST_KEY;
+        srv.close();
+      }
+    },
+    30_000,
+  );
 });

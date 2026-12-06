@@ -140,7 +140,9 @@ const Block = memo(function Block({
   return (
     <ReactMarkdown
       remarkPlugins={math ? REMARK_MATH : REMARK_PLAIN}
-      rehypePlugins={marks?.here.length ? [...(math ? REHYPE_MATH : REHYPE_PLAIN), rehypeMarks(marks.all, marks.here) as never] : math ? REHYPE_MATH : REHYPE_PLAIN}
+      rehypePlugins={
+        marks?.here.length ? [...(math ? REHYPE_MATH : REHYPE_PLAIN), rehypeMarks(marks.all, marks.here) as never] : math ? REHYPE_MATH : REHYPE_PLAIN
+      }
       components={components}
       urlTransform={urlTransform}
     >
@@ -167,7 +169,14 @@ export function Markdown({ text, streaming = false, className, options, citation
       <MarkContext.Provider value={marks ?? NO_MARKS}>
         <div className={className}>
           {blocks.map((raw, i) => (
-            <Block key={i} raw={raw} complete={!streaming || i < blocks.length - 1} math={math} diagrams={diagrams} marks={placed?.[i]?.length ? { all: marks!, here: placed[i]! } : undefined} />
+            <Block
+              key={i}
+              raw={raw}
+              complete={!streaming || i < blocks.length - 1}
+              math={math}
+              diagrams={diagrams}
+              marks={placed?.[i]?.length ? { all: marks!, here: placed[i]! } : undefined}
+            />
           ))}
         </div>
       </MarkContext.Provider>

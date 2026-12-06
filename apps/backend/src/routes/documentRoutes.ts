@@ -21,9 +21,35 @@ interface Deps {
 }
 
 const EXT: Record<string, string> = {
-  python: "py", javascript: "js", typescript: "ts", tsx: "tsx", jsx: "jsx", java: "java", go: "go", rust: "rs", ruby: "rb", php: "php",
-  c: "c", cpp: "cpp", "c++": "cpp", csharp: "cs", "c#": "cs", swift: "swift", kotlin: "kt", sql: "sql", bash: "sh", shell: "sh", sh: "sh",
-  css: "css", json: "json", yaml: "yaml", html: "html", latex: "tex", r: "r", scala: "scala", lua: "lua",
+  python: "py",
+  javascript: "js",
+  typescript: "ts",
+  tsx: "tsx",
+  jsx: "jsx",
+  java: "java",
+  go: "go",
+  rust: "rs",
+  ruby: "rb",
+  php: "php",
+  c: "c",
+  cpp: "cpp",
+  "c++": "cpp",
+  csharp: "cs",
+  "c#": "cs",
+  swift: "swift",
+  kotlin: "kt",
+  sql: "sql",
+  bash: "sh",
+  shell: "sh",
+  sh: "sh",
+  css: "css",
+  json: "json",
+  yaml: "yaml",
+  html: "html",
+  latex: "tex",
+  r: "r",
+  scala: "scala",
+  lua: "lua",
 };
 
 export function fileExtension(doc: Pick<CanvasDocument, "type" | "language">): string {
@@ -51,7 +77,8 @@ export function fileExtension(doc: Pick<CanvasDocument, "type" | "language">): s
  * What an exported page may do (M28): show itself, its styles and its embedded images; no scripts,
  * no loading from anywhere. Documents are written by models, which read the web.
  */
-export const EXPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+export const EXPORT_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
 /** Self-contained HTML for a markdown document (export, print to PDF). */
 export function markdownToHtml(title: string, md: string): string {
@@ -84,7 +111,11 @@ const Content = z.object({ content: z.string().max(5_000_000), baseVersionId: z.
 const Restore = z.object({ versionId: z.string(), nodeId: z.string().nullable().optional() });
 const SaveToProject = z.object({ projectId: z.string(), context: z.enum(["pinned", "manual", "off"]).optional() });
 const DocContext = z.object({ context: z.enum(["pinned", "manual", "off"]) });
-const NewProjectDoc = z.object({ title: z.string().min(1).max(200), content: z.string().max(5_000_000).default(""), context: z.enum(["pinned", "manual", "off"]).optional() });
+const NewProjectDoc = z.object({
+  title: z.string().min(1).max(200),
+  content: z.string().max(5_000_000).default(""),
+  context: z.enum(["pinned", "manual", "off"]).optional(),
+});
 
 async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
   const parsed = schema.safeParse(await c.req.json().catch(() => null));
@@ -177,7 +208,13 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
       const old = documents.versionMeta(b.versionId);
       if (!old || old.documentId !== doc.id) throw new ProjectError(404, "version not found");
       const content = documents.content(old.id);
-      const meta = documents.addVersion(doc.id, { content, author: "user", nodeId: b.nodeId ?? null, parentVersionId: doc.currentVersionId, note: `restored v${old.number}` });
+      const meta = documents.addVersion(doc.id, {
+        content,
+        author: "user",
+        nodeId: b.nodeId ?? null,
+        parentVersionId: doc.currentVersionId,
+        note: `restored v${old.number}`,
+      });
       documentChanged(d, doc.id, meta.id, content);
       return c.json({ version: meta });
     }),
@@ -219,7 +256,13 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
         file = doc.path!.split("/").pop()!;
         projectDocs.writeBody(b.projectId, file, view.content);
       } else if (doc.type === "markdown") {
-        file = projectDocs.addMarkdown(b.projectId, { title: doc.title, content: view.content, context: b.context, source: doc.conversationId ?? undefined, documentId: doc.id });
+        file = projectDocs.addMarkdown(b.projectId, {
+          title: doc.title,
+          content: view.content,
+          context: b.context,
+          source: doc.conversationId ?? undefined,
+          documentId: doc.id,
+        });
       } else {
         const name = `${slugify(doc.title) || "document"}.${fileExtension(doc)}`;
         file = projectDocs.upload(b.projectId, name, new TextEncoder().encode(view.content));
@@ -243,7 +286,12 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
       const download = (data: string | Uint8Array, name: string, type: string) =>
         c.body(data as never, 200, { "content-type": type, "content-disposition": `attachment; filename="${name}"` });
       if (format === "html") {
-        const html = doc.type === "markdown" ? markdownToHtml(doc.title, content) : doc.type === "html" ? content : markdownToHtml(doc.title, `\`\`\`\n${content}\n\`\`\``);
+        const html =
+          doc.type === "markdown"
+            ? markdownToHtml(doc.title, content)
+            : doc.type === "html"
+              ? content
+              : markdownToHtml(doc.title, `\`\`\`\n${content}\n\`\`\``);
         // shown in myllama's own window to print it: the policy keeps a script in the document from running there
         if (c.req.query("inline")) return c.html(html, 200, { "content-security-policy": EXPORT_CSP, "x-content-type-options": "nosniff" });
         return download(html, `${base}.html`, "text/html; charset=utf-8");
@@ -253,8 +301,11 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
         const dir = mkdtempSync(join(tmpdir(), "myllama-export-"));
         try {
           writeFileSync(join(dir, "in.md"), content);
-          const r = spawnSync("pandoc", [join(dir, "in.md"), "-f", "gfm", "-o", join(dir, "out.docx"), "--metadata", `title=${doc.title}`], { timeout: 30_000 });
-          if (r.error || r.status !== 0) throw new ProjectError(400, r.error ? "Word export needs Pandoc (brew install pandoc)" : `pandoc failed: ${r.stderr.toString().slice(0, 200)}`);
+          const r = spawnSync("pandoc", [join(dir, "in.md"), "-f", "gfm", "-o", join(dir, "out.docx"), "--metadata", `title=${doc.title}`], {
+            timeout: 30_000,
+          });
+          if (r.error || r.status !== 0)
+            throw new ProjectError(400, r.error ? "Word export needs Pandoc (brew install pandoc)" : `pandoc failed: ${r.stderr.toString().slice(0, 200)}`);
           return download(readFileSync(join(dir, "out.docx")), `${base}.docx`, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
         } finally {
           rmSync(dir, { recursive: true, force: true });
@@ -267,7 +318,10 @@ export function mountDocumentRoutes(app: Hono, d: Deps): void {
 
   // ----- project documents (DESIGN.md §12.3)
 
-  app.get("/api/projects/:id/docs", wrap((c) => c.json(projectDocs.list(c.req.param("id")!))));
+  app.get(
+    "/api/projects/:id/docs",
+    wrap((c) => c.json(projectDocs.list(c.req.param("id")!))),
+  );
 
   app.post(
     "/api/projects/:id/docs",

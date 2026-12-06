@@ -68,7 +68,9 @@ describe("retrieval by handles", () => {
   });
 
   it("lists documents by handle in the prompt, and turns big attachments into handles", () => {
-    expect(handlesBlock([{ id: "doc:a.md", title: "A", where: "project documents", tokens: 5000 }])).toContain("- doc:a.md  A · project documents · ≈5,000 tokens");
+    expect(handlesBlock([{ id: "doc:a.md", title: "A", where: "project documents", tokens: 5000 }])).toContain(
+      "- doc:a.md  A · project documents · ≈5,000 tokens",
+    );
     expect(handlesBlock([])).toBeNull();
     const att = { sha: "abcdef0123456789", name: "spa.pdf", mime: "application/pdf", size: 1, kind: "document" as const, pages: 2 };
     const files = { text: () => CONTRACT, image: () => null };

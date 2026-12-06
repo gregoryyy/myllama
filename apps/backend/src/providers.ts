@@ -72,7 +72,8 @@ export class Providers {
         return { config: pc, provider: null, unavailable: `accept ${ext.risk.provider}'s terms in Settings → Providers first (at your own risk)` };
       return { config: pc, provider: ext.factory.create({ id: pc.id, options: pc.options }) };
     }
-    if (SUBSCRIPTION_TYPES.has(pc.type)) return { config: pc, provider: null, unavailable: `not added: run \`just extension add ${pc.type}\` and restart (at your own risk)` };
+    if (SUBSCRIPTION_TYPES.has(pc.type))
+      return { config: pc, provider: null, unavailable: `not added: run \`just extension add ${pc.type}\` and restart (at your own risk)` };
     if (!CORE_TYPES.has(pc.type)) return { config: pc, provider: null, unavailable: `provider type "${pc.type}" is not supported` };
     if (pc.type === "ollama") return { config: pc, provider: new OllamaProvider({ baseUrl: pc.baseUrl ?? "http://127.0.0.1:11434" }) };
 

@@ -107,7 +107,8 @@ const DATE = /^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/;
 const POSTCODE_DE = String.raw`\d{5} \p{Lu}[\p{L}-]+(?: (?:im|am|an der|in der|ob der|bei) \p{Lu}[\p{L}-]+)?`;
 const HOUSE = String.raw`\d{1,3}(?: ?[a-zA-Z](?![\p{L}]))?(?: ?[-/] ?\d{1,3}[a-zA-Z]?)?`;
 const DE_SUFFIX = "[Ss]tra(?:ß|ss)e|[Ss]tr\\.|[Ww]eg|[Gg]asse|[Pp]latz|[Aa]llee|[Rr]ing|[Dd]amm|[Uu]fer|[Ss]teig|[Pp]fad|[Cc]haussee";
-const EN_SUFFIX = "Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Boulevard|Blvd|Court|Ct|Way|Place|Pl|Terrace|Close|Crescent|Square|Sq|Parkway|Pkwy|Highway|Hwy";
+const EN_SUFFIX =
+  "Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Boulevard|Blvd|Court|Ct|Way|Place|Pl|Terrace|Close|Crescent|Square|Sq|Parkway|Pkwy|Highway|Hwy";
 const FR_TYPE = "rue|avenue|av\\.|boulevard|bd|place|chemin|allée|impasse|quai|route|cours|square";
 /** "Karl-Marx-Allee", "Alte Landstraße", "Musterstr." (a name and a street word) */
 const DE_STREET = String.raw`(?:\p{Lu}\p{L}+ )?\p{Lu}[\p{L}-]{2,}(?:${DE_SUFFIX})`;
@@ -139,13 +140,16 @@ const MONTHS = [
   ["nov", "november", "novembre"],
   ["dez", "dec", "dezember", "december", "décembre", "decembre"],
 ];
-const MONTH = MONTHS.flat().sort((a, b) => b.length - a.length).join("|");
+const MONTH = MONTHS.flat()
+  .sort((a, b) => b.length - a.length)
+  .join("|");
 const DATE_ANY = new RegExp(
   String.raw`(?<![\d.])(?:\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2}|\d{1,2}\.? (?:${MONTH})\.? \d{4}|(?:${MONTH})\.? \d{1,2},? \d{4})(?![\d.]\d)`,
   "giu",
 );
 /** "born on", "geb.", "Geburtsdatum:", "né le", "DOB" before, or a genealogical "*" after a name (not a list bullet); "geboren" right after */
-const BORN_BEFORE = /(?:(?<!\p{L})(?:born|birth(?:day|date)?|date of birth|dob|d\.o\.b\.?|geboren|geb\.|geburtsdatum|geburtstag|née?|naissance)(?!\p{L})[^\n.;!?]{0,18}|(?<=[\p{L},(] ?)\* ?)$/iu;
+const BORN_BEFORE =
+  /(?:(?<!\p{L})(?:born|birth(?:day|date)?|date of birth|dob|d\.o\.b\.?|geboren|geb\.|geburtsdatum|geburtstag|née?|naissance)(?!\p{L})[^\n.;!?]{0,18}|(?<=[\p{L},(] ?)\* ?)$/iu;
 const BORN_AFTER = /^\s*(?:geboren|born)(?!\p{L})/iu;
 
 /** A date as yyyy-mm-dd when it can be read, so "3 May 1985" and "03.05.1985" are one value. */
@@ -169,11 +173,18 @@ export function dateKey(m: string): string {
 export function compileRules(p: MaskPatterns): Rule[] {
   const out: Rule[] = [];
   // first, so a birth date isn't read as a phone number and a house number stays with its street
-  if (p.birthdate) out.push({ prefix: "BIRTHDATE", re: DATE_ANY, key: dateKey, valid: (_m, before, after) => BORN_BEFORE.test(before) || BORN_AFTER.test(after) });
+  if (p.birthdate)
+    out.push({ prefix: "BIRTHDATE", re: DATE_ANY, key: dateKey, valid: (_m, before, after) => BORN_BEFORE.test(before) || BORN_AFTER.test(after) });
   if (p.address) out.push({ prefix: "ADDRESS", re: ADDRESS, key: (m) => m.replace(/\s+/g, " ").replace(/,/g, "").trim().toLowerCase() });
-  if (p.email) out.push({ prefix: "EMAIL", re: /(?<![\w.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g, key: (m) => m.toLowerCase() });
+  if (p.email)
+    out.push({ prefix: "EMAIL", re: /(?<![\w.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g, key: (m) => m.toLowerCase() });
   if (p.iban)
-    out.push({ prefix: "IBAN", re: /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?(?![A-Za-z0-9])/g, key: (m) => m.replace(/\s+/g, ""), valid: validIban });
+    out.push({
+      prefix: "IBAN",
+      re: /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?(?![A-Za-z0-9])/g,
+      key: (m) => m.replace(/\s+/g, ""),
+      valid: validIban,
+    });
   if (p.card) out.push({ prefix: "CARD", re: /(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])/g, key: digits, valid: luhn });
   if (p.phone)
     out.push({

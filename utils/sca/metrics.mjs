@@ -17,13 +17,34 @@ const fromVite = createRequire(createRequire(join(REPO, "apps/frontend/package.j
 const { parseAst } = await import(fromVite.resolve("rolldown/parseAst"));
 
 const FUNCTION = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
-const NESTING = new Set(["IfStatement", "ForStatement", "ForOfStatement", "ForInStatement", "WhileStatement", "DoWhileStatement", "SwitchStatement", "TryStatement"]);
-const BRANCH = new Set(["IfStatement", "ConditionalExpression", "ForStatement", "ForInStatement", "ForOfStatement", "WhileStatement", "DoWhileStatement", "CatchClause"]);
+const NESTING = new Set([
+  "IfStatement",
+  "ForStatement",
+  "ForOfStatement",
+  "ForInStatement",
+  "WhileStatement",
+  "DoWhileStatement",
+  "SwitchStatement",
+  "TryStatement",
+]);
+const BRANCH = new Set([
+  "IfStatement",
+  "ConditionalExpression",
+  "ForStatement",
+  "ForInStatement",
+  "ForOfStatement",
+  "WhileStatement",
+  "DoWhileStatement",
+  "CatchClause",
+]);
 
 // The source files measured: everything in apps/<app>/src, packages/<package>/src and the extensions'
 // server/ and web/ folders (extensions/<name>, extensions/optional/<name>), except tests.
 export function sourceFiles(root = ROOT) {
-  return execSync("git ls-files 'apps/*/src/**' 'packages/*/src/**' 'extensions/*/server/**' 'extensions/*/web/**' 'extensions/optional/*/server/**' 'extensions/optional/*/web/**'", { cwd: root })
+  return execSync(
+    "git ls-files 'apps/*/src/**' 'packages/*/src/**' 'extensions/*/server/**' 'extensions/*/web/**' 'extensions/optional/*/server/**' 'extensions/optional/*/web/**'",
+    { cwd: root },
+  )
     .toString()
     .trim()
     .split("\n")
@@ -70,10 +91,24 @@ export function analyze(root = ROOT) {
     const walk = (node, parent) => {
       if (!node || typeof node.type !== "string") return;
       const isFn = FUNCTION.has(node.type);
-      if (isFn) stack.push({ file, name: nameOf(node, parent) ?? "(anonymous)", line: lineOf(node.start), endLine: lineOf(node.end), complexity: 1, depth: 0, maxDepth: 0 });
+      if (isFn)
+        stack.push({
+          file,
+          name: nameOf(node, parent) ?? "(anonymous)",
+          line: lineOf(node.start),
+          endLine: lineOf(node.end),
+          complexity: 1,
+          depth: 0,
+          maxDepth: 0,
+        });
       const fn = stack.at(-1);
       if (fn) {
-        if (BRANCH.has(node.type) || (node.type === "SwitchCase" && node.test) || (node.type === "LogicalExpression" && ["&&", "||", "??"].includes(node.operator))) fn.complexity++;
+        if (
+          BRANCH.has(node.type) ||
+          (node.type === "SwitchCase" && node.test) ||
+          (node.type === "LogicalExpression" && ["&&", "||", "??"].includes(node.operator))
+        )
+          fn.complexity++;
       }
       if (node.type === "ImportDeclaration" || (node.type === "ExportNamedDeclaration" && node.source) || node.type === "ExportAllDeclaration")
         if (node.source?.value) imports.push([file, node.source.value]);
@@ -117,7 +152,11 @@ export function analyze(root = ROOT) {
 }
 
 /** The workspace package a file belongs to: apps/backend, packages/store, extensions/voice, extensions/optional/codex… */
-const packageOf = (file) => file.split("/").slice(0, file.startsWith("extensions/optional/") ? 3 : 2).join("/");
+const packageOf = (file) =>
+  file
+    .split("/")
+    .slice(0, file.startsWith("extensions/optional/") ? 3 : 2)
+    .join("/");
 
 /** "@myllama/store/db" → "packages/store"; apps are named @myllama/backend and @myllama/frontend. */
 function workspaceTarget(spec) {
@@ -136,7 +175,18 @@ function packages(fileStats, functions, imports, exported) {
   const pk = new Map();
   for (const f of fileStats) {
     const p = packageOf(f.file);
-    const cur = pk.get(p) ?? { name: p, files: 0, lines: 0, functions: 0, complexity: 0, maxComplexity: 0, uses: new Set(), usedBy: new Set(), abstract: 0, concrete: 0 };
+    const cur = pk.get(p) ?? {
+      name: p,
+      files: 0,
+      lines: 0,
+      functions: 0,
+      complexity: 0,
+      maxComplexity: 0,
+      uses: new Set(),
+      usedBy: new Set(),
+      abstract: 0,
+      concrete: 0,
+    };
     cur.files++;
     cur.lines += f.lines;
     const e = exported.get(f.file);
@@ -161,7 +211,10 @@ function packages(fileStats, functions, imports, exported) {
   }
   // File-level imports inside a package and to other packages (cohesion and coupling)
   for (const p of pk.values()) (p.internal = 0), (p.external = 0), (p.entries = new Set()), (p.importers = new Set());
-  const fileEdges = graph(fileStats.map((f) => f.file), imports);
+  const fileEdges = graph(
+    fileStats.map((f) => f.file),
+    imports,
+  );
   for (const [from, tos] of fileEdges)
     for (const to of tos) {
       const inside = packageOf(to) === packageOf(from);
@@ -279,14 +332,20 @@ function propagation(fileStats, imports) {
   for (const f of lines.keys()) {
     const seen = new Set();
     const stack = [f];
-    while (stack.length) for (const t of edges.get(stack.pop()) ?? []) if (!seen.has(t)) (seen.add(t), stack.push(t));
-    reach.set(f, [...seen].reduce((n, t) => n + lines.get(t), 0));
+    while (stack.length) for (const t of edges.get(stack.pop()) ?? []) if (!seen.has(t)) seen.add(t), stack.push(t);
+    reach.set(
+      f,
+      [...seen].reduce((n, t) => n + lines.get(t), 0),
+    );
   }
   const values = [...reach.values()];
   return {
     cost: values.reduce((n, v) => n + v / total, 0) / values.length,
     meanReachLines: Math.round(values.reduce((n, v) => n + v, 0) / values.length),
-    top: [...reach].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([file, r]) => ({ file, lines: r })),
+    top: [...reach]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([file, r]) => ({ file, lines: r })),
   };
 }
 
@@ -341,9 +400,11 @@ export function report(m) {
   for (const f of [...m.functions].sort((a, b) => b.complexity - a.complexity).slice(0, 25))
     out.push(`${String(f.complexity).padStart(4)} ${String(f.lines).padStart(5)} lines  depth ${f.maxDepth}  ${short(f.file)}:${f.line} ${f.name}`);
   out.push("", "LONGEST FUNCTIONS");
-  for (const f of [...m.functions].sort((a, b) => b.lines - a.lines).slice(0, 10)) out.push(`${String(f.lines).padStart(5)} lines  cx ${f.complexity}  ${short(f.file)}:${f.line} ${f.name}`);
+  for (const f of [...m.functions].sort((a, b) => b.lines - a.lines).slice(0, 10))
+    out.push(`${String(f.lines).padStart(5)} lines  cx ${f.complexity}  ${short(f.file)}:${f.line} ${f.name}`);
   out.push("", "LARGEST FILES");
-  for (const f of [...m.files].sort((a, b) => b.lines - a.lines).slice(0, 15)) out.push(`${String(f.lines).padStart(5)} lines  ${String(f.functions).padStart(4)} fns  cx ${f.complexity}  ${f.file}`);
+  for (const f of [...m.files].sort((a, b) => b.lines - a.lines).slice(0, 15))
+    out.push(`${String(f.lines).padStart(5)} lines  ${String(f.functions).padStart(4)} fns  cx ${f.complexity}  ${f.file}`);
   out.push("", "FOLDERS (files directly inside, lines)");
   const folders = new Map();
   for (const f of m.files) {
@@ -351,17 +412,35 @@ export function report(m) {
     const cur = folders.get(d) ?? { files: 0, lines: 0 };
     folders.set(d, { files: cur.files + 1, lines: cur.lines + f.lines });
   }
-  for (const [d, s] of [...folders].sort((a, b) => b[1].files - a[1].files)) out.push(`${String(s.files).padStart(4)} files ${String(s.lines).padStart(6)} lines  ${d}`);
+  for (const [d, s] of [...folders].sort((a, b) => b[1].files - a[1].files))
+    out.push(`${String(s.files).padStart(4)} files ${String(s.lines).padStart(6)} lines  ${d}`);
   out.push("", "MOST IMPORTED (fan-in) / IMPORTING MOST (fan-out)");
-  out.push(`  in:  ${[...m.fan].sort((a, b) => b.in - a.in).slice(0, 10).map((f) => `${short(f.file)} ${f.in}`).join(" · ")}`);
-  out.push(`  out: ${[...m.fan].sort((a, b) => b.out - a.out).slice(0, 10).map((f) => `${short(f.file)} ${f.out}`).join(" · ")}`);
+  out.push(
+    `  in:  ${[...m.fan]
+      .sort((a, b) => b.in - a.in)
+      .slice(0, 10)
+      .map((f) => `${short(f.file)} ${f.in}`)
+      .join(" · ")}`,
+  );
+  out.push(
+    `  out: ${[...m.fan]
+      .sort((a, b) => b.out - a.out)
+      .slice(0, 10)
+      .map((f) => `${short(f.file)} ${f.out}`)
+      .join(" · ")}`,
+  );
   const pr = m.propagation;
   out.push("", `PROPAGATION COST: ${(pr.cost * 100).toFixed(1)}% (a file depends on ${pr.meanReachLines} lines on average, directly or indirectly)`);
   out.push(`  widest: ${pr.top.map((t) => `${short(t.file)} ${t.lines}`).join(" · ")}`);
   out.push("", `MODULARITY: Q ${m.modularity.q}, ${Math.round(m.modularity.internalShare * 100)}% of imports stay inside their package`);
-  out.push("", "PACKAGES (files, lines, mean/max complexity, Ce uses, Ca used by, I instability, A abstractness, D distance, in/out imports, internal ratio, cohesion H, layer L, parts P, entry files E / files importing it)");
+  out.push(
+    "",
+    "PACKAGES (files, lines, mean/max complexity, Ce uses, Ca used by, I instability, A abstractness, D distance, in/out imports, internal ratio, cohesion H, layer L, parts P, entry files E / files importing it)",
+  );
   for (const p of [...m.packages].sort((a, b) => b.lines - a.lines))
-    out.push(`  ${p.name.padEnd(20)} ${String(p.files).padStart(4)} ${String(p.lines).padStart(6)}  cx ${p.meanComplexity.toFixed(2).padStart(5)}/${String(p.maxComplexity).padStart(2)}  Ce ${p.ce} Ca ${String(p.ca).padStart(2)}  I ${p.instability.toFixed(2)} A ${p.abstractness.toFixed(2)} D ${p.distance.toFixed(2)}  ${String(p.internal).padStart(3)}/${String(p.external).padEnd(3)} ${p.internalRatio.toFixed(2)} H ${p.cohesion.toFixed(2)}  L ${p.layer} P ${p.parts} E ${p.entries}/${p.importers}`);
+    out.push(
+      `  ${p.name.padEnd(20)} ${String(p.files).padStart(4)} ${String(p.lines).padStart(6)}  cx ${p.meanComplexity.toFixed(2).padStart(5)}/${String(p.maxComplexity).padStart(2)}  Ce ${p.ce} Ca ${String(p.ca).padStart(2)}  I ${p.instability.toFixed(2)} A ${p.abstractness.toFixed(2)} D ${p.distance.toFixed(2)}  ${String(p.internal).padStart(3)}/${String(p.external).padEnd(3)} ${p.internalRatio.toFixed(2)} H ${p.cohesion.toFixed(2)}  L ${p.layer} P ${p.parts} E ${p.entries}/${p.importers}`,
+    );
   out.push("", `IMPORT CYCLES: ${m.cycles.length}`);
   for (const c of m.cycles) out.push(`  ${c.map(short).join(" ↔ ")}`);
   return out.join("\n");

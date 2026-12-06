@@ -128,10 +128,26 @@ function caretAt(x: number, y: number): { node: Node; offset: number } | null {
   return r ? { node: r.startContainer, offset: r.startOffset } : null;
 }
 
-const parseTags = (s: string) => s.split(/[\s,]+/).map((t) => t.replace(/^#+/, "")).filter(Boolean);
+const parseTags = (s: string) =>
+  s
+    .split(/[\s,]+/)
+    .map((t) => t.replace(/^#+/, ""))
+    .filter(Boolean);
 
 /** Space- or comma-separated tags, suggesting the ones you already use. */
-export function TagsInput({ value, onChange, onEnter, autoFocus, label = "Tags" }: { value: string; onChange: (v: string) => void; onEnter?: () => void; autoFocus?: boolean; label?: string }) {
+export function TagsInput({
+  value,
+  onChange,
+  onEnter,
+  autoFocus,
+  label = "Tags",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onEnter?: () => void;
+  autoFocus?: boolean;
+  label?: string;
+}) {
   const { data: tags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.tags });
   const listId = useRef(`tags-${Math.random().toString(36).slice(2)}`).current;
   const head = value.replace(/[^\s,]*$/, "");
@@ -171,7 +187,12 @@ function Swatches({ value, onPick, none }: { value: ChatColor | null; onPick: (c
         />
       ))}
       {none && (
-        <button type="button" onClick={() => onPick(null)} aria-pressed={value === null} className={`ml-1 rounded px-1.5 text-xs ${value === null ? "font-medium" : "text-neutral-500 hover:underline"}`}>
+        <button
+          type="button"
+          onClick={() => onPick(null)}
+          aria-pressed={value === null}
+          className={`ml-1 rounded px-1.5 text-xs ${value === null ? "font-medium" : "text-neutral-500 hover:underline"}`}
+        >
           None
         </button>
       )}
@@ -266,7 +287,11 @@ export function HighlightLayer({ conversationId, container }: { conversationId: 
   const current = pop.mode === "edit" ? list.find((a) => a.id === pop.id) : undefined;
   if (pop.mode === "edit" && !current) return null;
   return (
-    <div data-hl-pop style={{ top: pop.top, left: pop.left }} className="absolute z-30 w-72 rounded-xl border border-neutral-200 bg-white p-2 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+    <div
+      data-hl-pop
+      style={{ top: pop.top, left: pop.left }}
+      className="absolute z-30 w-72 rounded-xl border border-neutral-200 bg-white p-2 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+    >
       {pop.mode === "new" ? (
         <NewBar
           onPick={(c) => void create(pop, c, false).catch((e: Error) => alert(`Couldn't save the highlight: ${e.message}`))}
@@ -354,7 +379,11 @@ function EditNote({ a, focusNote, onClose, onChanged }: { a: Annotation; focusNo
       />
       <TagsInput value={tags} onChange={setTags} onEnter={saveAndClose} />
       <div className="flex justify-end">
-        <button type="button" onClick={saveAndClose} className="rounded-lg bg-neutral-900 px-3 py-1 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900">
+        <button
+          type="button"
+          onClick={saveAndClose}
+          className="rounded-lg bg-neutral-900 px-3 py-1 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900"
+        >
           Done
         </button>
       </div>
@@ -368,7 +397,10 @@ export function ChatLabelMenu({ conversation }: { conversation: Conversation }) 
   const [open, setOpen] = useState(false);
   const [tags, setTags] = useState((conversation.tags ?? []).join(" "));
   const ref = useRef<HTMLDivElement>(null);
-  const { data: notes = [] } = useQuery({ queryKey: ["annotations", { conversationId: conversation.id }], queryFn: () => api.annotations({ conversationId: conversation.id }) });
+  const { data: notes = [] } = useQuery({
+    queryKey: ["annotations", { conversationId: conversation.id }],
+    queryFn: () => api.annotations({ conversationId: conversation.id }),
+  });
   useEffect(() => setTags((conversation.tags ?? []).join(" ")), [conversation.tags]);
   const save = async (patch: { tags?: string[]; color?: ChatColor | null }) => {
     await api.patchConversation(conversation.id, patch).catch((e: Error) => alert(`Couldn't save: ${e.message}`));
@@ -402,8 +434,17 @@ export function ChatLabelMenu({ conversation }: { conversation: Conversation }) 
         className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
       >
         {conversation.color ? <span className={`size-2.5 rounded-full ${colorDot[conversation.color]}`} /> : <IconTag size={14} />}
-        {n > 0 && <span className="max-w-[8rem] truncate">#{conversation.tags![0]}{n > 1 ? ` +${n - 1}` : ""}</span>}
-        {notes.length > 0 && <span className="tabular-nums">· {notes.length} note{notes.length === 1 ? "" : "s"}</span>}
+        {n > 0 && (
+          <span className="max-w-[8rem] truncate">
+            #{conversation.tags![0]}
+            {n > 1 ? ` +${n - 1}` : ""}
+          </span>
+        )}
+        {notes.length > 0 && (
+          <span className="tabular-nums">
+            · {notes.length} note{notes.length === 1 ? "" : "s"}
+          </span>
+        )}
       </button>
       {open && (
         <div className="absolute right-0 top-8 z-30 flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
@@ -413,7 +454,11 @@ export function ChatLabelMenu({ conversation }: { conversation: Conversation }) 
           <TagsInput value={tags} onChange={setTags} onEnter={saveTags} label="Chat tags" />
           <p className="text-xs text-neutral-500">Select text in a message to highlight it and add a note.</p>
           <div className="flex items-center justify-between border-t border-neutral-100 pt-2 dark:border-neutral-800">
-            <a href={api.chatExportUrl(conversation.id)} download className="flex items-center gap-1 text-xs text-neutral-600 hover:underline dark:text-neutral-300">
+            <a
+              href={api.chatExportUrl(conversation.id)}
+              download
+              className="flex items-center gap-1 text-xs text-neutral-600 hover:underline dark:text-neutral-300"
+            >
               <IconDownload size={13} /> Export with notes
             </a>
             <a

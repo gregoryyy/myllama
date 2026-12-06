@@ -88,10 +88,16 @@ export function NotesPage({ search }: { search: URLSearchParams }) {
         <header className="flex items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold">{tag ? `#${tag}` : "Notes"}</h1>
-            <p className="mt-1 text-sm text-neutral-500">Passages you highlighted in chats, with your notes{tag ? "" : ", by tag"}. Select text in a message to add one.</p>
+            <p className="mt-1 text-sm text-neutral-500">
+              Passages you highlighted in chats, with your notes{tag ? "" : ", by tag"}. Select text in a message to add one.
+            </p>
           </div>
           {list.length > 0 && (
-            <a href={api.notesExportUrl(tag)} download className="flex shrink-0 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1 text-xs hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800">
+            <a
+              href={api.notesExportUrl(tag)}
+              download
+              className="flex shrink-0 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1 text-xs hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            >
               <IconDownload size={13} /> Export
             </a>
           )}
@@ -105,7 +111,13 @@ export function NotesPage({ search }: { search: URLSearchParams }) {
         {list.length > 5 && (
           <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm dark:border-neutral-700">
             <IconSearch size={14} className="text-neutral-400" />
-            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`Search ${list.length} notes`} aria-label="Search notes" className="flex-1 bg-transparent outline-none" />
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={`Search ${list.length} notes`}
+              aria-label="Search notes"
+              className="flex-1 bg-transparent outline-none"
+            />
           </label>
         )}
         {chats.length > 0 && (
@@ -113,7 +125,12 @@ export function NotesPage({ search }: { search: URLSearchParams }) {
             <h2 className="mb-1.5 text-xs font-medium text-neutral-500">Chats tagged #{tag}</h2>
             <div className="flex flex-col gap-1">
               {chats.map((c) => (
-                <a key={c.id} href={`/c/${c.id}`} onClick={go(`/c/${c.id}`)} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+                <a
+                  key={c.id}
+                  href={`/c/${c.id}`}
+                  onClick={go(`/c/${c.id}`)}
+                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                >
                   {c.color && <span className={`size-2 rounded-full ${colorDot[c.color]}`} />}
                   <span className="truncate">{c.title}</span>
                   <span className="ml-auto shrink-0 text-xs text-neutral-500">{new Date(c.updatedAt).toLocaleDateString()}</span>

@@ -56,7 +56,14 @@ describe("Library", () => {
 
     // other names from the knowledge graph are searched too
     expect(await lib.search("LX branch")).toEqual([]);
-    const aliased = new Library({ store, worker, providers, config: () => config, cacheDir: base, expand: (q) => (q.includes("LX branch") ? ["second office"] : []) });
+    const aliased = new Library({
+      store,
+      worker,
+      providers,
+      config: () => config,
+      cacheDir: base,
+      expand: (q) => (q.includes("LX branch") ? ["second office"] : []),
+    });
     expect((await aliased.search("LX branch"))[0]).toMatchObject({ rel: "notes/office.md" });
 
     // a removed root drops its files

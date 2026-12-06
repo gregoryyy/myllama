@@ -16,7 +16,8 @@ export function loadedSkills(k: Pick<Kernel, "store">, conv: Conversation): stri
       const m = /^\/skill\s+([A-Za-z0-9][\w-]{0,63})/.exec(nodeText(n).trimStart());
       if (m) out.add(m[1]!);
     }
-    for (const p of n.content) if (p.type === "tool_call" && p.call.name === "load_skill" && typeof p.call.arguments.name === "string") out.add(p.call.arguments.name);
+    for (const p of n.content)
+      if (p.type === "tool_call" && p.call.name === "load_skill" && typeof p.call.arguments.name === "string") out.add(p.call.arguments.name);
   }
   return [...out];
 }
@@ -36,8 +37,15 @@ export function rulesFeature(): Feature {
     rules.record(f);
     return f;
   };
-  const scope = (k: Kernel, conv: Conversation, event: RuleEvent, tool?: string) => rules.matching({ event, projectId: conv.projectId ?? null, skills: loadedSkills(k, conv), tool });
-  const input = (r: Rule, event: RuleEvent, conv: Conversation, extra: Record<string, unknown>) => ({ event, rule: r.name, conversationId: conv.id, projectId: conv.projectId ?? null, ...extra });
+  const scope = (k: Kernel, conv: Conversation, event: RuleEvent, tool?: string) =>
+    rules.matching({ event, projectId: conv.projectId ?? null, skills: loadedSkills(k, conv), tool });
+  const input = (r: Rule, event: RuleEvent, conv: Conversation, extra: Record<string, unknown>) => ({
+    event,
+    rule: r.name,
+    conversationId: conv.id,
+    projectId: conv.projectId ?? null,
+    ...extra,
+  });
 
   return {
     id: "rules",
@@ -58,7 +66,11 @@ export function rulesFeature(): Feature {
         const firings: RuleFiring[] = [];
         let msgs = messages;
         // what you and the tools put in (the system prompt is myllama's own)
-        const own = () => msgs.filter((m) => m.role !== "system").map((m) => m.content).join("\n\n");
+        const own = () =>
+          msgs
+            .filter((m) => m.role !== "system")
+            .map((m) => m.content)
+            .join("\n\n");
         for (const r of scope(k, conv, "before_send")) {
           if (!textMatches(r, own())) continue;
           if (r.action === "block") {
@@ -115,7 +127,10 @@ export function rulesFeature(): Feature {
             } else {
               if (res.decision === "ask") ask ??= res.message ?? r.message ?? `The rule “${r.name}” asks you to approve this call`;
               if (res.arguments && typeof res.arguments === "object") args = res.arguments;
-              if (res.decision === "ask" || res.arguments) firings.push(fire(r, "before_tool", res.decision === "ask" ? `Asked before ${call.name}` : `Changed the arguments of ${call.name}`, conv, call.name));
+              if (res.decision === "ask" || res.arguments)
+                firings.push(
+                  fire(r, "before_tool", res.decision === "ask" ? `Asked before ${call.name}` : `Changed the arguments of ${call.name}`, conv, call.name),
+                );
             }
           }
         }
@@ -137,7 +152,13 @@ export function rulesFeature(): Feature {
             text = rewrite(r, text);
             firings.push(fire(r, "after_tool", `Changed the result of ${call.name} before the model saw it`, conv, call.name));
           } else if (r.action === "command") {
-            const res = await runCommand(r.command!, input(r, "after_tool", conv, { tool: call.name, arguments: call.arguments, content: text }), r.timeout, undefined, ruleSandbox(r));
+            const res = await runCommand(
+              r.command!,
+              input(r, "after_tool", conv, { tool: call.name, arguments: call.arguments, content: text }),
+              r.timeout,
+              undefined,
+              ruleSandbox(r),
+            );
             if (res.error) firings.push(fire(r, "after_tool", `The rule's command failed (${res.error})`, conv, call.name));
             else if (res.decision === "deny") {
               text = `The result was withheld by a rule: ${res.message ?? r.message ?? r.name}.`;

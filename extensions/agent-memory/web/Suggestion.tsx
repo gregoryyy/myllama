@@ -19,13 +19,27 @@ export function SuggestionRow({ p, onDone, compact }: { p: Proposal; onDone: () 
       })
       .catch((e: Error) => setError(e.message));
   const kind = p.kind === "item" ? (p.data.kind ?? "fact") : KIND[p.kind];
-  const said = p.kind === "api" ? "learned and tested in a chat; once accepted, chats that name it can call it" : p.source === "user_said" ? "you said" : p.source === "reflection" ? "drawn from your chats" : "inferred";
+  const said =
+    p.kind === "api"
+      ? "learned and tested in a chat; once accepted, chats that name it can call it"
+      : p.source === "user_said"
+        ? "you said"
+        : p.source === "reflection"
+          ? "drawn from your chats"
+          : "inferred";
   return (
     <div className="flex flex-col gap-1 py-2 text-sm">
       <div className="flex items-start gap-2">
         <span className="mt-0.5 w-16 shrink-0 text-xs text-neutral-500">{kind}</span>
         {editing ? (
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} className={`${input} flex-1 !py-0.5`} aria-label="Wording" onKeyDown={(e) => e.key === "Enter" && run(() => api.accept(p.id, { text }))()} />
+          <input
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className={`${input} flex-1 !py-0.5`}
+            aria-label="Wording"
+            onKeyDown={(e) => e.key === "Enter" && run(() => api.accept(p.id, { text }))()}
+          />
         ) : (
           <span className={`flex-1 ${p.status === "rejected" ? "text-neutral-400 line-through" : ""}`}>{p.label}</span>
         )}
@@ -45,9 +59,15 @@ export function SuggestionRow({ p, onDone, compact }: { p: Proposal; onDone: () 
         <span className="flex-1" />
         {p.status === "pending" && p.bearing === "contradicts" && (
           <>
-            <button type="button" className={btnSm} onClick={run(() => api.accept(p.id, { keep: "new" }))}>Use the new one</button>
-            <button type="button" className={btnSm} onClick={run(() => api.accept(p.id, { keep: "both" }))}>Keep both</button>
-            <button type="button" className={btnSm} onClick={run(() => api.reject(p.id))}>Keep the old one</button>
+            <button type="button" className={btnSm} onClick={run(() => api.accept(p.id, { keep: "new" }))}>
+              Use the new one
+            </button>
+            <button type="button" className={btnSm} onClick={run(() => api.accept(p.id, { keep: "both" }))}>
+              Keep both
+            </button>
+            <button type="button" className={btnSm} onClick={run(() => api.reject(p.id))}>
+              Keep the old one
+            </button>
           </>
         )}
         {p.status === "pending" && p.bearing !== "contradicts" && (

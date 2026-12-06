@@ -73,7 +73,9 @@ export function reportBody(r: ReportInput, sources: SourceList): { sections: str
     out.push(`## ${plural(type)}`, "");
     for (const e of list) {
       const cites = e.places.map((p) => `[${sources.n(p)}]`).join("");
-      out.push(`- **${e.label}**${e.type !== type ? ` (${e.type.replace(/_/g, " ")})` : ""}${e.description ? `: ${e.description}` : ""}${cites ? ` ${cites}` : ""}`);
+      out.push(
+        `- **${e.label}**${e.type !== type ? ` (${e.type.replace(/_/g, " ")})` : ""}${e.description ? `: ${e.description}` : ""}${cites ? ` ${cites}` : ""}`,
+      );
     }
     out.push("");
   }
@@ -89,7 +91,12 @@ function numbered(a: Attempt): WebSource[] {
 
 /** The attempt whose answer an item kept (the good one, else the same one `settle` picked). */
 function keptAttempt(row: ChecklistRow): Attempt | null {
-  return row.attempts.find((a) => a.good) ?? row.attempts.filter((a) => a.level === row.level && a.verdict?.status === row.status).at(-1) ?? row.attempts.at(-1) ?? null;
+  return (
+    row.attempts.find((a) => a.good) ??
+    row.attempts.filter((a) => a.level === row.level && a.verdict?.status === row.status).at(-1) ??
+    row.attempts.at(-1) ??
+    null
+  );
 }
 
 /** Write (or add a version of) the project's report. Returns its document id. */
@@ -137,7 +144,13 @@ export async function writeReport(ctx: ExtensionContext, store: TemplateStore, p
   let id: string;
   if (prev) {
     id = prev.document.id;
-    const v = ctx.documents.addVersion(id, { content, author: "model", modelRef: setup.modelRef, parentVersionId: prev.version.id, note: "report from the template's steps" });
+    const v = ctx.documents.addVersion(id, {
+      content,
+      author: "model",
+      modelRef: setup.modelRef,
+      parentVersionId: prev.version.id,
+      note: "report from the template's steps",
+    });
     ctx.documentChanged(id, v.id, content);
   } else {
     const d = ctx.documents.create({ title, type: "markdown", content, projectId, author: "model", modelRef: setup.modelRef });

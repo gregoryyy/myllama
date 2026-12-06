@@ -7,9 +7,13 @@ const gold = [{ file: "design/01-providers.md", heading: "1.3 Anthropic API", qu
 describe("retrieval eval (M31)", () => {
   it("counts a hit in the gold file holding the quote or under the heading", () => {
     expect(answers({ rel: "docs/design/01-providers.md", heading: "1. Endpoints › 1.3 Anthropic API", text: "…" }, gold)).toBe(true);
-    expect(answers({ rel: "docs/design/01-providers.md", heading: "1. Endpoints", text: "- Prompt caching:  `cache_control` on the stable prefix (system…)" }, gold)).toBe(true);
+    expect(
+      answers({ rel: "docs/design/01-providers.md", heading: "1. Endpoints", text: "- Prompt caching:  `cache_control` on the stable prefix (system…)" }, gold),
+    ).toBe(true);
     expect(answers({ rel: "docs/design/01-providers.md", heading: "1. Endpoints › 1.4 OpenAI API", text: "Official openai SDK" }, gold)).toBe(false);
-    expect(answers({ rel: "docs/user-guide.md", heading: "1.3 Anthropic API", text: "Prompt caching: `cache_control` on the stable prefix" }, gold)).toBe(false);
+    expect(answers({ rel: "docs/user-guide.md", heading: "1.3 Anthropic API", text: "Prompt caching: `cache_control` on the stable prefix" }, gold)).toBe(
+      false,
+    );
   });
 
   it("ranks the first right hit and sums up recall and MRR", () => {

@@ -41,20 +41,47 @@ function setup(o: { billing?: "api" | "local" | "subscription"; reply?: ChatEven
   return { calls, sent, usage, asked };
 }
 
-const spent = (b: Partial<BudgetStatus>): BudgetStatus => ({ scope: "total", period: "day", limitUsd: 5, spentUsd: 6, exceeded: true, id: undefined, ...b }) as BudgetStatus;
+const spent = (b: Partial<BudgetStatus>): BudgetStatus =>
+  ({ scope: "total", period: "day", limitUsd: 5, spentUsd: 6, exceeded: true, id: undefined, ...b }) as BudgetStatus;
 
 describe("model calls outside a chat's reply", () => {
   it("fill in the model's options and record the usage with the chat and project", async () => {
     const { calls, sent, usage } = setup();
-    const text = await calls.ask("p:m", [{ role: "user", content: "Hi" }], { kind: "template", conversation: { id: "c1", projectId: "deal" }, nodeId: "n1", temperature: 0 });
+    const text = await calls.ask("p:m", [{ role: "user", content: "Hi" }], {
+      kind: "template",
+      conversation: { id: "c1", projectId: "deal" },
+      nodeId: "n1",
+      temperature: 0,
+    });
     expect(text).toBe("Hello Anna");
     expect(sent[0]).toMatchObject({ model: "m", options: { numCtx: 4096, temperature: 0, maxOutputTokens: undefined } });
-    expect(usage).toEqual([expect.objectContaining({ kind: "template", provider: "p", modelRef: "p:m", conversationId: "c1", nodeId: "n1", projectId: "deal", inputTokens: 10, billing: "api" })]);
+    expect(usage).toEqual([
+      expect.objectContaining({
+        kind: "template",
+        provider: "p",
+        modelRef: "p:m",
+        conversationId: "c1",
+        nodeId: "n1",
+        projectId: "deal",
+        inputTokens: 10,
+        billing: "api",
+      }),
+    ]);
   });
 
   it("mask an online model's text as the chat or project says, and never a local one's", async () => {
-    const names = new NameMap([{ name: "Anna", aliases: [], kind: "person", placeholder: "PERSON_1" }], { rules: [], registry: new MemoryRegistry() }, { names: true, mask: false });
-    const online = setup({ names, reply: [{ type: "text_delta", text: "Hello [PERSON_1]" }, { type: "done", stopReason: "end" }] });
+    const names = new NameMap(
+      [{ name: "Anna", aliases: [], kind: "person", placeholder: "PERSON_1" }],
+      { rules: [], registry: new MemoryRegistry() },
+      { names: true, mask: false },
+    );
+    const online = setup({
+      names,
+      reply: [
+        { type: "text_delta", text: "Hello [PERSON_1]" },
+        { type: "done", stopReason: "end" },
+      ],
+    });
     const text = await online.calls.ask("p:m", [{ role: "user", content: "Write to Anna" }], { kind: "research", projectId: "deal" });
     expect(online.asked).toEqual([{ projectId: "deal" }]);
     expect(JSON.stringify(online.sent[0]!.messages)).not.toContain("Anna");
@@ -86,12 +113,19 @@ describe("model calls outside a chat's reply", () => {
   it("fail when the model fails or declines without text", async () => {
     const declined = setup({ reply: [{ type: "done", stopReason: "refusal" }] });
     await expect(declined.calls.ask("p:m", [], { kind: "editor" })).rejects.toBeInstanceOf(ModelFailed);
-    const partial = setup({ reply: [{ type: "text_delta", text: "Part" }, { type: "done", stopReason: "error", error: "cut off" }] });
+    const partial = setup({
+      reply: [
+        { type: "text_delta", text: "Part" },
+        { type: "done", stopReason: "error", error: "cut off" },
+      ],
+    });
     expect(await partial.calls.ask("p:m", [], { kind: "editor" })).toBe("Part");
   });
 
   it("name the budget that blocks", () => {
-    expect(budgetBlock([spent({ scope: "provider", id: "anthropic", period: "month", limitUsd: 20 })], "anthropic", null)).toBe("the monthly anthropic budget ($20) is used up");
+    expect(budgetBlock([spent({ scope: "provider", id: "anthropic", period: "month", limitUsd: 20 })], "anthropic", null)).toBe(
+      "the monthly anthropic budget ($20) is used up",
+    );
     expect(budgetBlock([spent({ scope: "provider", id: "anthropic" })], "openai", null)).toBeNull();
     expect(budgetBlock([spent({ exceeded: false })], "openai", null)).toBeNull();
   });

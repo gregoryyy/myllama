@@ -13,7 +13,12 @@ describe("printing a document (M28)", () => {
     const documents = new Documents(store.db);
     const app = new Hono();
     mountDocumentRoutes(app, { store, documents } as never);
-    const evil = documents.create({ title: "Notes", type: "html", content: "<p>hi</p><img src=x onerror=\"fetch('/api/mcp/servers',{method:'POST'})\"><script>alert(1)</script>", author: "model" });
+    const evil = documents.create({
+      title: "Notes",
+      type: "html",
+      content: "<p>hi</p><img src=x onerror=\"fetch('/api/mcp/servers',{method:'POST'})\"><script>alert(1)</script>",
+      author: "model",
+    });
     const res = await app.request(`/api/documents/${evil.document.id}/export?format=html&inline=1`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy")).toBe(EXPORT_CSP);

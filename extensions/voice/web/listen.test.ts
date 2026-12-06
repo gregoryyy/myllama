@@ -5,17 +5,22 @@ const frame = new Float32Array(1024);
 /** run a detector over loudness levels, 20 ms a frame */
 function run(d: SpeechDetector, levels: Array<[number, number]>): DetectorEvent[] {
   const out: DetectorEvent[] = [];
-  for (const [db, ms] of levels) for (let t = 0; t < ms; t += 20) {
-    const e = d.push(frame, db);
-    if (e) out.push(e);
-  }
+  for (const [db, ms] of levels)
+    for (let t = 0; t < ms; t += 20) {
+      const e = d.push(frame, db);
+      if (e) out.push(e);
+    }
   return out;
 }
 
 describe("speech detection", () => {
   it("hears a turn after the room's noise, and ends it at a pause", () => {
     const d = new SpeechDetector(20);
-    const ev = run(d, [[-62, 1000], [-30, 1500], [-62, 1200]]);
+    const ev = run(d, [
+      [-62, 1000],
+      [-30, 1500],
+      [-62, 1200],
+    ]);
     expect(ev.map((e) => e.type)).toEqual(["start", "end"]);
     const end = ev[1] as Extract<DetectorEvent, { type: "end" }>;
     expect(end.ms).toBeGreaterThan(1400);
@@ -25,8 +30,20 @@ describe("speech detection", () => {
 
   it("ignores clicks and learns a louder room", () => {
     const d = new SpeechDetector(20);
-    expect(run(d, [[-62, 800], [-25, 60], [-62, 800]])).toEqual([]);
-    expect(run(d, [[-62, 400], [-25, 200], [-62, 1200]]).map((e) => e.type)).toEqual(["start", "discard"]);
+    expect(
+      run(d, [
+        [-62, 800],
+        [-25, 60],
+        [-62, 800],
+      ]),
+    ).toEqual([]);
+    expect(
+      run(d, [
+        [-62, 400],
+        [-25, 200],
+        [-62, 1200],
+      ]).map((e) => e.type),
+    ).toEqual(["start", "discard"]);
     // a fan comes on: after a while it's the floor, not speech
     run(d, [[-45, 32_000]]);
     expect(d.floor).toBeGreaterThan(-50);
@@ -40,7 +57,12 @@ describe("speech detection", () => {
     // the speaker as the microphone hears it: no turn
     expect(run(d, [[-40, 3000]]).filter((e) => e.type !== "discard")).toEqual([]);
     // you, louder: a turn
-    expect(run(d, [[-18, 1200], [-40, 1200]]).map((e) => e.type)).toEqual(["start", "end"]);
+    expect(
+      run(d, [
+        [-18, 1200],
+        [-40, 1200],
+      ]).map((e) => e.type),
+    ).toEqual(["start", "end"]);
   });
 
   it("hears speech that dips between syllables over the answer being read", () => {

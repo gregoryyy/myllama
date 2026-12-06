@@ -10,7 +10,6 @@ import { navigate } from "../../router.ts";
 import { FileEditor } from "../canvas/FileEditor.tsx";
 import { btn, input, Switch } from "../ui/ui.tsx";
 
-
 const SOURCE_LABEL: Record<SkillInfo["source"], string> = {
   myllama: "myllama",
   project: "project",
@@ -71,16 +70,26 @@ export function SkillsPage({ name }: { name: string | null }) {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Skills</h1>
           <p className="text-sm text-neutral-500">
-            myllama's own instructions for particular kinds of tasks: folders with a SKILL.md in <code className="text-xs">~/.myllama/skills</code> (or a project's{" "}
-            <code className="text-xs">skills</code> folder), the same format as Claude Code skills. Only a one-line index goes with each chat ({onCount} on, ≈
-            {formatTokens(indexTokens)} tokens); the model loads a skill when a request matches it. Type <code className="text-xs">/skill name</code> in the composer to use one
-            yourself. Claude Code's skills stay out of myllama unless you import them.
+            myllama's own instructions for particular kinds of tasks: folders with a SKILL.md in <code className="text-xs">~/.myllama/skills</code> (or a
+            project's <code className="text-xs">skills</code> folder), the same format as Claude Code skills. Only a one-line index goes with each chat (
+            {onCount} on, ≈{formatTokens(indexTokens)} tokens); the model loads a skill when a request matches it. Type{" "}
+            <code className="text-xs">/skill name</code> in the composer to use one yourself. Claude Code's skills stay out of myllama unless you import them.
           </p>
         </div>
-        {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>}
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+            {error}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search skills" aria-label="Search skills" className={`${input} min-w-0 flex-1`} />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search skills"
+            aria-label="Search skills"
+            className={`${input} min-w-0 flex-1`}
+          />
           <button type="button" className={btn} onClick={() => setImporting((c) => !c)} aria-expanded={importing}>
             Import from Claude Code…
           </button>
@@ -112,10 +121,12 @@ export function SkillsPage({ name }: { name: string | null }) {
                   <span className={`font-medium ${s.enabled ? "" : "text-neutral-400"}`}>{s.name}</span>
                   <span className="rounded bg-neutral-100 px-1.5 text-xs text-neutral-500 dark:bg-neutral-800">{SOURCE_LABEL[s.source]}</span>
                 </div>
-                <div className={`line-clamp-2 text-sm ${s.enabled ? "text-neutral-600 dark:text-neutral-300" : "text-neutral-400"}`}>{s.description || "(no description)"}</div>
+                <div className={`line-clamp-2 text-sm ${s.enabled ? "text-neutral-600 dark:text-neutral-300" : "text-neutral-400"}`}>
+                  {s.description || "(no description)"}
+                </div>
                 <div className="mt-0.5 text-xs text-neutral-500">
-                  ≈{formatTokens(s.tokens)} tokens when loaded{s.resources.length ? ` · ${s.resources.length} file${s.resources.length === 1 ? "" : "s"}` : ""} · used{" "}
-                  {s.uses ? `${s.uses}× · last ${ago(s.lastUsed)}` : "never"}
+                  ≈{formatTokens(s.tokens)} tokens when loaded{s.resources.length ? ` · ${s.resources.length} file${s.resources.length === 1 ? "" : "s"}` : ""}{" "}
+                  · used {s.uses ? `${s.uses}× · last ${ago(s.lastUsed)}` : "never"}
                 </div>
               </div>
               <Switch stopPropagation on={s.enabled} onChange={(v) => void toggle(s, v)} label={`${s.name}: on`} />
@@ -128,15 +139,23 @@ export function SkillsPage({ name }: { name: string | null }) {
 }
 
 /** Claude Code's skills: copy one into myllama (it becomes myllama's own), or use them all directly. */
-function ImportPanel({ claudeMode, onClaudeMode, onError }: { claudeMode: "top" | "all" | "off"; onClaudeMode: (m: string) => void; onError: (e: string | null) => void }) {
+function ImportPanel({
+  claudeMode,
+  onClaudeMode,
+  onError,
+}: {
+  claudeMode: "top" | "all" | "off";
+  onClaudeMode: (m: string) => void;
+  onError: (e: string | null) => void;
+}) {
   const qc = useQueryClient();
   const claude = useQuery({ queryKey: ["skills", "claude"], queryFn: api.claudeSkills });
   const [busy, setBusy] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
       <p className="text-sm text-neutral-500">
-        Import copies a skill from <code className="text-xs">~/.claude/skills</code> into <code className="text-xs">~/.myllama/skills</code>. The copy is myllama's: edit
-        it here without touching Claude Code's, which stays as it is.
+        Import copies a skill from <code className="text-xs">~/.claude/skills</code> into <code className="text-xs">~/.myllama/skills</code>. The copy is
+        myllama's: edit it here without touching Claude Code's, which stays as it is.
       </p>
       <div className="flex max-h-80 flex-col divide-y divide-neutral-100 overflow-y-auto dark:divide-neutral-800">
         {claude.isLoading && <div className="py-2 text-sm text-neutral-500">Loading…</div>}
@@ -180,7 +199,12 @@ function ImportPanel({ claudeMode, onClaudeMode, onError }: { claudeMode: "top" 
       </div>
       <label className="flex flex-wrap items-center gap-1.5 border-t border-neutral-100 pt-2 text-xs text-neutral-500 dark:border-neutral-800">
         Or use Claude Code's skills directly in every chat (not recommended: they come with Claude Code's own work):
-        <select value={claudeMode} onChange={(e) => onClaudeMode(e.target.value)} className="rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 dark:border-neutral-700" aria-label="Use Claude Code skills directly">
+        <select
+          value={claudeMode}
+          onChange={(e) => onClaudeMode(e.target.value)}
+          className="rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 dark:border-neutral-700"
+          aria-label="Use Claude Code skills directly"
+        >
           <option value="off">no</option>
           <option value="top">its own skills</option>
           <option value="all">including synced</option>
@@ -215,7 +239,14 @@ function NewSkill({ onDone }: { onDone: () => void }) {
       }}
     >
       <div className="flex flex-wrap gap-2">
-        <input value={name} onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))} placeholder="name, e.g. meeting-notes" aria-label="Skill name" className={`${input} w-56`} autoFocus />
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
+          placeholder="name, e.g. meeting-notes"
+          aria-label="Skill name"
+          className={`${input} w-56`}
+          autoFocus
+        />
         <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={input} aria-label="Where">
           <option value="">For all chats</option>
           {(projects.data ?? []).map((p) => (
@@ -225,7 +256,13 @@ function NewSkill({ onDone }: { onDone: () => void }) {
           ))}
         </select>
       </div>
-      <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it does and when to use it (the model reads this to decide)" aria-label="Description" className={input} />
+      <input
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder="What it does and when to use it (the model reads this to decide)"
+        aria-label="Description"
+        className={input}
+      />
       {error && <div className="text-sm text-red-600">{error}</div>}
       <div className="flex gap-2">
         <button type="submit" disabled={!valid} className={btn}>
@@ -268,7 +305,8 @@ function SkillView({ name, onToggle }: { name: string; onToggle: (s: SkillInfo, 
               <section>
                 <h2 className="mb-1 text-sm font-medium">Files</h2>
                 <p className="mb-1 text-xs text-neutral-500">
-                  The model can read the text files with read_skill_file.{s.resources.some((r) => /\.(py|sh|js|ts)$/.test(r)) ? " Scripts aren't run; the model is told so." : ""}
+                  The model can read the text files with read_skill_file.
+                  {s.resources.some((r) => /\.(py|sh|js|ts)$/.test(r)) ? " Scripts aren't run; the model is told so." : ""}
                 </p>
                 <ul className="columns-2 font-mono text-xs text-neutral-600 dark:text-neutral-300">
                   {s.resources.map((r) => (

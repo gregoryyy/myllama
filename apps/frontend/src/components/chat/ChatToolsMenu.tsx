@@ -23,11 +23,27 @@ export function ChatToolsMenu({
   const ab = tc.abilities(modelRef);
   /** the selected tools with this prefix (mcp:, api:), without it */
   const picked = (prefix: string) => tc.selectedTools.flatMap((t) => (t.startsWith(prefix) ? [t.slice(prefix.length)] : []));
-  const setPicked = (prefix: string, names: string[]) => tc.setSelectedTools([...tc.selectedTools.filter((t) => !t.startsWith(prefix)), ...names.map((n) => `${prefix}${n}`)]);
+  const setPicked = (prefix: string, names: string[]) =>
+    tc.setSelectedTools([...tc.selectedTools.filter((t) => !t.startsWith(prefix)), ...names.map((n) => `${prefix}${n}`)]);
   return (
     <ToolsMenu
-      web={{ on: tc.webSearchOn, onChange: tc.chooseWebSearch, how: tc.effectiveHow(modelRef), onHow: tc.chooseWebHow, modes: tc.webModesFor(modelRef), nativeLabel: ab.nativeLabel, provider: searchProvider }}
-      library={{ on: cs.libraryOn, onChange: (v) => void cs.saveLibrary(v), ready: tc.libraryReady, byTool: ab.tools, folders: cs.libraryFolders, onFolders: (f) => void cs.saveLibraryFolders(f) }}
+      web={{
+        on: tc.webSearchOn,
+        onChange: tc.chooseWebSearch,
+        how: tc.effectiveHow(modelRef),
+        onHow: tc.chooseWebHow,
+        modes: tc.webModesFor(modelRef),
+        nativeLabel: ab.nativeLabel,
+        provider: searchProvider,
+      }}
+      library={{
+        on: cs.libraryOn,
+        onChange: (v) => void cs.saveLibrary(v),
+        ready: tc.libraryReady,
+        byTool: ab.tools,
+        folders: cs.libraryFolders,
+        onFolders: (f) => void cs.saveLibraryFolders(f),
+      }}
       documents={conversationId ? { mode: cs.retrieval, own: cs.retrievalOwn, onChange: (m) => void cs.saveRetrieval(m), byTool: ab.tools } : undefined}
       calculator={{
         on: tc.selectedTools.includes("calculator"),
@@ -40,4 +56,3 @@ export function ChatToolsMenu({
     />
   );
 }
-

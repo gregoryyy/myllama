@@ -5,7 +5,14 @@
 // Reasoning models stream their thinking as "thinking" content chunks; `reasoning_effort` sets how
 // much, and a model that rejects it is asked again without.
 import { HTTPClient, Mistral } from "@mistralai/mistralai";
-import type { BaseModelCard, ChatCompletionStreamRequest, CompletionEvent, ContentChunk, FTModelCard, ReasoningEffort } from "@mistralai/mistralai/models/components";
+import type {
+  BaseModelCard,
+  ChatCompletionStreamRequest,
+  CompletionEvent,
+  ContentChunk,
+  FTModelCard,
+  ReasoningEffort,
+} from "@mistralai/mistralai/models/components";
 import { MistralError } from "@mistralai/mistralai/models/errors";
 import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, Usage } from "@myllama/core";
 import { StreamClock } from "./timing.ts";
@@ -90,11 +97,16 @@ export class MistralProvider implements Provider {
         return {
           role: "assistant",
           content: m.content || null,
-          ...(m.toolCalls?.length ? { toolCalls: m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.arguments) } })) } : {}),
+          ...(m.toolCalls?.length
+            ? { toolCalls: m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.arguments) } })) }
+            : {}),
         };
       }
       return m.images?.length
-        ? { role: "user", content: [{ type: "text", text: m.content }, ...m.images.map((i) => ({ type: "image_url" as const, imageUrl: `data:${i.mime};base64,${i.data}` }))] }
+        ? {
+            role: "user",
+            content: [{ type: "text", text: m.content }, ...m.images.map((i) => ({ type: "image_url" as const, imageUrl: `data:${i.mime};base64,${i.data}` }))],
+          }
         : { role: "user", content: m.content };
     });
     return {
@@ -172,7 +184,11 @@ function pieces(content: unknown): Array<{ text: string; thinking: boolean }> {
 /** Mistral's usage (camelCase from the SDK; some servers send snake_case details). */
 function usageOf(raw: { promptTokens?: number; completionTokens?: number }): Usage {
   const u = raw as typeof raw & { promptTokensDetails?: { cachedTokens?: number }; prompt_tokens_details?: { cached_tokens?: number } };
-  return { inputTokens: u.promptTokens ?? 0, outputTokens: u.completionTokens ?? 0, cacheReadTokens: u.promptTokensDetails?.cachedTokens ?? u.prompt_tokens_details?.cached_tokens };
+  return {
+    inputTokens: u.promptTokens ?? 0,
+    outputTokens: u.completionTokens ?? 0,
+    cacheReadTokens: u.promptTokensDetails?.cachedTokens ?? u.prompt_tokens_details?.cached_tokens,
+  };
 }
 
 /** The text of a streamed content chunk; thinking chunks carry theirs in a list. */
@@ -201,7 +217,11 @@ function detail(body: string): string | undefined {
   try {
     const b = JSON.parse(body) as { message?: unknown; detail?: unknown };
     if (typeof b.message === "string") return b.message;
-    if (Array.isArray(b.detail)) return b.detail.map((d: { msg?: string }) => d.msg).filter(Boolean).join("; ");
+    if (Array.isArray(b.detail))
+      return b.detail
+        .map((d: { msg?: string }) => d.msg)
+        .filter(Boolean)
+        .join("; ");
     if (typeof b.detail === "string") return b.detail;
   } catch {
     /* not JSON */

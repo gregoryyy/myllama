@@ -42,7 +42,8 @@ function overrideFrom(d: OverrideDraft, m: ModelInfo): Record<string, unknown> {
   if (n(d.maxOutputTokens) !== undefined) out.maxOutputTokens = Math.round(n(d.maxOutputTokens)!);
   if (n(d.temperature) !== undefined) out.temperature = n(d.temperature);
   if (d.effortLevels) out.effortLevels = d.effortLevels;
-  if (n(d.inputPerMTok) !== undefined || n(d.outputPerMTok) !== undefined) out.pricing = { inputPerMTok: n(d.inputPerMTok) ?? 0, outputPerMTok: n(d.outputPerMTok) ?? 0 };
+  if (n(d.inputPerMTok) !== undefined || n(d.outputPerMTok) !== undefined)
+    out.pricing = { inputPerMTok: n(d.inputPerMTok) ?? 0, outputPerMTok: n(d.outputPerMTok) ?? 0 };
   return out;
 }
 
@@ -62,7 +63,14 @@ function ModelRow({ m, override }: { m: ModelInfo; override: Record<string, unkn
   const numField = (k: keyof OverrideDraft, label: string, placeholder?: string) => (
     <label className="block text-xs text-neutral-500">
       {label}
-      <input aria-label={`${m.ref} ${label}`} className={small} type="number" value={d[k] as string} placeholder={placeholder} onChange={(e) => upd(k, e.target.value)} />
+      <input
+        aria-label={`${m.ref} ${label}`}
+        className={small}
+        type="number"
+        value={d[k] as string}
+        placeholder={placeholder}
+        onChange={(e) => upd(k, e.target.value)}
+      />
     </label>
   );
 
@@ -75,7 +83,9 @@ function ModelRow({ m, override }: { m: ModelInfo; override: Record<string, unkn
             {override && <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">customized</span>}
           </div>
           <div className="truncate text-xs text-neutral-500">
-            {[m.ref, m.contextWindow ? `${formatTokens(m.contextWindow)} ctx` : "context unknown", levels.length ? `effort: ${levels.join("/")}` : null].filter(Boolean).join(" · ")}
+            {[m.ref, m.contextWindow ? `${formatTokens(m.contextWindow)} ctx` : "context unknown", levels.length ? `effort: ${levels.join("/")}` : null]
+              .filter(Boolean)
+              .join(" · ")}
           </div>
         </div>
         <button type="button" className={btn} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -90,7 +100,13 @@ function ModelRow({ m, override }: { m: ModelInfo; override: Record<string, unkn
                 {numField("numCtx", "Context (num_ctx)", m.contextWindow ? String(m.contextWindow) : undefined)}
                 <label className="block text-xs text-neutral-500">
                   Keep alive
-                  <input aria-label={`${m.ref} keep alive`} className={small} value={d.keepAlive} placeholder="5m" onChange={(e) => upd("keepAlive", e.target.value)} />
+                  <input
+                    aria-label={`${m.ref} keep alive`}
+                    className={small}
+                    value={d.keepAlive}
+                    placeholder="5m"
+                    onChange={(e) => upd("keepAlive", e.target.value)}
+                  />
                 </label>
               </>
             ) : (
@@ -133,7 +149,12 @@ function ModelRow({ m, override }: { m: ModelInfo; override: Record<string, unkn
               Save
             </button>
             {override && (
-              <button type="button" className={btn} disabled={busy} onClick={() => void run(() => api.patchSettings("models", [{ path: ["overrides", m.ref], delete: true }]))}>
+              <button
+                type="button"
+                className={btn}
+                disabled={busy}
+                onClick={() => void run(() => api.patchSettings("models", [{ path: ["overrides", m.ref], delete: true }]))}
+              >
                 Reset to detected
               </button>
             )}
@@ -155,8 +176,8 @@ export function ModelsTab({ view, models }: { view: SettingsView; models: ModelI
   return (
     <div>
       <p className="mb-3 text-sm text-neutral-500">
-        Overrides are saved to models.yaml. Use them for a larger Ollama context, a context window or pricing the provider doesn't report, or to change which effort
-        levels a model offers.
+        Overrides are saved to models.yaml. Use them for a larger Ollama context, a context window or pricing the provider doesn't report, or to change which
+        effort levels a model offers.
       </p>
       <input aria-label="Filter models" className={`${input} mb-4`} placeholder="Filter models" value={q} onChange={(e) => setQ(e.target.value)} />
       {groups.length === 0 && <p className="text-sm text-neutral-500">No models. Check the Providers tab.</p>}

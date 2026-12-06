@@ -93,7 +93,12 @@ export function rehypeMarks(marks: Mark[], indexes: number[]) {
       if (!best) return [{ type: "text", value } as HText];
       const { k, at, len } = best as { k: number; at: number; len: number };
       const [m] = left.splice(k, 1);
-      const link: HElement = { type: "element", tagName: "a", properties: { href: `${PREFIX}${m!.i}` }, children: [{ type: "text", value: value.slice(at, at + len) }] };
+      const link: HElement = {
+        type: "element",
+        tagName: "a",
+        properties: { href: `${PREFIX}${m!.i}` },
+        children: [{ type: "text", value: value.slice(at, at + len) }],
+      };
       const before: HText[] = at ? [{ type: "text", value: value.slice(0, at) }] : [];
       return [...before, link, ...split(value.slice(at + len))];
     };
@@ -116,7 +121,7 @@ export function MarkChip({ n, children }: { n: number; children: ReactNode }) {
     const r = popRef.current.getBoundingClientRect();
     const over = r.right - (window.innerWidth - 8);
     const under = 8 - (r.left - shift);
-    setShift(over > 0 ? -over : Math.max(under , 0));
+    setShift(over > 0 ? -over : Math.max(under, 0));
   }, [open]);
   useEffect(() => {
     if (!pinned) return;
@@ -128,7 +133,13 @@ export function MarkChip({ n, children }: { n: number; children: ReactNode }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: hover preview; the button inside takes focus and clicks
     <span ref={rootRef} className="mdl-mark-wrap" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-      <button type="button" className="mdl-mark" aria-label={mark.label} aria-expanded={open} onClick={() => (mark.onOpen ? mark.onOpen() : setPinned((p) => !p))}>
+      <button
+        type="button"
+        className="mdl-mark"
+        aria-label={mark.label}
+        aria-expanded={open}
+        onClick={() => (mark.onOpen ? mark.onOpen() : setPinned((p) => !p))}
+      >
         {children}
       </button>
       {open && (

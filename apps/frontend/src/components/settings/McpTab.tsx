@@ -17,7 +17,11 @@ const STATUS: Record<McpServerInfo["status"], { label: string; dot: string }> = 
 };
 
 export function useMcp() {
-  return useQuery<McpStatus>({ queryKey: ["mcp"], queryFn: api.mcp, refetchInterval: (q) => (q.state.data?.servers.some((s) => s.status === "starting") ? 1500 : false) });
+  return useQuery<McpStatus>({
+    queryKey: ["mcp"],
+    queryFn: api.mcp,
+    refetchInterval: (q) => (q.state.data?.servers.some((s) => s.status === "starting") ? 1500 : false),
+  });
 }
 
 export function McpTab() {
@@ -39,12 +43,21 @@ export function McpTab() {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-neutral-500">
-        MCP servers give the models more tools: files, calendars, databases, anything with an MCP server. They're set up in <code className="text-xs">{s?.file ?? "~/.myllama/mcp.yaml"}</code>, in
-        the same shape as Claude Desktop's <code className="text-xs">mcpServers</code>, so you can paste a config from there. Turn a server on for a chat in the composer's Tools menu; its
-        tools ask before each call unless you change that here.
+        MCP servers give the models more tools: files, calendars, databases, anything with an MCP server. They're set up in{" "}
+        <code className="text-xs">{s?.file ?? "~/.myllama/mcp.yaml"}</code>, in the same shape as Claude Desktop's <code className="text-xs">mcpServers</code>,
+        so you can paste a config from there. Turn a server on for a chat in the composer's Tools menu; its tools ask before each call unless you change that
+        here.
       </p>
-      {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>}
-      {s?.error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{s.error} — the servers that were running keep running.</div>}
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {error}
+        </div>
+      )}
+      {s?.error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {s.error} — the servers that were running keep running.
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} onClick={() => setPaste((p) => (p === null ? "" : null))}>
@@ -171,7 +184,12 @@ function ServerCard({ sv, onRun }: { sv: McpServerInfo; onRun: (f: () => Promise
               All tools
               <select
                 value={all}
-                onChange={(e) => void setPolicy(sv.tools.map((t) => t.fullName), e.target.value as ToolPolicy)}
+                onChange={(e) =>
+                  void setPolicy(
+                    sv.tools.map((t) => t.fullName),
+                    e.target.value as ToolPolicy,
+                  )
+                }
                 className="rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 dark:border-neutral-700"
                 aria-label={`${sv.name}: approval for all tools`}
               >
@@ -213,7 +231,9 @@ function ServerCard({ sv, onRun }: { sv: McpServerInfo; onRun: (f: () => Promise
       {sv.stderr.length > 0 && (sv.status === "error" || open) && (
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer text-neutral-500">Server log</summary>
-          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-neutral-50 p-2 font-mono dark:bg-neutral-800/60">{sv.stderr.join("\n")}</pre>
+          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-neutral-50 p-2 font-mono dark:bg-neutral-800/60">
+            {sv.stderr.join("\n")}
+          </pre>
         </details>
       )}
     </div>

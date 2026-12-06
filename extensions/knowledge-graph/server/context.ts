@@ -69,7 +69,11 @@ export function marksIn(store: GraphStore, text: string, fileName: (id: number) 
     description: e.description,
     // as the text writes it first (another spelling, no accents), then its name and other names
     names: [...as, e.label, ...e.aliases].filter((n, i, all) => n.length >= 2 && all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i),
-    places: places(store, e.id, 3).map((m) => ({ title: `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`, url: sourceUrl(m.fileId, m.page, m.quote), snippet: m.quote })),
+    places: places(store, e.id, 3).map((m) => ({
+      title: `${fileName(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`,
+      url: sourceUrl(m.fileId, m.page, m.quote),
+      snippet: m.quote,
+    })),
     related: store.neighbors(e.id, 5).map((r) => ({ predicate: r.predicate, direction: r.direction, other: r.other.label })),
   }));
 }
@@ -91,7 +95,9 @@ export interface GraphPart {
 }
 
 const STOP = new Set(
-  "what when where which who whom whose why how does did have has had with from into about there their them they then than this that these those will would could should shall may might must also some more most very much many just only your mine ours please tell know show give list next last week today tomorrow yesterday".split(" "),
+  "what when where which who whom whose why how does did have has had with from into about there their them they then than this that these those will would could should shall may might must also some more most very much many just only your mine ours please tell know show give list next last week today tomorrow yesterday".split(
+    " ",
+  ),
 );
 
 /**

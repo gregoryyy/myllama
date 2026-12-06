@@ -110,7 +110,12 @@ export function App() {
   const { data: conversations } = useQuery<Conversation[]>({ queryKey: ["conversations"], queryFn: api.conversations });
   const { data: projects } = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const routeProject = route.page === "project" || route.page === "chat" ? route.projectId : undefined;
-  const extPage = route.page === "ext" ? extensions().flatMap((x) => x.web.pages ?? []).find((p) => p.path === route.path) : undefined;
+  const extPage =
+    route.page === "ext"
+      ? extensions()
+          .flatMap((x) => x.web.pages ?? [])
+          .find((p) => p.path === route.path)
+      : undefined;
   const title =
     route.page === "settings"
       ? "Settings"
@@ -120,13 +125,13 @@ export function App() {
           ? extPage?.title(route.search)
           : route.page === "search"
             ? "Search"
-        : route.page === "library"
-          ? "Library"
-        : route.page === "skills"
-          ? route.name ?? "Skills"
-      : route.page === "project"
-        ? [projects?.find((p) => p.id === route.projectId)?.name, route.view !== "chats" ? route.view : null].filter(Boolean).join(" · ")
-        : conversations?.find((c) => c.id === conversationId)?.title;
+            : route.page === "library"
+              ? "Library"
+              : route.page === "skills"
+                ? (route.name ?? "Skills")
+                : route.page === "project"
+                  ? [projects?.find((p) => p.id === route.projectId)?.name, route.view !== "chats" ? route.view : null].filter(Boolean).join(" · ")
+                  : conversations?.find((c) => c.id === conversationId)?.title;
   useEffect(() => {
     document.title = title ? `${title} · myllama` : "myllama";
   }, [title]);
@@ -157,9 +162,16 @@ export function App() {
         <>
           <button type="button" aria-label="Close the sidebar" className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => toggleSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-30 md:static md:z-auto">
-            <Sidebar activeId={conversationId} activeProject={routeProject ?? null} settingsActive={route.page === "settings"}
-              statsActive={route.page === "stats"} activePage={route.page === "ext" ? route.path : null}
-              libraryActive={route.page === "library"} skillsActive={route.page === "skills"} onClose={() => toggleSidebar(false)} />
+            <Sidebar
+              activeId={conversationId}
+              activeProject={routeProject ?? null}
+              settingsActive={route.page === "settings"}
+              statsActive={route.page === "stats"}
+              activePage={route.page === "ext" ? route.path : null}
+              libraryActive={route.page === "library"}
+              skillsActive={route.page === "skills"}
+              onClose={() => toggleSidebar(false)}
+            />
           </div>
         </>
       )}
@@ -176,7 +188,11 @@ export function App() {
             </button>
           )}
           <div className="flex min-w-0 flex-1 text-sm font-medium text-neutral-600 dark:text-neutral-300">
-            {route.page === "chat" && conversationId && title ? <EditableTitle key={conversationId} id={conversationId} title={title} className="w-full max-w-xl" /> : <span className="truncate">{title ?? ""}</span>}
+            {route.page === "chat" && conversationId && title ? (
+              <EditableTitle key={conversationId} id={conversationId} title={title} className="w-full max-w-xl" />
+            ) : (
+              <span className="truncate">{title ?? ""}</span>
+            )}
           </div>
           {/* chat actions (project, system prompt) are portaled in by ChatView */}
           <div id="header-actions" className="flex shrink-0 items-center gap-1" />

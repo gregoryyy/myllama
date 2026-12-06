@@ -202,9 +202,13 @@ export interface EntityMark {
 
 /** The entities a chat's answers name, by answer, in the chat's graph; and the graph around one, beside the chat. */
 export const marksApi = {
-  marks: (projectId: string | null, texts: Array<{ id: string; text: string }>) => request<{ graph: string | null; marks: Record<string, EntityMark[]> }>(`${BASE}/marks`, json("POST", { projectId, texts })),
+  marks: (projectId: string | null, texts: Array<{ id: string; text: string }>) =>
+    request<{ graph: string | null; marks: Record<string, EntityMark[]> }>(`${BASE}/marks`, json("POST", { projectId, texts })),
   around: (graph: string, entity: EntityMark, conversationId: string | null) =>
-    request<{ id: string }>(`${BASE}/documents?graph=${encodeURIComponent(graph)}`, json("POST", { kind: "graph", around: entity.id, title: `Around ${entity.label}`, ...(conversationId ? { conversationId } : {}) })),
+    request<{ id: string }>(
+      `${BASE}/documents?graph=${encodeURIComponent(graph)}`,
+      json("POST", { kind: "graph", around: entity.id, title: `Around ${entity.label}`, ...(conversationId ? { conversationId } : {}) }),
+    ),
 };
 
 export const api = {
@@ -233,13 +237,14 @@ export const api = {
   exportUrl: (format: "ttl" | "jsonld" | "csv" | "graphml") => `${BASE}/export${qs({ format })}`,
 
   // graphs, snapshots, ontologies, vaults (M16)
-  graphs: () =>
-    request<{ graphs: GraphInfo[]; default: string; ontologies: OntologyVersion[]; vaults: Vault[]; rdf: string[] | null }>(`${BASE}/graphs`),
+  graphs: () => request<{ graphs: GraphInfo[]; default: string; ontologies: OntologyVersion[]; vaults: Vault[]; rdf: string[] | null }>(`${BASE}/graphs`),
   newGraph: (name: string) => request<{ graph: GraphInfo }>(`${BASE}/graphs`, json("POST", { name })),
-  editGraph: (id: string, body: { name?: string; isDefault?: true }) => request<{ graph: GraphInfo }>(`${BASE}/graphs/${encodeURIComponent(id)}`, json("PATCH", body)),
+  editGraph: (id: string, body: { name?: string; isDefault?: true }) =>
+    request<{ graph: GraphInfo }>(`${BASE}/graphs/${encodeURIComponent(id)}`, json("PATCH", body)),
   deleteGraph: (id: string) => request<{ ok: boolean }>(`${BASE}/graphs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   snapshot: (id: string, label?: string) => request<{ snapshot: SnapshotInfo }>(`${BASE}/graphs/${encodeURIComponent(id)}/snapshots`, json("POST", { label })),
-  deleteSnapshot: (id: string, sid: string) => request<{ ok: boolean }>(`${BASE}/graphs/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(sid)}`, { method: "DELETE" }),
+  deleteSnapshot: (id: string, sid: string) =>
+    request<{ ok: boolean }>(`${BASE}/graphs/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(sid)}`, { method: "DELETE" }),
   importOntology: (body: { name: string; file: string; content: string }) => request<{ ontology: OntologyVersion }>(`${BASE}/ontologies`, json("POST", body)),
   deleteOntology: (id: string, version: number) => request<{ ok: boolean }>(`${BASE}/ontologies/${encodeURIComponent(id)}/${version}`, { method: "DELETE" }),
   applyOntology: (o: { id: string; version: number } | null) =>

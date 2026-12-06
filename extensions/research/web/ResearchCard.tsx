@@ -29,8 +29,10 @@ export interface ResearchActions {
   onOpenReport: (documentId: string) => void;
 }
 
-const btn = "rounded-lg border border-neutral-200 px-2.5 py-1 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
-const btnPrimary = "rounded-lg bg-neutral-900 px-2.5 py-1 text-xs text-white hover:bg-neutral-700 disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900";
+const btn =
+  "rounded-lg border border-neutral-200 px-2.5 py-1 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
+const btnPrimary =
+  "rounded-lg bg-neutral-900 px-2.5 py-1 text-xs text-white hover:bg-neutral-700 disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900";
 
 function elapsed(state: ResearchState, now: number): string {
   const end = state.finishedAt ? Date.parse(state.finishedAt) : now;
@@ -55,7 +57,9 @@ function QuestionsForm({ state, actions }: { state: ResearchState; actions?: Res
         start();
       }}
     >
-      <p className="text-xs text-neutral-500">A few questions first, so the research covers what you mean. The suggested answers are what it assumes if you don't change them.</p>
+      <p className="text-xs text-neutral-500">
+        A few questions first, so the research covers what you mean. The suggested answers are what it assumes if you don't change them.
+      </p>
       {questions.map((q, i) => (
         <label key={i} className="block space-y-0.5">
           <span className="block text-sm">{q.question}</span>
@@ -105,7 +109,12 @@ function PlanEditor({ state, actions }: { state: ResearchState; actions?: Resear
               className="w-full rounded-md border border-neutral-200 bg-white px-2 py-0.5 font-mono text-xs text-neutral-600 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
             />
           </div>
-          <button type="button" className="mt-1 text-xs text-neutral-400 hover:text-red-600" aria-label={`Remove sub-question ${i + 1}`} onClick={() => setPlan((x) => x.filter((_, k) => k !== i))}>
+          <button
+            type="button"
+            className="mt-1 text-xs text-neutral-400 hover:text-red-600"
+            aria-label={`Remove sub-question ${i + 1}`}
+            onClick={() => setPlan((x) => x.filter((_, k) => k !== i))}
+          >
             ✕
           </button>
         </div>
@@ -120,7 +129,9 @@ function PlanEditor({ state, actions }: { state: ResearchState; actions?: Resear
           type="button"
           className={btnPrimary}
           disabled={!actions || actions.busy || !plan.some((p) => p.question.trim())}
-          onClick={() => actions?.onResume(plan.filter((p) => p.question.trim()).map((p) => ({ question: p.question.trim(), query: p.query.trim() || undefined })))}
+          onClick={() =>
+            actions?.onResume(plan.filter((p) => p.question.trim()).map((p) => ({ question: p.question.trim(), query: p.query.trim() || undefined })))
+          }
         >
           Start research
         </button>
@@ -150,24 +161,24 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
     state.status === "queued"
       ? "Waiting for other research runs to finish"
       : state.status === "planning"
-      ? "Planning the research…"
-      : state.status === "awaiting_answers"
-        ? `${state.clarify?.questions.length ?? 0} question${state.clarify?.questions.length === 1 ? "" : "s"} before the research starts`
-        : state.status === "awaiting_plan"
-        ? `Plan ready: ${state.steps.length} sub-questions to review`
-        : state.status === "researching"
-          ? `Researching ${done}/${state.steps.length} sub-questions`
-          : state.status === "writing"
-            ? "Writing the report…"
-            : state.status === "done"
-              ? `Researched ${done} sub-question${done === 1 ? "" : "s"} · ${state.sources} sources`
-              : state.status === "stopped"
-                ? state.limited
-                  ? "Research paused at a budget"
-                  : "Research stopped"
-                : state.status === "interrupted"
-                  ? "Research was interrupted"
-                  : "Research failed";
+        ? "Planning the research…"
+        : state.status === "awaiting_answers"
+          ? `${state.clarify?.questions.length ?? 0} question${state.clarify?.questions.length === 1 ? "" : "s"} before the research starts`
+          : state.status === "awaiting_plan"
+            ? `Plan ready: ${state.steps.length} sub-questions to review`
+            : state.status === "researching"
+              ? `Researching ${done}/${state.steps.length} sub-questions`
+              : state.status === "writing"
+                ? "Writing the report…"
+                : state.status === "done"
+                  ? `Researched ${done} sub-question${done === 1 ? "" : "s"} · ${state.sources} sources`
+                  : state.status === "stopped"
+                    ? state.limited
+                      ? "Research paused at a budget"
+                      : "Research stopped"
+                    : state.status === "interrupted"
+                      ? "Research was interrupted"
+                      : "Research failed";
   const spend = [
     state.tokens && state.tokens.input + state.tokens.output > 0 ? `${formatTokens(state.tokens.input + state.tokens.output)} tokens` : null,
     state.spentUsd ? `${usd(state.spentUsd)}${state.maxCostUsd ? ` of ${usd(state.maxCostUsd)}` : ""}` : null,
@@ -214,14 +225,22 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
       {state.clarify?.answers
         ?.filter((a) => a.answer.trim())
         .map((a, i) => (
-          <div key={`clarified-${i}`} className="mt-1.5 ml-6 flex items-start gap-2 rounded-lg bg-violet-50/70 px-2.5 py-1 text-sm dark:bg-violet-950/30" title="Your answer to a question before the research">
+          <div
+            key={`clarified-${i}`}
+            className="mt-1.5 ml-6 flex items-start gap-2 rounded-lg bg-violet-50/70 px-2.5 py-1 text-sm dark:bg-violet-950/30"
+            title="Your answer to a question before the research"
+          >
             <span className="min-w-0 text-neutral-700 dark:text-neutral-300">
               <span className="text-neutral-500">{a.question}</span> {a.answer}
             </span>
           </div>
         ))}
       {state.added?.map((t, i) => (
-        <div key={`added-${i}`} className="mt-1.5 ml-6 flex items-start gap-2 rounded-lg bg-amber-50/70 px-2.5 py-1 text-sm dark:bg-amber-950/30" title="Taken into account by the steps after it and the report">
+        <div
+          key={`added-${i}`}
+          className="mt-1.5 ml-6 flex items-start gap-2 rounded-lg bg-amber-50/70 px-2.5 py-1 text-sm dark:bg-amber-950/30"
+          title="Taken into account by the steps after it and the report"
+        >
           <span className="shrink-0 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">You added</span>
           <span className="min-w-0 whitespace-pre-wrap text-neutral-700 dark:text-neutral-300">{t}</span>
         </div>
@@ -260,7 +279,9 @@ export function ResearchCard({ state, actions }: { state: ResearchState; actions
               ))}
             </>
           )}
-          {state.limited && <div className="text-xs text-amber-700 dark:text-amber-400">Stopped gathering at the {state.limited}. Continue to research the rest.</div>}
+          {state.limited && (
+            <div className="text-xs text-amber-700 dark:text-amber-400">Stopped gathering at the {state.limited}. Continue to research the rest.</div>
+          )}
           {state.error && <div className="text-xs text-red-700 dark:text-red-400">{state.error}</div>}
           {state.notesPath && (
             <div className="truncate text-xs text-neutral-500" title={state.notesPath}>

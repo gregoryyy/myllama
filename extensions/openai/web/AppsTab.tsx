@@ -30,7 +30,17 @@ const api = {
   projects: () => request<ProjectSummary[]>("/api/projects"),
 };
 
-function ProjectSelect({ value, onChange, projects, label }: { value: string | null; onChange: (v: string | null) => void; projects: ProjectSummary[]; label: string }) {
+function ProjectSelect({
+  value,
+  onChange,
+  projects,
+  label,
+}: {
+  value: string | null;
+  onChange: (v: string | null) => void;
+  projects: ProjectSummary[];
+  label: string;
+}) {
   return (
     <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} aria-label={label} className={`${input} w-auto py-1 text-xs`}>
       <option value="">No project</option>
@@ -67,9 +77,9 @@ export function AppsTab() {
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2 text-sm">
         <p>
-          Other apps on this computer (an editor, a script) can use myllama's models through an OpenAI-compatible API at <code>{url}</code>. Each app gets its own key.
-          A request runs on the model it names (an id from <code>{url}/models</code>, like <code>ollama:llama3.2:3b</code>), with the app's project's prompt and
-          masking, and the budgets in Stats. <code>project/&lt;id&gt;/&lt;model&gt;</code> picks another project for one request.
+          Other apps on this computer (an editor, a script) can use myllama's models through an OpenAI-compatible API at <code>{url}</code>. Each app gets its
+          own key. A request runs on the model it names (an id from <code>{url}/models</code>, like <code>ollama:llama3.2:3b</code>), with the app's project's
+          prompt and masking, and the budgets in Stats. <code>project/&lt;id&gt;/&lt;model&gt;</code> picks another project for one request.
         </p>
       </section>
 
@@ -135,14 +145,24 @@ export function AppsTab() {
                     <div className="font-mono text-xs text-neutral-500">mlk-…{a.hint}</div>
                   </td>
                   <td className="py-2 pr-3">
-                    <ProjectSelect value={a.projectId} onChange={(v) => void act(() => api.setProject(a.id, v))} projects={projects.data ?? []} label={`Project for ${a.name}`} />
+                    <ProjectSelect
+                      value={a.projectId}
+                      onChange={(v) => void act(() => api.setProject(a.id, v))}
+                      projects={projects.data ?? []}
+                      label={`Project for ${a.name}`}
+                    />
                   </td>
                   <td className="py-2 pr-3 text-xs text-neutral-600 dark:text-neutral-400">
                     {a.requests ? `${a.requests} request${a.requests === 1 ? "" : "s"} · ${formatTokens(a.inputTokens + a.outputTokens)} tokens` : "not yet"}
                     {a.lastUsedAt && <div className="text-neutral-400">last {new Date(a.lastUsedAt).toLocaleString()}</div>}
                   </td>
                   <td className="py-2 text-right">
-                    <button type="button" className="text-xs text-neutral-400 hover:text-red-600" onClick={() => void act(() => api.remove(a.id))} title="Its key stops working at once">
+                    <button
+                      type="button"
+                      className="text-xs text-neutral-400 hover:text-red-600"
+                      onClick={() => void act(() => api.remove(a.id))}
+                      title="Its key stops working at once"
+                    >
                       Remove
                     </button>
                   </td>

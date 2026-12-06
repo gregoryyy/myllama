@@ -34,8 +34,18 @@ const both = (dirs: string[]) => [...new Set(dirs.flatMap((d) => [d, existsSync(
 /** Where secrets live: a sandboxed process may not read them (keys, sign-ins, myllama's own data). */
 export function secretPlaces(home = homedir()): string[] {
   return [
-    ...[".ssh", ".aws", ".gnupg", ".config/gh", ".config/gcloud", ".azure", ".kube", ".docker", ".netrc", ".npmrc", ".pypirc", ".git-credentials"].map((p) => join(home, p)),
-    ...["Library/Keychains", "Library/Cookies", "Library/Messages", "Library/Mail", "Library/Safari", "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox"].map((p) => join(home, p)),
+    ...[".ssh", ".aws", ".gnupg", ".config/gh", ".config/gcloud", ".azure", ".kube", ".docker", ".netrc", ".npmrc", ".pypirc", ".git-credentials"].map((p) =>
+      join(home, p),
+    ),
+    ...[
+      "Library/Keychains",
+      "Library/Cookies",
+      "Library/Messages",
+      "Library/Mail",
+      "Library/Safari",
+      "Library/Application Support/Google/Chrome",
+      "Library/Application Support/Firefox",
+    ].map((p) => join(home, p)),
     // myllama's database, the launch token, keys kept in a file (MYLLAMA_SECRETS=file)
     DATA_DIR,
   ];
@@ -62,7 +72,9 @@ export function sandboxProfile(o: SandboxOptions | string[]): string {
     "(allow default)",
     ...(opt.network ? [] : ["(deny network*)"]),
     "(deny file-write*)",
-    `(allow file-write* ${both(opt.writable).map((d) => `(subpath ${quote(d)})`).join(" ")} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (subpath "/dev/fd") (literal "/dev/tty"))`,
+    `(allow file-write* ${both(opt.writable)
+      .map((d) => `(subpath ${quote(d)})`)
+      .join(" ")} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (subpath "/dev/fd") (literal "/dev/tty"))`,
     ...(hidden.length ? [`(deny file-read* file-write* ${hidden.map((d) => `(subpath ${quote(d)})`).join(" ")})`] : []),
     `(deny process-exec ${OUTSIDE.map((p) => `(literal ${quote(p)})`).join(" ")})`,
   ].join("\n");
@@ -153,15 +165,28 @@ export function skillScriptTool(): BuiltIn {
       const at = ctx.skills?.scriptPath?.(str(args.skill), str(args.script), ctx.projectId);
       if (!at?.ok) return { content: at?.text ?? "Skills aren't available.", summary: "Script not found", isError: true };
       const interp = INTERPRETER[extname(at.path).toLowerCase()];
-      if (!interp) return { content: `${str(args.script)} isn't a script myllama can run (${Object.keys(INTERPRETER).join(", ")}).`, summary: "Not a script", isError: true };
+      if (!interp)
+        return {
+          content: `${str(args.script)} isn't a script myllama can run (${Object.keys(INTERPRETER).join(", ")}).`,
+          summary: "Not a script",
+          isError: true,
+        };
       const extra = Array.isArray(args.args) ? args.args.map(String) : [];
       const t = Math.min(600, Math.max(1, Number(args.timeout) || 120));
-      const r = await runSandboxed([...interp, at.path, ...extra], realpathSync(cwd), { timeoutSec: t, signal: ctx.signal, env: { MYLLAMA_SKILL: str(args.skill), SKILL_DIR: at.dir } });
+      const r = await runSandboxed([...interp, at.path, ...extra], realpathSync(cwd), {
+        timeoutSec: t,
+        signal: ctx.signal,
+        env: { MYLLAMA_SKILL: str(args.skill), SKILL_DIR: at.dir },
+      });
       let out = r.out;
       if (out.length > MAX_OUT) out = `… (${out.length - MAX_OUT} characters cut)\n${out.slice(-MAX_OUT)}`;
       const code = r.timedOut ? `stopped after ${t} s` : `exit ${r.code}`;
       const label = `${str(args.skill)}/${str(args.script)}`;
-      return { content: `$ ${label} ${extra.join(" ")}\n${out}\n(${code}, sandboxed: no network, writes only in the working folder, no access to keys)`, summary: `Ran ${label} in the sandbox · ${code}`, isError: r.timedOut || (r.code !== 0 && r.code !== null) };
+      return {
+        content: `$ ${label} ${extra.join(" ")}\n${out}\n(${code}, sandboxed: no network, writes only in the working folder, no access to keys)`,
+        summary: `Ran ${label} in the sandbox · ${code}`,
+        isError: r.timedOut || (r.code !== 0 && r.code !== null),
+      };
     },
   };
 }

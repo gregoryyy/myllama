@@ -49,9 +49,15 @@ export class Forgetting {
   /** Archive what has faded. Returns the ids archived. */
   decay(nowMs = Date.now()): string[] {
     const rows = this.db
-      .prepare(`SELECT id, importance, uses, last_access, created_at FROM amem_item WHERE status IN ('active', 'probation') AND kind NOT IN (${LASTING.map(() => "?").join(", ")})`)
+      .prepare(
+        `SELECT id, importance, uses, last_access, created_at FROM amem_item WHERE status IN ('active', 'probation') AND kind NOT IN (${LASTING.map(() => "?").join(", ")})`,
+      )
       .all(...LASTING) as Row[];
-    const faded = rows.filter((r) => strength({ importance: r.importance as number, uses: r.uses as number, lastUse: (r.last_access as string | null) ?? (r.created_at as string) }, nowMs) < FLOOR);
+    const faded = rows.filter(
+      (r) =>
+        strength({ importance: r.importance as number, uses: r.uses as number, lastUse: (r.last_access as string | null) ?? (r.created_at as string) }, nowMs) <
+        FLOOR,
+    );
     const w: Where = { projectId: null, conversationId: null };
     return faded.map((r) => r.id as string).filter((id) => this.mem.forget(id, w, "faded", false));
   }
@@ -84,7 +90,9 @@ export class Forgetting {
       if (this.table("amem_proposal")) out.suggestions = this.dropSuggestions(conversationId, gone);
       if (this.table("amem_episode")) this.db.prepare("DELETE FROM amem_episode WHERE conversation_id = ?").run(conversationId);
       this.db.prepare("DELETE FROM amem_log WHERE conversation_id = ?").run(conversationId);
-      this.db.prepare("INSERT INTO amem_log (at, op, record_id, conversation_id, detail) VALUES (?, 'forget_chat', NULL, NULL, ?)").run(new Date().toISOString(), JSON.stringify(out));
+      this.db
+        .prepare("INSERT INTO amem_log (at, op, record_id, conversation_id, detail) VALUES (?, 'forget_chat', NULL, NULL, ?)")
+        .run(new Date().toISOString(), JSON.stringify(out));
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -97,7 +105,9 @@ export class Forgetting {
   /** Chats memory still points to that are gone (deleted while this extension was off, or before M41). */
   orphans(exists: (conversationId: string) => boolean): string[] {
     const from = ["amem_evidence", "amem_item", "amem_proposal", "amem_episode"].filter((t) => this.table(t));
-    const ids = this.db.prepare(from.map((t) => `SELECT conversation_id AS c FROM ${t} WHERE conversation_id IS NOT NULL`).join(" UNION ")).all() as Array<{ c: string }>;
+    const ids = this.db.prepare(from.map((t) => `SELECT conversation_id AS c FROM ${t} WHERE conversation_id IS NOT NULL`).join(" UNION ")).all() as Array<{
+      c: string;
+    }>;
     return ids.map((r) => r.c).filter((c) => !exists(c));
   }
 
@@ -122,7 +132,9 @@ export class Forgetting {
     const has = this.db.prepare("SELECT 1 FROM amem_evidence WHERE record_id = ? LIMIT 1");
     const leans = this.db.prepare("SELECT dst FROM amem_edge WHERE rel = 'because' AND src = ?");
     const link = this.db.prepare("SELECT 1 FROM amem_edge WHERE id = ? AND rel IN ('about', 'because')");
-    const gone = new Set<string>((this.db.prepare("SELECT id FROM amem_item WHERE scope = 'chat' AND conversation_id = ?").all(cid) as Row[]).map((r) => r.id as string));
+    const gone = new Set<string>(
+      (this.db.prepare("SELECT id FROM amem_item WHERE scope = 'chat' AND conversation_id = ?").all(cid) as Row[]).map((r) => r.id as string),
+    );
     for (const id of touched) {
       if (has.get(id)) continue;
       // an item drawn from episodes is supported by them, not by the chat it was suggested in
@@ -144,7 +156,8 @@ export class Forgetting {
         }
       }
     }
-    for (const r of this.db.prepare("SELECT id, src, dst FROM amem_edge").all() as Row[]) if (gone.has(r.src as string) || gone.has(r.dst as string)) gone.add(r.id as string);
+    for (const r of this.db.prepare("SELECT id, src, dst FROM amem_edge").all() as Row[])
+      if (gone.has(r.src as string) || gone.has(r.dst as string)) gone.add(r.id as string);
     for (const id of touched) {
       if (has.get(id)) continue;
       if (id.includes("#")) gone.add(id);
@@ -162,7 +175,9 @@ export class Forgetting {
     const edges = this.db.prepare("SELECT id FROM amem_edge WHERE src = ? OR dst = ?").all(id, id) as Row[];
     if (edges.some((e) => !gone.has(e.id as string))) return false;
     const keys = this.db.prepare("SELECT DISTINCT key FROM amem_attr WHERE entity_id = ?").all(id) as Row[];
-    return keys.every((k) => gone.has(`${id}#${k.key as string}`) || !this.db.prepare("SELECT 1 FROM amem_evidence WHERE record_id = ?").get(`${id}#${k.key as string}`));
+    return keys.every(
+      (k) => gone.has(`${id}#${k.key as string}`) || !this.db.prepare("SELECT 1 FROM amem_evidence WHERE record_id = ?").get(`${id}#${k.key as string}`),
+    );
   }
 
   /** Items a removed one had superseded are current again. */
@@ -202,7 +217,9 @@ export class Forgetting {
   private dropSuggestions(cid: string, gone: Set<string>): number {
     let n = 0;
     const del = this.db.prepare("DELETE FROM amem_proposal WHERE id = ?");
-    for (const p of this.db.prepare("SELECT id, source, data, against, conversation_id FROM amem_proposal WHERE conversation_id = ? OR against IS NOT NULL").all(cid) as Row[]) {
+    for (const p of this.db
+      .prepare("SELECT id, source, data, against, conversation_id FROM amem_proposal WHERE conversation_id = ? OR against IS NOT NULL")
+      .all(cid) as Row[]) {
       const mine = p.conversation_id === cid;
       const because = ((JSON.parse(p.data as string) as { because?: string[] }).because ?? []).filter((b) => !gone.has(b) && this.exists(b));
       const drop = (mine && (p.source !== "reflection" || !because.length)) || (p.against != null && gone.has(p.against as string));
@@ -217,7 +234,8 @@ export class Forgetting {
   toJson(): Record<string, unknown> {
     const all = (sql: string) => (this.db.prepare(sql).all() as Row[]).map(camel);
     const aliases = new Map<string, string[]>();
-    for (const a of this.db.prepare("SELECT entity_id, alias FROM amem_alias").all() as Row[]) aliases.set(a.entity_id as string, [...(aliases.get(a.entity_id as string) ?? []), a.alias as string]);
+    for (const a of this.db.prepare("SELECT entity_id, alias FROM amem_alias").all() as Row[])
+      aliases.set(a.entity_id as string, [...(aliases.get(a.entity_id as string) ?? []), a.alias as string]);
     return {
       format: "myllama-agent-memory",
       version: 1,
@@ -243,7 +261,9 @@ export class Forgetting {
     for (const e of this.db.prepare("SELECT * FROM amem_entity WHERE status = 'active'").all() as Row[]) {
       const n: Record<string, unknown> = { "@id": `mem:${e.id as string}`, "@type": `m:${typeName(e.type as string)}`, name: e.name, "m:scope": e.scope };
       if (e.summary) n.description = e.summary;
-      const al = (this.db.prepare("SELECT alias FROM amem_alias WHERE entity_id = ?").all(e.id as string) as Row[]).map((a) => a.alias as string).filter((a) => a !== String(e.name).toLowerCase());
+      const al = (this.db.prepare("SELECT alias FROM amem_alias WHERE entity_id = ?").all(e.id as string) as Row[])
+        .map((a) => a.alias as string)
+        .filter((a) => a !== String(e.name).toLowerCase());
       if (al.length) n.alternateName = al;
       if (e.project_id) n["m:project"] = e.project_id;
       nodes.set(e.id as string, n);
@@ -260,7 +280,13 @@ export class Forgetting {
       };
       if (i.valid_from) n.validFrom = i.valid_from;
       if (i.project_id) n["m:project"] = i.project_id;
-      const chats = [...new Set((this.db.prepare("SELECT conversation_id FROM amem_evidence WHERE record_id = ? AND conversation_id IS NOT NULL").all(i.id as string) as Row[]).map((r) => `chat:${r.conversation_id as string}`))];
+      const chats = [
+        ...new Set(
+          (this.db.prepare("SELECT conversation_id FROM amem_evidence WHERE record_id = ? AND conversation_id IS NOT NULL").all(i.id as string) as Row[]).map(
+            (r) => `chat:${r.conversation_id as string}`,
+          ),
+        ),
+      ];
       if (chats.length) n.wasDerivedFrom = chats;
       nodes.set(i.id as string, n);
     }

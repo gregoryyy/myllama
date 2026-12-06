@@ -220,7 +220,9 @@ export class Graphs {
   // ---------- snapshots
 
   snapshots(graphId: string): SnapshotInfo[] {
-    const rows = this.db.prepare("SELECT * FROM kg_snapshots WHERE graph_id = ? ORDER BY created_at DESC").all(graphId) as Array<Record<string, string | number | null>>;
+    const rows = this.db.prepare("SELECT * FROM kg_snapshots WHERE graph_id = ? ORDER BY created_at DESC").all(graphId) as Array<
+      Record<string, string | number | null>
+    >;
     return rows.map((r) => ({
       id: String(r.id),
       graphId,
@@ -237,7 +239,10 @@ export class Graphs {
     const g = this.get(graphId);
     if (!g) throw new Error("no such graph");
     const now = new Date();
-    const id = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const id = now
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(/\.\d+Z$/, "Z");
     if (this.snapshots(graphId).some((s) => s.id === id)) throw new Error("a snapshot was just taken; wait a second");
     mkdirSync(this.dir, { recursive: true });
     const source = this.store(graphId);
@@ -245,7 +250,16 @@ export class Graphs {
     const { pendingMerges: _p, ...stats } = source.stats();
     this.db
       .prepare("INSERT INTO kg_snapshots (id, graph_id, label, ontology_id, ontology_version, model, stats, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, graphId, label?.trim().slice(0, 120) || now.toISOString().slice(0, 16).replace("T", " "), g.ontology?.id ?? null, g.ontology?.version ?? null, g.model, JSON.stringify(stats), now.toISOString());
+      .run(
+        id,
+        graphId,
+        label?.trim().slice(0, 120) || now.toISOString().slice(0, 16).replace("T", " "),
+        g.ontology?.id ?? null,
+        g.ontology?.version ?? null,
+        g.model,
+        JSON.stringify(stats),
+        now.toISOString(),
+      );
     return this.snapshots(graphId).find((s) => s.id === id)!;
   }
 
@@ -258,7 +272,9 @@ export class Graphs {
   // ---------- ontologies (each import of a name is a new version)
 
   ontologies(): OntologyVersion[] {
-    const rows = this.db.prepare("SELECT id, version, name, format, file, counts, imported_at FROM kg_ontologies ORDER BY name, version DESC").all() as Array<Record<string, string | number>>;
+    const rows = this.db.prepare("SELECT id, version, name, format, file, counts, imported_at FROM kg_ontologies ORDER BY name, version DESC").all() as Array<
+      Record<string, string | number>
+    >;
     return rows.map((r) => ({
       id: String(r.id),
       version: Number(r.version),

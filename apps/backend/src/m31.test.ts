@@ -118,7 +118,9 @@ describe("a chat's search scope (M31)", () => {
     const ctx = { projects, library: lib, projectDocs: docs, uploads };
     const s = libraryScope(ctx, { projectId: "p1", libraryFolders: null }, { library: true, attachments: [ref, small], inlineLimit: 1000 });
     expect(s).toEqual({ library: true, folders: ["/lib/work"], scopes: ["project:p1", `att:${long.sha}`] });
-    expect(libraryScope(ctx, { projectId: "p1", libraryFolders: ["/mine"] }, { library: false, attachments: [], inlineLimit: 1000 }).folders).toEqual(["/mine"]);
+    expect(libraryScope(ctx, { projectId: "p1", libraryFolders: ["/mine"] }, { library: false, attachments: [], inlineLimit: 1000 }).folders).toEqual([
+      "/mine",
+    ]);
     await lib.idle();
     expect((await lib.search("offsite hotel", { library: false, scopes: s.scopes }))[0]?.rel).toMatch(/offsite-plan|plan/);
     expect(docs.forContext("p1", null).pinned.map((d) => d.title)).toEqual(["Notes"]);

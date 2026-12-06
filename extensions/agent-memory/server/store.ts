@@ -43,7 +43,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS amem_fts USING fts5(text, rid UNINDEXED);
 `;
 
 const STOP = new Set(
-  "the and for are but not you your with this that what when where which who why how was were has have had can could would should will from into about there their them they then than our out all any its it's let me my mine please tell know does did just also some more most very much many der die das und ist ein eine nicht mit von zu".split(" "),
+  "the and for are but not you your with this that what when where which who why how was were has have had can could would should will from into about there their them they then than our out all any its it's let me my mine please tell know does did just also some more most very much many der die das und ist ein eine nicht mit von zu".split(
+    " ",
+  ),
 );
 
 export const canonical = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
@@ -80,7 +82,16 @@ export function typedValue(value: string, type?: AttrType): { type: AttrType; nu
 
 /** An FTS5 query from free text: its words (prefix match), OR-ed; null when nothing is left. */
 export function ftsQuery(text: string): string | null {
-  const words = [...new Set((text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((w) => !STOP.has(w)))].slice(0, 24);
+  const words = [
+    ...new Set(
+      (
+        text
+          .normalize("NFKC")
+          .toLowerCase()
+          .match(/[\p{L}\p{N}]{3,}/gu) ?? []
+      ).filter((w) => !STOP.has(w)),
+    ),
+  ].slice(0, 24);
   return words.length ? words.map((w) => `"${w}"*`).join(" OR ") : null;
 }
 
@@ -119,11 +130,15 @@ export class AgentMemory implements MemoryBackend {
   }
 
   private log(op: string, recordId: string | null, w: Where | null, detail?: unknown): void {
-    this.db.prepare("INSERT INTO amem_log (at, op, record_id, conversation_id, detail) VALUES (?, ?, ?, ?, ?)").run(now(), op, recordId, w?.conversationId ?? null, detail === undefined ? null : JSON.stringify(detail));
+    this.db
+      .prepare("INSERT INTO amem_log (at, op, record_id, conversation_id, detail) VALUES (?, ?, ?, ?, ?)")
+      .run(now(), op, recordId, w?.conversationId ?? null, detail === undefined ? null : JSON.stringify(detail));
   }
   private evidence(recordId: string, w: Where, quote?: string | null, nodeId?: string | null): void {
     if (!w.conversationId && !quote) return;
-    this.db.prepare("INSERT INTO amem_evidence (record_id, conversation_id, node_id, quote, at) VALUES (?, ?, ?, ?, ?)").run(recordId, w.conversationId, nodeId ?? null, quote ?? null, now());
+    this.db
+      .prepare("INSERT INTO amem_evidence (record_id, conversation_id, node_id, quote, at) VALUES (?, ?, ?, ?, ?)")
+      .run(recordId, w.conversationId, nodeId ?? null, quote ?? null, now());
   }
   private index(rid: string, text: string | null): void {
     this.db.prepare("DELETE FROM amem_fts WHERE rid = ?").run(rid);
@@ -136,8 +151,17 @@ export class AgentMemory implements MemoryBackend {
   // ---------- entities
 
   private entityRow(r: Row): Entity {
-    const aliases = (this.db.prepare("SELECT alias FROM amem_alias WHERE entity_id = ? ORDER BY alias").all(r.id as string) as Row[]).map((a) => a.alias as string);
-    return { id: r.id as string, scope: r.scope as Scope, type: r.type as string, name: r.name as string, summary: (r.summary as string | null) ?? null, aliases };
+    const aliases = (this.db.prepare("SELECT alias FROM amem_alias WHERE entity_id = ? ORDER BY alias").all(r.id as string) as Row[]).map(
+      (a) => a.alias as string,
+    );
+    return {
+      id: r.id as string,
+      scope: r.scope as Scope,
+      type: r.type as string,
+      name: r.name as string,
+      summary: (r.summary as string | null) ?? null,
+      aliases,
+    };
   }
   private reindexEntity(id: string): void {
     const e = this.entity(id);
@@ -169,7 +193,8 @@ export class AgentMemory implements MemoryBackend {
     if (found) {
       const more = (opts.aliases ?? []).map(canonical).filter((a) => a && !found.aliases.includes(a));
       for (const a of more) this.db.prepare("INSERT OR IGNORE INTO amem_alias (entity_id, alias) VALUES (?, ?)").run(found.id, a);
-      if (found.type === "thing" && opts.type) this.db.prepare("UPDATE amem_entity SET type = ?, updated_at = ? WHERE id = ?").run(normRel(opts.type), now(), found.id);
+      if (found.type === "thing" && opts.type)
+        this.db.prepare("UPDATE amem_entity SET type = ?, updated_at = ? WHERE id = ?").run(normRel(opts.type), now(), found.id);
       if (opts.summary) this.db.prepare("UPDATE amem_entity SET summary = ?, updated_at = ? WHERE id = ?").run(opts.summary, now(), found.id);
       if (more.length || opts.summary || (found.type === "thing" && opts.type)) {
         this.reindexEntity(found.id);
@@ -182,9 +207,12 @@ export class AgentMemory implements MemoryBackend {
     const p = this.placed(opts.scope, w);
     const display = selfName(name);
     this.db
-      .prepare("INSERT INTO amem_entity (id, scope, project_id, conversation_id, type, name, canonical, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .prepare(
+        "INSERT INTO amem_entity (id, scope, project_id, conversation_id, type, name, canonical, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
       .run(id, p.scope, p.projectId, p.conversationId, normRel(opts.type || "thing") || "thing", display, canonical(display), opts.summary ?? null, at, at);
-    for (const a of new Set([canonical(display), ...(opts.aliases ?? []).map(canonical)].filter(Boolean))) this.db.prepare("INSERT OR IGNORE INTO amem_alias (entity_id, alias) VALUES (?, ?)").run(id, a);
+    for (const a of new Set([canonical(display), ...(opts.aliases ?? []).map(canonical)].filter(Boolean)))
+      this.db.prepare("INSERT OR IGNORE INTO amem_alias (entity_id, alias) VALUES (?, ?)").run(id, a);
     this.reindexEntity(id);
     this.evidence(id, w);
     this.log("create_entity", id, w, { name: display, type: opts.type ?? "thing", scope: p.scope });
@@ -216,7 +244,18 @@ export class AgentMemory implements MemoryBackend {
 
   /** Save an item (the same text in the same place isn't saved twice). `replaces` supersedes an older item. */
   memorize(
-    a: { text: string; kind?: unknown; about?: string[]; scope?: unknown; importance?: unknown; source?: Source; validFrom?: unknown; replaces?: string | null; quote?: string | null; nodeId?: string | null },
+    a: {
+      text: string;
+      kind?: unknown;
+      about?: string[];
+      scope?: unknown;
+      importance?: unknown;
+      source?: Source;
+      validFrom?: unknown;
+      replaces?: string | null;
+      quote?: string | null;
+      nodeId?: string | null;
+    },
     w: Where,
   ): { item: Item; added: boolean; about: Entity[] } {
     const text = a.text.replace(/\s+/g, " ").trim();
@@ -225,7 +264,9 @@ export class AgentMemory implements MemoryBackend {
     const p = this.placed(a.scope, w);
     const about = (a.about ?? []).filter((n) => typeof n === "string" && n.trim()).map((n) => this.resolve(n, w, { scope: p.scope }));
     const dup = this.db
-      .prepare("SELECT * FROM amem_item WHERE lower(text) = lower(?) AND scope = ? AND project_id IS ? AND conversation_id IS ? AND status IN ('active', 'probation')")
+      .prepare(
+        "SELECT * FROM amem_item WHERE lower(text) = lower(?) AND scope = ? AND project_id IS ? AND conversation_id IS ? AND status IN ('active', 'probation')",
+      )
       .get(text, p.scope, p.projectId, p.conversationId) as Row | undefined;
     if (dup) {
       for (const e of about) this.link(dup.id as string, "about", e.id, w, a.source ?? "model_inferred");
@@ -238,7 +279,9 @@ export class AgentMemory implements MemoryBackend {
     const at = now();
     const importance = Math.min(10, Math.max(0, typeof a.importance === "number" ? a.importance : 5));
     this.db
-      .prepare("INSERT INTO amem_item (id, scope, project_id, conversation_id, kind, text, status, importance, created_at, valid_from, source) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)")
+      .prepare(
+        "INSERT INTO amem_item (id, scope, project_id, conversation_id, kind, text, status, importance, created_at, valid_from, source) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)",
+      )
       .run(id, p.scope, p.projectId, p.conversationId, kind, text, importance, at, isoDate(a.validFrom) ?? at, a.source ?? "model_inferred");
     this.index(id, text);
     for (const e of about) this.link(id, "about", e.id, w, a.source ?? "model_inferred");
@@ -263,8 +306,13 @@ export class AgentMemory implements MemoryBackend {
   restore(id: string, w: Where): boolean {
     // an archived item's links were closed when it was archived (at its valid_to): they open again
     const was = this.db.prepare("SELECT status, valid_to FROM amem_item WHERE id = ?").get(id) as Row | undefined;
-    if (was?.status === "archived" && was.valid_to) this.db.prepare("UPDATE amem_edge SET valid_to = NULL WHERE (src = ? OR dst = ?) AND valid_to = ?").run(id, id, was.valid_to as string);
-    const n = Number(this.db.prepare("UPDATE amem_item SET status = 'active', superseded_by = NULL, valid_to = NULL WHERE id = ? AND status IN ('superseded', 'archived')").run(id).changes);
+    if (was?.status === "archived" && was.valid_to)
+      this.db.prepare("UPDATE amem_edge SET valid_to = NULL WHERE (src = ? OR dst = ?) AND valid_to = ?").run(id, id, was.valid_to as string);
+    const n = Number(
+      this.db
+        .prepare("UPDATE amem_item SET status = 'active', superseded_by = NULL, valid_to = NULL WHERE id = ? AND status IN ('superseded', 'archived')")
+        .run(id).changes,
+    );
     if (!n) return false;
     const it = this.item(id)!;
     this.index(id, it.text);
@@ -278,14 +326,18 @@ export class AgentMemory implements MemoryBackend {
     if (open) return;
     const s = this.scopeOf(src) ?? this.placed(null, w);
     this.db
-      .prepare("INSERT INTO amem_edge (id, src, rel, dst, scope, project_id, conversation_id, valid_from, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .prepare(
+        "INSERT INTO amem_edge (id, src, rel, dst, scope, project_id, conversation_id, valid_from, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
       .run(newId("r"), src, rel, dst, s.scope, s.projectId, s.conversationId, now(), source, now());
   }
   private scopeOf(id: string): { scope: Scope; projectId: string | null; conversationId: string | null } | null {
     const table = id.startsWith("e_") ? "amem_entity" : id.startsWith("i_") ? "amem_item" : null;
     if (!table) return null;
     const r = this.db.prepare(`SELECT scope, project_id, conversation_id FROM ${table} WHERE id = ?`).get(id) as Row | undefined;
-    return r ? { scope: r.scope as Scope, projectId: (r.project_id as string | null) ?? null, conversationId: (r.conversation_id as string | null) ?? null } : null;
+    return r
+      ? { scope: r.scope as Scope, projectId: (r.project_id as string | null) ?? null, conversationId: (r.conversation_id as string | null) ?? null }
+      : null;
   }
 
   // ---------- the graph: relations and typed attributes, both versioned
@@ -295,23 +347,38 @@ export class AgentMemory implements MemoryBackend {
    * `single`: the relation holds one value at a time (works_at), so the open one is closed first.
    */
   relate(
-    a: { src: string; rel: string; dst: string; single?: boolean; validFrom?: unknown; scope?: unknown; srcType?: string; dstType?: string; source?: Source; quote?: string | null },
+    a: {
+      src: string;
+      rel: string;
+      dst: string;
+      single?: boolean;
+      validFrom?: unknown;
+      scope?: unknown;
+      srcType?: string;
+      dstType?: string;
+      source?: Source;
+      quote?: string | null;
+    },
     w: Where,
   ): { edge: Edge; added: boolean; closed: number } {
     const rel = normRel(a.rel);
     if (!rel) throw new Error("missing relation");
-    const end = (ref: string, type?: string) => (/^i_[0-9a-f]{8}$/.test(ref.trim()) && this.item(ref.trim()) ? ref.trim() : this.resolve(ref, w, { type, scope: a.scope }).id);
+    const end = (ref: string, type?: string) =>
+      /^i_[0-9a-f]{8}$/.test(ref.trim()) && this.item(ref.trim()) ? ref.trim() : this.resolve(ref, w, { type, scope: a.scope }).id;
     const src = end(a.src, a.srcType);
     const dst = end(a.dst, a.dstType);
     const at = isoDate(a.validFrom) ?? now();
     const open = this.db.prepare("SELECT id FROM amem_edge WHERE src = ? AND rel = ? AND dst = ? AND valid_to IS NULL").get(src, rel, dst) as Row | undefined;
     if (open) return { edge: this.edge(open.id as string)!, added: false, closed: 0 };
     let closed = 0;
-    if (a.single) closed = Number(this.db.prepare("UPDATE amem_edge SET valid_to = ? WHERE src = ? AND rel = ? AND valid_to IS NULL").run(at, src, rel).changes);
+    if (a.single)
+      closed = Number(this.db.prepare("UPDATE amem_edge SET valid_to = ? WHERE src = ? AND rel = ? AND valid_to IS NULL").run(at, src, rel).changes);
     const id = newId("r");
     const p = this.placed(a.scope, w);
     this.db
-      .prepare("INSERT INTO amem_edge (id, src, rel, dst, scope, project_id, conversation_id, valid_from, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .prepare(
+        "INSERT INTO amem_edge (id, src, rel, dst, scope, project_id, conversation_id, valid_from, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
       .run(id, src, rel, dst, p.scope, p.projectId, p.conversationId, at, a.source ?? "model_inferred", now());
     this.evidence(id, w, a.quote);
     this.log("relate", id, w, { src, rel, dst, closed });
@@ -320,7 +387,7 @@ export class AgentMemory implements MemoryBackend {
   }
 
   private nameOf(id: string): string {
-    if (id.startsWith("e_")) return (this.db.prepare("SELECT name FROM amem_entity WHERE id = ?").get(id) as Row | undefined)?.name as string ?? id;
+    if (id.startsWith("e_")) return ((this.db.prepare("SELECT name FROM amem_entity WHERE id = ?").get(id) as Row | undefined)?.name as string) ?? id;
     const t = (this.db.prepare("SELECT text FROM amem_item WHERE id = ?").get(id) as Row | undefined)?.text as string | undefined;
     return t ? `“${t.length > 60 ? `${t.slice(0, 57)}…` : t}”` : id;
   }
@@ -342,7 +409,20 @@ export class AgentMemory implements MemoryBackend {
   }
 
   /** Set an entity's attribute (contract.end_date = 2026-12-31): the value before it is closed, not lost. */
-  setAttr(a: { entity: string; key: string; value: string; type?: AttrType; entityType?: string; validFrom?: unknown; scope?: unknown; source?: Source; quote?: string | null }, w: Where): { attr: Attr; previous: string | null } {
+  setAttr(
+    a: {
+      entity: string;
+      key: string;
+      value: string;
+      type?: AttrType;
+      entityType?: string;
+      validFrom?: unknown;
+      scope?: unknown;
+      source?: Source;
+      quote?: string | null;
+    },
+    w: Where,
+  ): { attr: Attr; previous: string | null } {
     const key = normRel(a.key);
     const value = String(a.value ?? "").trim();
     if (!key || !value) throw new Error("missing key or value");
@@ -366,8 +446,18 @@ export class AgentMemory implements MemoryBackend {
     const t = asOf ?? now();
     const name = this.nameOf(entityId);
     return (
-      this.db.prepare("SELECT * FROM amem_attr WHERE entity_id = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?) ORDER BY key").all(entityId, t, t) as Row[]
-    ).map((r) => ({ entityId, entity: name, key: r.key as string, value: r.value as string, type: r.type as AttrType, validFrom: r.valid_from as string, validTo: (r.valid_to as string | null) ?? null }));
+      this.db
+        .prepare("SELECT * FROM amem_attr WHERE entity_id = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?) ORDER BY key")
+        .all(entityId, t, t) as Row[]
+    ).map((r) => ({
+      entityId,
+      entity: name,
+      key: r.key as string,
+      value: r.value as string,
+      type: r.type as AttrType,
+      validFrom: r.valid_from as string,
+      validTo: (r.valid_to as string | null) ?? null,
+    }));
   }
 
   /** Relations touching a record, as of a time. */
@@ -375,7 +465,9 @@ export class AgentMemory implements MemoryBackend {
     const t = asOf ?? now();
     return (
       this.db
-        .prepare("SELECT * FROM amem_edge WHERE (src = ? OR dst = ?) AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?) ORDER BY valid_from DESC LIMIT ?")
+        .prepare(
+          "SELECT * FROM amem_edge WHERE (src = ? OR dst = ?) AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?) ORDER BY valid_from DESC LIMIT ?",
+        )
         .all(id, id, t, t, limit) as Row[]
     ).map((r) => this.edgeRow(r));
   }
@@ -385,7 +477,9 @@ export class AgentMemory implements MemoryBackend {
     const v = this.visible(w, "i");
     return (
       this.db
-        .prepare(`SELECT i.* FROM amem_item i JOIN amem_edge r ON r.src = i.id AND r.rel = 'about' AND r.dst = ? AND r.valid_to IS NULL WHERE i.status = 'active' AND ${v.sql} ORDER BY i.importance DESC, i.created_at DESC LIMIT ?`)
+        .prepare(
+          `SELECT i.* FROM amem_item i JOIN amem_edge r ON r.src = i.id AND r.rel = 'about' AND r.dst = ? AND r.valid_to IS NULL WHERE i.status = 'active' AND ${v.sql} ORDER BY i.importance DESC, i.created_at DESC LIMIT ?`,
+        )
         .all(entityId, ...v.args, limit) as Row[]
     ).map((r) => this.itemRow(r));
   }
@@ -395,7 +489,9 @@ export class AgentMemory implements MemoryBackend {
     const v = this.visible(w);
     return (
       this.db
-        .prepare(`SELECT * FROM amem_item WHERE status = 'active' AND kind IN (${kinds.map(() => "?").join(", ")}) AND ${v.sql} ORDER BY created_at DESC LIMIT ?`)
+        .prepare(
+          `SELECT * FROM amem_item WHERE status = 'active' AND kind IN (${kinds.map(() => "?").join(", ")}) AND ${v.sql} ORDER BY created_at DESC LIMIT ?`,
+        )
         .all(...kinds, ...v.args, limit) as Row[]
     ).map((r) => this.itemRow(r));
   }
@@ -423,15 +519,23 @@ export class AgentMemory implements MemoryBackend {
     const at = now();
     if (id.startsWith("i_")) {
       // what rests only on this (a lesson `because` of episodes) goes with it: read before the links close
-      const leaning = this.db.prepare("SELECT DISTINCT src FROM amem_edge WHERE rel = 'because' AND dst = ? AND valid_to IS NULL").all(id) as Array<{ src: string }>;
-      if (!Number(this.db.prepare("UPDATE amem_item SET status = 'archived', valid_to = ? WHERE id = ? AND status IN ('active', 'probation')").run(at, id).changes)) return null;
+      const leaning = this.db.prepare("SELECT DISTINCT src FROM amem_edge WHERE rel = 'because' AND dst = ? AND valid_to IS NULL").all(id) as Array<{
+        src: string;
+      }>;
+      if (
+        !Number(
+          this.db.prepare("UPDATE amem_item SET status = 'archived', valid_to = ? WHERE id = ? AND status IN ('active', 'probation')").run(at, id).changes,
+        )
+      )
+        return null;
       this.db.prepare("UPDATE amem_edge SET valid_to = ? WHERE (src = ? OR dst = ?) AND valid_to IS NULL").run(at, id, id);
       for (const { src } of cascade ? leaning : []) {
         const still = this.db.prepare("SELECT 1 FROM amem_edge WHERE rel = 'because' AND src = ? AND valid_to IS NULL").get(src);
         if (!still) this.forget(src, w, `rested on ${id}`);
       }
     } else if (id.startsWith("e_")) {
-      if (!Number(this.db.prepare("UPDATE amem_entity SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'active'").run(at, id).changes)) return null;
+      if (!Number(this.db.prepare("UPDATE amem_entity SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'active'").run(at, id).changes))
+        return null;
       this.db.prepare("UPDATE amem_edge SET valid_to = ? WHERE (src = ? OR dst = ?) AND valid_to IS NULL").run(at, id, id);
       this.db.prepare("UPDATE amem_attr SET valid_to = ? WHERE entity_id = ? AND valid_to IS NULL").run(at, id);
     } else if (id.startsWith("r_")) {
@@ -447,10 +551,17 @@ export class AgentMemory implements MemoryBackend {
   // ---------- reading
 
   /** Text search over items and entities a chat can see, ranked by relevance × recency × importance. */
-  recall(query: string, w: Where, opts: { kind?: unknown; limit?: number; asOf?: string | null } = {}): { items: Array<Item & { score: number }>; entities: Entity[] } {
+  recall(
+    query: string,
+    w: Where,
+    opts: { kind?: unknown; limit?: number; asOf?: string | null } = {},
+  ): { items: Array<Item & { score: number }>; entities: Entity[] } {
     const q = ftsQuery(query);
     if (!q) return { items: [], entities: [] };
-    const hits = this.db.prepare("SELECT rid, bm25(amem_fts) AS rank FROM amem_fts WHERE amem_fts MATCH ? ORDER BY rank LIMIT 200").all(q) as Array<{ rid: string; rank: number }>;
+    const hits = this.db.prepare("SELECT rid, bm25(amem_fts) AS rank FROM amem_fts WHERE amem_fts MATCH ? ORDER BY rank LIMIT 200").all(q) as Array<{
+      rid: string;
+      rank: number;
+    }>;
     const best = Math.max(1e-9, ...hits.map((h) => -h.rank));
     const rel = new Map(hits.map((h) => [h.rid, Math.max(0, -h.rank) / best]));
     const v = this.visible(w);
@@ -487,7 +598,9 @@ export class AgentMemory implements MemoryBackend {
     const lower = canonical(text);
     if (!lower) return [];
     const v = this.visible(w, "e");
-    const rows = this.db.prepare(`SELECT a.alias, e.id FROM amem_alias a JOIN amem_entity e ON e.id = a.entity_id WHERE e.status = 'active' AND ${v.sql}`).all(...v.args) as Array<{ alias: string; id: string }>;
+    const rows = this.db
+      .prepare(`SELECT a.alias, e.id FROM amem_alias a JOIN amem_entity e ON e.id = a.entity_id WHERE e.status = 'active' AND ${v.sql}`)
+      .all(...v.args) as Array<{ alias: string; id: string }>;
     const seen = new Set<string>();
     const out: Entity[] = [];
     for (const r of rows.sort((a, b) => b.alias.length - a.alias.length)) {
@@ -562,18 +675,32 @@ export class AgentMemory implements MemoryBackend {
       if (a.target && !target) return { kind: "rel", rows: [], text: `Nothing is remembered about “${a.target}”.` };
       const rows = (
         this.db
-          .prepare(`SELECT * FROM amem_edge WHERE rel = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?)${target ? " AND (dst = ? OR src = ?)" : ""} ORDER BY valid_from DESC LIMIT ?`)
+          .prepare(
+            `SELECT * FROM amem_edge WHERE rel = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?)${target ? " AND (dst = ? OR src = ?)" : ""} ORDER BY valid_from DESC LIMIT ?`,
+          )
           .all(rel, t, t, ...(target ? [target.id, target.id] : []), limit) as Row[]
       )
         .filter((r) => this.canSee(r.src as string, w) && this.canSee(r.dst as string, w))
         .map((r) => this.edgeRow(r));
-      return { kind: "rel", rows, text: rows.length ? rows.map((x) => `- ${x.srcName} —${x.rel}→ ${x.dstName} (since ${x.validFrom.slice(0, 10)})`).join("\n") : `No ${rel} relations${when}.` };
+      return {
+        kind: "rel",
+        rows,
+        text: rows.length
+          ? rows.map((x) => `- ${x.srcName} —${x.rel}→ ${x.dstName} (since ${x.validFrom.slice(0, 10)})`).join("\n")
+          : `No ${rel} relations${when}.`,
+      };
     }
     if (a.type) {
-      const rows = (this.db.prepare(`SELECT e.* FROM amem_entity e WHERE e.type = ? AND e.status = 'active' AND ${v.sql} ORDER BY e.name LIMIT ?`).all(normRel(a.type), ...v.args, limit) as Row[]).map((r) =>
-        this.entityRow(r),
-      );
-      return { kind: "type", rows, text: rows.length ? rows.map((e) => `- ${e.name} [${e.id}]${e.summary ? `: ${e.summary}` : ""}`).join("\n") : `No ${normRel(a.type)} is remembered.` };
+      const rows = (
+        this.db
+          .prepare(`SELECT e.* FROM amem_entity e WHERE e.type = ? AND e.status = 'active' AND ${v.sql} ORDER BY e.name LIMIT ?`)
+          .all(normRel(a.type), ...v.args, limit) as Row[]
+      ).map((r) => this.entityRow(r));
+      return {
+        kind: "type",
+        rows,
+        text: rows.length ? rows.map((e) => `- ${e.name} [${e.id}]${e.summary ? `: ${e.summary}` : ""}`).join("\n") : `No ${normRel(a.type)} is remembered.`,
+      };
     }
     throw new Error("give entity, type, rel or attr");
   }
@@ -608,9 +735,15 @@ export class AgentMemory implements MemoryBackend {
    * The memory card for a turn: the entities the message names (and those it matches), each with its
    * attributes, relations and facts, then the best other facts — until the budget is used.
    */
-  card(query: string | null | undefined, w: Where, budget = 1500, opts: { preview?: boolean } = {}): { text: string; items: Array<{ label: string; tokens: number }> } | null {
+  card(
+    query: string | null | undefined,
+    w: Where,
+    budget = 1500,
+    opts: { preview?: boolean } = {},
+  ): { text: string; items: Array<{ label: string; tokens: number }> } | null {
     if (!query?.trim()) return null;
-    const header = "# Recalled memory\nPicked from long-term memory for this message. It may be out of date; ids in [brackets] work with query_memory, relate and forget. Use what helps; don't recite it.";
+    const header =
+      "# Recalled memory\nPicked from long-term memory for this message. It may be out of date; ids in [brackets] work with query_memory, relate and forget. Use what helps; don't recite it.";
     let used = estimateTokens(header);
     const parts: string[] = [];
     const items: Array<{ label: string; tokens: number }> = [];
@@ -662,12 +795,22 @@ export class AgentMemory implements MemoryBackend {
 
   overview(w: Where | null, limit = 200): { entities: Array<Entity & { attrs: Attr[] }>; items: Item[]; edges: Edge[]; log: Row[] } {
     const v = w ? this.visible(w) : { sql: "1", args: [] };
-    const entities = (this.db.prepare(`SELECT * FROM amem_entity WHERE status = 'active' AND ${v.sql} ORDER BY updated_at DESC LIMIT ?`).all(...v.args, limit) as Row[]).map((r) => {
+    const entities = (
+      this.db.prepare(`SELECT * FROM amem_entity WHERE status = 'active' AND ${v.sql} ORDER BY updated_at DESC LIMIT ?`).all(...v.args, limit) as Row[]
+    ).map((r) => {
       const e = this.entityRow(r);
       return { ...e, attrs: this.attrs(e.id) };
     });
-    const items = (this.db.prepare(`SELECT * FROM amem_item WHERE status IN ('active', 'probation') AND ${v.sql} ORDER BY created_at DESC LIMIT ?`).all(...v.args, limit) as Row[]).map((r) => this.itemRow(r));
-    const edges = (this.db.prepare(`SELECT * FROM amem_edge WHERE valid_to IS NULL AND rel != 'about' AND ${v.sql} ORDER BY created_at DESC LIMIT ?`).all(...v.args, limit) as Row[]).map((r) => this.edgeRow(r));
+    const items = (
+      this.db
+        .prepare(`SELECT * FROM amem_item WHERE status IN ('active', 'probation') AND ${v.sql} ORDER BY created_at DESC LIMIT ?`)
+        .all(...v.args, limit) as Row[]
+    ).map((r) => this.itemRow(r));
+    const edges = (
+      this.db
+        .prepare(`SELECT * FROM amem_edge WHERE valid_to IS NULL AND rel != 'about' AND ${v.sql} ORDER BY created_at DESC LIMIT ?`)
+        .all(...v.args, limit) as Row[]
+    ).map((r) => this.edgeRow(r));
     const log = this.db.prepare("SELECT * FROM amem_log ORDER BY at DESC LIMIT 50").all() as Row[];
     return { entities, items, edges, log };
   }

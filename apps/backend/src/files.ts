@@ -134,7 +134,10 @@ export function watchHome(home = HOME): FSWatcher | null {
       if (rel.startsWith("projects/")) {
         const key = "projects";
         clearTimeout(timers.get(key));
-        timers.set(key, setTimeout(() => broadcast({ type: "projects_changed" }), 200));
+        timers.set(
+          key,
+          setTimeout(() => broadcast({ type: "projects_changed" }), 200),
+        );
       }
       if (!resolveEditable(rel, home)) return;
       clearTimeout(timers.get(rel));
@@ -153,4 +156,3 @@ export function watchHome(home = HOME): FSWatcher | null {
     return null; // live reload is a convenience
   }
 }
-

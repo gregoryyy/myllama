@@ -57,7 +57,11 @@ const DRAFT_SCHEMA = {
               required: ["name"],
             },
           },
-          body: { type: "object", description: "for a JSON body: description and an example", properties: { description: { type: "string" }, example: { type: "object" } } },
+          body: {
+            type: "object",
+            description: "for a JSON body: description and an example",
+            properties: { description: { type: "string" }, example: { type: "object" } },
+          },
         },
         required: ["id", "method", "path"],
       },
@@ -68,10 +72,17 @@ const DRAFT_SCHEMA = {
 
 /** The three tools, over the API tools runtime. */
 export function learnTools(apis: () => Apis, ctx: ExtensionContext): BuiltIn[] {
-  const op = (name: string, id: string) => apis().learnedApi(name)?.ops.find((o) => o.id === id);
+  const op = (name: string, id: string) =>
+    apis()
+      .learnedApi(name)
+      ?.ops.find((o) => o.id === id);
   return [
     {
-      info: { name: "define_api", title: "Learn an API", description: "The model writes down the calls a task needs from a service's documentation; myllama runs them as API tools." },
+      info: {
+        name: "define_api",
+        title: "Learn an API",
+        description: "The model writes down the calls a task needs from a service's documentation; myllama runs them as API tools.",
+      },
       defaultPolicy: "auto",
       def: {
         name: "define_api",
@@ -83,7 +94,8 @@ export function learnTools(apis: () => Apis, ctx: ExtensionContext): BuiltIn[] {
       },
       run: async (args, t) => {
         const r = readDraft(args);
-        if ("problems" in r) return fail(`The draft has problems; fix them and call define_api again: ${r.problems}`, `Learning an API: ${r.problems.slice(0, 120)}`);
+        if ("problems" in r)
+          return fail(`The draft has problems; fix them and call define_api again: ${r.problems}`, `Learning an API: ${r.problems.slice(0, 120)}`);
         const d = r.draft;
         let version: number;
         try {
@@ -92,14 +104,26 @@ export function learnTools(apis: () => Apis, ctx: ExtensionContext): BuiltIn[] {
           return fail(`Error: ${(e as Error).message}`, `Learning ${d.title}: ${(e as Error).message}`);
         }
         const api = apis().learnedApi(d.name);
-        if (api?.status !== "ready") return fail(`The API couldn't be loaded: ${api?.error ?? "unknown error"}`, `Learning ${d.title}: ${api?.error ?? "failed"}`);
+        if (api?.status !== "ready")
+          return fail(`The API couldn't be loaded: ${api?.error ?? "unknown error"}`, `Learning ${d.title}: ${api?.error ?? "failed"}`);
         let keyNote = "";
         if (apis().keyMissing(d.name)) {
-          const where = d.auth.type === "bearer" ? "sent as a bearer token" : `sent as the ${d.auth.type} ${d.auth.name ?? (d.auth.type === "query" ? "api_key" : "X-Api-Key")}`;
+          const where =
+            d.auth.type === "bearer"
+              ? "sent as a bearer token"
+              : `sent as the ${d.auth.type} ${d.auth.name ?? (d.auth.type === "query" ? "api_key" : "X-Api-Key")}`;
           const given = t.askSecret
-            ? await t.askSecret({ title: d.title, label: `the API key (${where})`, url: d.auth.keyUrl ?? null, store: (v) => ctx.secrets.set(`api-${d.name}`, v), signal: t.signal })
+            ? await t.askSecret({
+                title: d.title,
+                label: `the API key (${where})`,
+                url: d.auth.keyUrl ?? null,
+                store: (v) => ctx.secrets.set(`api-${d.name}`, v),
+                signal: t.signal,
+              })
             : false;
-          keyNote = given ? "\nThe user saved the key; calls send it (you don't see it)." : "\nThe user gave no key, so calls that need one will fail; say so, or ask them to add it in Settings → APIs.";
+          keyNote = given
+            ? "\nThe user saved the key; calls send it (you don't see it)."
+            : "\nThe user gave no key, so calls that need one will fail; say so, or ask them to add it in Settings → APIs.";
         }
         const lines = api.ops.map((o) => `- ${o.id}: ${o.method.toUpperCase()} ${o.path}${reads(o.method) ? "" : " (asks the user first)"}`);
         return {
@@ -112,11 +136,16 @@ export function learnTools(apis: () => Apis, ctx: ExtensionContext): BuiltIn[] {
       },
     },
     {
-      info: { name: "api_call", title: "Try a learned API", description: "The model calls an operation of an API it learned; calls that change things ask first." },
+      info: {
+        name: "api_call",
+        title: "Try a learned API",
+        description: "The model calls an operation of an API it learned; calls that change things ask first.",
+      },
       defaultPolicy: "auto",
       def: {
         name: "api_call",
-        description: "Call an operation of an API you defined with define_api (or learned before). Calls that only read run at once; others ask the user first.",
+        description:
+          "Call an operation of an API you defined with define_api (or learned before). Calls that only read run at once; others ask the user first.",
         parameters: {
           type: "object",
           properties: {
@@ -133,7 +162,11 @@ export function learnTools(apis: () => Apis, ctx: ExtensionContext): BuiltIn[] {
         if (!api) return fail(`There is no learned API ${name || "(no name)"}; define it first with define_api.`, `No learned API ${name}`);
         if (api.learned.status === "rejected") return fail(`The user turned the API ${name} down; don't use it.`, `${api.title}: turned down`);
         const o = op(name, str(args.operation));
-        if (!o) return fail(`${api.title} has no operation ${str(args.operation)}; it has ${api.ops.map((x) => x.id).join(", ")}.`, `${api.title}: no operation ${str(args.operation)}`);
+        if (!o)
+          return fail(
+            `${api.title} has no operation ${str(args.operation)}; it has ${api.ops.map((x) => x.id).join(", ")}.`,
+            `${api.title}: no operation ${str(args.operation)}`,
+          );
         const tool = apis().tool(o.tool);
         if (!tool) return fail(`${api.title} isn't ready: ${api.error ?? api.status}`, `${api.title}: not ready`);
         const callArgs = args.arguments && typeof args.arguments === "object" ? (args.arguments as Record<string, unknown>) : {};
@@ -141,7 +174,11 @@ export function learnTools(apis: () => Apis, ctx: ExtensionContext): BuiltIn[] {
       },
     },
     {
-      info: { name: "save_api", title: "Keep a learned API", description: "The model keeps the operations that worked as a profile, which waits in the memory inbox." },
+      info: {
+        name: "save_api",
+        title: "Keep a learned API",
+        description: "The model keeps the operations that worked as a profile, which waits in the memory inbox.",
+      },
       defaultPolicy: "auto",
       def: {
         name: "save_api",
@@ -173,14 +210,24 @@ async function saveApi(apis: Apis, ctx: ExtensionContext, args: Record<string, u
   };
   const asked = Array.isArray(args.operations) ? (args.operations as unknown[]).map(str).filter(Boolean) : null;
   const keep = api.ops.filter((o) => (asked ? asked.includes(o.id) : true) && worked(o.id));
-  if (!keep.length) return fail(`None of ${asked ? "those operations" : `${api.title}'s operations`} has worked yet: try them with api_call first.`, `${api.title}: nothing tested`);
+  if (!keep.length)
+    return fail(
+      `None of ${asked ? "those operations" : `${api.title}'s operations`} has worked yet: try them with api_call first.`,
+      `${api.title}: nothing tested`,
+    );
   const summary = str(args.summary).slice(0, 300) || api.title;
-  apis.choose(name, keep.map((o) => o.id));
+  apis.choose(
+    name,
+    keep.map((o) => o.id),
+  );
   apis.setLearned(name, (l) => {
     l.summary = summary;
     l.status = "pending";
   });
-  const tested = keep.map((o) => api.learned.tested[o.id]!.at).sort().at(-1)!;
+  const tested = keep
+    .map((o) => api.learned.tested[o.id]!.at)
+    .sort()
+    .at(-1)!;
   const profile = {
     name,
     title: api.title,
@@ -196,13 +243,17 @@ async function saveApi(apis: Apis, ctx: ExtensionContext, args: Record<string, u
   const inbox = ctx.provided("memoryInbox");
   const r = inbox ? inbox.proposeApi(profile, w) : null;
   // without agent memory there is no inbox: it is kept at once
-  if (!r) apis.setLearned(name, (l) => {
-    l.status = "accepted";
-    l.accepted ??= new Date().toISOString();
-  });
+  if (!r)
+    apis.setLearned(name, (l) => {
+      l.status = "accepted";
+      l.accepted ??= new Date().toISOString();
+    });
   await apis.load();
   const dropped = api.ops.length - keep.length;
-  const where = r?.status === "pending" ? "It waits in the memory inbox: once the user accepts it, chats that name it get these operations as tools." : "It is kept: chats that name it get these operations as tools.";
+  const where =
+    r?.status === "pending"
+      ? "It waits in the memory inbox: once the user accepts it, chats that name it get these operations as tools."
+      : "It is kept: chats that name it get these operations as tools.";
   return {
     content: `Saved ${api.title} with ${keep.length} operation(s) (${keep.map((o) => o.id).join(", ")})${dropped ? `; ${dropped} that didn't work were left out` : ""}. ${where}`,
     summary: `Saved ${api.title}: ${keep.length} operation(s)${r?.status === "pending" ? ", waiting in the memory inbox" : ""}`,

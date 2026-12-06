@@ -8,7 +8,17 @@
 //   POST /api/nodes/:id/steer     a message for an answer that is still being written (steering.ts)
 import type { Context } from "hono";
 import { z } from "zod";
-import { cleanTags, EFFORTS, NATIVE_SEARCH_LABEL, type ChatMessage, type ContentPart, type Conversation, type Effort, type MessageNode, type WebSearchMode } from "@myllama/core";
+import {
+  cleanTags,
+  EFFORTS,
+  NATIVE_SEARCH_LABEL,
+  type ChatMessage,
+  type ContentPart,
+  type Conversation,
+  type Effort,
+  type MessageNode,
+  type WebSearchMode,
+} from "@myllama/core";
 import { agentFolder } from "../routes/agentRoutes.ts";
 import { assembleContext, modelSwitchNote } from "../context.ts";
 import { answerApproval } from "@myllama/tools/tools";
@@ -20,7 +30,10 @@ import { steerAnswer } from "./steering.ts";
 const EffortField = z.enum(EFFORTS).optional();
 const WebSearchField = z.union([z.boolean(), z.literal("native")]).optional();
 const ToolsField = z.array(z.string().max(80)).max(300).optional();
-const AttachmentsField = z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) })).max(20).optional();
+const AttachmentsField = z
+  .array(z.object({ sha: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(300) }))
+  .max(20)
+  .optional();
 /** a research run's graph basis (M17): the project's default, none, or a selection */
 const GraphChoiceField = z
   .union([
@@ -36,7 +49,10 @@ const GraphChoiceField = z
     }),
   ])
   .optional();
-const AgentField = z.object({ cwd: z.string().min(1).max(1000), approvals: z.enum(["ask", "edits"]) }).nullable().optional();
+const AgentField = z
+  .object({ cwd: z.string().min(1).max(1000), approvals: z.enum(["ask", "edits"]) })
+  .nullable()
+  .optional();
 
 /** What every request that makes a reply can say about it. */
 const ReplyOptions = {
@@ -45,7 +61,11 @@ const ReplyOptions = {
   research: z.boolean().optional(),
   researchGraph: GraphChoiceField,
   researchBudget: z
-    .object({ maxMinutes: z.number().int().min(1).max(60).optional(), maxCostUsd: z.number().min(0).max(100).optional(), maxSubquestions: z.number().int().min(1).max(8).optional() })
+    .object({
+      maxMinutes: z.number().int().min(1).max(60).optional(),
+      maxCostUsd: z.number().min(0).max(100).optional(),
+      maxSubquestions: z.number().int().min(1).max(8).optional(),
+    })
     .optional(),
   researchClarify: z.boolean().optional(),
   library: z.boolean().optional(),
@@ -70,7 +90,13 @@ const SendBody = z.object({
   // said in conversation mode: the answer will be heard, not read (M24)
   spoken: z.boolean().optional(),
 });
-const EditBody = z.object({ ...ReplyOptions, conversationId: z.string(), text: z.string().min(1).max(1_000_000), modelRef: z.string().min(3), attachments: AttachmentsField });
+const EditBody = z.object({
+  ...ReplyOptions,
+  conversationId: z.string(),
+  text: z.string().min(1).max(1_000_000),
+  modelRef: z.string().min(3),
+  attachments: AttachmentsField,
+});
 const RetryBody = z.object({ ...ReplyOptions, conversationId: z.string(), modelRef: z.string().min(3).optional() });
 const BranchBody = z.object({ conversationId: z.string() });
 // `value`: the key, when the approval asks for one (M46); it goes to the Keychain, nowhere else
@@ -95,7 +121,11 @@ const PatchConversation = z
   .refine((b) => Object.values(b).some((v) => v !== undefined), "nothing to update");
 
 export function titleFrom(text: string): string {
-  const line = text.trim().split("\n").find((l) => l.trim()) ?? "New chat";
+  const line =
+    text
+      .trim()
+      .split("\n")
+      .find((l) => l.trim()) ?? "New chat";
   const clean = line.replace(/^[#>*\-\s]+/, "").trim();
   return clean.length > 60 ? `${clean.slice(0, 57).trimEnd()}…` : clean || "New chat";
 }
@@ -137,7 +167,12 @@ async function userTurn(
       libraryFolders: args.libraryFolders?.length ? args.libraryFolders : null,
     });
   }
-  const userNode = store.insertNode({ conversationId: conversation.id, parentId: args.parentId, role: "user", content: [{ type: "text", text: args.text }, ...attachmentParts] });
+  const userNode = store.insertNode({
+    conversationId: conversation.id,
+    parentId: args.parentId,
+    role: "user",
+    content: [{ type: "text", text: args.text }, ...attachmentParts],
+  });
   if (!conversation.rootId) conversation = store.updateConversation(conversation.id, { rootId: userNode.id })!;
   return streamReply(c, ctx, {
     conversation,
@@ -230,7 +265,9 @@ export const handlePatchConversation = withErrors<ChatCtx>(async (c, { store, pr
 
 export const handleApproval = withErrors<ChatCtx>(async (c) => {
   const body = await parse(c, ApprovalBody);
-  return answerApproval(c.req.param("id")!, body.approve, body.remember === true, body.value) ? c.json({ ok: true }) : c.json({ error: "that approval is no longer waiting" }, 404);
+  return answerApproval(c.req.param("id")!, body.approve, body.remember === true, body.value)
+    ? c.json({ ok: true })
+    : c.json({ error: "that approval is no longer waiting" }, 404);
 });
 
 /** A message for a running answer: it joins that answer (or its research job) instead of waiting. */

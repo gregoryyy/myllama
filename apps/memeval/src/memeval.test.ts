@@ -10,17 +10,30 @@ const q = (id: string, type: string): Question => ({
   answer: "42",
   question_date: "2023/06/01 (Thu) 00:58",
   haystack_dates: ["2023/05/25 (Thu) 20:21"],
-  haystack_sessions: [[{ role: "user", content: "My best 5K is 25:50." }, { role: "assistant", content: "Nice!" }]],
+  haystack_sessions: [
+    [
+      { role: "user", content: "My best 5K is 25:50." },
+      { role: "assistant", content: "Nice!" },
+    ],
+  ],
 });
 
 describe("dataset", () => {
-  const all = [...Array.from({ length: 6 }, (_, i) => q(`ku${i}`, "knowledge-update")), ...Array.from({ length: 6 }, (_, i) => q(`tr${i}`, "temporal-reasoning")), q("x", "multi-session")];
+  const all = [
+    ...Array.from({ length: 6 }, (_, i) => q(`ku${i}`, "knowledge-update")),
+    ...Array.from({ length: 6 }, (_, i) => q(`tr${i}`, "temporal-reasoning")),
+    q("x", "multi-session"),
+  ];
 
   it("samples the same questions for the same seed, per type", () => {
     const a = sample(all, ["knowledge-update", "temporal-reasoning"], 2, "s");
     expect(a.map((x) => x.question_type)).toEqual(["knowledge-update", "knowledge-update", "temporal-reasoning", "temporal-reasoning"]);
     expect(sample(all, ["knowledge-update", "temporal-reasoning"], 2, "s")).toEqual(a);
-    expect(sample(all, ["knowledge-update"], 6, "other").map((x) => x.question_id).sort()).toEqual(all.slice(0, 6).map((x) => x.question_id));
+    expect(
+      sample(all, ["knowledge-update"], 6, "other")
+        .map((x) => x.question_id)
+        .sort(),
+    ).toEqual(all.slice(0, 6).map((x) => x.question_id));
   });
 
   it("dates the question and the history, and asks for a confidence", () => {
@@ -47,7 +60,18 @@ describe("scoring", () => {
     expect([parseVerdict("Yes."), parseVerdict(" no"), parseVerdict("**Yes**"), parseVerdict("maybe")]).toEqual([true, false, true, null]);
   });
 
-  const row = (correct: boolean | null, confidence: number | null, extra: Partial<Row> = {}): Row => ({ model: "m", condition: "memory", questionId: "q", type: "t", abstention: false, answer: "", confidence, seconds: 1, correct, ...extra });
+  const row = (correct: boolean | null, confidence: number | null, extra: Partial<Row> = {}): Row => ({
+    model: "m",
+    condition: "memory",
+    questionId: "q",
+    type: "t",
+    abstention: false,
+    answer: "",
+    confidence,
+    seconds: 1,
+    correct,
+    ...extra,
+  });
 
   it("measures accuracy and calibration", () => {
     const m = metrics([row(true, 90), row(false, 90), row(true, 50), row(null, 10), row(true, null)]);
@@ -59,7 +83,10 @@ describe("scoring", () => {
   });
 
   it("reports each model and condition, with errors listed", () => {
-    const md = report([row(true, 80, { memorized: 3 }), row(false, 60, { condition: "context" }), row(null, null, { condition: "none", error: "boom" })], { title: "T", lines: ["x"] });
+    const md = report([row(true, 80, { memorized: 3 }), row(false, 60, { condition: "context" }), row(null, null, { condition: "none", error: "boom" })], {
+      title: "T",
+      lines: ["x"],
+    });
     expect(md).toContain("| m | memory | 1/1 | 100% | 80% | 0.20 | 0.04 | 1/1 | 0 (0) | 3 |");
     expect(md).toContain("| m | context | 1/1 | 0% | 60% |");
     expect(md).toContain("- m, none, q: boom");
@@ -74,7 +101,17 @@ describe("declining (M47)", () => {
   });
 
   it("leaves declined answers out of calibration", () => {
-    const row = (answer: string, confidence: number, correct: boolean): Row => ({ model: "m", condition: "memory", questionId: answer, type: "t", abstention: false, answer, confidence, seconds: 1, correct });
+    const row = (answer: string, confidence: number, correct: boolean): Row => ({
+      model: "m",
+      condition: "memory",
+      questionId: answer,
+      type: "t",
+      abstention: false,
+      answer,
+      confidence,
+      seconds: 1,
+      correct,
+    });
     const m = metrics([row("I don't know.", 100, false), row("I don't know either.", 100, true), row("42", 80, true)]);
     expect([m.declined, m.declinedRight]).toEqual([2, 1]);
     expect(m.bins).toEqual([{ from: 80, to: 90, n: 1, accuracy: 1, confidence: 0.8 }]);
@@ -85,7 +122,16 @@ describe("declining (M47)", () => {
 describe("memory dates after a replay (M47)", () => {
   it("counts memories by where their date came from", () => {
     const item = (validFrom: string | null, status = "active") => ({ status, validFrom, createdAt: "2026-12-02T12:00:00.000Z" });
-    const got = factDates([item("2023-05-24T00:00:00.000Z"), item(null), item("2026-12-02T00:00:00.000Z"), item("2021-01-01T00:00:00.000Z"), item("2023-05-24T00:00:00.000Z", "retired")], ["2023/05/24 (Wed) 12:00"]);
+    const got = factDates(
+      [
+        item("2023-05-24T00:00:00.000Z"),
+        item(null),
+        item("2026-12-02T00:00:00.000Z"),
+        item("2021-01-01T00:00:00.000Z"),
+        item("2023-05-24T00:00:00.000Z", "retired"),
+      ],
+      ["2023/05/24 (Wed) 12:00"],
+    );
     expect(got).toEqual({ session: 1, run: 2, other: 1 });
   });
 });

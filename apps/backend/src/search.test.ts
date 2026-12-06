@@ -37,7 +37,14 @@ describe("search settings", () => {
 
 describe("sources block", () => {
   it("numbers sources and asks for [n] citations", () => {
-    const b = sourcesBlock("q", [{ title: "A", url: "https://a.test", snippet: "aa" }, { title: "B", url: "https://b.test", snippet: "bb" }], new Date("2026-11-27"));
+    const b = sourcesBlock(
+      "q",
+      [
+        { title: "A", url: "https://a.test", snippet: "aa" },
+        { title: "B", url: "https://b.test", snippet: "bb" },
+      ],
+      new Date("2026-11-27"),
+    );
     expect(b).toContain('query: "q", retrieved 2026-11-27');
     expect(b).toContain("[1] A\nhttps://a.test\naa");
     expect(b).toContain("[2] B");

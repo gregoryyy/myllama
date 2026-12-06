@@ -55,7 +55,12 @@ describe("OllamaProvider.chat", () => {
 
     expect(sentBody).toMatchObject({ model: "m", stream: true, think: true, options: { num_ctx: 8192 } });
     expect(events.filter((e) => e.type === "thinking_delta")).toEqual([{ type: "thinking_delta", text: "hmm" }]);
-    expect(events.filter((e) => e.type === "text_delta").map((e) => (e as { text: string }).text).join("")).toBe("Hi there");
+    expect(
+      events
+        .filter((e) => e.type === "text_delta")
+        .map((e) => (e as { text: string }).text)
+        .join(""),
+    ).toBe("Hi there");
     const usage = events.find((e) => e.type === "usage");
     expect(usage).toMatchObject({
       usage: { inputTokens: 31, outputTokens: 50, cacheReadTokens: 10, durationMs: 2000, outputTokensPerSec: 50 },
@@ -64,8 +69,7 @@ describe("OllamaProvider.chat", () => {
   });
 
   it("reports Ollama errors as a done event", async () => {
-    const fakeFetch = (async () =>
-      new Response(JSON.stringify({ error: 'model "nope" not found' }), { status: 404 })) as unknown as typeof fetch;
+    const fakeFetch = (async () => new Response(JSON.stringify({ error: 'model "nope" not found' }), { status: 404 })) as unknown as typeof fetch;
     const p = new OllamaProvider({ baseUrl: "http://x", fetch: fakeFetch });
     const events: ChatEvent[] = [];
     for await (const e of p.chat({ model: "nope", messages: [] }, new AbortController().signal)) events.push(e);

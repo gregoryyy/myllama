@@ -9,7 +9,6 @@ import { IconChevronDown, IconTerminal } from "../ui/icons.tsx";
 import { btnPrimarySm as btnPrimary, btnSm as btn } from "../ui/ui.tsx";
 import { useDismiss } from "../../hooks/useDismiss.ts";
 
-
 export const APPROVAL_LABEL: Record<AgentApprovals, string> = {
   ask: "Ask before edits and commands",
   edits: "Accept edits, ask before commands",
@@ -86,9 +85,9 @@ export function AgentMenu({
           <div>
             <div className="font-medium">Agent mode</div>
             <p className="text-xs text-neutral-500">
-              The model works in a folder. Claude (subscription) uses its own tools and asks you before edits and commands; Codex runs in a sandbox
-              that can only change files in this folder; other models that call tools get myllama's: list, read and search files (by themselves), write,
-              edit and run commands (after asking). Guardrails (Settings → General → Guardrails) keep every agent inside the folder.
+              The model works in a folder. Claude (subscription) uses its own tools and asks you before edits and commands; Codex runs in a sandbox that can
+              only change files in this folder; other models that call tools get myllama's: list, read and search files (by themselves), write, edit and run
+              commands (after asking). Guardrails (Settings → General → Guardrails) keep every agent inside the folder.
               {!supported && " Pick a model that calls tools to use it."}
             </p>
           </div>
@@ -121,10 +120,16 @@ export function AgentMenu({
           </div>
           {(recent.data ?? []).filter((r) => r !== path).length > 0 && (
             <div className="flex flex-wrap gap-1">
-              {recent.data!
-                .filter((r) => r !== path)
+              {recent
+                .data!.filter((r) => r !== path)
                 .map((r) => (
-                  <button key={r} type="button" title={r} onClick={() => setPath(r)} className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700">
+                  <button
+                    key={r}
+                    type="button"
+                    title={r}
+                    onClick={() => setPath(r)}
+                    className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+                  >
                     {folderName(r)}
                   </button>
                 ))}

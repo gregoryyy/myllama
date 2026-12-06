@@ -176,7 +176,8 @@ export class Proposals {
 
   /** What the store holds for the record a suggestion is set against, as a line. */
   private againstLabel(s: Pick<Suggestion, "against" | "line" | "others">): string | null {
-    const one = (id: string, line?: FileLine | null) => (line ? `${line.line} (${line.projectId ? "project memory" : "memory.md"})` : id.startsWith("i_") ? (this.mem.item(id)?.text ?? null) : null);
+    const one = (id: string, line?: FileLine | null) =>
+      line ? `${line.line} (${line.projectId ? "project memory" : "memory.md"})` : id.startsWith("i_") ? (this.mem.item(id)?.text ?? null) : null;
     const all = [...(s.against ? [one(s.against, s.line)] : []), ...(s.others ?? []).map((o) => one(o.id, o.line))].filter(Boolean);
     return all.length ? all.join("; ") : null;
   }
@@ -189,7 +190,24 @@ export class Proposals {
         `INSERT INTO amem_proposal (id, kind, status, data, source, bearing, against, quote, date, label, against_label, conversation_id, node_id, project_id, created_at, line, others)
          VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, s.kind, JSON.stringify(s.data), s.source, s.bearing, s.against, s.quote, s.date, labelOf(s), this.againstLabel(s), w.conversationId, w.nodeId, w.projectId, now(), s.line ? JSON.stringify(s.line) : null, s.others?.length ? JSON.stringify(s.others) : null);
+      .run(
+        id,
+        s.kind,
+        JSON.stringify(s.data),
+        s.source,
+        s.bearing,
+        s.against,
+        s.quote,
+        s.date,
+        labelOf(s),
+        this.againstLabel(s),
+        w.conversationId,
+        w.nodeId,
+        w.projectId,
+        now(),
+        s.line ? JSON.stringify(s.line) : null,
+        s.others?.length ? JSON.stringify(s.others) : null,
+      );
     if (keep && s.bearing !== "contradicts") {
       this.db.prepare("UPDATE amem_proposal SET auto = 1 WHERE id = ?").run(id);
       return this.accept(id);
@@ -206,7 +224,9 @@ export class Proposals {
     if (f.conversationId) cond.push("conversation_id = ?") && args.push(f.conversationId);
     if (f.nodeId) cond.push("node_id = ?") && args.push(f.nodeId);
     const where = cond.length ? `WHERE ${cond.join(" AND ")}` : "";
-    return (this.db.prepare(`SELECT * FROM amem_proposal ${where} ORDER BY created_at DESC, id LIMIT ?`).all(...args, f.limit ?? 200) as Row[]).map((r) => this.row(r));
+    return (this.db.prepare(`SELECT * FROM amem_proposal ${where} ORDER BY created_at DESC, id LIMIT ?`).all(...args, f.limit ?? 200) as Row[]).map((r) =>
+      this.row(r),
+    );
   }
 
   pendingCount(): number {
@@ -216,7 +236,9 @@ export class Proposals {
   /** A chat's suggestions by answer: how many wait, were kept or were turned down. */
   byTurn(conversationId: string): Record<string, TurnSummary> {
     const out: Record<string, TurnSummary> = {};
-    const rows = this.db.prepare("SELECT node_id, status, count(*) AS n FROM amem_proposal WHERE conversation_id = ? AND node_id IS NOT NULL GROUP BY node_id, status").all(conversationId) as Row[];
+    const rows = this.db
+      .prepare("SELECT node_id, status, count(*) AS n FROM amem_proposal WHERE conversation_id = ? AND node_id IS NOT NULL GROUP BY node_id, status")
+      .all(conversationId) as Row[];
     for (const r of rows) {
       const t = (out[r.node_id as string] ??= { pending: 0, kept: 0, rejected: 0 });
       const n = Number(r.n);
@@ -286,12 +308,30 @@ export class Proposals {
     }
     if (p.kind === "item") {
       const replaces = p.against?.startsWith("i_") && (p.bearing === "updates" || (p.bearing === "contradicts" && opts.keep !== "both")) ? p.against : null;
-      const r = this.mem.memorize({ ...base, text: opts.text?.trim() || p.data.text, kind: p.data.kind, about: p.data.about, scope: p.data.scope, importance: p.data.importance, replaces, nodeId: p.nodeId }, w);
-      if (p.bearing === "contradicts" && opts.keep === "both" && p.against && this.mem.item(p.against)) this.mem.relate({ src: r.item.id, rel: "contradicts", dst: p.against, source: p.source }, w);
-      for (const ep of p.data.because ?? []) if (this.mem.item(ep)) this.mem.relate({ src: r.item.id, rel: "because", dst: ep, scope: p.data.scope, source: p.source }, w);
+      const r = this.mem.memorize(
+        {
+          ...base,
+          text: opts.text?.trim() || p.data.text,
+          kind: p.data.kind,
+          about: p.data.about,
+          scope: p.data.scope,
+          importance: p.data.importance,
+          replaces,
+          nodeId: p.nodeId,
+        },
+        w,
+      );
+      if (p.bearing === "contradicts" && opts.keep === "both" && p.against && this.mem.item(p.against))
+        this.mem.relate({ src: r.item.id, rel: "contradicts", dst: p.against, source: p.source }, w);
+      for (const ep of p.data.because ?? [])
+        if (this.mem.item(ep)) this.mem.relate({ src: r.item.id, rel: "because", dst: ep, scope: p.data.scope, source: p.source }, w);
       return r.item.id;
     }
-    if (p.kind === "relation") return this.mem.relate({ ...base, src: p.data.src, rel: p.data.rel, dst: p.data.dst, single: p.data.single, srcType: p.data.srcType, dstType: p.data.dstType }, w).edge.id;
+    if (p.kind === "relation")
+      return this.mem.relate(
+        { ...base, src: p.data.src, rel: p.data.rel, dst: p.data.dst, single: p.data.single, srcType: p.data.srcType, dstType: p.data.dstType },
+        w,
+      ).edge.id;
     const r = this.mem.setAttr({ ...base, entity: p.data.entity, entityType: p.data.entityType, key: p.data.key, value: p.data.value }, w);
     return `${r.attr.entityId}#${r.attr.key}`;
   }
@@ -306,20 +346,26 @@ export class Proposals {
     const scope = "user";
     this.mem.resolve(d.title, w, { type: "api", scope, aliases: [d.name], summary: d.summary });
     const replaces = p.against?.startsWith("i_") && this.mem.item(p.against)?.status === "active" ? p.against : null;
-    const r = this.mem.memorize({ text: apiText(d), kind: "procedure", about: [d.title], scope, importance: 6, source: p.source, replaces, nodeId: p.nodeId }, w);
+    const r = this.mem.memorize(
+      { text: apiText(d), kind: "procedure", about: [d.title], scope, importance: 6, source: p.source, replaces, nodeId: p.nodeId },
+      w,
+    );
     const values: Array<[string, string]> = [
       ["base_url", d.baseUrl],
       ["spec", `${d.spec} (version ${d.version})`],
       ["tested", d.tested.slice(0, 10)],
       ["docs", d.docs.join(", ") || "—"],
     ];
-    for (const [key, value] of values) this.mem.setAttr({ entity: d.title, entityType: "api", key, value, type: key === "tested" ? "date" : "text", scope, source: p.source }, w);
+    for (const [key, value] of values)
+      this.mem.setAttr({ entity: d.title, entityType: "api", key, value, type: key === "tested" ? "date" : "text", scope, source: p.source }, w);
     return r.item.id;
   }
 
   /** The item the last accepted profile of this API became (its next version replaces it). */
   lastApiItem(name: string): string | null {
-    const rows = this.db.prepare("SELECT data, result_id FROM amem_proposal WHERE kind = 'api' AND status = 'accepted' ORDER BY decided_at DESC").all() as Row[];
+    const rows = this.db
+      .prepare("SELECT data, result_id FROM amem_proposal WHERE kind = 'api' AND status = 'accepted' ORDER BY decided_at DESC")
+      .all() as Row[];
     const hit = rows.find((r) => (JSON.parse(r.data as string) as ApiData).name === name);
     return (hit?.result_id as string | undefined) ?? null;
   }
@@ -359,11 +405,20 @@ export class Proposals {
 }
 
 /** What an accepted suggestion gives the knowledge graph (M43): its things and relations, the fact or the user's words as the quote. Null for a retirement or outside a chat. */
-export function factsOf(p: Proposal): { entities: Array<{ name: string; type?: string }>; relations: Array<{ src: string; rel: string; dst: string }>; quote: string } | null {
+export function factsOf(
+  p: Proposal,
+): { entities: Array<{ name: string; type?: string }>; relations: Array<{ src: string; rel: string; dst: string }>; quote: string } | null {
   if (!p.conversationId || p.kind === "retire") return null;
   if (p.kind === "api") return { entities: [{ name: p.data.title, type: "api" }], relations: [], quote: p.label };
   if (p.kind === "item") return p.data.about.length ? { entities: p.data.about.map((name) => ({ name })), relations: [], quote: p.data.text } : null;
   if (p.kind === "relation")
-    return { entities: [{ name: p.data.src, type: p.data.srcType }, { name: p.data.dst, type: p.data.dstType }], relations: [{ src: p.data.src, rel: p.data.rel, dst: p.data.dst }], quote: p.quote ?? p.label };
+    return {
+      entities: [
+        { name: p.data.src, type: p.data.srcType },
+        { name: p.data.dst, type: p.data.dstType },
+      ],
+      relations: [{ src: p.data.src, rel: p.data.rel, dst: p.data.dst }],
+      quote: p.quote ?? p.label,
+    };
   return { entities: [{ name: p.data.entity, type: p.data.entityType }], relations: [], quote: p.label };
 }

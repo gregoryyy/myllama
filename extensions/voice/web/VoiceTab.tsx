@@ -68,20 +68,33 @@ export function VoiceTab() {
   const chosen = all.find((v) => v.voiceURI === ra.voice);
   const kokoro = status.data?.speech?.kokoro;
   const kVoices = kokoro?.voices.length ? kokoro.voices : kokoroVoices();
-  const LANG_NAME: Record<string, string> = { "en-us": "American English", "en-gb": "British English", es: "Spanish", "fr-fr": "French", hi: "Hindi", it: "Italian", ja: "Japanese", "pt-br": "Portuguese (Brazil)", cmn: "Chinese" };
+  const LANG_NAME: Record<string, string> = {
+    "en-us": "American English",
+    "en-gb": "British English",
+    es: "Spanish",
+    "fr-fr": "French",
+    hi: "Hindi",
+    it: "Italian",
+    ja: "Japanese",
+    "pt-br": "Portuguese (Brazil)",
+    cmn: "Chinese",
+  };
 
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
         <h2 className="font-medium">Dictation</h2>
         <p className="text-sm text-neutral-500">
-          The microphone in the composer records what you say and turns it into text with whisper.cpp on this computer: the recording never leaves it. The
-          text goes into the message box for you to check; nothing is sent by itself. Click the microphone again to stop, or press Escape to throw the recording away.
+          The microphone in the composer records what you say and turns it into text with whisper.cpp on this computer: the recording never leaves it. The text
+          goes into the message box for you to check; nothing is sent by itself. Click the microphone again to stop, or press Escape to throw the recording
+          away.
         </p>
         {d && (
           <div
             className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
-              d.available ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
+              d.available
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+                : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
             }`}
           >
             {d.available ? <IconCheck size={16} className="mt-0.5 shrink-0" /> : <IconAlert size={16} className="mt-0.5 shrink-0" />}
@@ -90,7 +103,12 @@ export function VoiceTab() {
         )}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Spoken language</span>
-          <select className={`${input} w-56`} value={cfg.language ?? "auto"} onChange={(e) => void save("language", e.target.value)} disabled={d?.language === "en" && /\.en[.-]|\.en\.bin$/.test(d.model ?? "")}>
+          <select
+            className={`${input} w-56`}
+            value={cfg.language ?? "auto"}
+            onChange={(e) => void save("language", e.target.value)}
+            disabled={d?.language === "en" && /\.en[.-]|\.en\.bin$/.test(d.model ?? "")}
+          >
             {LANGUAGES.map(([v, label]) => (
               <option key={v} value={v}>
                 {label}
@@ -98,7 +116,9 @@ export function VoiceTab() {
             ))}
           </select>
           <span className="text-xs text-neutral-500">
-            {d?.model && /\.en[.-]|\.en\.bin$/.test(d.model) ? "This model only knows English." : "Detecting works well for a sentence or more; for a few words, set the language."}
+            {d?.model && /\.en[.-]|\.en\.bin$/.test(d.model)
+              ? "This model only knows English."
+              : "Detecting works well for a sentence or more; for a few words, set the language."}
           </span>
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -119,7 +139,8 @@ export function VoiceTab() {
           </span>
           <span className="text-xs text-neutral-500">
             A whisper.cpp model file (ggml-*.bin). Left empty, myllama uses the largest one in ~/.myllama/models or ~/.cache/whisper. Bigger models make fewer
-            mistakes and take longer: base is fast, small is a good balance, large-v3-turbo is the most accurate. Models are on huggingface.co/ggerganov/whisper.cpp.
+            mistakes and take longer: base is fast, small is a good balance, large-v3-turbo is the most accurate. Models are on
+            huggingface.co/ggerganov/whisper.cpp.
           </span>
         </label>
         {error && <p className="text-sm text-red-600">{error}</p>}
@@ -132,7 +153,9 @@ export function VoiceTab() {
         </p>
         <div
           className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
-            kokoro?.available ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" : "border-neutral-200 text-neutral-600 dark:border-neutral-800 dark:text-neutral-400"
+            kokoro?.available
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+              : "border-neutral-200 text-neutral-600 dark:border-neutral-800 dark:text-neutral-400"
           }`}
         >
           {kokoro?.available ? <IconCheck size={16} className="mt-0.5 shrink-0" /> : <IconAlert size={16} className="mt-0.5 shrink-0" />}
@@ -184,12 +207,25 @@ export function VoiceTab() {
                   </optgroup>
                 )}
               </select>
-              {chosen && !chosen.localService && <span className="text-xs text-amber-700 dark:text-amber-400">This voice sends what it reads to an online service, names included.</span>}
-              <span className="text-xs text-neutral-500">On a Mac, more and better voices (Premium, Enhanced) are in System Settings → Accessibility → Spoken Content → System voice → Manage Voices.</span>
+              {chosen && !chosen.localService && (
+                <span className="text-xs text-amber-700 dark:text-amber-400">This voice sends what it reads to an online service, names included.</span>
+              )}
+              <span className="text-xs text-neutral-500">
+                On a Mac, more and better voices (Premium, Enhanced) are in System Settings → Accessibility → Spoken Content → System voice → Manage Voices.
+              </span>
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium">Speed: {ra.rate.toFixed(2).replace(/0$/, "")}×</span>
-              <input type="range" min={0.5} max={2} step={0.05} value={ra.rate} onChange={(e) => update({ ...ra, rate: Number(e.target.value) })} className="w-80" aria-label="Speed" />
+              <input
+                type="range"
+                min={0.5}
+                max={2}
+                step={0.05}
+                value={ra.rate}
+                onChange={(e) => update({ ...ra, rate: Number(e.target.value) })}
+                className="w-80"
+                aria-label="Speed"
+              />
             </label>
             <div className="flex gap-2">
               <button type="button" className={btn} onClick={() => speak("voice-sample", SAMPLE, ra)}>
@@ -205,13 +241,13 @@ export function VoiceTab() {
       <section className="flex flex-col gap-2">
         <h2 className="font-medium">Conversation mode</h2>
         <p className="text-sm text-neutral-500">
-          The Talk button next to the microphone starts a spoken conversation, hands-free. Speak and pause: what you said is transcribed on this computer and sent,
-          and the answer is read aloud while it is written, with the voice above. Then it listens again. Talk over an answer that is still being written to steer it;
-          over one that is only being read, to stop it and say something new. “Stop” stops the reading. Escape or End finishes the conversation.
+          The Talk button next to the microphone starts a spoken conversation, hands-free. Speak and pause: what you said is transcribed on this computer and
+          sent, and the answer is read aloud while it is written, with the voice above. Then it listens again. Talk over an answer that is still being written
+          to steer it; over one that is only being read, to stop it and say something new. “Stop” stops the reading. Escape or End finishes the conversation.
         </p>
         <p className="text-sm text-neutral-500">
-          Headphones work best. With speakers, the microphone also hears the answer: myllama then needs you to speak louder than it, and ignores what it hears of its
-          own reading.
+          Headphones work best. With speakers, the microphone also hears the answer: myllama then needs you to speak louder than it, and ignores what it hears
+          of its own reading.
         </p>
       </section>
     </div>

@@ -11,7 +11,11 @@ const SPEC = {
   paths: {
     "/notes": {
       get: { operationId: "listNotes", summary: "List notes", parameters: [{ $ref: "#/components/parameters/Limit" }] },
-      post: { operationId: "addNote", summary: "Add a note", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/Note" } } } } },
+      post: {
+        operationId: "addNote",
+        summary: "Add a note",
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/Note" } } } },
+      },
     },
     "/notes/{id}": {
       parameters: [{ name: "id", in: "path", schema: { type: "string" } }],
@@ -33,7 +37,11 @@ describe("API tools", () => {
       ["api__notes__delete_notes_by_id", "delete", "/notes/{id}"],
     ]);
     const def = operationDef("notes", ops[1]!);
-    expect(def.parameters).toEqual({ type: "object", properties: { body: { type: "object", properties: { text: { type: "string" } }, required: ["text"], description: "the JSON request body" } }, required: ["body"] });
+    expect(def.parameters).toEqual({
+      type: "object",
+      properties: { body: { type: "object", properties: { text: { type: "string" } }, required: ["text"], description: "the JSON request body" } },
+      required: ["body"],
+    });
     expect(operationDef("notes", ops[0]!).parameters).toMatchObject({ properties: { limit: { type: "integer", description: "at most this many" } } });
     expect(def.description).toBe("Add a note (API “notes”: POST /notes)");
   });

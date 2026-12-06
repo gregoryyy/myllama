@@ -63,7 +63,10 @@ export function RetrievalTrace({ calls, question, params }: { calls?: ToolCallRe
             <span className="font-medium">What this answer pulled</span>
             {budget ? (
               <span className="text-xs text-neutral-500">
-                ≈{fmt(pulled)} of {fmt(budget)} tokens{params?.retrieval?.mode ? ` · ${params.retrieval.mode === "lazy" ? "by handle" : params.retrieval.mode === "hybrid" ? "hybrid" : "whole"}` : ""}
+                ≈{fmt(pulled)} of {fmt(budget)} tokens
+                {params?.retrieval?.mode
+                  ? ` · ${params.retrieval.mode === "lazy" ? "by handle" : params.retrieval.mode === "hybrid" ? "hybrid" : "whole"}`
+                  : ""}
               </span>
             ) : null}
           </div>
@@ -77,7 +80,9 @@ export function RetrievalTrace({ calls, question, params }: { calls?: ToolCallRe
             )}
             {steps.map((s) => (
               <li key={s.id} className="relative pb-2">
-                <span className={`absolute -left-[20px] top-1.5 h-2 w-2 rounded-full ${STYLE[s.kind].dot} ${s.status === "error" || s.status === "denied" ? "opacity-40" : ""}`} />
+                <span
+                  className={`absolute -left-[20px] top-1.5 h-2 w-2 rounded-full ${STYLE[s.kind].dot} ${s.status === "error" || s.status === "denied" ? "opacity-40" : ""}`}
+                />
                 <span className="text-xs text-neutral-500">
                   {STYLE[s.kind].label}
                   {s.pulled ? ` · ≈${fmt(s.pulled)} tokens` : ""}

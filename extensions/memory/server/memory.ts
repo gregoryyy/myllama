@@ -81,7 +81,10 @@ export class Memory {
   }
 
   /** The memory block for a chat (null when there's nothing to tell); `reads`: other projects whose memory it sees (M45), by id and name. */
-  block(projectId: string | null, reads: Array<{ id: string; name: string }> = []): { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null {
+  block(
+    projectId: string | null,
+    reads: Array<{ id: string; name: string }> = [],
+  ): { text: string; items: Array<{ label: string; tokens: number; file: string }> } | null {
     const all = this.items(null);
     const proj = projectId ? this.items(projectId) : [];
     const read = projectId ? reads.map((r) => ({ ...r, lines: this.items(r.id) })).filter((r) => r.lines.length) : [];

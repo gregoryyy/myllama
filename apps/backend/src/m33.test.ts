@@ -17,7 +17,10 @@ describe("answers that outlive the page (M33)", () => {
     const gone = new AbortController();
     const following = r.follow((e) => void got.push(e), gone.signal);
     await new Promise((res) => setTimeout(res, 5));
-    expect(got).toEqual([{ type: "text_delta", text: "Hello" }, { type: "thinking_delta", text: "hm" }]);
+    expect(got).toEqual([
+      { type: "text_delta", text: "Hello" },
+      { type: "thinking_delta", text: "hm" },
+    ]);
     await r.emit({ type: "text_delta", text: "!" });
     expect(got.at(-1)).toEqual({ type: "text_delta", text: "!" });
     r.finish();
@@ -25,7 +28,11 @@ describe("answers that outlive the page (M33)", () => {
     // a follower who leaves doesn't stop it; a late one gets everything
     const late: ServerChatEvent[] = [];
     await r.follow((e) => void late.push(e), new AbortController().signal);
-    expect(late).toEqual([{ type: "text_delta", text: "Hello" }, { type: "thinking_delta", text: "hm" }, { type: "text_delta", text: "!" }]);
+    expect(late).toEqual([
+      { type: "text_delta", text: "Hello" },
+      { type: "thinking_delta", text: "hm" },
+      { type: "text_delta", text: "!" },
+    ]);
   });
 
   it("lose nothing that happens while a new follower catches up", async () => {
@@ -86,7 +93,13 @@ describe("the helper model (M33)", () => {
     const events: unknown[] = [];
     const off = subscribe((e) => events.push(e));
     const { k, conv } = kernel(['"Naming a cat."', "Which of these suits a black cat?"]);
-    await afterAnswer(k, { conversation: { ...conv } as never, nodeId: "n1", question: "What is a good name for a cat?", answer: "Try Luna, Milo or Pepper.", firstAnswer: true });
+    await afterAnswer(k, {
+      conversation: { ...conv } as never,
+      nodeId: "n1",
+      question: "What is a good name for a cat?",
+      answer: "Try Luna, Milo or Pepper.",
+      firstAnswer: true,
+    });
     off();
     expect(conv.title).toBe("Naming a cat");
     expect(events).toContainEqual({ type: "conversation_changed", id: "c1" });

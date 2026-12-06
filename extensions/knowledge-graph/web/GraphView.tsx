@@ -259,7 +259,11 @@ export function GraphView({ content, streaming }: DocumentViewProps) {
           aria-label="Find an entity"
           className="ml-auto w-32 rounded-md border border-neutral-200 bg-transparent px-2 py-0.5 dark:border-neutral-700"
         />
-        <button type="button" onClick={() => cy.current?.fit(undefined, 20)} className="rounded-md border border-neutral-200 px-2 py-0.5 dark:border-neutral-700">
+        <button
+          type="button"
+          onClick={() => cy.current?.fit(undefined, 20)}
+          className="rounded-md border border-neutral-200 px-2 py-0.5 dark:border-neutral-700"
+        >
           Fit
         </button>
       </div>

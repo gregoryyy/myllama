@@ -12,7 +12,16 @@ const DRAFT = {
   docs: ["https://weather.test/docs"],
   auth: { type: "header", name: "X-Key", keyUrl: "https://weather.test/keys" },
   operations: [
-    { id: "forecast", method: "GET", path: "/forecast", summary: "Forecast for a place", params: [{ name: "city", required: true }, { name: "days", type: "integer" }] },
+    {
+      id: "forecast",
+      method: "GET",
+      path: "/forecast",
+      summary: "Forecast for a place",
+      params: [
+        { name: "city", required: true },
+        { name: "days", type: "integer" },
+      ],
+    },
     { id: "station", method: "get", path: "/stations/{id}", params: [{ name: "id", in: "path" }] },
     { id: "report", method: "POST", path: "/reports", body: { description: "an observation", example: { temp: 3 } } },
   ],
@@ -86,7 +95,11 @@ describe("learning an API (M46)", () => {
     expect(apis.keyMissing("weather")).toBe(false);
 
     const learned = apis.learnedApi("weather")!;
-    expect(learned).toMatchObject({ title: "Weather Service", status: "ready", learned: { status: "draft", version: 1, conversationId: "c1", docs: ["https://weather.test/docs"] } });
+    expect(learned).toMatchObject({
+      title: "Weather Service",
+      status: "ready",
+      learned: { status: "draft", version: 1, conversationId: "c1", docs: ["https://weather.test/docs"] },
+    });
     const forecast = apis.tool(learned.ops[0]!.tool)!;
     const r = await forecast.run({ city: "Lyon" }, ctx);
     expect(r.isError).toBe(false);
@@ -109,7 +122,10 @@ describe("learning an API (M46)", () => {
     expect(gone.content).toContain("suggests the API changed");
     expect(gone.content).toContain("https://weather.test/docs");
     expect(apis.learnedApi("weather")!.learned).toMatchObject({ status: "stale", stale: ["forecast"] });
-    expect(apis.list({}).apis[0]).toMatchObject({ learned: { status: "stale" }, operations: [{ id: "forecast", stale: true }, { stale: false }, { stale: false }] });
+    expect(apis.list({}).apis[0]).toMatchObject({
+      learned: { status: "stale" },
+      operations: [{ id: "forecast", stale: true }, { stale: false }, { stale: false }],
+    });
 
     // learned again: version 2, the old spec kept in the history, still offered elsewhere meanwhile
     expect(await apis.learn(d, { conversationId: "c2" })).toEqual({ version: 2 });

@@ -61,8 +61,12 @@ export const uploadsFeature: Feature = {
         const caps = st.capabilities;
         return {
           state: st.state,
-          detail: st.detail ?? (st.state === "ready" ? `Extraction${caps?.ocr ? ", OCR" : ""}${caps?.ner ? `, ${caps.ner}` : ""}${caps?.tts ? `, ${caps.tts}` : ""}` : undefined),
-          capabilities: caps ? [caps.pdf && "pdf", caps.office && "office", caps.ocr && "ocr", caps.ner && "ner", caps.tts && "tts"].filter((x): x is string => !!x) : undefined,
+          detail:
+            st.detail ??
+            (st.state === "ready" ? `Extraction${caps?.ocr ? ", OCR" : ""}${caps?.ner ? `, ${caps.ner}` : ""}${caps?.tts ? `, ${caps.tts}` : ""}` : undefined),
+          capabilities: caps
+            ? [caps.pdf && "pdf", caps.office && "office", caps.ocr && "ocr", caps.ner && "ner", caps.tts && "tts"].filter((x): x is string => !!x)
+            : undefined,
         };
       },
       restart: () => k.worker.restart(),
@@ -115,7 +119,16 @@ export const agentsFeature: Feature = {
     before_tool: ({ conversation, call }) => {
       const why = checkCall(k.settings.config.guardrails, conversation.agent?.cwd ?? null, call);
       if (!why) return;
-      const firing: RuleFiring = { rule: "Guardrail", source: "config.yaml guardrails", event: "before_tool", action: "block", detail: `Blocked ${call.name}: ${why}`, tool: call.name, conversationId: conversation.id, at: new Date().toISOString() };
+      const firing: RuleFiring = {
+        rule: "Guardrail",
+        source: "config.yaml guardrails",
+        event: "before_tool",
+        action: "block",
+        detail: `Blocked ${call.name}: ${why}`,
+        tool: call.name,
+        conversationId: conversation.id,
+        at: new Date().toISOString(),
+      };
       return { block: `${why} (a guardrail)`, firings: [firing] };
     },
   }),

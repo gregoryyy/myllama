@@ -224,7 +224,11 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
             />
           )}
           {calculator.available && (
-            <Row title="Calculator" detail="Exact arithmetic instead of mental math." control={<Switch className="mt-0.5" on={calcActive} onChange={calculator.onChange} label="Calculator" />}>
+            <Row
+              title="Calculator"
+              detail="Exact arithmetic instead of mental math."
+              control={<Switch className="mt-0.5" on={calcActive} onChange={calculator.onChange} label="Calculator" />}
+            >
               {calcActive && <PolicySelect tools={list} names={["calculator"]} title="Calculator" />}
             </Row>
           )}
@@ -237,7 +241,10 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
                   title={s.name}
                   detail={
                     s.status === "ready"
-                      ? `${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}: ${s.tools.slice(0, 4).map((t) => t.name).join(", ")}${s.tools.length > 4 ? "…" : ""}`
+                      ? `${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}: ${s.tools
+                          .slice(0, 4)
+                          .map((t) => t.name)
+                          .join(", ")}${s.tools.length > 4 ? "…" : ""}`
                       : s.status === "starting"
                         ? "Starting…"
                         : (s.error ?? "Not running")
@@ -268,7 +275,10 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
                     title={a.title === a.name ? a.name : `${a.name} · ${a.title}`}
                     detail={
                       a.status === "ready"
-                        ? `${ops.length} operation${ops.length === 1 ? "" : "s"}: ${ops.slice(0, 3).map((o) => o.id).join(", ")}${ops.length > 3 ? "…" : ""}${a.keySet ? "" : " · no key yet"}`
+                        ? `${ops.length} operation${ops.length === 1 ? "" : "s"}: ${ops
+                            .slice(0, 3)
+                            .map((o) => o.id)
+                            .join(", ")}${ops.length > 3 ? "…" : ""}${a.keySet ? "" : " · no key yet"}`
                         : a.status === "loading"
                           ? "Loading the spec…"
                           : (a.error ?? "Off")
@@ -289,7 +299,9 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
               </button>
             </div>
           )}
-          {attachments && <p className="px-1 pt-1 text-xs text-neutral-500">With files attached, the model can also read pages that didn't fit into the message.</p>}
+          {attachments && (
+            <p className="px-1 pt-1 text-xs text-neutral-500">With files attached, the model can also read pages that didn't fit into the message.</p>
+          )}
         </div>
       )}
     </div>
@@ -301,11 +313,19 @@ function AgentDetails({ call }: { call: ToolCallRecord }) {
   const a = call.arguments;
   const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
   const lines = (text: string, sign: "-" | "+") =>
-    text.split("\n").slice(0, 80).map((l, i) => (
-      <div key={`${sign}${i}`} className={sign === "-" ? "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300" : "bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-300"}>
-        {sign} {l}
-      </div>
-    ));
+    text
+      .split("\n")
+      .slice(0, 80)
+      .map((l, i) => (
+        <div
+          key={`${sign}${i}`}
+          className={
+            sign === "-" ? "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300" : "bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-300"
+          }
+        >
+          {sign} {l}
+        </div>
+      ));
   const box = "mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-neutral-200 p-2 font-mono text-xs dark:border-neutral-700";
   const file = str("file_path") || str("notebook_path");
   if (call.name === "Bash") return <pre className={box}>$ {str("command")}</pre>;
@@ -363,8 +383,19 @@ function KeyField({ secret, onDone }: { secret: { label: string; url?: string | 
           </>
         )}
       </span>
-      <input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} aria-label="API key" className="min-w-0 flex-1 rounded-md border border-neutral-200 bg-transparent px-2 py-1 font-mono dark:border-neutral-700" />
-      <button type="submit" disabled={!value.trim()} className="rounded-md bg-neutral-900 px-2 py-1 text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
+      <input
+        type="password"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label="API key"
+        className="min-w-0 flex-1 rounded-md border border-neutral-200 bg-transparent px-2 py-1 font-mono dark:border-neutral-700"
+      />
+      <button
+        type="submit"
+        disabled={!value.trim()}
+        className="rounded-md bg-neutral-900 px-2 py-1 text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
+      >
         Save key
       </button>
       <button type="button" onClick={() => onDone(null)} className="rounded-md border border-neutral-200 px-2 py-1 dark:border-neutral-700">
@@ -403,20 +434,26 @@ export function ToolCallRow({
         : call.name === "library_search"
           ? `Searching the library for “${String(call.arguments.query ?? "")}”`
           : call.name === "load_skill"
-          ? `Loading the skill “${String(call.arguments.name ?? "")}”`
-          : call.name === "read_skill_file"
-          ? `Reading ${String(call.arguments.path ?? "")} from the skill “${String(call.arguments.skill ?? "")}”`
-          : call.name === "calculator"
-            ? `Calculating ${String(call.arguments.expression ?? "")}`
-            : call.name === "read_attachment"
-              ? `Reading ${String(call.arguments.name ?? "the attachment")}${call.arguments.pages ? `, pages ${String(call.arguments.pages)}` : ""}`
-              : call.name.startsWith("mcp__")
-                ? call.name.slice(5).replace("__", " · ")
-                : call.name);
+            ? `Loading the skill “${String(call.arguments.name ?? "")}”`
+            : call.name === "read_skill_file"
+              ? `Reading ${String(call.arguments.path ?? "")} from the skill “${String(call.arguments.skill ?? "")}”`
+              : call.name === "calculator"
+                ? `Calculating ${String(call.arguments.expression ?? "")}`
+                : call.name === "read_attachment"
+                  ? `Reading ${String(call.arguments.name ?? "the attachment")}${call.arguments.pages ? `, pages ${String(call.arguments.pages)}` : ""}`
+                  : call.name.startsWith("mcp__")
+                    ? call.name.slice(5).replace("__", " · ")
+                    : call.name);
   return (
     <div className="mb-2 text-sm">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} disabled={!call.result && !details && !sampling} className="flex min-w-0 items-center gap-1.5 text-neutral-500 hover:text-neutral-800 disabled:hover:text-neutral-500 dark:hover:text-neutral-200">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          disabled={!call.result && !details && !sampling}
+          className="flex min-w-0 items-center gap-1.5 text-neutral-500 hover:text-neutral-800 disabled:hover:text-neutral-500 dark:hover:text-neutral-200"
+        >
           <IconTool size={13} className="shrink-0" />
           <span className={`truncate ${call.status === "running" && !waiting ? "animate-pulse" : ""} ${call.status === "error" ? "text-red-600" : ""}`}>
             {waiting ? `Wants to: ${label}` : label}
@@ -426,15 +463,27 @@ export function ToolCallRow({
         </button>
         {waiting && onApprove && !secret && (
           <span className="flex shrink-0 gap-1">
-            <button type="button" onClick={() => onApprove(approvalId!, true)} className="rounded-md bg-neutral-900 px-2 py-0.5 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900">
+            <button
+              type="button"
+              onClick={() => onApprove(approvalId!, true)}
+              className="rounded-md bg-neutral-900 px-2 py-0.5 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900"
+            >
               Allow
             </button>
             {remember && (
-              <button type="button" onClick={() => onApprove(approvalId!, true, true)} className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700">
+              <button
+                type="button"
+                onClick={() => onApprove(approvalId!, true, true)}
+                className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700"
+              >
                 {typeof remember === "string" ? remember : "Allow for this chat"}
               </button>
             )}
-            <button type="button" onClick={() => onApprove(approvalId!, false)} className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700">
+            <button
+              type="button"
+              onClick={() => onApprove(approvalId!, false)}
+              className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700"
+            >
               Deny
             </button>
           </span>
@@ -452,7 +501,9 @@ export function ToolCallRow({
           {call.result}
         </pre>
       )}
-      {call.files?.map((f) => <ToolFile key={f.sha} file={f} />)}
+      {call.files?.map((f) => (
+        <ToolFile key={f.sha} file={f} />
+      ))}
     </div>
   );
 }
@@ -471,7 +522,13 @@ function ToolFile({ file }: { file: NonNullable<ToolCallRecord["files"]>[number]
   );
 }
 
-const SEARCH_PROVIDER_NAMES: Record<string, string> = { searxng: "SearXNG", brave: "Brave", tavily: "Tavily", duckduckgo: "DuckDuckGo", wikipedia: "Wikipedia" };
+const SEARCH_PROVIDER_NAMES: Record<string, string> = {
+  searxng: "SearXNG",
+  brave: "Brave",
+  tavily: "Tavily",
+  duckduckgo: "DuckDuckGo",
+  wikipedia: "Wikipedia",
+};
 
 /** A search provider's name as written ("duckduckgo" → "DuckDuckGo"). */
 function searchProviderName(id: string | null | undefined): string {
@@ -501,7 +558,12 @@ export function FolderScope({ chosen, onChange }: { chosen: string[]; onChange: 
           {(folders.data ?? []).map((f) => {
             const inside = chosen.some((c) => f.path.startsWith(`${c}/`));
             return (
-              <label key={f.path} className="flex items-center gap-1.5 py-0.5" style={{ paddingLeft: `${f.rel ? f.rel.split("/").length * 12 : 0}px` }} title={f.path}>
+              <label
+                key={f.path}
+                className="flex items-center gap-1.5 py-0.5"
+                style={{ paddingLeft: `${f.rel ? f.rel.split("/").length * 12 : 0}px` }}
+                title={f.path}
+              >
                 <input type="checkbox" checked={set.has(f.path) || inside} disabled={inside} onChange={() => toggle(f.path)} />
                 <span className="truncate">{f.rel ? name(f.rel) : name(f.path)}</span>
                 <span className="text-neutral-400">{f.files}</span>

@@ -154,7 +154,11 @@ export function FileEditor({ path, placeholder, className, onSaved, autoFocus, f
             <button type="button" className="underline" onClick={() => setShowDiff((s) => !s)}>
               {showDiff ? "Hide diff" : "Show diff"}
             </button>
-            <button type="button" className="rounded-md border border-amber-400 px-2 py-0.5 hover:bg-amber-100 dark:hover:bg-amber-900/40" onClick={() => void save({ force: conflict })}>
+            <button
+              type="button"
+              className="rounded-md border border-amber-400 px-2 py-0.5 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+              onClick={() => void save({ force: conflict })}
+            >
               Keep mine
             </button>
             <button type="button" className="rounded-md border border-amber-400 px-2 py-0.5 hover:bg-amber-100 dark:hover:bg-amber-900/40" onClick={takeTheirs}>
@@ -227,7 +231,10 @@ export function FileEditor({ path, placeholder, className, onSaved, autoFocus, f
         status={<span className="font-mono">~/.myllama/{path}</span>}
       />
       {problems.length > 0 && (
-        <ul className="mt-1 max-h-28 overflow-auto rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" aria-label="Problems in this file">
+        <ul
+          className="mt-1 max-h-28 overflow-auto rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+          aria-label="Problems in this file"
+        >
           {problems.map((x, i) => (
             <li key={i}>{x}</li>
           ))}

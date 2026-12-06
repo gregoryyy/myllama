@@ -25,7 +25,16 @@ import { Sources, sourceTitle, sourceUrl, setSources } from "./sources.ts";
 //   POST /vault/read { root }  ·  POST /vault/propose { root, folder, entityIds?, limit? }  ·  POST /vault/write { root, folder, notes }
 import type { GraphChoice, GraphSelection, WebSource } from "@myllama/core";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
-import { defineExtension, type BuiltIn, type ContextContribution, type ContextScope, type ExtensionContext, type FactsPart, type GraphBasis, type GraphSetup } from "@myllama/extension-api/server";
+import {
+  defineExtension,
+  type BuiltIn,
+  type ContextContribution,
+  type ContextScope,
+  type ExtensionContext,
+  type FactsPart,
+  type GraphBasis,
+  type GraphSetup,
+} from "@myllama/extension-api/server";
 import type { Context } from "hono";
 import { z } from "zod";
 import { globToRegExp, projectFile, readProjectSelection, selectBasis, Selection, writeProjectSelection } from "./basis.ts";
@@ -179,7 +188,10 @@ export function graphTools(ctx: Pick<ExtensionContext, "library">, get: () => Gr
         const ns = g.neighbors(e.id, 30);
         const lines = ns.map((n) => {
           const refs = g.mentionsOf(n.id, 2).map((m) => `[${cite(m, name, tc.sources)}]`);
-          const fact = n.direction === "out" ? `${e.label} ${n.predicate.replace(/_/g, " ")} ${n.other.label}` : `${n.other.label} ${n.predicate.replace(/_/g, " ")} ${e.label}`;
+          const fact =
+            n.direction === "out"
+              ? `${e.label} ${n.predicate.replace(/_/g, " ")} ${n.other.label}`
+              : `${n.other.label} ${n.predicate.replace(/_/g, " ")} ${e.label}`;
           return `- ${fact}${n.confidence < 1 ? " (no quote found)" : ""} ${refs.join("")}`;
         });
         return {
@@ -252,7 +264,9 @@ const VaultWrite = z.object({
 /** "Library", "Deal room, snapshot 2026-12-01 10:30, ontology FIBO v2": where a document or export came from. */
 export function sourceLine(g: GraphInfo, snap: SnapshotInfo | null): string {
   const onto = snap ? snap.ontology : g.ontology;
-  return [`knowledge graph “${g.name}”`, snap ? `snapshot ${snap.label}` : null, onto ? `ontology ${onto.name} v${onto.version}` : null].filter(Boolean).join(", ");
+  return [`knowledge graph “${g.name}”`, snap ? `snapshot ${snap.label}` : null, onto ? `ontology ${onto.name} v${onto.version}` : null]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /**
@@ -310,7 +324,14 @@ function graphContext(ctx: ExtensionContext, s: ContextScope): ContextContributi
     if (!g || seen.has(g.key) || !g.store.stats().entities) continue;
     seen.add(g.key);
     const part = graphPart(g.store, pick(g.store), name, assistant ? 1000 : 600, false, assistant);
-    if (part) facts.push({ title: `Knowledge graph of the project "${ctx.projects.info(pid)?.name ?? pid}"`, text: part.text, items: part.items, sources: part.sources, entities: part.entities });
+    if (part)
+      facts.push({
+        title: `Knowledge graph of the project "${ctx.projects.info(pid)?.name ?? pid}"`,
+        text: part.text,
+        items: part.items,
+        sources: part.sources,
+        entities: part.entities,
+      });
   }
   return graph || facts.length ? { graph, facts } : null;
 }
@@ -404,7 +425,11 @@ export default defineExtension({
             label: e.label,
             type: e.type,
             description: e.description,
-            places: places(store, e.id, 2).map((m) => ({ title: `${name(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`, url: sourceUrl(m.fileId, m.page, m.quote), snippet: m.quote })),
+            places: places(store, e.id, 2).map((m) => ({
+              title: `${name(m.fileId)}${m.page ? `, p. ${m.page}` : ""}`,
+              url: sourceUrl(m.fileId, m.page, m.quote),
+              snippet: m.quote,
+            })),
           }));
       },
     });
@@ -695,12 +720,7 @@ export default defineExtension({
         const u = pendingUpdates(store, ctx.library);
         for (const f of u.removed) store.forgetFile(f);
         // vault notes that changed are read again without a model
-        if (u.vault.length)
-          readNotes(
-            store,
-            u.vault.map((f) => ctx.library.file(f)!).filter(Boolean),
-            (f) => ctx.library.fileText(f),
-          );
+        if (u.vault.length) readNotes(store, u.vault.map((f) => ctx.library.file(f)!).filter(Boolean), (f) => ctx.library.fileText(f));
         const fileIds = [...(body.all ? [...u.current, ...u.changed, ...u.unfinished] : [...u.changed, ...u.unfinished]), ...(body.includeNew ? u.fresh : [])];
         if (u.removed.length || u.vault.length) changed();
         if (!fileIds.length) return { removed: u.removed.length, vault: u.vault.length, run: null };
@@ -766,7 +786,10 @@ export default defineExtension({
     app.post(
       "/basis/preview",
       route(async (c) => {
-        const b = await parse(c, z.object({ question: z.string().min(1).max(4000), projectId: z.string().max(80).nullable().optional(), selection: Selection.optional() }));
+        const b = await parse(
+          c,
+          z.object({ question: z.string().min(1).max(4000), projectId: z.string().max(80).nullable().optional(), selection: Selection.optional() }),
+        );
         if (b.projectId && !ctx.projects.exists(b.projectId)) throw new HttpError(404, "no such project");
         return { basis: basisFor(ctx, b.question, b.projectId ?? null, b.selection ?? "default") };
       }),
@@ -906,7 +929,8 @@ export default defineExtension({
         const doc = JSON.parse(toJsonLd(store)) as Record<string, unknown>;
         return file(JSON.stringify({ ...doc, "http://www.w3.org/2000/01/rdf-schema#comment": from }, null, 2), "jsonld", "application/ld+json");
       }
-      if (format === "graphml") return file(toGraphMl(store).replace(/(<graphml[^>]*>)/, `$1\n<!-- ${from.replace(/--/g, "–")} -->`), "graphml", "application/xml");
+      if (format === "graphml")
+        return file(toGraphMl(store).replace(/(<graphml[^>]*>)/, `$1\n<!-- ${from.replace(/--/g, "–")} -->`), "graphml", "application/xml");
       if (format === "csv") {
         const t = toCsv(store);
         return file(`# ${from}\n# entities\n${t.entities}\n\n# relations\n${t.relations}\n`, "csv", "text/csv");
@@ -921,7 +945,8 @@ export default defineExtension({
       if (!v) throw new HttpError(404, "not a vault in the library (a library folder with an .obsidian folder)");
       return v;
     };
-    const notesOf = (root: string) => ctx.library.files({ status: "indexed", limit: 20000 }).filter((f) => f.root === root && f.rel.toLowerCase().endsWith(".md"));
+    const notesOf = (root: string) =>
+      ctx.library.files({ status: "indexed", limit: 20000 }).filter((f) => f.root === root && f.rel.toLowerCase().endsWith(".md"));
     app.post(
       "/vault/read",
       route(async (c) => {

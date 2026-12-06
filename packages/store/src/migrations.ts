@@ -311,4 +311,3 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE conversations ADD COLUMN library_folders TEXT;
   `,
 ];
-

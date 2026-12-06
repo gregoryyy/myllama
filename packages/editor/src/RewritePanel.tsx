@@ -9,7 +9,12 @@ export interface RewriteAsk {
   text: string;
 }
 
-export function RewritePanel(p: { ask: RewriteAsk; rewrite: (text: string, instruction: string) => Promise<string>; onReplace: (text: string) => void; onClose: () => void }) {
+export function RewritePanel(p: {
+  ask: RewriteAsk;
+  rewrite: (text: string, instruction: string) => Promise<string>;
+  onReplace: (text: string) => void;
+  onClose: () => void;
+}) {
   const [instruction, setInstruction] = useState("");
   const [state, setState] = useState<{ busy: boolean; result: string | null; error: string | null }>({ busy: false, result: null, error: null });
   const input = useRef<HTMLInputElement>(null);

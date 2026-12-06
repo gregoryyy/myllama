@@ -37,7 +37,13 @@ privacy:
 async function waitUp(base: string, ms: number): Promise<void> {
   const until = Date.now() + ms;
   while (Date.now() < until) {
-    if (await fetch(`${base}/api/session`).then((r) => r.ok, () => false)) return;
+    if (
+      await fetch(`${base}/api/session`).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return;
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`myllama didn't start at ${base}`);
@@ -63,7 +69,14 @@ export async function withInstance<T>(o: InstanceOptions, fn: (base: string) => 
   const tar = execFileSync("git", ["-C", REPO, "archive", o.ref, "docs"], { maxBuffer: 256 * 1024 * 1024 });
   execFileSync("tar", ["-x", "-C", lib], { input: tar });
   writeFileSync(join(o.home, "config.yaml"), config(o, lib));
-  const env = { ...process.env, MYLLAMA_HOME: o.home, MYLLAMA_PORT: String(o.port), MYLLAMA_SECRETS: "file", MYLLAMA_LAUNCH_TOKEN: "off", MYLLAMA_OPEN_BROWSER: "off" };
+  const env = {
+    ...process.env,
+    MYLLAMA_HOME: o.home,
+    MYLLAMA_PORT: String(o.port),
+    MYLLAMA_SECRETS: "file",
+    MYLLAMA_LAUNCH_TOKEN: "off",
+    MYLLAMA_OPEN_BROWSER: "off",
+  };
   const server = spawn(join(BACKEND, "node_modules/.bin/tsx"), ["src/index.ts"], { cwd: BACKEND, env, stdio: "ignore" });
   const base = `http://127.0.0.1:${o.port}`;
   try {

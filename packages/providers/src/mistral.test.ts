@@ -159,7 +159,10 @@ describe("Mistral API", () => {
         (r) =>
           r.body?.reasoning_effort
             ? Response.json({ object: "error", message: "reasoning_effort is not supported for this model", type: "invalid_request_error" }, { status: 400 })
-            : sse([chunk({ content: "Hi" }), { ...chunk({}), choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 1 } }]),
+            : sse([
+                chunk({ content: "Hi" }),
+                { ...chunk({}), choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 1 } },
+              ]),
         log,
       ),
     });

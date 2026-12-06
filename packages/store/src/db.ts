@@ -3,7 +3,17 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
 import { plainText } from "@myllama/common/plainText";
-import { CHAT_COLORS, type AgentSettings, type Annotation, type ChatColor, type ChatSearchResult, type ContentPart, type Conversation, type MessageNode, type UsageEvent } from "@myllama/core";
+import {
+  CHAT_COLORS,
+  type AgentSettings,
+  type Annotation,
+  type ChatColor,
+  type ChatSearchResult,
+  type ContentPart,
+  type Conversation,
+  type MessageNode,
+  type UsageEvent,
+} from "@myllama/core";
 import { DATA_DIR } from "@myllama/common/paths";
 import { MIGRATIONS, NODE_TEXT_SELECT } from "./migrations.ts";
 import { ftsQuery, json, newId, now, toConversation, toNode, type Row } from "./rows.ts";
@@ -50,21 +60,28 @@ export class Store {
   // ----- conversations -----
 
   listConversations(): Conversation[] {
-    return (
-      this.db.prepare("SELECT * FROM conversations WHERE deleted_at IS NULL ORDER BY updated_at DESC").all() as Row[]
-    ).map(toConversation);
+    return (this.db.prepare("SELECT * FROM conversations WHERE deleted_at IS NULL ORDER BY updated_at DESC").all() as Row[]).map(toConversation);
   }
 
   getConversation(id: string, opts: { includeDeleted?: boolean } = {}): Conversation | undefined {
-    const r = this.db
-      .prepare(`SELECT * FROM conversations WHERE id = ? ${opts.includeDeleted ? "" : "AND deleted_at IS NULL"}`)
-      .get(id) as Row | undefined;
+    const r = this.db.prepare(`SELECT * FROM conversations WHERE id = ? ${opts.includeDeleted ? "" : "AND deleted_at IS NULL"}`).get(id) as Row | undefined;
     return r ? toConversation(r) : undefined;
   }
 
   createConversation(
     title: string,
-    opts: { branchedFrom?: string; rootId?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; libraryFolders?: string[] | null } = {},
+    opts: {
+      branchedFrom?: string;
+      rootId?: string;
+      activeLeafId?: string;
+      projectId?: string | null;
+      systemPrompt?: string | null;
+      agent?: AgentSettings | null;
+      pseudonymize?: boolean | null;
+      mask?: boolean | null;
+      library?: boolean | null;
+      libraryFolders?: string[] | null;
+    } = {},
   ): Conversation {
     const t = now();
     const id = newId();
@@ -160,7 +177,25 @@ export class Store {
   /** `touch: false` keeps updated_at (e.g. switching between versions isn't new activity). */
   updateConversation(
     id: string,
-    patch: Partial<Pick<Conversation, "title" | "activeLeafId" | "rootId" | "projectId" | "systemPrompt" | "openDocuments" | "agent" | "pseudonymize" | "mask" | "library" | "libraryFolders" | "retrieval" | "tags" | "color">>,
+    patch: Partial<
+      Pick<
+        Conversation,
+        | "title"
+        | "activeLeafId"
+        | "rootId"
+        | "projectId"
+        | "systemPrompt"
+        | "openDocuments"
+        | "agent"
+        | "pseudonymize"
+        | "mask"
+        | "library"
+        | "libraryFolders"
+        | "retrieval"
+        | "tags"
+        | "color"
+      >
+    >,
     opts: { touch?: boolean } = {},
   ): Conversation | undefined {
     const cur = this.getConversation(id);
@@ -236,9 +271,7 @@ export class Store {
   // ----- nodes -----
 
   listNodes(conversationId: string): MessageNode[] {
-    return (
-      this.db.prepare("SELECT * FROM nodes WHERE conversation_id = ? ORDER BY created_at, rowid").all(conversationId) as Row[]
-    ).map(toNode);
+    return (this.db.prepare("SELECT * FROM nodes WHERE conversation_id = ? ORDER BY created_at, rowid").all(conversationId) as Row[]).map(toNode);
   }
 
   getNode(id: string): MessageNode | undefined {
@@ -275,7 +308,9 @@ export class Store {
   /** Keep a message's text in the search index (after it was written or changed). */
   private indexNode(id: string): void {
     this.db.prepare("DELETE FROM nodes_fts WHERE node_id = ?").run(id);
-    this.db.prepare(`INSERT INTO nodes_fts (text, node_id, conversation_id) ${NODE_TEXT_SELECT} WHERE n.id = ? AND n.role IN ('user', 'assistant') AND t <> ''`).run(id);
+    this.db
+      .prepare(`INSERT INTO nodes_fts (text, node_id, conversation_id) ${NODE_TEXT_SELECT} WHERE n.id = ? AND n.role IN ('user', 'assistant') AND t <> ''`)
+      .run(id);
   }
 
   /**
@@ -305,14 +340,22 @@ export class Store {
       let entry = out.get(conv.id);
       if (!entry) {
         const titleMatch = titleHit(conv.title);
-        entry = { conversation: { id: conv.id, title: conv.title, projectId: conv.projectId ?? null, updatedAt: conv.updatedAt }, titleMatch, hits: [], score: r.rank - (titleMatch ? 5 : 0) };
+        entry = {
+          conversation: { id: conv.id, title: conv.title, projectId: conv.projectId ?? null, updatedAt: conv.updatedAt },
+          titleMatch,
+          hits: [],
+          score: r.rank - (titleMatch ? 5 : 0),
+        };
         out.set(conv.id, entry);
       }
-      if (entry.hits.length < 3) entry.hits.push({ nodeId: node.id, role: node.role, snippet: plainText(r.snip).replace(/\s+/g, " ").trim(), createdAt: node.createdAt });
+      if (entry.hits.length < 3)
+        entry.hits.push({ nodeId: node.id, role: node.role, snippet: plainText(r.snip).replace(/\s+/g, " ").trim(), createdAt: node.createdAt });
     }
     // highlights: their quote, note and tags (M23)
     const noteRows = this.db
-      .prepare(`SELECT annotation_id, snippet(annotations_fts, 1, char(1), char(2), '…', 16) AS snip, quote, bm25(annotations_fts) AS rank FROM annotations_fts WHERE annotations_fts MATCH ? ORDER BY rank LIMIT 200`)
+      .prepare(
+        `SELECT annotation_id, snippet(annotations_fts, 1, char(1), char(2), '…', 16) AS snip, quote, bm25(annotations_fts) AS rank FROM annotations_fts WHERE annotations_fts MATCH ? ORDER BY rank LIMIT 200`,
+      )
       .all(match) as Array<{ annotation_id: string; snip: string; quote: string; rank: number }>;
     for (const r of noteRows) {
       const a = this.annotation(r.annotation_id);
@@ -320,12 +363,18 @@ export class Store {
       if (!a || !conv) continue;
       let entry = out.get(conv.id);
       if (!entry) {
-        entry = { conversation: { id: conv.id, title: conv.title, projectId: conv.projectId ?? null, updatedAt: conv.updatedAt }, titleMatch: titleHit(conv.title), hits: [], score: r.rank - 1 };
+        entry = {
+          conversation: { id: conv.id, title: conv.title, projectId: conv.projectId ?? null, updatedAt: conv.updatedAt },
+          titleMatch: titleHit(conv.title),
+          hits: [],
+          score: r.rank - 1,
+        };
         out.set(conv.id, entry);
       }
       // notes first: you wrote them
       const snippet = `“${a.quote.length > 80 ? `${a.quote.slice(0, 77)}…` : a.quote}”${a.note ? ` — ${r.snip.includes("\u0001") ? r.snip : a.note}` : ""}`;
-      if (!entry.hits.some((h) => h.annotationId === a.id)) entry.hits.unshift({ nodeId: a.nodeId, role: "note", snippet: snippet.replace(/\s+/g, " ").trim(), createdAt: a.createdAt, annotationId: a.id });
+      if (!entry.hits.some((h) => h.annotationId === a.id))
+        entry.hits.unshift({ nodeId: a.nodeId, role: "note", snippet: snippet.replace(/\s+/g, " ").trim(), createdAt: a.createdAt, annotationId: a.id });
       entry.hits = entry.hits.slice(0, 4);
       entry.score = Math.min(entry.score, r.rank - 1);
     }
@@ -333,13 +382,25 @@ export class Store {
     for (const c of live) {
       const tagMatch = (c.tags ?? []).filter((t) => words.some((w) => t.toLowerCase() === w || t.toLowerCase().startsWith(w)));
       if (!tagMatch.length) continue;
-      const entry = out.get(c.id) ?? { conversation: { id: c.id, title: c.title, projectId: c.projectId ?? null, updatedAt: c.updatedAt }, titleMatch: titleHit(c.title), hits: [], score: -2 };
+      const entry = out.get(c.id) ?? {
+        conversation: { id: c.id, title: c.title, projectId: c.projectId ?? null, updatedAt: c.updatedAt },
+        titleMatch: titleHit(c.title),
+        hits: [],
+        score: -2,
+      };
       entry.tagMatch = tagMatch;
       entry.score = Math.min(entry.score, -2);
       out.set(c.id, entry);
     }
     // chats that match only by title
-    for (const c of live) if (!out.has(c.id) && titleHit(c.title)) out.set(c.id, { conversation: { id: c.id, title: c.title, projectId: c.projectId ?? null, updatedAt: c.updatedAt }, titleMatch: true, hits: [], score: 0 });
+    for (const c of live)
+      if (!out.has(c.id) && titleHit(c.title))
+        out.set(c.id, {
+          conversation: { id: c.id, title: c.title, projectId: c.projectId ?? null, updatedAt: c.updatedAt },
+          titleMatch: true,
+          hits: [],
+          score: 0,
+        });
     return [...out.values()]
       .sort((a, b) => a.score - b.score)
       .slice(0, limit)
@@ -373,7 +434,9 @@ export class Store {
     const id = newId();
     const at = now();
     this.db
-      .prepare("INSERT INTO annotations (id, conversation_id, node_id, quote, occurrence, note, color, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .prepare(
+        "INSERT INTO annotations (id, conversation_id, node_id, quote, occurrence, note, color, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
       .run(id, a.conversationId, a.nodeId, a.quote, a.occurrence, a.note, a.color, JSON.stringify(a.tags), at, at);
     const out = this.annotation(id)!;
     this.indexAnnotation(out);
@@ -381,7 +444,9 @@ export class Store {
   }
 
   annotation(id: string): Annotation | undefined {
-    const r = this.db.prepare("SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE a.id = ?").get(id) as Record<string, unknown> | undefined;
+    const r = this.db.prepare("SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE a.id = ?").get(id) as
+      | Record<string, unknown>
+      | undefined;
     return r ? this.toAnnotation(r) : undefined;
   }
 
@@ -389,7 +454,9 @@ export class Store {
     const cur = this.annotation(id);
     if (!cur) return undefined;
     const next = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as Annotation;
-    this.db.prepare("UPDATE annotations SET note = ?, color = ?, tags = ?, updated_at = ? WHERE id = ?").run(next.note, next.color, JSON.stringify(next.tags), now(), id);
+    this.db
+      .prepare("UPDATE annotations SET note = ?, color = ?, tags = ?, updated_at = ? WHERE id = ?")
+      .run(next.note, next.color, JSON.stringify(next.tags), now(), id);
     const out = this.annotation(id)!;
     this.indexAnnotation(out);
     return out;
@@ -404,8 +471,16 @@ export class Store {
   annotations(opts: { conversationId?: string; tag?: string } = {}): Annotation[] {
     const rows = (
       opts.conversationId
-        ? this.db.prepare("SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE a.conversation_id = ? ORDER BY a.created_at").all(opts.conversationId)
-        : this.db.prepare("SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE c.deleted_at IS NULL ORDER BY a.created_at DESC").all()
+        ? this.db
+            .prepare(
+              "SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE a.conversation_id = ? ORDER BY a.created_at",
+            )
+            .all(opts.conversationId)
+        : this.db
+            .prepare(
+              "SELECT a.*, c.title AS chat_title FROM annotations a JOIN conversations c ON c.id = a.conversation_id WHERE c.deleted_at IS NULL ORDER BY a.created_at DESC",
+            )
+            .all()
     ) as Array<Record<string, unknown>>;
     const list = rows.map((r) => this.toAnnotation(r));
     return opts.tag ? list.filter((a) => a.tags.includes(opts.tag!)) : list;
@@ -421,7 +496,9 @@ export class Store {
     };
     for (const a of this.annotations()) for (const t of a.tags) bump(t, "highlights");
     for (const c of this.listConversations()) for (const t of c.tags ?? []) bump(t, "chats");
-    return [...counts.entries()].map(([tag, c]) => ({ tag, ...c })).sort((a, b) => b.highlights + b.chats - (a.highlights + a.chats) || a.tag.localeCompare(b.tag));
+    return [...counts.entries()]
+      .map(([tag, c]) => ({ tag, ...c }))
+      .sort((a, b) => b.highlights + b.chats - (a.highlights + a.chats) || a.tag.localeCompare(b.tag));
   }
 
   /** Keep a message word for word through compaction, or stop. */
@@ -486,9 +563,7 @@ export class Store {
   /** Summary nodes of a conversation (compactions), newest first. */
   summaryNodes(conversationId: string): MessageNode[] {
     return (
-      this.db
-        .prepare("SELECT * FROM nodes WHERE conversation_id = ? AND role = 'summary' ORDER BY created_at DESC, rowid DESC")
-        .all(conversationId) as Row[]
+      this.db.prepare("SELECT * FROM nodes WHERE conversation_id = ? AND role = 'summary' ORDER BY created_at DESC, rowid DESC").all(conversationId) as Row[]
     ).map(toNode);
   }
 
@@ -544,9 +619,12 @@ export class Store {
   }
 
   fileVersions(path: string): Array<{ id: number; ts: string; hash: string; size: number }> {
-    return this.db
-      .prepare("SELECT id, ts, hash, length(text) AS size FROM file_versions WHERE path = ? ORDER BY id DESC")
-      .all(path) as Array<{ id: number; ts: string; hash: string; size: number }>;
+    return this.db.prepare("SELECT id, ts, hash, length(text) AS size FROM file_versions WHERE path = ? ORDER BY id DESC").all(path) as Array<{
+      id: number;
+      ts: string;
+      hash: string;
+      size: number;
+    }>;
   }
 
   fileVersion(path: string, id: number): string | undefined {
@@ -565,7 +643,9 @@ export class Store {
 
   skillUsed(name: string): void {
     this.db
-      .prepare("INSERT INTO skill_usage (name, uses, last_used) VALUES (?, 1, ?) ON CONFLICT(name) DO UPDATE SET uses = uses + 1, last_used = excluded.last_used")
+      .prepare(
+        "INSERT INTO skill_usage (name, uses, last_used) VALUES (?, 1, ?) ON CONFLICT(name) DO UPDATE SET uses = uses + 1, last_used = excluded.last_used",
+      )
       .run(name, now());
   }
 

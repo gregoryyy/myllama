@@ -11,7 +11,9 @@ export async function signIn(): Promise<"signed-in" | "needed"> {
   if (token) {
     url.searchParams.delete("token");
     history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).catch(() => null);
+    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).catch(
+      () => null,
+    );
     if (r?.status === 401) return "needed";
   }
   const r = await fetch("/api/session").catch(() => null);
@@ -40,7 +42,11 @@ export function SignInNeeded() {
   }, [state]);
   const open = async () => {
     setError(null);
-    const r = await fetch("/api/session/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port: pagePort() }) }).catch(() => null);
+    const r = await fetch("/api/session/open", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ port: pagePort() }),
+    }).catch(() => null);
     if (r?.ok) return setState("opened");
     const body = (await r?.json().catch(() => null)) as { error?: string } | null;
     setError(body?.error ?? "myllama's server doesn't answer: is it running?");

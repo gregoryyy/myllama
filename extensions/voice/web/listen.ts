@@ -73,7 +73,8 @@ export class SpeechDetector {
       else this.floor += (this.frameMs / 1000) * (db < th ? 1 : 0.5);
       // the speaker's loudness: up quickly, down slowly (it pauses between sentences)
       // (not from what may be you: only the first moment, then what stays under the threshold)
-      if (this.barge && (this.warmMs > 0 || db < th)) this.echo = this.echo < -80 ? db : db > this.echo ? this.echo * 0.7 + db * 0.3 : this.echo * 0.99 + db * 0.01;
+      if (this.barge && (this.warmMs > 0 || db < th))
+        this.echo = this.echo < -80 ? db : db > this.echo ? this.echo * 0.7 + db * 0.3 : this.echo * 0.99 + db * 0.01;
       if (this.warmMs > 0) this.warmMs -= this.frameMs;
       this.pre.push(samples);
       // about 600 ms from before you started
@@ -193,7 +194,13 @@ export async function listen(on: { event: (e: DetectorEvent, wav?: Blob) => void
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch (err) {
     const name = (err as DOMException).name;
-    throw new Error(name === "NotAllowedError" ? "Microphone access is blocked. Allow it for this site in the browser's settings." : name === "NotFoundError" ? "No microphone found." : (err as Error).message);
+    throw new Error(
+      name === "NotAllowedError"
+        ? "Microphone access is blocked. Allow it for this site in the browser's settings."
+        : name === "NotFoundError"
+          ? "No microphone found."
+          : (err as Error).message,
+    );
   }
   const ctx = new AudioContext();
   const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
@@ -207,7 +214,8 @@ export async function listen(on: { event: (e: DetectorEvent, wav?: Blob) => void
   src.connect(node);
   const detector = new SpeechDetector((1024 / ctx.sampleRate) * 1000, o);
   // for looking at it while developing
-  if ((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __myllamaDetector?: SpeechDetector }).__myllamaDetector = detector;
+  if ((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV)
+    (window as unknown as { __myllamaDetector?: SpeechDetector }).__myllamaDetector = detector;
   let level = 0;
   node.port.onmessage = (m: MessageEvent<Float32Array>) => {
     const db = dbfs(m.data);

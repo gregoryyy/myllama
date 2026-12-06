@@ -34,7 +34,15 @@ const DEFINITION = [`${SKOS}definition`, `${RDFS}comment`, ...DC.map((d) => `${d
 const CLASS = [`${OWL}Class`, `${RDFS}Class`];
 const PROPERTY = [`${OWL}ObjectProperty`, `${RDF}Property`];
 /** never imported as terms: the vocabulary's own machinery */
-const SKIP_TYPES = new Set([...CLASS, ...PROPERTY, `${OWL}DatatypeProperty`, `${OWL}AnnotationProperty`, `${OWL}Ontology`, `${SKOS}ConceptScheme`, `${OWL}Restriction`]);
+const SKIP_TYPES = new Set([
+  ...CLASS,
+  ...PROPERTY,
+  `${OWL}DatatypeProperty`,
+  `${OWL}AnnotationProperty`,
+  `${OWL}Ontology`,
+  `${SKOS}ConceptScheme`,
+  `${OWL}Restriction`,
+]);
 
 /** A file's format from its name (or null: not one we read). */
 export function formatOf(fileName: string): RdfFormat | "csv" | null {
@@ -180,7 +188,8 @@ export function fromCsv(text: string): Ontology {
     const description = col(row, "description") || null;
     const broader = col(row, "broader");
     if (kind === "class") o.classes.push({ kind: "class", name: normType(name), label: name, description, parent: broader ? normType(broader) : null });
-    else if (kind === "predicate") o.predicates.push({ kind: "predicate", name: normPredicate(name), label: name, description, parent: broader ? normPredicate(broader) : null });
+    else if (kind === "predicate")
+      o.predicates.push({ kind: "predicate", name: normPredicate(name), label: name, description, parent: broader ? normPredicate(broader) : null });
     else {
       o.terms.push({
         id: name,

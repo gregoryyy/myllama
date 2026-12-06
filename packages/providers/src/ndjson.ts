@@ -1,7 +1,5 @@
 /** Parse a byte stream of newline-delimited JSON into objects. Tolerates chunks split mid-line. */
-export async function* parseNdjson<T = unknown>(
-  body: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>,
-): AsyncGenerator<T> {
+export async function* parseNdjson<T = unknown>(body: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>): AsyncGenerator<T> {
   const decoder = new TextDecoder();
   let buf = "";
   for await (const chunk of body as AsyncIterable<Uint8Array>) {

@@ -35,7 +35,9 @@ function useNotesChat(p: ChatSlotProps) {
 }
 
 export default defineWebExtension({
-  pages: [{ path: "notes", title: (q) => (q.get("tag") ? `Notes · #${q.get("tag")}` : "Notes"), Component: NotesPage, nav: { label: "Notes", icon: IconNote } }],
+  pages: [
+    { path: "notes", title: (q) => (q.get("tag") ? `Notes · #${q.get("tag")}` : "Notes"), Component: NotesPage, nav: { label: "Notes", icon: IconNote } },
+  ],
   App: Live,
   chatBadge: ChatColor,
   useChat: useNotesChat,

@@ -8,11 +8,37 @@ import { execSync } from "node:child_process";
 const ALLOWED = new Set(["docs/user-guide.md:# Myllama: User Guide"]);
 
 const PHRASES = [
-  "seamless", "seamlessly", "robust", "leverage", "leveraging", "delve", "unlock", "empower", "cutting-edge",
-  "game-changer", "game changer", "in today's", "it's worth noting", "it is worth noting", "key takeaways",
-  "in conclusion", "elevate", "supercharge", "revolutionize", "harness the power", "a testament to",
-  "navigate the complexities", "dive into", "deep dive", "rich tapestry", "plethora", "best-in-class",
-  "next-level", "world-class", "effortless", "effortlessly",
+  "seamless",
+  "seamlessly",
+  "robust",
+  "leverage",
+  "leveraging",
+  "delve",
+  "unlock",
+  "empower",
+  "cutting-edge",
+  "game-changer",
+  "game changer",
+  "in today's",
+  "it's worth noting",
+  "it is worth noting",
+  "key takeaways",
+  "in conclusion",
+  "elevate",
+  "supercharge",
+  "revolutionize",
+  "harness the power",
+  "a testament to",
+  "navigate the complexities",
+  "dive into",
+  "deep dive",
+  "rich tapestry",
+  "plethora",
+  "best-in-class",
+  "next-level",
+  "world-class",
+  "effortless",
+  "effortlessly",
 ];
 
 export function check(path, text) {
@@ -30,7 +56,8 @@ export function check(path, text) {
       if (/!\s*$/.test(title)) out.push(`${where}  heading ends with "!": "${h[2]}"`);
     }
     const lower = line.toLowerCase();
-    for (const p of PHRASES) if (new RegExp(`(^|[^a-z])${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(lower)) out.push(`${where}  stock phrase "${p}"`);
+    for (const p of PHRASES)
+      if (new RegExp(`(^|[^a-z])${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(lower)) out.push(`${where}  stock phrase "${p}"`);
   });
   return out;
 }

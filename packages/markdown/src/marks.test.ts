@@ -5,7 +5,12 @@ const mark = (key: string, ...names: string[]): Mark => ({ key, names, card: nul
 const text = (value: string) => ({ type: "text", value });
 const el = (tagName: string, ...children: unknown[]) => ({ type: "element", tagName, properties: {}, children });
 type N = { type: string; value?: string; tagName?: string; properties?: { href?: string }; children?: N[] };
-const flat = (n: N): string => (n.type === "text" ? n.value! : n.tagName === "a" && n.properties?.href?.startsWith("#mark-") ? `[${(n.children ?? []).map(flat).join("")}|${n.properties.href.slice(6)}]` : (n.children ?? []).map(flat).join(""));
+const flat = (n: N): string =>
+  n.type === "text"
+    ? n.value!
+    : n.tagName === "a" && n.properties?.href?.startsWith("#mark-")
+      ? `[${(n.children ?? []).map(flat).join("")}|${n.properties.href.slice(6)}]`
+      : (n.children ?? []).map(flat).join("");
 
 describe("marks", () => {
   it("match names as whole words, longest first, any case", () => {
@@ -42,6 +47,7 @@ describe("source links (M28)", () => {
     expect(safeHref("https://example.com/a")).toBe("https://example.com/a");
     expect(safeHref("#c")).toBe("#c");
     expect(safeHref("/projects/1")).toBe("/projects/1");
-    for (const bad of ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x", "//evil.example/x", "vbscript:x", ""]) expect(safeHref(bad), bad).toBeUndefined();
+    for (const bad of ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x", "//evil.example/x", "vbscript:x", ""])
+      expect(safeHref(bad), bad).toBeUndefined();
   });
 });

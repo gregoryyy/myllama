@@ -3,8 +3,26 @@ import { json, request } from "@myllama/ui/request";
 
 export interface Overview {
   backend: string;
-  entities: Array<{ id: string; scope: string; type: string; name: string; summary: string | null; aliases: string[]; attrs: Array<{ key: string; value: string; validFrom: string }> }>;
-  items: Array<{ id: string; scope: string; kind: string; text: string; status: string; importance: number; source: string; createdAt: string; validFrom: string | null }>;
+  entities: Array<{
+    id: string;
+    scope: string;
+    type: string;
+    name: string;
+    summary: string | null;
+    aliases: string[];
+    attrs: Array<{ key: string; value: string; validFrom: string }>;
+  }>;
+  items: Array<{
+    id: string;
+    scope: string;
+    kind: string;
+    text: string;
+    status: string;
+    importance: number;
+    source: string;
+    createdAt: string;
+    validFrom: string | null;
+  }>;
   edges: Array<{ id: string; rel: string; srcName: string; dstName: string; validFrom: string }>;
   log: Array<{ at: string; op: string; record_id: string | null; detail: string | null }>;
 }

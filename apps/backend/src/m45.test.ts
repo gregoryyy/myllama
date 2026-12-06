@@ -34,7 +34,11 @@ describe("project reads and the assistant switch (M45)", () => {
     const other = projects.create({ name: "Health" }).id;
     projects.update(other, { assistant: { on: true, online: false } });
     projects.create({ name: "Garden" });
-    expect(projects.list().map((p) => [p.name, p.kind ?? null])).toEqual([["Garden", null], ["Health", "assistant"], ["Life", "assistant"]]);
+    expect(projects.list().map((p) => [p.name, p.kind ?? null])).toEqual([
+      ["Garden", null],
+      ["Health", "assistant"],
+      ["Life", "assistant"],
+    ]);
     projects.update(id, { assistant: { on: true, online: true } });
     expect(projects.get(id)).toMatchObject({ assistant: { on: true, online: true }, pseudonymize: true, mask: true });
     projects.update(id, { assistant: null });
@@ -44,14 +48,36 @@ describe("project reads and the assistant switch (M45)", () => {
 });
 
 describe("facts for a turn (M45)", () => {
-  const graph = { text: "# From the knowledge graph\n\n- **Atlas** (project). Found in plan.md [[g1]].", items: [{ label: "Atlas", tokens: 10 }], sources: [{ title: "plan.md", url: "#", snippet: "" }], entities: ["Atlas"] };
-  const cal = { title: "Calendar (me)", text: "- Fri: Dentist [[g1]]\n- Sat: Market [[g2]]", items: [{ label: "me calendar", tokens: 8 }], sources: [{ title: "Dentist", url: "#c", snippet: "" }, { title: "Market", url: "#c", snippet: "" }], local: true };
-  const work = { title: 'Knowledge graph of the project "Work"', text: "- **Anna** (person) [[g1]].", items: [{ label: "Anna", tokens: 5 }], sources: [{ title: "team.md", url: "#", snippet: "" }], entities: ["Anna"] };
+  const graph = {
+    text: "# From the knowledge graph\n\n- **Atlas** (project). Found in plan.md [[g1]].",
+    items: [{ label: "Atlas", tokens: 10 }],
+    sources: [{ title: "plan.md", url: "#", snippet: "" }],
+    entities: ["Atlas"],
+  };
+  const cal = {
+    title: "Calendar (me)",
+    text: "- Fri: Dentist [[g1]]\n- Sat: Market [[g2]]",
+    items: [{ label: "me calendar", tokens: 8 }],
+    sources: [
+      { title: "Dentist", url: "#c", snippet: "" },
+      { title: "Market", url: "#c", snippet: "" },
+    ],
+    local: true,
+  };
+  const work = {
+    title: 'Knowledge graph of the project "Work"',
+    text: "- **Anna** (person) [[g1]].",
+    items: [{ label: "Anna", tokens: 5 }],
+    sources: [{ title: "team.md", url: "#", snippet: "" }],
+    entities: ["Anna"],
+  };
 
   it("adds the facts after the graph part, numbering their sources on", () => {
     const r = mergeFacts(graph, [cal, work], false);
     expect(r.withheld).toEqual([]);
-    expect(r.graph!.text).toContain("Found in plan.md [[g1]].\n\n## Calendar (me)\n\n- Fri: Dentist [[g2]]\n- Sat: Market [[g3]]\n\n## Knowledge graph of the project \"Work\"\n\n- **Anna** (person) [[g4]].");
+    expect(r.graph!.text).toContain(
+      'Found in plan.md [[g1]].\n\n## Calendar (me)\n\n- Fri: Dentist [[g2]]\n- Sat: Market [[g3]]\n\n## Knowledge graph of the project "Work"\n\n- **Anna** (person) [[g4]].',
+    );
     expect(r.graph!.sources!.map((s) => s.title)).toEqual(["plan.md", "Dentist", "Market", "team.md"]);
     expect(r.graph!.entities).toEqual(["Atlas", "Anna"]);
     expect(graph.sources).toHaveLength(1);

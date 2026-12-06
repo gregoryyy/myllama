@@ -57,12 +57,15 @@ function Card({ c, projects, onError }: { c: CalendarInfo; projects: ProjectSumm
       .then((v) => qc.setQueryData(["calendars"], v))
       .catch((e: Error) => onError(e.message));
   };
-  const save = (patch: Partial<CalendarInfo>) => run(() => api.save({ name: c.name, source: c.source, projects: patch.projects ?? c.projects, online: patch.online ?? c.online }));
+  const save = (patch: Partial<CalendarInfo>) =>
+    run(() => api.save({ name: c.name, source: c.source, projects: patch.projects ?? c.projects, online: patch.online ?? c.online }));
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{c.name}</span>
-        <span className={`rounded-full px-2 py-0.5 text-xs ${c.status === "ready" ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"}`}>
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs ${c.status === "ready" ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"}`}
+        >
           {c.status === "ready" ? `${c.events} events` : c.status === "error" ? "Problem" : "Loading"}
         </span>
         <span className="flex-1" />
@@ -103,11 +106,14 @@ export function CalendarTab() {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-neutral-500">
-        Calendars from an .ics file or a published calendar address (Apple Calendar, Google and Outlook can publish one). In the projects you tick, the events a question is
-        about (the days it names, else the next two weeks, and the ones its words match) become facts the model cites. By default they stay on this Mac.
+        Calendars from an .ics file or a published calendar address (Apple Calendar, Google and Outlook can publish one). In the projects you tick, the events a
+        question is about (the days it names, else the next two weeks, and the ones its words match) become facts the model cites. By default they stay on this
+        Mac.
       </p>
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {cals.data?.calendars.map((c) => <Card key={c.name} c={c} projects={projects.data ?? []} onError={setError} />)}
+      {cals.data?.calendars.map((c) => (
+        <Card key={c.name} c={c} projects={projects.data ?? []} onError={setError} />
+      ))}
       <form
         className="flex flex-col gap-2 rounded-xl border border-dashed border-neutral-300 p-3 dark:border-neutral-700"
         onSubmit={(e) => {
@@ -124,7 +130,13 @@ export function CalendarTab() {
       >
         <div className="font-medium">Add a calendar</div>
         <div className="flex flex-wrap gap-2">
-          <input className={`${input} w-40`} placeholder="name, e.g. personal" aria-label="Calendar name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input
+            className={`${input} w-40`}
+            placeholder="name, e.g. personal"
+            aria-label="Calendar name"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+          />
           <input
             className={`${input} min-w-0 flex-1`}
             placeholder="https://…/calendar.ics or a file"

@@ -65,7 +65,12 @@ export function ModelPicker({
   useEffect(() => {
     if (!open) return;
     setQuery("");
-    setCursor(Math.max(0, chatModels.findIndex((m) => m.ref === value)));
+    setCursor(
+      Math.max(
+        0,
+        chatModels.findIndex((m) => m.ref === value),
+      ),
+    );
     const onDown = (e: MouseEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -151,31 +156,34 @@ export function ModelPicker({
             )}
             {filtered.map((m, i) => (
               <div key={m.ref}>
-              {(i === 0 || filtered[i - 1]!.provider !== m.provider) && (
-                <div className="px-3 pb-1 pt-2 text-xs font-medium text-neutral-500">{providerLabel(m.provider)}</div>
-              )}
-              <button
-                type="button"
-                onMouseEnter={() => setCursor(i)}
-                onClick={() => choose(m.ref)}
-                className={`flex w-full items-center gap-3 px-3 py-2 text-left ${
-                  i === cursor ? "bg-neutral-100 dark:bg-neutral-700/60" : ""
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className={`truncate text-sm ${m.ref === value ? "font-semibold" : ""}`}>{m.displayName}</div>
-                  <div className="truncate text-xs text-neutral-500">
-                    {[m.details?.parameterSize, m.details?.quantization, formatBytes(m.details?.sizeBytes), m.contextWindow ? `${formatTokens(m.contextWindow)} ctx` : null]
-                      .filter(Boolean)
-                      .join(" · ")}
+                {(i === 0 || filtered[i - 1]!.provider !== m.provider) && (
+                  <div className="px-3 pb-1 pt-2 text-xs font-medium text-neutral-500">{providerLabel(m.provider)}</div>
+                )}
+                <button
+                  type="button"
+                  onMouseEnter={() => setCursor(i)}
+                  onClick={() => choose(m.ref)}
+                  className={`flex w-full items-center gap-3 px-3 py-2 text-left ${i === cursor ? "bg-neutral-100 dark:bg-neutral-700/60" : ""}`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className={`truncate text-sm ${m.ref === value ? "font-semibold" : ""}`}>{m.displayName}</div>
+                    <div className="truncate text-xs text-neutral-500">
+                      {[
+                        m.details?.parameterSize,
+                        m.details?.quantization,
+                        formatBytes(m.details?.sizeBytes),
+                        m.contextWindow ? `${formatTokens(m.contextWindow)} ctx` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
                   </div>
-                </div>
-                <div className="flex shrink-0 gap-1.5 text-neutral-400">
-                  {m.capabilities.vision && <IconEye size={14} aria-label="vision" />}
-                  {m.capabilities.tools && <IconTool size={14} aria-label="tools" />}
-                  {m.capabilities.thinking && <IconBrain size={14} aria-label="thinking" />}
-                </div>
-              </button>
+                  <div className="flex shrink-0 gap-1.5 text-neutral-400">
+                    {m.capabilities.vision && <IconEye size={14} aria-label="vision" />}
+                    {m.capabilities.tools && <IconTool size={14} aria-label="tools" />}
+                    {m.capabilities.thinking && <IconBrain size={14} aria-label="thinking" />}
+                  </div>
+                </button>
               </div>
             ))}
           </div>

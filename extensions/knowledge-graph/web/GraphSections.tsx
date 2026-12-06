@@ -78,7 +78,9 @@ export function GraphBar({ o, busy }: { o: Overview | undefined; busy: boolean }
             onClick={() =>
               void act(async () => {
                 const r = await api.snapshot(g.id);
-                setNote(`Snapshot ${r.snapshot.label} taken: ${r.snapshot.stats.entities} entities, ${r.snapshot.stats.relations} relations. Pick it under State to see it.`);
+                setNote(
+                  `Snapshot ${r.snapshot.label} taken: ${r.snapshot.stats.entities} entities, ${r.snapshot.stats.relations} relations. Pick it under State to see it.`,
+                );
               })
             }
           >
@@ -105,7 +107,12 @@ export function GraphBar({ o, busy }: { o: Overview | undefined; busy: boolean }
               Used in chats
             </span>
           ) : (
-            <button type="button" className={btn} onClick={() => void act(() => api.editGraph(g.id, { isDefault: true }))} title="Chats with the Library on use this graph">
+            <button
+              type="button"
+              className={btn}
+              onClick={() => void act(() => api.editGraph(g.id, { isDefault: true }))}
+              title="Chats with the Library on use this graph"
+            >
               Use in chats
             </button>
           )}
@@ -174,7 +181,14 @@ export function GraphBar({ o, busy }: { o: Overview | undefined; busy: boolean }
             });
           }}
         >
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={naming === "new" ? "Name of the new graph" : "Name"} className={`${field} flex-1`} aria-label="Graph name" />
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={naming === "new" ? "Name of the new graph" : "Name"}
+            className={`${field} flex-1`}
+            aria-label="Graph name"
+          />
           <button type="submit" className={primary} disabled={!name.trim()}>
             {naming === "new" ? "Create" : "Rename"}
           </button>
@@ -220,13 +234,14 @@ export function Ontologies({ o, busy }: { o: Overview; busy: boolean }) {
     <section className={`${box} flex flex-col gap-3 p-4 text-sm`}>
       <h2 className="font-medium">Ontology</h2>
       <p className="text-neutral-500">
-        An imported ontology or vocabulary steers extraction: its classes and properties become the graph's schema, and its terms entities the graph keeps, so the model uses your names
-        and types. Each import of a name is a new version; a graph uses one, and its snapshots remember which.
+        An imported ontology or vocabulary steers extraction: its classes and properties become the graph's schema, and its terms entities the graph keeps, so
+        the model uses your names and types. Each import of a name is a new version; a graph uses one, and its snapshots remember which.
       </p>
       <p>
         {cur ? (
           <>
-            {o.snapshot ? "This snapshot was built with" : "This graph uses"} <b>{cur.name}</b> v{cur.version}: {o.imported.entities} terms and {o.imported.relations} relations from it.
+            {o.snapshot ? "This snapshot was built with" : "This graph uses"} <b>{cur.name}</b> v{cur.version}: {o.imported.entities} terms and{" "}
+            {o.imported.relations} relations from it.
           </>
         ) : (
           `${o.snapshot ? "This snapshot was built" : "This graph uses"} ${o.snapshot ? "without an ontology" : "no ontology"}.`
@@ -254,7 +269,13 @@ export function Ontologies({ o, busy }: { o: Overview; busy: boolean }) {
             aria-label="Ontology file"
             className="text-xs"
           />
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (a new version if it exists)" className={`${field} w-64`} aria-label="Ontology name" />
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Name (a new version if it exists)"
+            className={`${field} w-64`}
+            aria-label="Ontology name"
+          />
           <button type="submit" className={primary} disabled={!file || working}>
             Import
           </button>
@@ -270,7 +291,10 @@ export function Ontologies({ o, busy }: { o: Overview; busy: boolean }) {
             return (
               <li key={`${v.id}@${v.version}`} className="flex flex-wrap items-center gap-2 px-3 py-1.5">
                 <span className="flex-1">
-                  <b>{v.name}</b> v{v.version} <span className="text-xs text-neutral-500">· {v.file} · {v.counts.classes} classes, {v.counts.predicates} properties, {v.counts.terms} terms · {day(v.importedAt)}</span>
+                  <b>{v.name}</b> v{v.version}{" "}
+                  <span className="text-xs text-neutral-500">
+                    · {v.file} · {v.counts.classes} classes, {v.counts.predicates} properties, {v.counts.terms} terms · {day(v.importedAt)}
+                  </span>
                 </span>
                 {inUse ? (
                   <span className="text-xs text-neutral-500">in use</span>
@@ -291,7 +315,11 @@ export function Ontologies({ o, busy }: { o: Overview; busy: boolean }) {
                     </button>
                   )
                 )}
-                <button type="button" className="text-xs text-neutral-400 hover:text-red-600" onClick={() => void act(async () => void (await api.deleteOntology(v.id, v.version)))}>
+                <button
+                  type="button"
+                  className="text-xs text-neutral-400 hover:text-red-600"
+                  onClick={() => void act(async () => void (await api.deleteOntology(v.id, v.version)))}
+                >
                   delete
                 </button>
               </li>
@@ -300,7 +328,12 @@ export function Ontologies({ o, busy }: { o: Overview; busy: boolean }) {
         </ul>
       )}
       {cur && !o.readOnly && (
-        <button type="button" className={`${btn} self-start`} disabled={busy || working} onClick={() => void act(async () => void (await api.applyOntology(null)))}>
+        <button
+          type="button"
+          className={`${btn} self-start`}
+          disabled={busy || working}
+          onClick={() => void act(async () => void (await api.applyOntology(null)))}
+        >
           Use no ontology
         </button>
       )}
@@ -341,7 +374,13 @@ function Diff({ p }: { p: NoteProposal }) {
       {(p.before === null ? p.after.split("\n").map((line) => ({ kind: "+" as const, line })) : lines).map((l, i) => (
         <div
           key={i}
-          className={l.kind === "+" ? "bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-300" : l.kind === "-" ? "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300" : ""}
+          className={
+            l.kind === "+"
+              ? "bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-300"
+              : l.kind === "-"
+                ? "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300"
+                : ""
+          }
         >
           {l.kind} {l.line}
         </div>
@@ -385,8 +424,9 @@ export function Vaults({ o, busy }: { o: Overview; busy: boolean }) {
     <section className={`${box} flex flex-col gap-3 p-4 text-sm`}>
       <h2 className="font-medium">Obsidian</h2>
       <p className="text-neutral-500">
-        Library folders with an .obsidian folder are vaults. Reading one turns its notes into entities and its links, tags, aliases and typed properties into relations, without a model.
-        Notes for entities can be written back into a folder of the vault: you see each as a diff first, and myllama only ever changes notes it wrote itself.
+        Library folders with an .obsidian folder are vaults. Reading one turns its notes into entities and its links, tags, aliases and typed properties into
+        relations, without a model. Notes for entities can be written back into a folder of the vault: you see each as a diff first, and myllama only ever
+        changes notes it wrote itself.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">
@@ -417,7 +457,15 @@ export function Vaults({ o, busy }: { o: Overview; busy: boolean }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span>Write notes for</span>
-        <input type="number" min={1} max={500} value={limit} onChange={(e) => setLimit(Number(e.target.value) || 20)} className={`${field} w-20`} aria-label="How many entities" />
+        <input
+          type="number"
+          min={1}
+          max={500}
+          value={limit}
+          onChange={(e) => setLimit(Number(e.target.value) || 20)}
+          className={`${field} w-20`}
+          aria-label="How many entities"
+        />
         <span>entities without a note into the folder</span>
         <input value={folder} onChange={(e) => setFolder(e.target.value)} className={`${field} w-40`} aria-label="Folder in the vault" />
         <button

@@ -9,7 +9,8 @@ function app() {
   a.all("*", async (c) => c.text(c.req.method === "POST" ? `got ${(await c.req.text()).length}` : "ok"));
   return a;
 }
-const req = (path: string, headers: Record<string, string>, init: RequestInit = {}) => app().request(`http://localhost:7331${path}`, { ...init, headers: { host: "localhost:7331", ...headers } });
+const req = (path: string, headers: Record<string, string>, init: RequestInit = {}) =>
+  app().request(`http://localhost:7331${path}`, { ...init, headers: { host: "localhost:7331", ...headers } });
 
 describe("requests from myllama's own pages only (M28)", () => {
   it("knows loopback hosts and origins, on myllama's ports", () => {
@@ -47,7 +48,11 @@ describe("requests from myllama's own pages only (M28)", () => {
     expect(await (await req("/api/x", { "content-type": "application/json" }, { method: "POST", body: "x".repeat(1000) })).text()).toBe("got 1000");
     const big = await req("/api/x", { "content-type": "application/json", "content-length": String(LIMITS.other + 1) }, { method: "POST", body: "x" });
     expect(big.status).toBe(413);
-    const file = await req("/api/uploads", { "content-type": "multipart/form-data; boundary=x", "content-length": String(LIMITS.other + 1) }, { method: "POST", body: "x" });
+    const file = await req(
+      "/api/uploads",
+      { "content-type": "multipart/form-data; boundary=x", "content-length": String(LIMITS.other + 1) },
+      { method: "POST", body: "x" },
+    );
     expect(file.status).not.toBe(413);
   });
 });

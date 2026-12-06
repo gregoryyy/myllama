@@ -41,7 +41,7 @@ export function rangeFor(question: string, now: Date): Range | null {
   const wd = new RegExp(`\\b(last|next|this|on)?\\s*(${WEEKDAYS.join("|")})\\b`).exec(q);
   if (wd) {
     const target = WEEKDAYS.indexOf(wd[2]!);
-    if (wd[1] === "last") return one(day(today, -(((today.getDay() - target + 7) % 7) || 7)), `last ${wd[2]}`);
+    if (wd[1] === "last") return one(day(today, -((today.getDay() - target + 7) % 7 || 7)), `last ${wd[2]}`);
     let ahead = (target - today.getDay() + 7) % 7;
     if (wd[1] === "next" && ahead === 0) ahead = 7;
     return one(day(today, ahead), wd[1] === "next" ? `next ${wd[2]}` : wd[2]!);
@@ -49,8 +49,10 @@ export function rangeFor(question: string, now: Date): Range | null {
   if (/\bthis week\b/.test(q)) return { from: monday(today), to: day(monday(today), 7), label: "this week" };
   if (/\bnext week\b/.test(q)) return { from: day(monday(today), 7), to: day(monday(today), 14), label: "next week" };
   if (/\blast week\b/.test(q)) return { from: day(monday(today), -7), to: monday(today), label: "last week" };
-  if (/\bthis month\b/.test(q)) return { from: new Date(today.getFullYear(), today.getMonth(), 1), to: new Date(today.getFullYear(), today.getMonth() + 1, 1), label: "this month" };
-  if (/\bnext month\b/.test(q)) return { from: new Date(today.getFullYear(), today.getMonth() + 1, 1), to: new Date(today.getFullYear(), today.getMonth() + 2, 1), label: "next month" };
+  if (/\bthis month\b/.test(q))
+    return { from: new Date(today.getFullYear(), today.getMonth(), 1), to: new Date(today.getFullYear(), today.getMonth() + 1, 1), label: "this month" };
+  if (/\bnext month\b/.test(q))
+    return { from: new Date(today.getFullYear(), today.getMonth() + 1, 1), to: new Date(today.getFullYear(), today.getMonth() + 2, 1), label: "next month" };
   const date = explicitDate(question, now);
   if (date) return one(date, date.toDateString());
   const inMonth = new RegExp(`\\b(?:in|during|for)\\s+${MONTH}\\b`, "i").exec(question);

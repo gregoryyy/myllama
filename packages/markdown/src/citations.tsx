@@ -71,7 +71,7 @@ export function CitationChip({ n, valid }: { n: number; valid: boolean }) {
     const r = popRef.current.getBoundingClientRect();
     const over = r.right - (window.innerWidth - 8);
     const under = 8 - (r.left - shift);
-    setShift(over > 0 ? -over : Math.max(under , 0));
+    setShift(over > 0 ? -over : Math.max(under, 0));
   }, [open]);
 
   useEffect(() => {
@@ -88,7 +88,12 @@ export function CitationChip({ n, valid }: { n: number; valid: boolean }) {
 
   if (!src) {
     return (
-      <span className="mdl-cite mdl-cite-invalid" role="img" title={`Cites [${n}], but there is no source ${n} in this answer's list`} aria-label={`citation ${n}, not in the sources`}>
+      <span
+        className="mdl-cite mdl-cite-invalid"
+        role="img"
+        title={`Cites [${n}], but there is no source ${n} in this answer's list`}
+        aria-label={`citation ${n}, not in the sources`}
+      >
         {n}?
       </span>
     );
@@ -96,12 +101,7 @@ export function CitationChip({ n, valid }: { n: number; valid: boolean }) {
   const verdictCls = src.verdict ? ` mdl-cite-${src.verdict}` : "";
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: hover preview; the button inside takes focus and clicks
-    <span
-      ref={rootRef}
-      className="mdl-cite-wrap"
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-    >
+    <span ref={rootRef} className="mdl-cite-wrap" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <button
         type="button"
         className={`mdl-cite${verdictCls}`}

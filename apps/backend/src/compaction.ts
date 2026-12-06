@@ -89,7 +89,7 @@ export function summarizePrompt(previous: string | null, nodes: MessageNode[], f
     focus?.trim() ? `Focus: ${focus.trim()}` : null,
   ].filter(Boolean);
   const extra = [
-    "Lines starting with \"rule:\" and messages the user marked to keep are carried on word for word elsewhere; you don't need to repeat them.",
+    'Lines starting with "rule:" and messages the user marked to keep are carried on word for word elsewhere; you don\'t need to repeat them.',
     prefs?.keep?.trim() ? `For this project, the summary must keep: ${prefs.keep.trim()}.` : null,
     prefs?.maxWords ? `Keep the summary under ${prefs.maxWords} words.` : null,
   ].filter(Boolean);
@@ -149,7 +149,11 @@ export async function summarize(
   return summary ?? "";
 }
 
-export function compactionStats(nodes: MessageNode[], previous: string | null, summary: string): Pick<CompactionInfo, "messages" | "tokensBefore" | "tokensAfter"> {
+export function compactionStats(
+  nodes: MessageNode[],
+  previous: string | null,
+  summary: string,
+): Pick<CompactionInfo, "messages" | "tokensBefore" | "tokensAfter"> {
   const msgs = nodes.filter((n) => (n.role === "user" || n.role === "assistant") && nodeText(n));
   return {
     messages: msgs.length,

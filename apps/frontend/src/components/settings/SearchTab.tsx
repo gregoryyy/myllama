@@ -9,7 +9,14 @@ import { safeHref } from "@myllama/markdown";
 function SearchKeyRow({ name, label, status }: { name: "brave" | "tavily"; label: string; status: SettingsView["search"]["keys"]["brave"] }) {
   const { run, error, busy } = useSettingsAction();
   const [key, setKey] = useState("");
-  const where = status.source === "keychain" ? "Stored in the macOS Keychain" : status.source === "file" ? "Stored in secrets.env" : status.source === "env" ? "From an environment variable" : "No key set";
+  const where =
+    status.source === "keychain"
+      ? "Stored in the macOS Keychain"
+      : status.source === "file"
+        ? "Stored in secrets.env"
+        : status.source === "env"
+          ? "From an environment variable"
+          : "No key set";
   return (
     <Field label={`${label} API key`} description={where}>
       <form
@@ -33,7 +40,12 @@ function SearchKeyRow({ name, label, status }: { name: "brave" | "tavily"; label
           Save
         </button>
         {(status.source === "keychain" || status.source === "file") && (
-          <button type="button" className={btn} disabled={busy} onClick={() => confirm(`Remove the stored ${label} key?`) && void run(() => api.deleteSearchKey(name))}>
+          <button
+            type="button"
+            className={btn}
+            disabled={busy}
+            onClick={() => confirm(`Remove the stored ${label} key?`) && void run(() => api.deleteSearchKey(name))}
+          >
             Remove
           </button>
         )}
@@ -68,15 +80,18 @@ export function SearchTab({ view }: { view: SettingsView }) {
   return (
     <div>
       <p className="mb-4 text-sm text-neutral-500">
-        With <strong>Web</strong> on in the composer, myllama searches the web with your message before the model answers and gives it the results as numbered sources.
-        This works with every model. Settings are saved under <code>search:</code> in config.yaml.
+        With <strong>Web</strong> on in the composer, myllama searches the web with your message before the model answers and gives it the results as numbered
+        sources. This works with every model. Settings are saved under <code>search:</code> in config.yaml.
       </p>
       {error && (
         <div className="mb-4">
           <ErrorNote>{error}</ErrorNote>
         </div>
       )}
-      <Section title="Provider" description={sv.active ? `In use now: ${sv.providers.find((p) => p.id === sv.active)?.name ?? sv.active}` : "No provider is usable yet."}>
+      <Section
+        title="Provider"
+        description={sv.active ? `In use now: ${sv.providers.find((p) => p.id === sv.active)?.name ?? sv.active}` : "No provider is usable yet."}
+      >
         <Field label="Search with" description="Auto tries SearXNG (if set up), then Brave or Tavily (if a key is set), then DuckDuckGo, then Wikipedia.">
           <select
             aria-label="Search provider"
@@ -101,7 +116,9 @@ export function SearchTab({ view }: { view: SettingsView }) {
             value={sv.searxngUrl ?? ""}
             onCommit={(v) =>
               void run(() =>
-                api.patchSettings("config", [v.trim() ? { path: ["search", "searxng", "url"], value: v.trim() } : { path: ["search", "searxng", "url"], delete: true }]),
+                api.patchSettings("config", [
+                  v.trim() ? { path: ["search", "searxng", "url"], value: v.trim() } : { path: ["search", "searxng", "url"], delete: true },
+                ]),
               )
             }
           />
@@ -113,7 +130,10 @@ export function SearchTab({ view }: { view: SettingsView }) {
         <ul className="space-y-2">
           {sv.providers.map((p) => (
             <li key={p.id} className="flex items-start gap-2 text-sm">
-              <span className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${p.available ? "bg-green-500" : "bg-neutral-300 dark:bg-neutral-600"}`} aria-hidden />
+              <span
+                className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${p.available ? "bg-green-500" : "bg-neutral-300 dark:bg-neutral-600"}`}
+                aria-hidden
+              />
               <span>
                 <span className="font-medium">{p.name}</span> <span className="text-neutral-500">— {p.description}</span>
                 {!p.available && <span className="text-neutral-400"> ({p.reason})</span>}

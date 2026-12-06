@@ -25,7 +25,9 @@ const CellOutput = z
     result: z
       .object({
         text: z.string().max(200_000).optional(),
-        table: z.object({ columns: z.array(z.string().max(500)).max(200), rows: z.array(z.array(z.string().max(2000)).max(200)).max(500), total: z.number().int() }).optional(),
+        table: z
+          .object({ columns: z.array(z.string().max(500)).max(200), rows: z.array(z.array(z.string().max(2000)).max(200)).max(500), total: z.number().int() })
+          .optional(),
       })
       .optional(),
     images: z.array(z.string().max(4_000_000)).max(20).optional(),
@@ -59,7 +61,10 @@ export default defineExtension({
     };
     const get = withErrors<null>(async (c) => {
       const doc = notebook(c.req.param("documentId")!);
-      const rows = ctx.db.prepare("SELECT version_id, cells FROM notebook_outputs WHERE document_id = ?").all(doc.id) as Array<{ version_id: string; cells: string }>;
+      const rows = ctx.db.prepare("SELECT version_id, cells FROM notebook_outputs WHERE document_id = ?").all(doc.id) as Array<{
+        version_id: string;
+        cells: string;
+      }>;
       return c.json(Object.fromEntries(rows.map((r) => [r.version_id, JSON.parse(r.cells) as unknown])));
     });
     app.get("/outputs/:documentId", (c) => get(c, null));
@@ -71,7 +76,9 @@ export default defineExtension({
       const json = JSON.stringify(cells);
       if (json.length > MAX_BYTES) throw new HttpError(413, "the outputs are too big to keep (8 MB at most); draw fewer or smaller charts");
       ctx.db
-        .prepare("INSERT INTO notebook_outputs (version_id, document_id, cells, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(version_id) DO UPDATE SET cells = excluded.cells, updated_at = excluded.updated_at")
+        .prepare(
+          "INSERT INTO notebook_outputs (version_id, document_id, cells, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(version_id) DO UPDATE SET cells = excluded.cells, updated_at = excluded.updated_at",
+        )
         .run(versionId, doc.id, json, new Date().toISOString());
       return c.json({ ok: true });
     });

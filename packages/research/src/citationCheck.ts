@@ -158,7 +158,7 @@ export async function checkCitationClaims(
   });
 
   const order = new Map(claims.map((c, i) => [c.claim, i]));
-  results.sort((a, b) => (order.get(a.claim)! - order.get(b.claim)!) || a.source - b.source);
+  results.sort((a, b) => order.get(a.claim)! - order.get(b.claim)! || a.source - b.source);
   const allFailed = bySource.size > 0 && failures.length === bySource.size;
   return {
     status: allFailed ? "error" : "done",

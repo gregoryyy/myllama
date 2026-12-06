@@ -160,7 +160,9 @@ export function mountSettingsRoutes(app: Hono, settings: Settings, secrets: Secr
     if (typeof body?.accepted !== "boolean") return c.json({ error: "invalid body" }, 400);
     try {
       settings.apply("providers", [
-        body.accepted ? { path: ["providers", id, "termsAccepted"], value: new Date().toISOString().slice(0, 10) } : { delete: true, path: ["providers", id, "termsAccepted"] },
+        body.accepted
+          ? { path: ["providers", id, "termsAccepted"], value: new Date().toISOString().slice(0, 10) }
+          : { delete: true, path: ["providers", id, "termsAccepted"] },
       ]);
     } catch (err) {
       return c.json(fail(err), 400);

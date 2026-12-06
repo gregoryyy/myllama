@@ -10,7 +10,10 @@ function setup(enabled = true) {
   const t = new LaunchToken(file, 7331);
   const app = new Hono();
   const opened: string[] = [];
-  app.use("*", launchTokenGuard(t, () => enabled));
+  app.use(
+    "*",
+    launchTokenGuard(t, () => enabled),
+  );
   mountSessionRoutes(app, t, () => enabled, { uiPorts: [5173, 7331], open: (url) => opened.push(url) });
   app.get("/api/info", (c) => c.json({ ok: true }));
   app.get("/index.html", (c) => c.text("page"));
@@ -38,7 +41,8 @@ describe("launch token (M26)", () => {
     expect(link).toMatch(/^http:\/\/localhost:5173\/\?token=[a-f0-9]{48}$/);
     expect(link).not.toContain(t.get());
     const code = new URL(link).searchParams.get("token")!;
-    const signIn = (token: string) => app.request("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
+    const signIn = (token: string) =>
+      app.request("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
     const ok = await signIn(code);
     expect(ok.status).toBe(200);
     // the cookie holds the token, not the code
@@ -78,7 +82,8 @@ describe("launch token (M26)", () => {
 
   it("Sign in opens the link in the default browser, only on a UI port, never in the answer", async () => {
     const { t, app, opened } = setup();
-    const ask = (port: number) => app.request("/api/session/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port }) });
+    const ask = (port: number) =>
+      app.request("/api/session/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port }) });
     const res = await ask(7331);
     expect(res.status).toBe(200);
     expect(await res.text()).not.toContain(t.get());

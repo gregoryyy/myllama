@@ -5,7 +5,8 @@ import type { CellOutput } from "./cells.ts";
 
 export const api = {
   outputs: (documentId: string) => request<Record<string, CellOutput[]>>(`/api/ext/notebook/outputs/${documentId}`),
-  saveOutputs: (documentId: string, versionId: string, cells: CellOutput[]) => request<{ ok: true }>(`/api/ext/notebook/outputs/${documentId}/${versionId}`, json("PUT", { cells })),
+  saveOutputs: (documentId: string, versionId: string, cells: CellOutput[]) =>
+    request<{ ok: true }>(`/api/ext/notebook/outputs/${documentId}/${versionId}`, json("PUT", { cells })),
 };
 
 /** The files attached in a chat (the newest of each name), with their content. */

@@ -117,7 +117,13 @@ parent.postMessage({ type: "ready" }, "*");
 </script></body></html>`;
 }
 
-type Pending = { resolve: (o: Omit<CellOutput, "index" | "hash" | "ranAt">) => void; started: number; stdout: string; stderr: string; onOut?: (o: { stdout: string; stderr: string }) => void };
+type Pending = {
+  resolve: (o: Omit<CellOutput, "index" | "hash" | "ranAt">) => void;
+  started: number;
+  stdout: string;
+  stderr: string;
+  onOut?: (o: { stdout: string; stderr: string }) => void;
+};
 
 export class Kernel {
   private frame: HTMLIFrameElement;
@@ -146,12 +152,20 @@ export class Kernel {
 
   private onMessage = (e: MessageEvent) => {
     if (e.source !== this.frame.contentWindow) return;
-    const m = e.data as { type: string; id?: number; text?: string; stream?: "stdout" | "stderr"; result?: CellOutput["result"]; images?: string[]; error?: string };
+    const m = e.data as {
+      type: string;
+      id?: number;
+      text?: string;
+      stream?: "stdout" | "stderr";
+      result?: CellOutput["result"];
+      images?: string[];
+      error?: string;
+    };
     if (m.type === "ready") return this.onReady();
     if (m.type === "status" || m.type === "fatal") {
       this.status = m.type === "fatal" ? `Python stopped: ${m.text}` : (m.text ?? "");
       this.onStatus?.(this.status);
-      if (m.type === "fatal") for (const [id, p] of this.pending) (this.pending.delete(id), p.resolve({ error: this.status }));
+      if (m.type === "fatal") for (const [id, p] of this.pending) this.pending.delete(id), p.resolve({ error: this.status });
       return;
     }
     const p = m.id !== undefined ? this.pending.get(m.id) : undefined;
@@ -162,13 +176,22 @@ export class Kernel {
       p.onOut?.({ stdout: p.stdout, stderr: p.stderr });
     } else if (m.type === "done") {
       this.pending.delete(m.id!);
-      p.resolve({ ms: Math.round(performance.now() - p.started), stdout: p.stdout || undefined, stderr: p.stderr || undefined, result: m.result ?? undefined, images: m.images?.length ? m.images : undefined, error: m.error });
+      p.resolve({
+        ms: Math.round(performance.now() - p.started),
+        stdout: p.stdout || undefined,
+        stderr: p.stderr || undefined,
+        result: m.result ?? undefined,
+        images: m.images?.length ? m.images : undefined,
+        error: m.error,
+      });
     }
   };
 
   private send(msg: object, transfer: Transferable[] = [], onOut?: Pending["onOut"]) {
     const id = this.next++;
-    const done = new Promise<Omit<CellOutput, "index" | "hash" | "ranAt">>((resolve) => this.pending.set(id, { resolve, started: performance.now(), stdout: "", stderr: "", onOut }));
+    const done = new Promise<Omit<CellOutput, "index" | "hash" | "ranAt">>((resolve) =>
+      this.pending.set(id, { resolve, started: performance.now(), stdout: "", stderr: "", onOut }),
+    );
     void this.ready.then(() => this.frame.contentWindow?.postMessage({ ...msg, id }, "*", transfer));
     return done;
   }
@@ -177,7 +200,10 @@ export class Kernel {
   async files(list: Array<{ name: string; data: ArrayBuffer }>, key: string): Promise<void> {
     if (!list.length || key === this.sentFiles) return;
     this.sentFiles = key;
-    await this.send({ type: "files", files: list }, list.map((f) => f.data));
+    await this.send(
+      { type: "files", files: list },
+      list.map((f) => f.data),
+    );
   }
 
   run(code: string, onOut?: Pending["onOut"]) {

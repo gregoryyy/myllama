@@ -73,7 +73,10 @@ function countDisplayMath(text: string): number {
   let n = 0;
   for (const seg of segmentsByFence(text)) {
     if (seg.code) continue;
-    const withoutInlineCode = seg.text.split(/(`+[^`]*`+)/g).filter((_p, i) => i % 2 === 0).join(" ");
+    const withoutInlineCode = seg.text
+      .split(/(`+[^`]*`+)/g)
+      .filter((_p, i) => i % 2 === 0)
+      .join(" ");
     n += (withoutInlineCode.match(/\$\$/g) ?? []).length;
   }
   return n;

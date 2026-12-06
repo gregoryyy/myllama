@@ -59,10 +59,20 @@ function ApiCard({ a, onError }: { a: ApiInfo; onError: (e: string | null) => vo
         {a.title !== a.name && <span className="text-sm text-neutral-500">{a.title}</span>}
         <span
           className={`rounded-full px-2 py-0.5 text-xs ${
-            a.status === "ready" ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" : a.status === "error" ? "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300" : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800"
+            a.status === "ready"
+              ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+              : a.status === "error"
+                ? "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800"
           }`}
         >
-          {a.status === "ready" ? `${chosen.length} of ${a.operations.length} operations` : a.status === "error" ? "Problem" : a.status === "loading" ? "Loading" : "Off"}
+          {a.status === "ready"
+            ? `${chosen.length} of ${a.operations.length} operations`
+            : a.status === "error"
+              ? "Problem"
+              : a.status === "loading"
+                ? "Loading"
+                : "Off"}
         </span>
         <span className="flex-1" />
         <label className="flex items-center gap-1 text-xs">
@@ -98,7 +108,14 @@ function ApiCard({ a, onError }: { a: ApiInfo; onError: (e: string | null) => vo
             void run(() => api.saveApi({ name: a.name, spec: a.spec, baseUrl: a.baseUrl, auth: { type: a.auth }, key })).then(() => setKey(""));
           }}
         >
-          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={a.keySet ? "Replace the key" : "API key"} aria-label={`${a.name}: API key`} className={`${input} w-64`} />
+          <input
+            type="password"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder={a.keySet ? "Replace the key" : "API key"}
+            aria-label={`${a.name}: API key`}
+            className={`${input} w-64`}
+          />
           <button type="submit" className={btnSm} disabled={!key.trim()}>
             Save key
           </button>
@@ -197,11 +214,29 @@ export function ApisTab() {
       >
         <div className="text-sm font-medium">Add an API</div>
         <div className="flex flex-wrap gap-2">
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase() })} placeholder="name, e.g. weather" aria-label="API name" className={`${input} w-40`} />
-          <input value={form.spec} onChange={(e) => setForm({ ...form, spec: e.target.value })} placeholder="OpenAPI spec: https://…/openapi.json or a file" aria-label="Spec" className={`${input} min-w-0 flex-1`} />
+          <input
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase() })}
+            placeholder="name, e.g. weather"
+            aria-label="API name"
+            className={`${input} w-40`}
+          />
+          <input
+            value={form.spec}
+            onChange={(e) => setForm({ ...form, spec: e.target.value })}
+            placeholder="OpenAPI spec: https://…/openapi.json or a file"
+            aria-label="Spec"
+            className={`${input} min-w-0 flex-1`}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <input value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="Base URL (if the spec doesn't say)" aria-label="Base URL" className={`${input} min-w-0 flex-1`} />
+          <input
+            value={form.baseUrl}
+            onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
+            placeholder="Base URL (if the spec doesn't say)"
+            aria-label="Base URL"
+            className={`${input} min-w-0 flex-1`}
+          />
           <select value={form.auth} onChange={(e) => setForm({ ...form, auth: e.target.value as ApiInfo["auth"] })} aria-label="Key" className={input}>
             <option value="none">no key</option>
             <option value="bearer">Bearer token</option>
@@ -209,9 +244,24 @@ export function ApisTab() {
             <option value="query">key in the URL</option>
           </select>
           {(form.auth === "header" || form.auth === "query") && (
-            <input value={form.authName} onChange={(e) => setForm({ ...form, authName: e.target.value })} placeholder={form.auth === "header" ? "X-Api-Key" : "api_key"} aria-label="Key name" className={`${input} w-32`} />
+            <input
+              value={form.authName}
+              onChange={(e) => setForm({ ...form, authName: e.target.value })}
+              placeholder={form.auth === "header" ? "X-Api-Key" : "api_key"}
+              aria-label="Key name"
+              className={`${input} w-32`}
+            />
           )}
-          {form.auth !== "none" && <input type="password" value={form.key} onChange={(e) => setForm({ ...form, key: e.target.value })} placeholder="the key" aria-label="Key" className={`${input} w-48`} />}
+          {form.auth !== "none" && (
+            <input
+              type="password"
+              value={form.key}
+              onChange={(e) => setForm({ ...form, key: e.target.value })}
+              placeholder="the key"
+              aria-label="Key"
+              className={`${input} w-48`}
+            />
+          )}
           <button type="submit" className={btnPrimarySm} disabled={!form.name.trim() || !form.spec.trim()}>
             Add
           </button>

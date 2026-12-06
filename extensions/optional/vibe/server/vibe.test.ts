@@ -75,7 +75,12 @@ describe("Mistral Vibe", () => {
     expect(c.env.MISTRAL_API_KEY).toBeUndefined();
     expect(c.system).toMatch(/myllama[\s\S]*Answer in German\./);
     expect(c.prompt).toMatch(/<assistant>\nHallo!\n<\/assistant>[\s\S]*Wie geht's\?$/);
-    expect(evs.filter((e) => e.type === "text_delta").map((e) => (e as { text: string }).text).join("")).toBe("Gut, danke!");
+    expect(
+      evs
+        .filter((e) => e.type === "text_delta")
+        .map((e) => (e as { text: string }).text)
+        .join(""),
+    ).toBe("Gut, danke!");
     expect(evs.find((e) => e.type === "usage")).toMatchObject({ usage: { inputTokens: 900, outputTokens: 12, contextTokens: 900 } });
     expect(evs.find((e) => e.type === "provider_state")).toEqual({ type: "provider_state", state: { sessionId: "s-1", model: "default", turns: 1 } });
     expect(evs.at(-1)).toEqual({ type: "done", stopReason: "end" });
@@ -84,10 +89,14 @@ describe("Mistral Vibe", () => {
 
   it("continues its session with only the new message, and starts over when it can't", async () => {
     const v = fakeVibe((_c, n) =>
-      n === 0 ? { code: 1, stdout: "" } : { code: 0, stdout: "ok", export: { session_id: "s-new", outcome: "finished", usage: { prompt_tokens: 5, completion_tokens: 1 } } },
+      n === 0
+        ? { code: 1, stdout: "" }
+        : { code: 0, stdout: "ok", export: { session_id: "s-new", outcome: "finished", usage: { prompt_tokens: 5, completion_tokens: 1 } } },
     );
     const p = new VibeProvider({ executable: "/bin/vibe", cwd, run: v.run });
-    const evs = await collect(p.chat(base({ model: "mistral-medium-3.5", resume: { sessionId: "s-old", model: "mistral-medium-3.5", turns: 2 } }), new AbortController().signal));
+    const evs = await collect(
+      p.chat(base({ model: "mistral-medium-3.5", resume: { sessionId: "s-old", model: "mistral-medium-3.5", turns: 2 } }), new AbortController().signal),
+    );
     expect(v.calls[0]!.args).toEqual(expect.arrayContaining(["--resume", "s-old"]));
     expect(v.calls[0]!.args).not.toContain("--model"); // fixed when the session started
     expect(v.calls[0]!.prompt).toBe("Wie geht's?");
@@ -101,21 +110,36 @@ describe("Mistral Vibe", () => {
     const v = fakeVibe(() => ({
       code: 0,
       stdout: "I'd edit main.py.",
-      export: { session_id: "s-2", outcome: "finished", steps: 3, usage: { prompt_tokens: 50, completion_tokens: 9 }, warnings: [{ message: "Tool call denied: bash (needs approval, which a headless run cannot give)", source: "bash" }] },
+      export: {
+        session_id: "s-2",
+        outcome: "finished",
+        steps: 3,
+        usage: { prompt_tokens: 50, completion_tokens: 9 },
+        warnings: [{ message: "Tool call denied: bash (needs approval, which a headless run cannot give)", source: "bash" }],
+      },
     }));
     const p = new VibeProvider({ executable: "/bin/vibe", cwd, run: v.run });
     const evs = await collect(p.chat(base({ agent: { cwd: folder, approvals: "edits", approve: async () => true } }), new AbortController().signal));
     expect(v.calls[0]!.cwd).toBe(folder);
     expect(v.calls[0]!.args).toEqual(expect.arrayContaining(["--approval-policy", "accept-edits"]));
     expect(v.calls[0]!.args).not.toContain("--disabled-tools");
-    expect(evs.filter((e) => e.type === "text_delta").map((e) => (e as { text: string }).text).join("")).toMatch(/Tool call denied: bash/);
+    expect(
+      evs
+        .filter((e) => e.type === "text_delta")
+        .map((e) => (e as { text: string }).text)
+        .join(""),
+    ).toMatch(/Tool call denied: bash/);
     expect(evs.find((e) => e.type === "usage")).toMatchObject({ usage: { contextTokens: null } });
     expect(evs.find((e) => e.type === "provider_state")).toMatchObject({ state: { cwd: folder } });
   });
 
   it("turns its own tools off in an agent chat that masks (M30)", async () => {
     const folder = mkdtempSync(join(tmpdir(), "myllama-vibe-masked-"));
-    const v = fakeVibe(() => ({ code: 0, stdout: "ok", export: { session_id: "s-3", outcome: "finished", usage: { prompt_tokens: 5, completion_tokens: 1 } } }));
+    const v = fakeVibe(() => ({
+      code: 0,
+      stdout: "ok",
+      export: { session_id: "s-3", outcome: "finished", usage: { prompt_tokens: 5, completion_tokens: 1 } },
+    }));
     const p = new VibeProvider({ executable: "/bin/vibe", cwd, run: v.run });
     await collect(p.chat(base({ agent: { cwd: folder, approvals: "ask", approve: async () => true, ownTools: false } }), new AbortController().signal));
     expect(v.calls[0]!.args).toEqual(expect.arrayContaining(["--approval-policy", "ask", "--disabled-tools", "*"]));
@@ -153,9 +177,19 @@ describe("Mistral Vibe", () => {
     expect(sock.path.length).toBeLessThan(104);
     const init = await ask({ jsonrpc: "2.0", id: 1, method: "agent/initialize", params: { protocolVersion: 2, vibeVersion: "3.1.5" } });
     expect(init.result).toMatchObject({ protocolVersion: 2, tools: [{ namespace: "myllama", name: "library_search", modelAccess: "direct" }] });
-    const ok = await ask({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { callbackId: "cb", name: "myllama.library_search", input: { query: "x" }, toolCallId: "t1" } });
+    const ok = await ask({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { callbackId: "cb", name: "myllama.library_search", input: { query: "x" }, toolCallId: "t1" },
+    });
     expect(ok).toEqual({ jsonrpc: "2.0", id: 2, result: { output: "3 hits" } });
-    const bad = await ask({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { callbackId: "cb2", name: "myllama.library_search", input: { query: "bad" }, toolCallId: "t2" } });
+    const bad = await ask({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { callbackId: "cb2", name: "myllama.library_search", input: { query: "bad" }, toolCallId: "t2" },
+    });
     expect(bad.result).toEqual({ error: { message: "no index" } });
     const unknown = await ask({ jsonrpc: "2.0", id: 4, method: "sandbox/execute", params: {} });
     expect(unknown.error).toMatchObject({ code: -32601 });

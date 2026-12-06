@@ -84,7 +84,10 @@ export function RulesTab() {
               </thead>
               <tbody>
                 {list.map((r) => (
-                  <tr key={`${r.source}/${r.name}`} className={`border-t border-neutral-100 align-top dark:border-neutral-800 ${r.enabled ? "" : "opacity-50"}`}>
+                  <tr
+                    key={`${r.source}/${r.name}`}
+                    className={`border-t border-neutral-100 align-top dark:border-neutral-800 ${r.enabled ? "" : "opacity-50"}`}
+                  >
                     <td className="py-1.5 pr-3">
                       <div className="font-medium">{r.name}</div>
                       {r.message && <div className="text-xs text-neutral-500">{r.message}</div>}

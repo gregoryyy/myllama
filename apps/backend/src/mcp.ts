@@ -344,7 +344,12 @@ export class Mcp {
     do {
       const page = await r.client!.listPrompts(cursor ? { cursor } : undefined, { timeout: 30_000 });
       for (const x of page.prompts)
-        out.push({ name: x.name, title: x.title, description: x.description, arguments: (x.arguments ?? []).map((a) => ({ name: a.name, description: a.description, required: !!a.required })) });
+        out.push({
+          name: x.name,
+          title: x.title,
+          description: x.description,
+          arguments: (x.arguments ?? []).map((a) => ({ name: a.name, description: a.description, required: !!a.required })),
+        });
       cursor = page.nextCursor;
     } while (cursor && out.length < 200);
     r.prompts = out;
@@ -373,7 +378,11 @@ export class Mcp {
     const r = this.ready(server);
     const res = await r.client.getPrompt({ name, arguments: args }, { timeout: (r.config?.timeout ?? 120) * 1000 });
     const one = (c: (typeof res.messages)[number]["content"]) =>
-      c.type === "text" ? c.text : c.type === "resource" && "text" in c.resource ? `<resource uri="${c.resource.uri}">\n${c.resource.text}\n</resource>` : `[${c.type}]`;
+      c.type === "text"
+        ? c.text
+        : c.type === "resource" && "text" in c.resource
+          ? `<resource uri="${c.resource.uri}">\n${c.resource.text}\n</resource>`
+          : `[${c.type}]`;
     const many = res.messages.length > 1;
     const text = res.messages.map((m) => (many ? `${m.role === "user" ? "User" : "Assistant"}: ${one(m.content)}` : one(m.content))).join("\n\n");
     return { text, description: res.description };
@@ -462,7 +471,12 @@ export class Mcp {
         error: r.configError ?? r.error,
         version: r.version,
         policy: r.config?.policy ?? "ask",
-        tools: r.tools.map((t) => ({ name: t.name, fullName: t.fullName, description: t.description, policy: policies[t.fullName] ?? r.config?.policy ?? "ask" })),
+        tools: r.tools.map((t) => ({
+          name: t.name,
+          fullName: t.fullName,
+          description: t.description,
+          policy: policies[t.fullName] ?? r.config?.policy ?? "ask",
+        })),
         resources: r.resources,
         prompts: r.prompts,
         signIn: r.auth?.signInUrl ? { url: r.auth.signInUrl } : null,

@@ -9,7 +9,13 @@ function chat() {
   const store = new Store(join(mkdtempSync(join(tmpdir(), "myllama-notes-")), "t.db"));
   const conv = store.createConversation("Lisbon trip");
   const u = store.insertNode({ conversationId: conv.id, parentId: null, role: "user", content: [{ type: "text", text: "Which museums on a rainy day?" }] });
-  const a = store.insertNode({ conversationId: conv.id, parentId: u.id, role: "assistant", modelRef: "ollama:x", content: [{ type: "text", text: "The Gulbenkian has a superb collection. The Tile Museum is in Xabregas." }] });
+  const a = store.insertNode({
+    conversationId: conv.id,
+    parentId: u.id,
+    role: "assistant",
+    modelRef: "ollama:x",
+    content: [{ type: "text", text: "The Gulbenkian has a superb collection. The Tile Museum is in Xabregas." }],
+  });
   store.updateConversation(conv.id, { activeLeafId: a.id, rootId: u.id });
   return { store, conv: store.getConversation(conv.id)!, a };
 }
@@ -17,7 +23,15 @@ function chat() {
 describe("highlights and notes", () => {
   it("stores a highlight with a note and tags, finds it by search, lists it per tag", () => {
     const { store, conv, a } = chat();
-    const h = store.addAnnotation({ conversationId: conv.id, nodeId: a.id, quote: "The Tile Museum is in Xabregas", occurrence: 0, note: "Take the 759 bus from Rossio", color: "green", tags: cleanTags(["#Transport", "rainy day"]) });
+    const h = store.addAnnotation({
+      conversationId: conv.id,
+      nodeId: a.id,
+      quote: "The Tile Museum is in Xabregas",
+      occurrence: 0,
+      note: "Take the 759 bus from Rossio",
+      color: "green",
+      tags: cleanTags(["#Transport", "rainy day"]),
+    });
     expect(h.tags).toEqual(["transport", "rainy-day"]);
     expect(h.chatTitle).toBe("Lisbon trip");
     // search finds the note, and the quote
@@ -54,7 +68,15 @@ describe("highlights and notes", () => {
   it("exports a chat with its highlights, and notes by tag", () => {
     const { store, conv, a } = chat();
     store.updateConversation(conv.id, { tags: ["travel"] });
-    store.addAnnotation({ conversationId: conv.id, nodeId: a.id, quote: "superb collection", occurrence: 0, note: "Closed Tuesdays", color: "yellow", tags: ["museums"] });
+    store.addAnnotation({
+      conversationId: conv.id,
+      nodeId: a.id,
+      quote: "superb collection",
+      occurrence: 0,
+      note: "Closed Tuesdays",
+      color: "yellow",
+      tags: ["museums"],
+    });
     const md = chatMarkdown(store, store.getConversation(conv.id)!);
     expect(md).toContain("# Lisbon trip\n\n#travel\n\n## You\n\nWhich museums on a rainy day?");
     expect(md).toContain("## Answer (ollama:x)");

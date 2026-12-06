@@ -50,7 +50,10 @@ export default defineExtension({
       kind: "command",
       status: () => {
         const d = voice.status().dictation;
-        return { state: d.available ? "ready" : "unavailable", detail: d.available ? `${d.model}, language ${d.language}${d.vad ? `, ${d.vad}` : ""}` : (d.problem ?? undefined) };
+        return {
+          state: d.available ? "ready" : "unavailable",
+          detail: d.available ? `${d.model}, language ${d.language}${d.vad ? `, ${d.vad}` : ""}` : (d.problem ?? undefined),
+        };
       },
     },
     {

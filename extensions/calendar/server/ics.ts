@@ -38,7 +38,10 @@ interface Prop {
 
 /** Lines folded with a leading space or tab are joined; the rest split into name, parameters and value. */
 function props(text: string): Prop[] {
-  const lines = text.replace(/\r\n/g, "\n").replace(/\n[ \t]/g, "").split("\n");
+  const lines = text
+    .replace(/\r\n/g, "\n")
+    .replace(/\n[ \t]/g, "")
+    .split("\n");
   const out: Prop[] = [];
   for (const line of lines) {
     const colon = line.search(/:(?=(?:[^"]*"[^"]*")*[^"]*$)/);
@@ -54,7 +57,11 @@ function props(text: string): Prop[] {
   return out;
 }
 
-const unescapeIcs = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").trim();
+const unescapeIcs = (v: string) =>
+  v
+    .replace(/\\n/gi, "\n")
+    .replace(/\\([,;\\])/g, "$1")
+    .trim();
 
 /** A DATE or DATE-TIME value: all-day dates and wall-clock times as local times, "Z" times as UTC. */
 export function parseDate(value: string, params: Record<string, string> = {}): { date: Date; allDay: boolean } | null {
@@ -100,7 +107,14 @@ function toEvent(ps: Prop[]): IcsEvent | null {
   const dur = get("DURATION");
   const end = endP?.date ?? new Date(start.date.getTime() + (dur ? duration(dur.value) : start.allDay ? 86_400_000 : 0));
   const rr = get("RRULE");
-  const rrule = rr ? Object.fromEntries(rr.value.split(";").map((kv) => kv.split("=") as [string, string]).map(([k, v]) => [k.toUpperCase(), v ?? ""])) : null;
+  const rrule = rr
+    ? Object.fromEntries(
+        rr.value
+          .split(";")
+          .map((kv) => kv.split("=") as [string, string])
+          .map(([k, v]) => [k.toUpperCase(), v ?? ""]),
+      )
+    : null;
   const exdates = ps
     .filter((p) => p.name === "EXDATE")
     .flatMap((p) => p.value.split(",").map((v) => parseDate(v, p.params)?.date.getTime() ?? NaN))
@@ -137,15 +151,18 @@ function starts(e: IcsEvent, to: Date, max: number): Date[] {
     .map((d) => DAYS.indexOf(d.replace(/^[+-]?\d+/, "").toUpperCase()))
     .filter((d) => d >= 0);
   const out: Date[] = [];
-  const at = (base: Date, days: number) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, base.getHours(), base.getMinutes(), base.getSeconds());
+  const at = (base: Date, days: number) =>
+    new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, base.getHours(), base.getMinutes(), base.getSeconds());
   for (let i = 0, n = 0; out.length < max && n < count && i < 20_000; i++) {
     let batch: Date[];
     if (freq === "DAILY") batch = [at(e.start, i * interval)];
     else if (freq === "WEEKLY") {
       const week = at(e.start, i * 7 * interval - e.start.getDay());
       batch = (byDay.length ? byDay : [e.start.getDay()]).sort((a, b) => a - b).map((d) => at(week, d));
-    } else if (freq === "MONTHLY") batch = [new Date(e.start.getFullYear(), e.start.getMonth() + i * interval, e.start.getDate(), e.start.getHours(), e.start.getMinutes())];
-    else if (freq === "YEARLY") batch = [new Date(e.start.getFullYear() + i * interval, e.start.getMonth(), e.start.getDate(), e.start.getHours(), e.start.getMinutes())];
+    } else if (freq === "MONTHLY")
+      batch = [new Date(e.start.getFullYear(), e.start.getMonth() + i * interval, e.start.getDate(), e.start.getHours(), e.start.getMinutes())];
+    else if (freq === "YEARLY")
+      batch = [new Date(e.start.getFullYear() + i * interval, e.start.getMonth(), e.start.getDate(), e.start.getHours(), e.start.getMinutes())];
     else return [e.start];
     for (const d of batch) {
       if (d < e.start) continue;

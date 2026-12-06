@@ -92,7 +92,11 @@ export function libraryUrl(fileId: number, page?: number | null, quote?: string 
 
 /** A library passage as an answer's source: its label, a link that opens the file at it, and its start. */
 export function hitSource(h: LibraryHit): WebSource {
-  return { title: hitLabel(h), url: libraryUrl(h.fileId, h.pageFrom, h.text), snippet: (h.heading ? `${h.heading}: ` : "") + h.text.replace(/\s+/g, " ").slice(0, 240) };
+  return {
+    title: hitLabel(h),
+    url: libraryUrl(h.fileId, h.pageFrom, h.text),
+    snippet: (h.heading ? `${h.heading}: ` : "") + h.text.replace(/\s+/g, " ").slice(0, 240),
+  };
 }
 
 /** "report.pdf, p. 3" / "notes.md" */

@@ -21,7 +21,11 @@ function pkg(dir: string, name: string, manifest: object | null, server?: string
 
 describe("extension manifests", () => {
   it("accepts a manifest and says why one isn't usable", () => {
-    expect(readManifest({ myllama: { id: "voice", title: "Voice", api: 1, server: "./server/index.ts" } })).toMatchObject({ id: "voice", optional: true, order: 100 });
+    expect(readManifest({ myllama: { id: "voice", title: "Voice", api: 1, server: "./server/index.ts" } })).toMatchObject({
+      id: "voice",
+      optional: true,
+      order: 100,
+    });
     expect(readManifest({})).toEqual({ error: "no myllama field in package.json" });
     expect(readManifest({ myllama: { id: "Bad Id", title: "x", api: 1 } })).toMatchObject({ error: /lower-case/ });
     expect(readManifest({ myllama: { id: "x", title: "x", api: 99 } })).toMatchObject({ error: /extension API 99/ });
@@ -99,7 +103,12 @@ describe("extensions", () => {
 
   it("aren't started when they're off at start, and say a restart is needed to turn them on", async () => {
     const dir = mkdtempSync(join(tmpdir(), "myllama-ext-"));
-    pkg(dir, "later", { id: "later", title: "Later", api: 1, server: "./server/index.ts" }, `export default { init() { throw new Error("should not start"); } };`);
+    pkg(
+      dir,
+      "later",
+      { id: "later", title: "Later", api: 1, server: "./server/index.ts" },
+      `export default { init() { throw new Error("should not start"); } };`,
+    );
     const k = { hooks: new HookBus(), services: new ServiceRegistry(), provided: {} } as unknown as Kernel;
     const loaded = await loadFeatures(k, new Hono(), await extensionFeatures(findExtensions(dir), (_k, id) => ({ id }) as ExtensionContext), ["later"]);
     loaded.setDisabled([]);
@@ -128,6 +137,25 @@ describe("extensions", () => {
   });
 
   it("are the six features M34 moved out, the notebook (M19), the OpenAI endpoint (M26), agent memory, the knowledge graph (M15) and its RDF parsers (M16), the assistant and the calendar (M45)", () => {
-    expect(findExtensions().map((f) => f.manifest?.id).sort()).toEqual(["agent-memory", "apis", "assistant", "calendar", "knowledge-graph", "memory", "notebook", "notes", "openai", "rdf", "research", "stars", "templates", "voice"]);
+    expect(
+      findExtensions()
+        .map((f) => f.manifest?.id)
+        .sort(),
+    ).toEqual([
+      "agent-memory",
+      "apis",
+      "assistant",
+      "calendar",
+      "knowledge-graph",
+      "memory",
+      "notebook",
+      "notes",
+      "openai",
+      "rdf",
+      "research",
+      "stars",
+      "templates",
+      "voice",
+    ]);
   });
 });

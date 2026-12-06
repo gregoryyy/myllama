@@ -25,7 +25,9 @@ const ctx = { signal: new AbortController().signal } as Parameters<NonNullable<R
 
 describe("Mcp", () => {
   it("starts a stdio server, lists its tools and calls them", async () => {
-    const { mcp } = setup(`mcpServers:\n  test:\n    command: ${JSON.stringify(process.execPath)}\n    args: [${JSON.stringify(SERVER)}]\n    env: { MY_SECRET: "\${keychain:test}" }\n    policy: auto\n  off:\n    command: nothing\n    enabled: false\n  broken:\n    url: not a url\n`);
+    const { mcp } = setup(
+      `mcpServers:\n  test:\n    command: ${JSON.stringify(process.execPath)}\n    args: [${JSON.stringify(SERVER)}]\n    env: { MY_SECRET: "\${keychain:test}" }\n    policy: auto\n  off:\n    command: nothing\n    enabled: false\n  broken:\n    url: not a url\n`,
+    );
     await mcp.load();
     const s = mcp.list({});
     const test = s.servers.find((x) => x.name === "test")!;
@@ -51,10 +53,24 @@ describe("Mcp", () => {
     const test = mcp.list({}).servers[0]!;
     expect(test.resources).toEqual([{ uri: "notes://readme", name: "Team readme", description: "How the team works", mimeType: "text/markdown" }]);
     expect(test.prompts).toEqual([
-      { name: "review", title: "Review a change", description: "Ask for a careful review of a change", arguments: [{ name: "topic", description: "what changed", required: true }, { name: "tone", description: undefined, required: false }] },
+      {
+        name: "review",
+        title: "Review a change",
+        description: "Ask for a careful review of a change",
+        arguments: [
+          { name: "topic", description: "what changed", required: true },
+          { name: "tone", description: undefined, required: false },
+        ],
+      },
     ]);
-    expect(await mcp.readResource("test", "notes://readme")).toMatchObject({ name: "Team readme", mimeType: "text/markdown", text: expect.stringContaining("Deploys happen on Thursdays") });
-    expect((await mcp.getPrompt("test", "review", { topic: "the login page", tone: "short" })).text).toBe("Please review this change: the login page. Keep it short.");
+    expect(await mcp.readResource("test", "notes://readme")).toMatchObject({
+      name: "Team readme",
+      mimeType: "text/markdown",
+      text: expect.stringContaining("Deploys happen on Thursdays"),
+    });
+    expect((await mcp.getPrompt("test", "review", { topic: "the login page", tone: "short" })).text).toBe(
+      "Please review this change: the login page. Keep it short.",
+    );
     await expect(mcp.readResource("nope", "x")).rejects.toThrow(/isn't running/);
 
     // sampling: the server asks while its tool runs; the chat's sampler answers
@@ -65,14 +81,18 @@ describe("Mcp", () => {
     };
     const r = await mcp.tool("mcp__test__ask")!.run({ question: "When do we deploy?" }, { ...ctx, conversationId: "c1", sample });
     expect(r.content).toBe("the model said: Thursday. [ollama:test]");
-    expect(asked).toEqual([{ server: "test", messages: [{ role: "user", text: "When do we deploy?" }], systemPrompt: "Answer in one sentence.", maxTokens: 200 }]);
+    expect(asked).toEqual([
+      { server: "test", messages: [{ role: "user", text: "When do we deploy?" }], systemPrompt: "Answer in one sentence.", maxTokens: 200 },
+    ]);
     // without a chat to answer in, the request fails and the tool reports it
     const lone = await mcp.tool("mcp__test__ask")!.run({ question: "x" }, ctx);
     expect(lone.isError || /only while one of this server's tools runs/.test(lone.content)).toBe(true);
   }, 30_000);
 
   it("turns servers off and on in mcp.yaml, keeping comments", async () => {
-    const { mcp, file } = setup(`# my servers\nmcpServers:\n  test:\n    command: ${JSON.stringify(process.execPath)}\n    args: [${JSON.stringify(SERVER)}]\n`);
+    const { mcp, file } = setup(
+      `# my servers\nmcpServers:\n  test:\n    command: ${JSON.stringify(process.execPath)}\n    args: [${JSON.stringify(SERVER)}]\n`,
+    );
     await mcp.load();
     await mcp.setEnabled("test", false);
     expect(readFileSync(file, "utf8")).toMatch(/^# my servers[\s\S]*enabled: false/);
@@ -109,7 +129,14 @@ describe("MCP helpers", () => {
   });
 
   it("turns results into text", () => {
-    expect(resultText({ content: [{ type: "text", text: "a" }, { type: "image", mimeType: "image/png", data: "x" }] })).toBe("a\n\n[image (image/png) returned; it can't be shown to the model here]");
+    expect(
+      resultText({
+        content: [
+          { type: "text", text: "a" },
+          { type: "image", mimeType: "image/png", data: "x" },
+        ],
+      }),
+    ).toBe("a\n\n[image (image/png) returned; it can't be shown to the model here]");
     expect(resultText({ content: [], structuredContent: { n: 1 } })).toBe('{\n  "n": 1\n}');
     expect(resultText({ content: [{ type: "resource", resource: { uri: "file:///x", text: "hello" } }] })).toContain("hello");
   });
@@ -121,12 +148,18 @@ describe("MCP servers in the sandbox (M28)", () => {
     expect(mcpSandbox({ sandbox: { network: true, write: ["/data/out"] } })).toMatchObject({ network: true, writable: expect.arrayContaining(["/data/out"]) });
   });
 
-  it.runIf(sandboxAvailable())("starts and answers inside it, and says so", async () => {
-    const { mcp } = setup(`mcpServers:\n  boxed:\n    command: ${JSON.stringify(process.execPath)}\n    args: [${JSON.stringify(SERVER)}]\n    policy: auto\n    sandbox: true\n`);
-    await mcp.load();
-    const sv = mcp.list({}).servers[0]!;
-    expect(sv).toMatchObject({ status: "ready", sandboxed: { network: false } });
-    const add = mcp.tool("mcp__boxed__add")!;
-    expect((await add.run({ a: 2, b: 3 }, ctx)).content).toContain("5");
-  }, 30_000);
+  it.runIf(sandboxAvailable())(
+    "starts and answers inside it, and says so",
+    async () => {
+      const { mcp } = setup(
+        `mcpServers:\n  boxed:\n    command: ${JSON.stringify(process.execPath)}\n    args: [${JSON.stringify(SERVER)}]\n    policy: auto\n    sandbox: true\n`,
+      );
+      await mcp.load();
+      const sv = mcp.list({}).servers[0]!;
+      expect(sv).toMatchObject({ status: "ready", sandboxed: { network: false } });
+      const add = mcp.tool("mcp__boxed__add")!;
+      expect((await add.run({ a: 2, b: 3 }, ctx)).content).toContain("5");
+    },
+    30_000,
+  );
 });

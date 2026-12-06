@@ -11,7 +11,8 @@ const ARTICLE = `<html><head><title>Extraction | Example News</title></head><bod
 <ul><li>first point</li><li>second point</li></ul></article></main>
 <aside><h3>Related articles</h3><a href="/x">Something else entirely</a></aside>
 <footer>© 2026 Example News. All rights reserved.</footer></body></html>`;
-const page = (body: string | Uint8Array, type: string) => (async () => new Response(body, { status: 200, headers: { "content-type": type } })) as unknown as typeof fetch;
+const page = (body: string | Uint8Array, type: string) =>
+  (async () => new Response(body, { status: 200, headers: { "content-type": type } })) as unknown as typeof fetch;
 
 describe("the page pipeline", () => {
   it("knows which content types it reads", () => {
@@ -32,7 +33,14 @@ describe("the page pipeline", () => {
   });
 
   it("uses the worker when it's ready, Readability when it isn't or finds too little", async () => {
-    const worker = { html: async () => ({ markdown: `# From the worker\n\n${"Worker text. ".repeat(30)}`, title: "Worker title", date: "2026-11-30", extractor: "trafilatura 2.4.0" }) };
+    const worker = {
+      html: async () => ({
+        markdown: `# From the worker\n\n${"Worker text. ".repeat(30)}`,
+        title: "Worker title",
+        date: "2026-11-30",
+        extractor: "trafilatura 2.4.0",
+      }),
+    };
     const a = await fetchPageText("https://news.test/a", { fetch: page(ARTICLE, "text/html"), resolve, extractors: worker });
     expect(a).toMatchObject({ title: "Worker title", date: "2026-11-30", extractor: "trafilatura 2.4.0" });
     expect(a.text.startsWith("# From the worker")).toBe(true);
@@ -52,12 +60,22 @@ describe("the page pipeline", () => {
       got = { name, mime, size: bytes.length };
       return { markdown: "<!-- page 1 -->\nAnnual report text", title: null, extractor: "pdfplumber" };
     };
-    const r = await fetchPageText("https://ir.test/files/annual%20report.pdf", { fetch: page(new Uint8Array([37, 80, 68, 70]), "application/pdf"), resolve, extractors: { file } });
+    const r = await fetchPageText("https://ir.test/files/annual%20report.pdf", {
+      fetch: page(new Uint8Array([37, 80, 68, 70]), "application/pdf"),
+      resolve,
+      extractors: { file },
+    });
     expect(got).toEqual({ name: "annual report.pdf", mime: "application/pdf", size: 4 });
     expect(r).toMatchObject({ title: "annual report.pdf", extractor: "pdfplumber" });
-    const arxiv = await fetchPageText("https://arxiv.test/pdf/1706.03762", { fetch: page(new Uint8Array([1]), "application/pdf"), resolve, extractors: { file } });
+    const arxiv = await fetchPageText("https://arxiv.test/pdf/1706.03762", {
+      fetch: page(new Uint8Array([1]), "application/pdf"),
+      resolve,
+      extractors: { file },
+    });
     expect(arxiv.title).toBe("1706.03762.pdf");
-    await expect(fetchPageText("https://ir.test/a.pdf", { fetch: page(new Uint8Array([1]), "application/pdf"), resolve })).rejects.toThrow(/can't read application\/pdf/);
+    await expect(fetchPageText("https://ir.test/a.pdf", { fetch: page(new Uint8Array([1]), "application/pdf"), resolve })).rejects.toThrow(
+      /can't read application\/pdf/,
+    );
     await expect(fetchPageText("https://ir.test/a.png", { fetch: page(new Uint8Array([1]), "image/png"), resolve })).rejects.toThrow(/not a page/);
   });
 
@@ -78,7 +96,16 @@ describe("the page pipeline", () => {
   });
 
   it("drops a page's own footnote markers, keeps brackets in code and text", async () => {
-    const doc: PageDoc = { url: "u", kind: "html", contentType: "text/html", body: "", title: "", date: null, steps: [], markdown: "BM25 is a ranking function<sup>\\[1\\]</sup> used widely\\[2\\]\\[citation needed\\].\n\n```\nconst x = arr[1];\n```" };
+    const doc: PageDoc = {
+      url: "u",
+      kind: "html",
+      contentType: "text/html",
+      body: "",
+      title: "",
+      date: null,
+      steps: [],
+      markdown: "BM25 is a ranking function<sup>\\[1\\]</sup> used widely\\[2\\]\\[citation needed\\].\n\n```\nconst x = arr[1];\n```",
+    };
     const r = await clean(doc, { extractors: {}, signal: new AbortController().signal });
     expect(r.markdown).toBe("BM25 is a ranking function used widely.\n\n```\nconst x = arr[1];\n```");
     const wiki = await clean({ ...doc, markdown: "## The ranking function\n\n\\[edit\\]\n\nText." }, { extractors: {}, signal: new AbortController().signal });

@@ -25,7 +25,23 @@ function buildTree(paths: string[]): Tree {
   return root;
 }
 
-function TreeView({ tree, depth, open, onToggle, onOpen, selected, prefix }: { tree: Tree; depth: number; open: Set<string>; onToggle: (d: string) => void; onOpen: (p: string) => void; selected: string | null; prefix: string }) {
+function TreeView({
+  tree,
+  depth,
+  open,
+  onToggle,
+  onOpen,
+  selected,
+  prefix,
+}: {
+  tree: Tree;
+  depth: number;
+  open: Set<string>;
+  onToggle: (d: string) => void;
+  onOpen: (p: string) => void;
+  selected: string | null;
+  prefix: string;
+}) {
   return (
     <>
       {[...tree.dirs.entries()].map(([name, sub]) => {
@@ -33,7 +49,12 @@ function TreeView({ tree, depth, open, onToggle, onOpen, selected, prefix }: { t
         const isOpen = open.has(key);
         return (
           <div key={key}>
-            <button type="button" onClick={() => onToggle(key)} className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800" style={{ paddingLeft: depth * 12 + 4 }}>
+            <button
+              type="button"
+              onClick={() => onToggle(key)}
+              className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              style={{ paddingLeft: depth * 12 + 4 }}
+            >
               {isOpen ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
               <span className="truncate">{name}</span>
             </button>
@@ -68,7 +89,11 @@ export function WorkspacePane({ conversationId, nodes, onClose }: { conversation
   const files = useQuery({ queryKey: ["workspace", conversationId], queryFn: () => api.workspaceFiles(conversationId), refetchInterval: 10_000 });
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
-  const file = useQuery({ queryKey: ["workspace", conversationId, "file", selected], queryFn: () => api.workspaceFile(conversationId, selected!), enabled: !!selected });
+  const file = useQuery({
+    queryKey: ["workspace", conversationId, "file", selected],
+    queryFn: () => api.workspaceFile(conversationId, selected!),
+    enabled: !!selected,
+  });
   const [tab, setTab] = useState<"files" | "commands">("files");
   const [command, setCommand] = useState("");
   const [log, setLog] = useState<Array<{ command: string; output: string; code: number | null; timedOut: boolean; mine: true }>>([]);
@@ -100,18 +125,47 @@ export function WorkspacePane({ conversationId, nodes, onClose }: { conversation
         </span>
         <span className="flex-1" />
         {(["files", "commands"] as const).map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)} className={`rounded-md px-2 py-0.5 text-xs ${tab === t ? "bg-neutral-200 dark:bg-neutral-800" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-900"}`}>
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTab(t)}
+            className={`rounded-md px-2 py-0.5 text-xs ${tab === t ? "bg-neutral-200 dark:bg-neutral-800" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-900"}`}
+          >
             {t === "files" ? `Files${files.data ? ` (${files.data.files.length})` : ""}` : `Commands (${agentRuns.length + log.length})`}
           </button>
         ))}
-        <button type="button" onClick={onClose} aria-label="Close the workspace" className="rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close the workspace"
+          className="rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+        >
           <IconX size={14} />
         </button>
       </div>
       {tab === "files" ? (
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="overflow-y-auto border-b border-neutral-200 p-2 text-xs dark:border-neutral-800">
-            {files.isError ? <p className="text-red-600">{(files.error as Error).message}</p> : <TreeView tree={tree} depth={0} open={open} onToggle={(d) => setOpen((o) => { const n = new Set(o); if (n.has(d)) n.delete(d); else n.add(d); return n; })} onOpen={setSelected} selected={selected} prefix="" />}
+            {files.isError ? (
+              <p className="text-red-600">{(files.error as Error).message}</p>
+            ) : (
+              <TreeView
+                tree={tree}
+                depth={0}
+                open={open}
+                onToggle={(d) =>
+                  setOpen((o) => {
+                    const n = new Set(o);
+                    if (n.has(d)) n.delete(d);
+                    else n.add(d);
+                    return n;
+                  })
+                }
+                onOpen={setSelected}
+                selected={selected}
+                prefix=""
+              />
+            )}
           </div>
           <div className="min-h-0 overflow-auto">
             {selected ? (
@@ -128,7 +182,15 @@ export function WorkspacePane({ conversationId, nodes, onClose }: { conversation
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto p-2 font-mono text-xs">
-            {[...agentRuns.map((r) => ({ who: "agent" as const, command: String(r.arguments.command ?? ""), output: r.result ?? "", status: r.status })), ...log.map((l) => ({ who: "you" as const, command: l.command, output: `${l.output}${l.timedOut ? "\n(stopped after 120 s)" : l.code !== null ? `\n(exit ${l.code})` : ""}`, status: l.code === 0 ? "done" : "error" }))].map((r, i) => (
+            {[
+              ...agentRuns.map((r) => ({ who: "agent" as const, command: String(r.arguments.command ?? ""), output: r.result ?? "", status: r.status })),
+              ...log.map((l) => ({
+                who: "you" as const,
+                command: l.command,
+                output: `${l.output}${l.timedOut ? "\n(stopped after 120 s)" : l.code !== null ? `\n(exit ${l.code})` : ""}`,
+                status: l.code === 0 ? "done" : "error",
+              })),
+            ].map((r, i) => (
               <div key={i} className="mb-3">
                 <div className={r.who === "agent" ? "text-amber-700 dark:text-amber-400" : "text-sky-700 dark:text-sky-400"}>
                   {r.who === "agent" ? "agent" : "you"} $ {r.command}
@@ -137,7 +199,11 @@ export function WorkspacePane({ conversationId, nodes, onClose }: { conversation
                 <pre className="whitespace-pre-wrap break-words text-neutral-700 dark:text-neutral-300">{r.output.replace(/^\$ [^\n]*\n/, "")}</pre>
               </div>
             ))}
-            {!agentRuns.length && !log.length && <p className="text-neutral-500">The agent's commands show here with their output. Run your own below; they run in the working folder (up to 120 s).</p>}
+            {!agentRuns.length && !log.length && (
+              <p className="text-neutral-500">
+                The agent's commands show here with their output. Run your own below; they run in the working folder (up to 120 s).
+              </p>
+            )}
           </div>
           <form
             className="flex gap-2 border-t border-neutral-200 p-2 dark:border-neutral-800"
@@ -147,8 +213,19 @@ export function WorkspacePane({ conversationId, nodes, onClose }: { conversation
             }}
           >
             <span className="self-center font-mono text-xs text-neutral-500">$</span>
-            <input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="a command, e.g. git status" aria-label="Run a command" className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none" disabled={running} />
-            <button type="submit" disabled={running || !command.trim()} className="rounded-md bg-neutral-900 px-2 py-0.5 text-xs text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
+            <input
+              value={command}
+              onChange={(e) => setCommand(e.target.value)}
+              placeholder="a command, e.g. git status"
+              aria-label="Run a command"
+              className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none"
+              disabled={running}
+            />
+            <button
+              type="submit"
+              disabled={running || !command.trim()}
+              className="rounded-md bg-neutral-900 px-2 py-0.5 text-xs text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
+            >
               {running ? "Running…" : "Run"}
             </button>
           </form>

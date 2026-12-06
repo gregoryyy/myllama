@@ -13,7 +13,8 @@ describe("the wiki's pages (M44)", () => {
     const a = store.resolve("Nordlicht Design", { type: "organization" });
     const b = store.resolve("Lena Brandt", { type: "person" });
     const c = store.resolve("Zurich", { type: "place" });
-    const m = (id: string, file: number, q: string) => store.mention({ kind: "entity", targetId: id, fileId: file, start: q.length, end: q.length + 1, page: null, quote: q });
+    const m = (id: string, file: number, q: string) =>
+      store.mention({ kind: "entity", targetId: id, fileId: file, start: q.length, end: q.length + 1, page: null, quote: q });
     m(a.id, 1, "Nordlicht Design, a studio");
     m(a.id, 2, "founded Nordlicht Design");
     m(a.id, 2, "Nordlicht Design lights");
@@ -31,7 +32,11 @@ describe("the wiki's pages (M44)", () => {
     m(b.id, 3, "…led by Lena Brandt, a lighting designer who works for the studio Nordlicht Design in Zurich. Nordlicht…");
     m(b.id, 3, "…Lena Brandt, a lighting designer who works for the studio Nordlicht Design in Zurich. Nordlicht Design was founded in 2019…");
     m(b.id, 3, "Lena Brandt opened the festival in May.");
-    expect(excerptsOf(store, b.id).filter((x) => x.fileId === 3).map((x) => x.quote.slice(0, 12))).toEqual(["Lena Brandt ", "…Lena Brandt"]);
+    expect(
+      excerptsOf(store, b.id)
+        .filter((x) => x.fileId === 3)
+        .map((x) => x.quote.slice(0, 12)),
+    ).toEqual(["Lena Brandt ", "…Lena Brandt"]);
     expect(excerptKey({ fileId: 1, quote: "a  b" })).toBe(excerptKey({ fileId: 1, quote: " a b" }));
   });
 
@@ -45,14 +50,21 @@ describe("the wiki's pages (M44)", () => {
   });
 
   it("cut excerpts to whole sentences, else whole words", () => {
-    expect(wholeSentences("…h, under the guidance. Nordlicht Design was founded in 2019. The project is funded by the Elb…")).toBe("Nordlicht Design was founded in 2019.");
-    expect(wholeSentences("…randt, a lighting designer who works for the studio Nordlicht Design in Zuri…")).toBe("a lighting designer who works for the studio Nordlicht Design in …");
+    expect(wholeSentences("…h, under the guidance. Nordlicht Design was founded in 2019. The project is funded by the Elb…")).toBe(
+      "Nordlicht Design was founded in 2019.",
+    );
+    expect(wholeSentences("…randt, a lighting designer who works for the studio Nordlicht Design in Zuri…")).toBe(
+      "a lighting designer who works for the studio Nordlicht Design in …",
+    );
     expect(wholeSentences("Lena Brandt leads it.")).toBe("Lena Brandt leads it.");
-    expect(wholeSentences("# Nordlicht wins Oslo Nordlicht Design, the **Zurich** studio, won.")).toBe("Nordlicht wins Oslo Nordlicht Design, the Zurich studio, won.");
+    expect(wholeSentences("# Nordlicht wins Oslo Nordlicht Design, the **Zurich** studio, won.")).toBe(
+      "Nordlicht wins Oslo Nordlicht Design, the Zurich studio, won.",
+    );
   });
 
   it("keep only paragraphs that cite an excerpt", () => {
-    const reply = 'Sure: {"paragraphs":[{"section":"Overview","text":"He founded Nordlicht Design in 2019. [1]"},{"section":"Work","text":"## He designs lamps [2][9]"},{"section":"","text":"No source here."},{"section":"x","text":"Only a wrong one [7]"}]}';
+    const reply =
+      'Sure: {"paragraphs":[{"section":"Overview","text":"He founded Nordlicht Design in 2019. [1]"},{"section":"Work","text":"## He designs lamps [2][9]"},{"section":"","text":"No source here."},{"section":"x","text":"Only a wrong one [7]"}]}';
     expect(parseParagraphs(reply, 2)).toEqual([
       { section: "", text: "He founded Nordlicht Design in 2019. [1]" },
       { section: "Work", text: "He designs lamps [2][9]" },
@@ -61,7 +73,14 @@ describe("the wiki's pages (M44)", () => {
   });
 
   it("write a new page with footnotes to the sources", () => {
-    const page = newPage(keller, [{ section: "", text: "He founded Nordlicht Design. [2]" }, { section: "Work", text: "He designs lamps [1][2]." }], [ex(1), ex(2)]);
+    const page = newPage(
+      keller,
+      [
+        { section: "", text: "He founded Nordlicht Design. [2]" },
+        { section: "Work", text: "He designs lamps [1][2]." },
+      ],
+      [ex(1), ex(2)],
+    );
     expect(page).toBe(
       [
         "# Tomas Keller",

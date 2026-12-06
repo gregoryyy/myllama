@@ -10,8 +10,7 @@ export default defineExtension({
   providers: (ctx) => [
     {
       type: "codex",
-      create: (entry) =>
-        new CodexProvider({ id: entry.id, cwd: join(ctx.home, "codex"), executable: str(entry.options.binary) }),
+      create: (entry) => new CodexProvider({ id: entry.id, cwd: join(ctx.home, "codex"), executable: str(entry.options.binary) }),
     },
   ],
 });

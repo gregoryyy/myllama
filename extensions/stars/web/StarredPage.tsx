@@ -33,7 +33,13 @@ export function StarredPage() {
         {list.length > 5 && (
           <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm dark:border-neutral-700">
             <IconSearch size={14} className="text-neutral-400" />
-            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`Search ${list.length} starred answers`} aria-label="Search starred answers" className="flex-1 bg-transparent outline-none" />
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={`Search ${list.length} starred answers`}
+              aria-label="Search starred answers"
+              className="flex-1 bg-transparent outline-none"
+            />
           </label>
         )}
         {isLoading && <p className="text-sm text-neutral-500">Loading…</p>}
@@ -48,7 +54,10 @@ export function StarredPage() {
             const project = s.conversation.projectId ? projects.find((p) => p.id === s.conversation.projectId)?.name : null;
             const href = `/c/${s.conversation.id}?node=${s.nodeId}`;
             return (
-              <div key={s.nodeId} className="group relative rounded-xl border border-neutral-200 hover:border-neutral-300 dark:border-neutral-800 dark:hover:border-neutral-700">
+              <div
+                key={s.nodeId}
+                className="group relative rounded-xl border border-neutral-200 hover:border-neutral-300 dark:border-neutral-800 dark:hover:border-neutral-700"
+              >
                 <a
                   href={href}
                   onClick={(e) => {

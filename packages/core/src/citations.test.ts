@@ -80,7 +80,7 @@ describe("citationBasis", () => {
   });
 
   it("reads [n] Title — url lines and bare URLs", () => {
-    const list = findReferenceList("Text [2].\n\n[1] Alpha — https://a.example/x\n[2] \"Beta\": https://b.example/y.\n");
+    const list = findReferenceList('Text [2].\n\n[1] Alpha — https://a.example/x\n[2] "Beta": https://b.example/y.\n');
     expect(list?.entries).toEqual([
       { title: "Alpha", url: "https://a.example/x" },
       { title: "Beta", url: "https://b.example/y" },

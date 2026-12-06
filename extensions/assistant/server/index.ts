@@ -17,16 +17,22 @@ export function sendRule(
   billing: "local" | "api" | "subscription",
 ): string | null {
   if (!p?.assistant?.on || billing === "local") return null;
-  if (!p.assistant.online) return "This is an assistant project: it answers with local models only. Pick a local model, or allow online models in the project's settings.";
+  if (!p.assistant.online)
+    return "This is an assistant project: it answers with local models only. Pick a local model, or allow online models in the project's settings.";
   const names = conv.pseudonymize ?? p.pseudonymize;
   const ids = conv.mask ?? p.mask;
-  if (!names || !ids) return "In an assistant project, online models get names and identifiers masked: turn Mask on for this chat (names and identifiers) to send it online.";
+  if (!names || !ids)
+    return "In an assistant project, online models get names and identifiers masked: turn Mask on for this chat (names and identifiers) to send it online.";
   return null;
 }
 
 /** The report for an answer. */
 export function reportFor(
-  a: { text: string; parts: ContentPart[]; params: { facts?: { first: number; last: number }; withheld?: string[]; graph?: string[]; privacy?: { names: boolean; mask: boolean } } | undefined },
+  a: {
+    text: string;
+    parts: ContentPart[];
+    params: { facts?: { first: number; last: number }; withheld?: string[]; graph?: string[]; privacy?: { names: boolean; mask: boolean } } | undefined;
+  },
   model: { ref: string; provider: string; local: boolean },
 ): AssistantReport {
   const sources: WebSource[] = a.parts.find((p): p is Extract<ContentPart, { type: "sources" }> => p.type === "sources")?.results ?? [];
@@ -54,7 +60,10 @@ export default defineExtension({
       const node = ctx.chats.getNode(nodeId);
       if (!node?.modelRef || !text.trim()) return;
       const provider = parseModelRef(node.modelRef).provider;
-      const report = reportFor({ text, parts: parts ?? [], params: node.params }, { ref: node.modelRef, provider, local: ctx.models.billing(provider) === "local" });
+      const report = reportFor(
+        { text, parts: parts ?? [], params: node.params },
+        { ref: node.modelRef, provider, local: ctx.models.billing(provider) === "local" },
+      );
       return { parts: [{ type: "assistant_report", report }] };
     },
   }),

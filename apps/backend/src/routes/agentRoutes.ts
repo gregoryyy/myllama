@@ -37,11 +37,8 @@ export function mountAgentRoutes(app: Hono, store: Store) {
   app.post("/api/agent/choose", async (c) => {
     if (process.platform !== "darwin") return c.json({ error: "type the folder's path" }, 400);
     const path = await new Promise<string | null>((resolve) =>
-      execFile(
-        "osascript",
-        ["-e", 'POSIX path of (choose folder with prompt "Folder for the agent to work in")'],
-        { timeout: 5 * 60_000 },
-        (err, out) => resolve(err ? null : out.trim().replace(/\/$/, "") || null),
+      execFile("osascript", ["-e", 'POSIX path of (choose folder with prompt "Folder for the agent to work in")'], { timeout: 5 * 60_000 }, (err, out) =>
+        resolve(err ? null : out.trim().replace(/\/$/, "") || null),
       ),
     );
     if (!path) return c.json({ cwd: null });
@@ -53,7 +50,9 @@ export function mountAgentRoutes(app: Hono, store: Store) {
   });
 
   app.get("/api/agent/recent", (c) => {
-    const rows = store.db.prepare("SELECT agent FROM conversations WHERE agent IS NOT NULL AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 100").all() as Array<{ agent: string }>;
+    const rows = store.db
+      .prepare("SELECT agent FROM conversations WHERE agent IS NOT NULL AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 100")
+      .all() as Array<{ agent: string }>;
     const seen: string[] = [];
     for (const r of rows) {
       try {

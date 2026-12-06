@@ -57,7 +57,13 @@ export function extensionContext(k: Kernel, id: string): ExtensionContext {
     id,
     home: HOME,
     dataDir: DATA_DIR,
-    config: () => ({ memoryEnabled: settings.config.memoryEnabled, memoryExtract: settings.config.memoryExtract, voice: settings.config.voice, toolPolicies: settings.config.toolPolicies, port: settings.config.port }),
+    config: () => ({
+      memoryEnabled: settings.config.memoryEnabled,
+      memoryExtract: settings.config.memoryExtract,
+      voice: settings.config.voice,
+      toolPolicies: settings.config.toolPolicies,
+      port: settings.config.port,
+    }),
     broadcast,
     secrets: { resolve: (ref) => secrets.resolve(ref).value, set: (name, value) => secrets.set(name, value) },
     chats: k.store,
@@ -130,7 +136,12 @@ export async function extensionFeatures(found: FoundExtension[] = findExtensions
       out.push({ id, title: id, optional: true, error: x.error, extension: { dir: x.dir, api: 0, web: false } });
       continue;
     }
-    const base: Feature = { id: m.id, title: m.title, optional: m.optional !== false, extension: { dir: x.dir, api: m.api, web: !!m.web, description: m.description } };
+    const base: Feature = {
+      id: m.id,
+      title: m.title,
+      optional: m.optional !== false,
+      extension: { dir: x.dir, api: m.api, web: !!m.web, description: m.description },
+    };
     if (!m.server) {
       out.push(base);
       continue;

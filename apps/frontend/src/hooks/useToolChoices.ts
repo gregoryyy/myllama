@@ -30,7 +30,9 @@ export function useToolChoices(chatModels: ModelInfo[], searchProvider: string |
   const [webSearchOn, chooseWebSearch] = useStoredFlag(WEB_KEY);
   // how to search the web: the provider's own search, the model calling web_search/web_fetch, or
   // myllama searching first; the choice falls back to what the current model can do
-  const [webHow, setWebHow] = useState<WebHow>(() => (storage.get(WEB_HOW_KEY) as WebHow | null) ?? (storage.get(WEB_NATIVE_KEY) === "off" ? "model" : "native"));
+  const [webHow, setWebHow] = useState<WebHow>(
+    () => (storage.get(WEB_HOW_KEY) as WebHow | null) ?? (storage.get(WEB_NATIVE_KEY) === "off" ? "model" : "native"),
+  );
   const chooseWebHow = (h: WebHow) => {
     setWebHow(h);
     storage.set(WEB_HOW_KEY, h);

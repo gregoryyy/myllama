@@ -48,7 +48,8 @@ export function loopbackOnly(o: { ports: () => number[] }): MiddlewareHandler {
     // a request another page started (an image, a link, a form on another localhost port): the
     // browser says so even where it sends no Origin
     const site = c.req.header("sec-fetch-site");
-    if (path.startsWith("/api/") && (site === "cross-site" || site === "same-site") && !CROSS_SITE_OK.has(path)) return c.text("forbidden: request from another site", 403);
+    if (path.startsWith("/api/") && (site === "cross-site" || site === "same-site") && !CROSS_SITE_OK.has(path))
+      return c.text("forbidden: request from another site", 403);
     await next();
   };
 }

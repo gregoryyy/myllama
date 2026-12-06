@@ -13,7 +13,9 @@ const LETTER = [
   "IBAN DE89 3704 0044 0532 0130 00, Mail anna.schmidt@example.de",
   "Peter Wagner",
 ];
-const words: OcrWord[] = LETTER.flatMap((l, line) => l.split(" ").map((text, i) => ({ text, line, box: [i * 100, line * 50, i * 100 + 90, line * 50 + 40] as [number, number, number, number] })));
+const words: OcrWord[] = LETTER.flatMap((l, line) =>
+  l.split(" ").map((text, i) => ({ text, line, box: [i * 100, line * 50, i * 100 + 90, line * 50 + 40] as [number, number, number, number] })),
+);
 const at = (t: string) => words.find((w) => w.text === t)!.box;
 
 function fakeWorker(o: { readable?: boolean } = {}) {
@@ -36,10 +38,16 @@ function fakeWorker(o: { readable?: boolean } = {}) {
 const map = (redactor: ImageRedactor | null, found: string[] = []) => {
   const base = (extra: string[]): NameMap =>
     new NameMap(
-      [{ name: "Anna Schmidt", aliases: ["Frau Schmidt"], kind: "person", placeholder: "PERSON_1" }, ...extra.map((n, i) => ({ name: n, aliases: [], kind: "person" as const, placeholder: `PERSON_${i + 2}` }))],
+      [
+        { name: "Anna Schmidt", aliases: ["Frau Schmidt"], kind: "person", placeholder: "PERSON_1" },
+        ...extra.map((n, i) => ({ name: n, aliases: [], kind: "person" as const, placeholder: `PERSON_${i + 2}` })),
+      ],
       { rules: compileRules(DEFAULT_PATTERNS), registry: new MemoryRegistry() },
       { names: true, mask: true },
-      { images: () => redactor, detect: found.length ? async (texts) => (texts.some((t) => found.some((f) => t.includes(f))) ? base(found) : null) : undefined },
+      {
+        images: () => redactor,
+        detect: found.length ? async (texts) => (texts.some((t) => found.some((f) => t.includes(f))) ? base(found) : null) : undefined,
+      },
     );
   return base([]);
 };
@@ -58,7 +66,8 @@ describe("images in chats that mask (M30)", () => {
     const got = await r.redact({ mime: "image/jpeg", data: "LETTER", name: "letter.jpg" }, map(r, ["Peter Wagner"]));
     expect(got).toEqual({ image: { mime: "image/png", data: "REDACTED", name: "letter.jpg" }, covered: expect.any(Number) });
     const covered = new Set(calls.boxes.map((b) => words.find((w) => w.box === b)!.text));
-    for (const w of ["Anna", "Schmidt", "Musterstraße", "12", "79098", "Frau", "Schmidt,", "DE89", "0532", "anna.schmidt@example.de", "Peter", "Wagner"]) expect(covered).toContain(w);
+    for (const w of ["Anna", "Schmidt", "Musterstraße", "12", "79098", "Frau", "Schmidt,", "DE89", "0532", "anna.schmidt@example.de", "Peter", "Wagner"])
+      expect(covered).toContain(w);
     for (const w of ["Stadtwerke", "GmbH", "Sehr", "IBAN", "Mail"]) expect(covered).not.toContain(w);
     // the next turn sends the same image again: read and painted once
     await r.redact({ mime: "image/jpeg", data: "LETTER", name: "letter.jpg" }, map(r, ["Peter Wagner"]));
@@ -76,13 +85,24 @@ describe("images in chats that mask (M30)", () => {
   it("hold back an image that can't be read, and say so in the message", async () => {
     const { worker } = fakeWorker({ readable: false });
     const sent: Array<{ content: string; images?: unknown[] }> = [];
-    const chat = pseudonymizedChat(async function* (req) {
-      sent.push(...req.messages.map((m) => ({ content: m.content, images: m.images })));
-      yield { type: "done", stopReason: "end" } as const;
-    }, map(new ImageRedactor(worker)));
-    for await (const _ of chat({ model: "x", messages: [{ role: "user", content: "What does Anna Schmidt's letter say?", images: [{ mime: "image/png", data: "LETTER", name: "scan.png" }] }] } as never, new AbortController().signal));
+    const chat = pseudonymizedChat(
+      async function* (req) {
+        sent.push(...req.messages.map((m) => ({ content: m.content, images: m.images })));
+        yield { type: "done", stopReason: "end" } as const;
+      },
+      map(new ImageRedactor(worker)),
+    );
+    for await (const _ of chat(
+      {
+        model: "x",
+        messages: [{ role: "user", content: "What does Anna Schmidt's letter say?", images: [{ mime: "image/png", data: "LETTER", name: "scan.png" }] }],
+      } as never,
+      new AbortController().signal,
+    ));
     const user = sent.find((m) => m.content.includes("letter say"))!;
     expect(user.images).toEqual([]);
-    expect(user.content).toBe("What does [PERSON_1]'s letter say?\n\n[Image “scan.png” held back for privacy: text recognition isn't available (the Python worker on macOS).]");
+    expect(user.content).toBe(
+      "What does [PERSON_1]'s letter say?\n\n[Image “scan.png” held back for privacy: text recognition isn't available (the Python worker on macOS).]",
+    );
   });
 });

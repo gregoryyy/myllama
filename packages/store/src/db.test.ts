@@ -94,7 +94,12 @@ describe("starred answers", () => {
     const t2 = turn(s, c.id, t1.r.id, "q2", "a2");
     expect(s.setStarred(t1.r.id, true)!.starredAt).toBeTruthy();
     s.setStarred(t2.r.id, true);
-    expect(s.starredNodes().map((x) => x.node.id).sort()).toEqual([t1.r.id, t2.r.id].sort());
+    expect(
+      s
+        .starredNodes()
+        .map((x) => x.node.id)
+        .sort(),
+    ).toEqual([t1.r.id, t2.r.id].sort());
     s.setStarred(t2.r.id, false);
     expect(s.getNode(t2.r.id)!.starredAt).toBeUndefined();
     // the origin is deleted while a branch still uses a1: the branch shows the starred answer
@@ -115,7 +120,13 @@ describe("search across chats", () => {
     expect(s.searchChats("sourdough sched")[0]!.hits[0]!.snippet).toContain("\u0001sourdough\u0002");
     expect(s.searchChats("alfama bread")).toEqual([]);
     // an answer that changes is searchable by its new text
-    s.finishNode(t1.r.id, { content: [{ type: "text", text: "Try Graça for the views." }], usage: undefined, stopReason: "end", error: undefined, providerState: undefined });
+    s.finishNode(t1.r.id, {
+      content: [{ type: "text", text: "Try Graça for the views." }],
+      usage: undefined,
+      stopReason: "end",
+      error: undefined,
+      providerState: undefined,
+    });
     expect(s.searchChats("graça").map((r) => r.conversation.id)).toEqual([a.id]);
     expect(s.searchChats("alfama")).toEqual([]);
     // a title alone is a match

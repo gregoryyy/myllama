@@ -32,7 +32,11 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
  */
 export function wholeSentences(q: string): string {
   // Markdown heading marks and emphasis aren't part of what a source says
-  let s = q.replace(/(^|\s)#{1,6}\s/g, "$1").replace(/[*_]{2,}/g, "").replace(/\s+/g, " ").trim();
+  let s = q
+    .replace(/(^|\s)#{1,6}\s/g, "$1")
+    .replace(/[*_]{2,}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   if (s.startsWith("…")) {
     const body = s.slice(1);
     const end = body.search(/[.!?]\s/);
@@ -67,7 +71,7 @@ export function wikiPrompt(
   const task = page
     ? [
         "Here is the page as it is now. Add only what the excerpts say that the page doesn't say yet; never repeat or reword what is there.",
-        "If the excerpts add nothing new, answer {\"paragraphs\":[]}.",
+        'If the excerpts add nothing new, answer {"paragraphs":[]}.',
         "",
         "The page now:",
         clip(page, PAGE_MAX),
@@ -79,7 +83,7 @@ export function wikiPrompt(
     `Use every fact the excerpts give about ${e.label} (what it is, who and what it is connected to, dates, amounts, places), in paragraphs of two to four sentences.`,
     "End every sentence with the numbers of the one or two excerpts that say it, like [2] or [1][3]. A paragraph without one is dropped.",
     "Don't write filler such as \"X is a person\" or what the excerpts don't say.",
-    "Put each paragraph in a section: \"\" for the opening, else a short heading (History, People, Funding, …); reuse a heading the page has when it fits.",
+    'Put each paragraph in a section: "" for the opening, else a short heading (History, People, Funding, …); reuse a heading the page has when it fits.',
     "",
     "What the graph knows:",
     facts,
@@ -99,7 +103,13 @@ export function parseParagraphs(reply: string, n: number): Paragraph[] {
   const list = Array.isArray(got?.paragraphs) ? got.paragraphs : [];
   return list.flatMap((p: unknown) => {
     const o = (p ?? {}) as Record<string, unknown>;
-    const text = typeof o.text === "string" ? o.text.replace(/\[\^/g, "[").replace(/^#+\s*/gm, "").trim() : "";
+    const text =
+      typeof o.text === "string"
+        ? o.text
+            .replace(/\[\^/g, "[")
+            .replace(/^#+\s*/gm, "")
+            .trim()
+        : "";
     const section = typeof o.section === "string" ? oneLine(o.section.replace(/^#+\s*/, "")).slice(0, 60) : "";
     if (!text || text.length > PARA_MAX) return [];
     const cites = [...text.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
@@ -156,7 +166,13 @@ function sectionEnd(lines: string[], from: number): number {
   return i;
 }
 
-const heading = (l: string) => (/^##\s/.test(l) ? l.replace(/^##\s+/, "").trim().toLowerCase() : null);
+const heading = (l: string) =>
+  /^##\s/.test(l)
+    ? l
+        .replace(/^##\s+/, "")
+        .trim()
+        .toLowerCase()
+    : null;
 
 /** Add paragraphs (and their footnotes) to a page without changing a line of what's there. */
 export function addToPage(page: string, paras: Paragraph[], excerpts: Excerpt[]): string {

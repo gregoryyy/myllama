@@ -10,7 +10,12 @@ export function CompactionDivider({ node }: { node: MessageNode }) {
   const info = node.content.find((p): p is { type: "compaction"; info: CompactionInfo } => p.type === "compaction")?.info;
   return (
     <div className="text-xs text-neutral-500">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 hover:text-neutral-800 dark:hover:text-neutral-200">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 hover:text-neutral-800 dark:hover:text-neutral-200"
+      >
         <div className="h-px flex-1 bg-teal-200 dark:bg-teal-900" />
         <IconLayers size={13} className="text-teal-600" />
         <span>

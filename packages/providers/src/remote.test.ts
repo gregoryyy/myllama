@@ -190,10 +190,7 @@ describe("AnthropicProvider", () => {
 
     const badKey = new AnthropicProvider({
       apiKey: "bad",
-      fetch: fakeFetch(
-        () => Response.json({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }, { status: 401 }),
-        [],
-      ),
+      fetch: fakeFetch(() => Response.json({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }, { status: 401 }), []),
     });
     expect(await badKey.status()).toMatchObject({ available: false, error: "Invalid Anthropic API key" });
     const e = await collect(badKey.chat({ model: "claude-opus-5-5", messages: [{ role: "user", content: "x" }] }, new AbortController().signal));
@@ -205,14 +202,28 @@ describe("AnthropicProvider", () => {
 
 const openaiModels = {
   object: "list",
-  data: ["gpt-5.2", "gpt-4.1", "text-embedding-3-large", "whisper-1", "o4-mini", "gpt-image-1"].map((id) => ({ id, object: "model", created: 1_700_000_000, owned_by: "openai" })),
+  data: ["gpt-5.2", "gpt-4.1", "text-embedding-3-large", "whisper-1", "o4-mini", "gpt-image-1"].map((id) => ({
+    id,
+    object: "model",
+    created: 1_700_000_000,
+    owned_by: "openai",
+  })),
 };
 
 const responsesStream = () =>
   sse([
-    { event: "response.reasoning_summary_text.delta", data: { type: "response.reasoning_summary_text.delta", item_id: "rs", output_index: 0, summary_index: 0, delta: "Thinking it over.", sequence_number: 1 } },
-    { event: "response.output_text.delta", data: { type: "response.output_text.delta", item_id: "m", output_index: 1, content_index: 0, delta: "Hi ", logprobs: [], sequence_number: 2 } },
-    { event: "response.output_text.delta", data: { type: "response.output_text.delta", item_id: "m", output_index: 1, content_index: 0, delta: "you", logprobs: [], sequence_number: 3 } },
+    {
+      event: "response.reasoning_summary_text.delta",
+      data: { type: "response.reasoning_summary_text.delta", item_id: "rs", output_index: 0, summary_index: 0, delta: "Thinking it over.", sequence_number: 1 },
+    },
+    {
+      event: "response.output_text.delta",
+      data: { type: "response.output_text.delta", item_id: "m", output_index: 1, content_index: 0, delta: "Hi ", logprobs: [], sequence_number: 2 },
+    },
+    {
+      event: "response.output_text.delta",
+      data: { type: "response.output_text.delta", item_id: "m", output_index: 1, content_index: 0, delta: "you", logprobs: [], sequence_number: 3 },
+    },
     {
       event: "response.completed",
       data: {
@@ -223,7 +234,13 @@ const responsesStream = () =>
           object: "response",
           status: "completed",
           output: [],
-          usage: { input_tokens: 12, output_tokens: 30, total_tokens: 42, input_tokens_details: { cached_tokens: 4 }, output_tokens_details: { reasoning_tokens: 20 } },
+          usage: {
+            input_tokens: 12,
+            output_tokens: 30,
+            total_tokens: 42,
+            input_tokens_details: { cached_tokens: 4 },
+            output_tokens_details: { reasoning_tokens: 20 },
+          },
         },
       },
     },
@@ -243,7 +260,15 @@ describe("OpenAIProvider", () => {
     const p = new OpenAIProvider({ apiKey: "k", fetch: fakeFetch(() => responsesStream(), log) });
     const evs = await collect(
       p.chat(
-        { model: "gpt-5.2", messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "hi" }], effort: "medium", options: { temperature: 0.2 } },
+        {
+          model: "gpt-5.2",
+          messages: [
+            { role: "system", content: "Be brief." },
+            { role: "user", content: "hi" },
+          ],
+          effort: "medium",
+          options: { temperature: 0.2 },
+        },
         new AbortController().signal,
       ),
     );
@@ -272,7 +297,14 @@ describe("OpenAIProvider", () => {
         if (first) {
           first = false;
           return Response.json(
-            { error: { message: "Your organization must be verified to generate reasoning summaries.", type: "invalid_request_error", param: "reasoning.summary", code: "unsupported_value" } },
+            {
+              error: {
+                message: "Your organization must be verified to generate reasoning summaries.",
+                type: "invalid_request_error",
+                param: "reasoning.summary",
+                code: "unsupported_value",
+              },
+            },
             { status: 400 },
           );
         }
@@ -300,14 +332,25 @@ describe("OpenAIProvider", () => {
               chunk({ reasoning_content: "hmm" }),
               chunk({ content: "Hel" }),
               chunk({ content: "lo" }),
-              { data: { id: "c", object: "chat.completion.chunk", created: 0, model: "local", choices: [], usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 } } },
+              {
+                data: {
+                  id: "c",
+                  object: "chat.completion.chunk",
+                  created: 0,
+                  model: "local",
+                  choices: [],
+                  usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 },
+                },
+              },
             ],
             true,
           ),
         log,
       ),
     });
-    const evs = await collect(p.chat({ model: "local", messages: [{ role: "user", content: "hi" }], options: { temperature: 0.3 } }, new AbortController().signal));
+    const evs = await collect(
+      p.chat({ model: "local", messages: [{ role: "user", content: "hi" }], options: { temperature: 0.3 } }, new AbortController().signal),
+    );
     expect(log[0]!.url).toBe("http://127.0.0.1:1234/v1/chat/completions");
     expect(log[0]!.body).toMatchObject({ model: "local", stream: true, stream_options: { include_usage: true }, temperature: 0.3 });
     expect(textOf(evs, "thinking_delta")).toBe("hmm");
@@ -326,8 +369,26 @@ describe("native web search", () => {
       data: anthropicModels.data.map((m) => ({ ...m, capabilities: { ...m.capabilities, server_tools: { supported: true, web_search: supportedLeaf } } })),
     };
     const stream = sse([
-      { event: "message_start", data: { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5, output_tokens: 1 } } } },
-      { event: "content_block_start", data: { type: "content_block_start", index: 0, content_block: { type: "server_tool_use", id: "s1", name: "web_search", input: {} } } },
+      {
+        event: "message_start",
+        data: {
+          type: "message_start",
+          message: {
+            id: "m",
+            type: "message",
+            role: "assistant",
+            model: "claude-opus-5-5",
+            content: [],
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 5, output_tokens: 1 },
+          },
+        },
+      },
+      {
+        event: "content_block_start",
+        data: { type: "content_block_start", index: 0, content_block: { type: "server_tool_use", id: "s1", name: "web_search", input: {} } },
+      },
       { event: "content_block_delta", data: { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"query":"ollama ' } } },
       { event: "content_block_delta", data: { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: 'release"}' } } },
       { event: "content_block_stop", data: { type: "content_block_stop", index: 0 } },
@@ -348,7 +409,17 @@ describe("native web search", () => {
       },
       { event: "content_block_stop", data: { type: "content_block_stop", index: 1 } },
       { event: "content_block_start", data: { type: "content_block_start", index: 2, content_block: { type: "text", text: "", citations: [] } } },
-      { event: "content_block_delta", data: { type: "content_block_delta", index: 2, delta: { type: "citations_delta", citation: { type: "web_search_result_location", url: "https://b.test", title: "B", cited_text: "b", encrypted_index: "e" } } } },
+      {
+        event: "content_block_delta",
+        data: {
+          type: "content_block_delta",
+          index: 2,
+          delta: {
+            type: "citations_delta",
+            citation: { type: "web_search_result_location", url: "https://b.test", title: "B", cited_text: "b", encrypted_index: "e" },
+          },
+        },
+      },
       { event: "content_block_delta", data: { type: "content_block_delta", index: 2, delta: { type: "text_delta", text: "It is 1.0" } } },
       { event: "content_block_stop", data: { type: "content_block_stop", index: 2 } },
       { event: "message_delta", data: { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 9 } } },
@@ -360,7 +431,9 @@ describe("native web search", () => {
       fetch: fakeFetch((r) => (r.url.includes("/v1/models") ? Response.json(modelsWithSearch) : stream), log),
     });
     expect((await p.listModels()).find((m) => m.model === "claude-opus-5-5")!.capabilities.nativeWebSearch).toBe(true);
-    const evs = await collect(p.chat({ model: "claude-opus-5-5", messages: [{ role: "user", content: "latest?" }], nativeWebSearch: true }, new AbortController().signal));
+    const evs = await collect(
+      p.chat({ model: "claude-opus-5-5", messages: [{ role: "user", content: "latest?" }], nativeWebSearch: true }, new AbortController().signal),
+    );
     const req = log.find((r) => r.url.includes("/v1/messages"))!;
     expect(req.body!.tools).toEqual([{ type: "web_search_20260209", name: "web_search", max_uses: 5 }]);
     const search = evs.filter((e) => e.type === "search");
@@ -384,19 +457,44 @@ describe("native web search", () => {
       { event: "response.web_search_call.searching", data: { type: "response.web_search_call.searching", item_id: "ws", output_index: 0, sequence_number: 1 } },
       {
         event: "response.output_item.done",
-        data: { type: "response.output_item.done", output_index: 0, sequence_number: 2, item: { type: "web_search_call", id: "ws", status: "completed", action: { type: "search", query: "ollama release" } } },
+        data: {
+          type: "response.output_item.done",
+          output_index: 0,
+          sequence_number: 2,
+          item: { type: "web_search_call", id: "ws", status: "completed", action: { type: "search", query: "ollama release" } },
+        },
       },
-      { event: "response.output_text.delta", data: { type: "response.output_text.delta", item_id: "m", output_index: 1, content_index: 0, delta: "It is 1.0", logprobs: [], sequence_number: 3 } },
+      {
+        event: "response.output_text.delta",
+        data: { type: "response.output_text.delta", item_id: "m", output_index: 1, content_index: 0, delta: "It is 1.0", logprobs: [], sequence_number: 3 },
+      },
       {
         event: "response.output_text.annotation.added",
-        data: { type: "response.output_text.annotation.added", item_id: "m", output_index: 1, content_index: 0, annotation_index: 0, sequence_number: 4, annotation: { type: "url_citation", url: "https://a.test", title: "A", start_index: 0, end_index: 9 } },
+        data: {
+          type: "response.output_text.annotation.added",
+          item_id: "m",
+          output_index: 1,
+          content_index: 0,
+          annotation_index: 0,
+          sequence_number: 4,
+          annotation: { type: "url_citation", url: "https://a.test", title: "A", start_index: 0, end_index: 9 },
+        },
       },
-      { event: "response.completed", data: { type: "response.completed", sequence_number: 5, response: { id: "r", object: "response", status: "completed", output: [], usage: { input_tokens: 3, output_tokens: 4, total_tokens: 7 } } } },
+      {
+        event: "response.completed",
+        data: {
+          type: "response.completed",
+          sequence_number: 5,
+          response: { id: "r", object: "response", status: "completed", output: [], usage: { input_tokens: 3, output_tokens: 4, total_tokens: 7 } },
+        },
+      },
     ]);
     const p = new OpenAIProvider({ apiKey: "k", fetch: fakeFetch((r) => (r.url.endsWith("/models") ? Response.json(openaiModels) : stream), log) });
     const models = await p.listModels();
     expect(models.find((m) => m.model === "gpt-5.2")!.capabilities.nativeWebSearch).toBe(true);
-    const evs = await collect(p.chat({ model: "gpt-5.2", messages: [{ role: "user", content: "latest?" }], nativeWebSearch: true }, new AbortController().signal));
+    const evs = await collect(
+      p.chat({ model: "gpt-5.2", messages: [{ role: "user", content: "latest?" }], nativeWebSearch: true }, new AbortController().signal),
+    );
     expect(log.at(-1)!.body!.tools).toEqual([{ type: "web_search" }]);
     expect(evs.filter((e) => e.type === "search")).toEqual([
       { type: "search", status: "searching" },

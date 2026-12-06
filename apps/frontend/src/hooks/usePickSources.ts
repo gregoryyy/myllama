@@ -5,7 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api.ts";
 import type { PickSources } from "../components/chat/ComposerPicker.tsx";
 
-export function usePickSources(projectId: string | null | undefined, skills: Array<{ name: string; description: string; enabled: boolean }> | undefined): PickSources {
+export function usePickSources(
+  projectId: string | null | undefined,
+  skills: Array<{ name: string; description: string; enabled: boolean }> | undefined,
+): PickSources {
   const mcp = useQuery<McpStatus>({ queryKey: ["mcp"], queryFn: api.mcp, staleTime: 30_000 });
   const docs = useQuery({ queryKey: ["projectDocs", projectId], queryFn: () => api.projectDocs(projectId!), enabled: !!projectId, staleTime: 60_000 });
   const ready = (mcp.data?.servers ?? []).filter((s) => s.status === "ready");

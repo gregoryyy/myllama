@@ -24,7 +24,13 @@ function setup(replies: Array<(req: Req) => string>, opts: { exchanges?: number;
     modelRef: i % 2 ? "ollama:x" : undefined,
     createdAt: `2026-11-30T10:0${i}:00.000Z`,
   }));
-  const conv = { id: "c1", title: "Trip plan", projectId: opts.projectId === undefined ? "trip" : opts.projectId, activeLeafId: nodes.at(-1)!.id, updatedAt: "2026-11-30T10:09:00.000Z" };
+  const conv = {
+    id: "c1",
+    title: "Trip plan",
+    projectId: opts.projectId === undefined ? "trip" : opts.projectId,
+    activeLeafId: nodes.at(-1)!.id,
+    updatedAt: "2026-11-30T10:09:00.000Z",
+  };
   const asked: string[] = [];
   const ctx = {
     db,
@@ -50,7 +56,8 @@ const idIn = (req: Req) => /\[(i_[0-9a-f]{8})\]/.exec(req.messages.map(text).joi
 
 describe("episodes (M40)", () => {
   it("record what a chat did, once, and tell the project's next chat", async () => {
-    const reflection = (req: Req) => `{"items":[{"kind":"decision","text":"The user travels to Lisbon by night train.","because":["${idIn(req)}"],"about":["Lisbon"]}]}`;
+    const reflection = (req: Req) =>
+      `{"items":[{"kind":"decision","text":"The user travels to Lisbon by night train.","because":["${idIn(req)}"],"about":["Lisbon"]}]}`;
     const { mem, proposals, episodes, asked } = setup([() => EPISODE, reflection]);
     expect(await episodes.write("c1")).toBe(true);
     const [ep] = mem.itemsOfKind(["episode"], { projectId: "trip", conversationId: null });
@@ -111,7 +118,14 @@ describe("episodes (M40)", () => {
     const got = sparingEpisodes(
       [
         { ...base, kind: "retire", data: { text: "x", by: null }, bearing: "updates", against: "i_0000000e" },
-        { ...base, kind: "item", data: { text: "The user takes the train.", kind: "fact", about: [], scope: "user", importance: 5 }, bearing: "updates", against: "i_0000000e", others: [{ id: "i_0000000f" }, { id: "i_0000000e" }] },
+        {
+          ...base,
+          kind: "item",
+          data: { text: "The user takes the train.", kind: "fact", about: [], scope: "user", importance: 5 },
+          bearing: "updates",
+          against: "i_0000000e",
+          others: [{ id: "i_0000000f" }, { id: "i_0000000e" }],
+        },
         { ...base, kind: "retire", data: { text: "y", by: null }, bearing: "updates", against: "i_0000000f" },
       ],
       known,

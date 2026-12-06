@@ -62,7 +62,13 @@ describe("Uploads", () => {
 describe("userMessage", () => {
   const files = {
     text: (sha: string) =>
-      sha === "big" ? Array.from({ length: 10 }, (_, i) => `<!-- page ${i + 1} -->\n\n${"word ".repeat(400)}`).join("\n\n") : sha === "w" ? null : sha === "t" ? "We meet on Friday at nine." : "small text",
+      sha === "big"
+        ? Array.from({ length: 10 }, (_, i) => `<!-- page ${i + 1} -->\n\n${"word ".repeat(400)}`).join("\n\n")
+        : sha === "w"
+          ? null
+          : sha === "t"
+            ? "We meet on Friday at nine."
+            : "small text",
     image: () => ({ mime: "image/png", data: "AAAA" }),
   };
   it("puts documents before the text and images as image parts for models that can see", () => {

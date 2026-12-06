@@ -1,13 +1,5 @@
 // Ollama adapter over the native HTTP API (not the OpenAI shim). DESIGN.md §1.2.
-import type {
-  ChatEvent,
-  ChatRequest,
-  Effort,
-  ModelInfo,
-  Provider,
-  ProviderStatus,
-  StopReason,
-} from "@myllama/core";
+import type { ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason } from "@myllama/core";
 import { parseNdjson } from "./ndjson.ts";
 import { StreamClock } from "./timing.ts";
 
@@ -30,7 +22,12 @@ interface ShowResponse {
 }
 
 interface ChatChunk {
-  message?: { role: string; content?: string; thinking?: string; tool_calls?: Array<{ function?: { name?: string; arguments?: Record<string, unknown> | string } }> };
+  message?: {
+    role: string;
+    content?: string;
+    thinking?: string;
+    tool_calls?: Array<{ function?: { name?: string; arguments?: Record<string, unknown> | string } }>;
+  };
   done: boolean;
   done_reason?: string;
   error?: string;
@@ -216,7 +213,8 @@ function chatBody(req: ChatRequest): Record<string, unknown> {
     })),
   };
   if (req.effort !== undefined) body.think = req.effort !== "off";
-  if (req.tools?.length && req.toolChoice !== "none") body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
+  if (req.tools?.length && req.toolChoice !== "none")
+    body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
   if (req.keepAlive) body.keep_alive = req.keepAlive;
   const options: Record<string, unknown> = {};
   if (req.options?.numCtx) options.num_ctx = req.options.numCtx;
@@ -240,7 +238,13 @@ async function httpError(res: Response): Promise<string> {
 function toolCalls(chunk: ChatChunk): Array<{ id: string; name: string; arguments: Record<string, unknown> }> {
   return (chunk.message?.tool_calls ?? []).flatMap((tc) =>
     tc.function?.name
-      ? [{ id: `call_${Math.random().toString(36).slice(2, 10)}`, name: tc.function.name, arguments: typeof tc.function.arguments === "string" ? safeJson(tc.function.arguments) : (tc.function.arguments ?? {}) }]
+      ? [
+          {
+            id: `call_${Math.random().toString(36).slice(2, 10)}`,
+            name: tc.function.name,
+            arguments: typeof tc.function.arguments === "string" ? safeJson(tc.function.arguments) : (tc.function.arguments ?? {}),
+          },
+        ]
       : [],
   );
 }
@@ -282,6 +286,6 @@ function mapDoneReason(reason: string | undefined): StopReason {
 }
 
 function errMessage(err: unknown): string {
-  if (err instanceof Error) return (err.cause instanceof Error ? `${err.message} (${err.cause.message})` : err.message);
+  if (err instanceof Error) return err.cause instanceof Error ? `${err.message} (${err.cause.message})` : err.message;
   return String(err);
 }

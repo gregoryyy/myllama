@@ -40,14 +40,25 @@ describe("sub-chats", () => {
       else yield { type: "tool_call", call: { id: `c${reqs.length}`, name: "outline", arguments: {} } };
       yield { type: "done", stopReason: "end" };
     };
-    const r = await runSubchat({ chat, request: { model: "m" }, task: "x", toolDefs: [{ name: "outline", description: "", parameters: {} }], runTool: async () => ({ content: "o" }), signal: AbortSignal.timeout(1000), maxRounds: 3 });
+    const r = await runSubchat({
+      chat,
+      request: { model: "m" },
+      task: "x",
+      toolDefs: [{ name: "outline", description: "", parameters: {} }],
+      runTool: async () => ({ content: "o" }),
+      signal: AbortSignal.timeout(1000),
+      maxRounds: 3,
+    });
     expect(r.rounds).toBe(3);
     expect(r.text).toBe("done");
     expect(reqs.map((q) => q.toolChoice)).toEqual([undefined, undefined, "none"]);
   });
 
   it("delegates through the turn and summarizes the helper's steps", async () => {
-    const out = await delegateTool().run({ task: "Read the contracts." }, { signal: AbortSignal.timeout(1000), delegate: async () => ({ text: "Two contracts.", steps: ["Listed 3 documents", "Read §2 of a.md"] }) } as never);
+    const out = await delegateTool().run({ task: "Read the contracts." }, {
+      signal: AbortSignal.timeout(1000),
+      delegate: async () => ({ text: "Two contracts.", steps: ["Listed 3 documents", "Read §2 of a.md"] }),
+    } as never);
     expect(out.content).toContain("Two contracts.");
     expect(out.summary).toBe("Sub-chat: Read the contracts. · 2 steps (Listed 3 documents; Read §2 of a.md)");
     expect((await delegateTool().run({ task: "x" }, { signal: AbortSignal.timeout(1000) } as never)).isError).toBe(true);
@@ -67,18 +78,15 @@ describe("sub-chats", () => {
     expect(most).toBe(2);
     const tasks: string[] = [];
     const kept: string[] = [];
-    const r = await delegateEachTool().run(
-      { task: "Summarize {item} in one line.", items: ["a.md", "b.md", "bad.md"] },
-      {
-        signal: AbortSignal.timeout(1000),
-        delegate: async (t: string) => {
-          tasks.push(t);
-          if (t.includes("bad")) throw new Error("model failed");
-          return { text: `summary of ${t.split(" ")[1]}`, steps: [] };
-        },
-        saveScratch: (i: { text: string }) => (kept.push(i.text), { id: 9, tokens: 10 }),
-      } as never,
-    );
+    const r = await delegateEachTool().run({ task: "Summarize {item} in one line.", items: ["a.md", "b.md", "bad.md"] }, {
+      signal: AbortSignal.timeout(1000),
+      delegate: async (t: string) => {
+        tasks.push(t);
+        if (t.includes("bad")) throw new Error("model failed");
+        return { text: `summary of ${t.split(" ")[1]}`, steps: [] };
+      },
+      saveScratch: (i: { text: string }) => (kept.push(i.text), { id: 9, tokens: 10 }),
+    } as never);
     expect(tasks.sort()).toEqual(["Summarize a.md in one line.", "Summarize b.md in one line.", "Summarize bad.md in one line."]);
     expect(r.content).toContain("3 results (1 failed); also kept as scratch:9");
     expect(r.content).toContain("## a.md\nsummary of a.md");

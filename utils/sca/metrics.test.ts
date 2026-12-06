@@ -22,11 +22,17 @@ describe("code metrics", () => {
 
   it("has no new import cycles", () => {
     const now = m.cycles.map((c) => c.join(" ↔ "));
-    expect(now.filter((c) => !KNOWN_CYCLES.includes(c)), "a new import cycle: move the shared part into its own module").toEqual([]);
+    expect(
+      now.filter((c) => !KNOWN_CYCLES.includes(c)),
+      "a new import cycle: move the shared part into its own module",
+    ).toEqual([]);
   });
 
   it("lists only cycles that still exist", () => {
     const now = new Set(m.cycles.map((c) => c.join(" ↔ ")));
-    expect(KNOWN_CYCLES.filter((c) => !now.has(c)), "this cycle is gone: remove it from KNOWN_CYCLES").toEqual([]);
+    expect(
+      KNOWN_CYCLES.filter((c) => !now.has(c)),
+      "this cycle is gone: remove it from KNOWN_CYCLES",
+    ).toEqual([]);
   });
 });

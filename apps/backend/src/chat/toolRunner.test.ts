@@ -41,7 +41,11 @@ describe("reading pages the chat didn't name (M28)", () => {
     const events: ServerChatEvent[] = [];
     const fetched: string[] = [];
     const ctx = {
-      hooks: { gate: async (_: string, a: { call: { arguments: Record<string, unknown> } }) => ({ arguments: a.call.arguments, firings: [] }), afterTool: async (a: { content: string }) => ({ content: a.content, firings: [] }), toolImpl: () => undefined },
+      hooks: {
+        gate: async (_: string, a: { call: { arguments: Record<string, unknown> } }) => ({ arguments: a.call.arguments, firings: [] }),
+        afterTool: async (a: { content: string }) => ({ content: a.content, firings: [] }),
+        toolImpl: () => undefined,
+      },
       mcp: { tool: () => undefined, defaultPolicy: () => undefined },
       providers: { config: { toolPolicies: o.policies ?? {} } },
       uploads: {

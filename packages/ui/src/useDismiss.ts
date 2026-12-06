@@ -1,12 +1,7 @@
 // Closes a popover on outside pointerdown (and optionally Escape) while it is open.
 import { useEffect, useRef, type RefObject } from "react";
 
-export function useDismiss(
-  ref: RefObject<HTMLElement | null>,
-  open: boolean,
-  onClose: () => void,
-  opts: { escape?: boolean; ignoreSelector?: string } = {},
-) {
+export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void, opts: { escape?: boolean; ignoreSelector?: string } = {}) {
   const close = useRef(onClose);
   close.current = onClose;
   const { escape: closeOnEscape = false, ignoreSelector } = opts;

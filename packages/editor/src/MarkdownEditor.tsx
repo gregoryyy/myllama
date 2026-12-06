@@ -246,7 +246,9 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
       <div className="mle-toolbar">
         {mode !== "preview" && !p.readOnly && !yaml && (
           <div className="mle-tools">
-            <ToolButton title="Heading (⌘⌥1–3)" onClick={run((v) => toggleLinePrefix(v, "## "))}>H</ToolButton>
+            <ToolButton title="Heading (⌘⌥1–3)" onClick={run((v) => toggleLinePrefix(v, "## "))}>
+              H
+            </ToolButton>
             <ToolButton title="Bold (⌘B)" onClick={run((v) => toggleWrap(v, "**"))}>
               <b>B</b>
             </ToolButton>
@@ -257,18 +259,28 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
               <s>S</s>
             </ToolButton>
             <span className="mle-sep" />
-            <ToolButton title="Bulleted list (⌘⇧8)" onClick={run((v) => toggleLinePrefix(v, "- "))}>•</ToolButton>
-            <ToolButton title="Numbered list (⌘⇧7)" onClick={run((v) => toggleLinePrefix(v, "1. "))}>1.</ToolButton>
-            <ToolButton title="Quote" onClick={run((v) => toggleLinePrefix(v, "> "))}>❝</ToolButton>
+            <ToolButton title="Bulleted list (⌘⇧8)" onClick={run((v) => toggleLinePrefix(v, "- "))}>
+              •
+            </ToolButton>
+            <ToolButton title="Numbered list (⌘⇧7)" onClick={run((v) => toggleLinePrefix(v, "1. "))}>
+              1.
+            </ToolButton>
+            <ToolButton title="Quote" onClick={run((v) => toggleLinePrefix(v, "> "))}>
+              ❝
+            </ToolButton>
             <span className="mle-sep" />
-            <ToolButton title="Link (⌘⇧L, or paste a URL over selected text)" onClick={run(insertLink)}>🔗</ToolButton>
+            <ToolButton title="Link (⌘⇧L, or paste a URL over selected text)" onClick={run(insertLink)}>
+              🔗
+            </ToolButton>
             <ToolButton title="Inline code (⌘E)" onClick={run((v) => toggleWrap(v, "`", "code"))}>
               <code>`</code>
             </ToolButton>
             <ToolButton title="Code block" onClick={run(insertCodeBlock)}>
               <code>{"{}"}</code>
             </ToolButton>
-            <ToolButton title="Table (Tab moves between cells)" onClick={run((v) => insertTable(v))}>▦</ToolButton>
+            <ToolButton title="Table (Tab moves between cells)" onClick={run((v) => insertTable(v))}>
+              ▦
+            </ToolButton>
           </div>
         )}
         <div className="mle-spacer" />
@@ -299,7 +311,12 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
           onReplace={(text) => {
             const v = view.current;
             // only where the selection still is as it was
-            if (v && v.state.sliceDoc(ask.from, ask.to) === ask.text) v.dispatch({ changes: { from: ask.from, to: ask.to, insert: text }, selection: { anchor: ask.from, head: ask.from + text.length }, userEvent: "input.rewrite" });
+            if (v && v.state.sliceDoc(ask.from, ask.to) === ask.text)
+              v.dispatch({
+                changes: { from: ask.from, to: ask.to, insert: text },
+                selection: { anchor: ask.from, head: ask.from + text.length },
+                userEvent: "input.rewrite",
+              });
             setAsk(null);
             v?.focus();
           }}
@@ -322,13 +339,18 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
         <div ref={host} className="mle-source" hidden={mode === "preview" && !yaml} />
         {mode !== "source" && !yaml && (
           <div ref={previewRef} className="mle-preview">
-            {p.value.trim() ? <Markdown text={p.value.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")} className="answer" /> : <span className="mle-muted">Nothing to preview</span>}
+            {p.value.trim() ? (
+              <Markdown text={p.value.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")} className="answer" />
+            ) : (
+              <span className="mle-muted">Nothing to preview</span>
+            )}
           </div>
         )}
       </div>
       <div className="mle-status">
         <span>
-          {stats.words.toLocaleString()} words · {stats.lines.toLocaleString()} lines · ≈{formatTokens(stats.tokens)} tokens{p.tokenNote ? ` ${p.tokenNote}` : ""}
+          {stats.words.toLocaleString()} words · {stats.lines.toLocaleString()} lines · ≈{formatTokens(stats.tokens)} tokens
+          {p.tokenNote ? ` ${p.tokenNote}` : ""}
         </span>
         {selection && <span>selection ≈{formatTokens(count(selection))} tokens</span>}
         <span className="mle-spacer" />

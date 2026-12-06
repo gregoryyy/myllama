@@ -10,7 +10,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 const base = "/api/ext/research";
-const btn = "rounded-lg border border-neutral-300 px-2.5 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
+const btn =
+  "rounded-lg border border-neutral-300 px-2.5 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
 const field = "rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700";
 
 interface QuestionView {
@@ -140,7 +141,12 @@ async function startRun(q: QuestionView, o: { projectId: string; modelRef: strin
 /** Go on without the clarifying questions (M14): resume the run, and let go of its stream once it goes on. */
 async function skipQuestions(nodeId: string): Promise<void> {
   const ac = new AbortController();
-  const res = await fetch(`${base}/${nodeId}/resume`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ skip: true }), signal: ac.signal });
+  const res = await fetch(`${base}/${nodeId}/resume`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ skip: true }),
+    signal: ac.signal,
+  });
   if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
   // the resumed job sends its state first; the run goes on without this stream
   await res.body?.getReader().read();
@@ -177,7 +183,12 @@ function Claims({ claims, onEntity }: { claims: Claim[]; onEntity: (e: string) =
             </button>
           ))}
           {c.entities.map((e) => (
-            <button key={e} type="button" className="mr-1 rounded bg-neutral-100 px-1 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400" onClick={() => onEntity(e)}>
+            <button
+              key={e}
+              type="button"
+              className="mr-1 rounded bg-neutral-100 px-1 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400"
+              onClick={() => onEntity(e)}
+            >
               {e}
             </button>
           ))}
@@ -201,7 +212,8 @@ function useTree(projectId: string) {
     queryKey: ["research-tree", projectId],
     queryFn: () => api.tree(projectId),
     // a run's progress also shows without events (another server window)
-    refetchInterval: (q) => (q.state.data?.questions.some((x) => x.run && RUNNING.includes(x.run.status)) || q.state.data?.report?.status === "writing" ? 5000 : false),
+    refetchInterval: (q) =>
+      q.state.data?.questions.some((x) => x.run && RUNNING.includes(x.run.status)) || q.state.data?.report?.status === "writing" ? 5000 : false,
   });
 }
 
@@ -244,7 +256,12 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-4xl flex-col gap-4 px-6 py-6">
         <header className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => navigate(`/p/${projectId}`)} className="text-neutral-500 hover:text-neutral-800" aria-label="Back to the project">
+          <button
+            type="button"
+            onClick={() => navigate(`/p/${projectId}`)}
+            className="text-neutral-500 hover:text-neutral-800"
+            aria-label="Back to the project"
+          >
             <IconChevronLeft size={18} />
           </button>
           <h1 className="flex flex-1 items-center gap-2 text-xl font-semibold">
@@ -252,7 +269,12 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
           </h1>
           <label className="flex items-center gap-1.5 text-sm text-neutral-500">
             Model
-            <select className={field} value={defaultModel ?? ""} onChange={(e) => setModel(e.target.value)} aria-label="Model for runs, suggestions and the report">
+            <select
+              className={field}
+              value={defaultModel ?? ""}
+              onChange={(e) => setModel(e.target.value)}
+              aria-label="Model for runs, suggestions and the report"
+            >
               {(models.data ?? []).map((m) => (
                 <option key={m.ref} value={m.ref}>
                   {m.displayName ?? m.ref}
@@ -262,8 +284,9 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
           </label>
         </header>
         <p className="text-sm text-neutral-500">
-          A tree of research questions. Each runs as its own deep research chat in this project, starting from the project's research basis in the knowledge graph (with the Library on).
-          The model can suggest sub-questions before a run and follow-ups after it. <b>Write report</b> turns the answered questions into one cited report.
+          A tree of research questions. Each runs as its own deep research chat in this project, starting from the project's research basis in the knowledge
+          graph (with the Library on). The model can suggest sub-questions before a run and follow-ups after it. <b>Write report</b> turns the answered
+          questions into one cited report.
         </p>
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
@@ -282,7 +305,13 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
             void act(api.add(projectId, { question: newQ.trim() })).then(() => setNewQ(""));
           }}
         >
-          <input className={`${field} flex-1`} value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="A research question" aria-label="New research question" />
+          <input
+            className={`${field} flex-1`}
+            value={newQ}
+            onChange={(e) => setNewQ(e.target.value)}
+            placeholder="A research question"
+            aria-label="New research question"
+          />
           <button type="submit" className={btn} disabled={!newQ.trim()}>
             <span className="flex items-center gap-1">
               <IconPlus size={12} /> Add
@@ -338,7 +367,9 @@ export function Workspace({ projectId }: { projectId: string; path: string }) {
               onEntity={setEntity}
             />
           ))}
-          {!questions.length && tree.isSuccess && <div className="text-sm text-neutral-500">No questions yet: add the one this project is about, then let the model suggest sub-questions.</div>}
+          {!questions.length && tree.isSuccess && (
+            <div className="text-sm text-neutral-500">No questions yet: add the one this project is about, then let the model suggest sub-questions.</div>
+          )}
         </div>
 
         <section className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 text-sm dark:border-neutral-800">
@@ -415,7 +446,10 @@ function QuestionRow({
 
   if (q.suggested)
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-1.5 text-sm text-neutral-500 dark:border-neutral-700" style={{ marginLeft: `${q.depth * 1.5}rem` }}>
+      <div
+        className="flex items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-1.5 text-sm text-neutral-500 dark:border-neutral-700"
+        style={{ marginLeft: `${q.depth * 1.5}rem` }}
+      >
         <span className="flex-1">
           <span className="mr-1.5 text-xs text-violet-600 dark:text-violet-400">suggested</span>
           {q.question}
@@ -444,7 +478,14 @@ function QuestionRow({
                 if (text.trim() && text.trim() !== q.question) void act(api.patch(q.id, { question: text.trim() }));
               }}
             >
-              <input autoFocus className={`${field} w-full`} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => setEditing(false)} aria-label="Edit question" />
+              <input
+                autoFocus
+                className={`${field} w-full`}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={() => setEditing(false)}
+                aria-label="Edit question"
+              />
             </form>
           ) : (
             <button type="button" className="text-left font-medium" onClick={() => setEditing(true)} title="Click to edit">
@@ -452,7 +493,17 @@ function QuestionRow({
             </button>
           )}
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-neutral-500">
-            <span className={q.run?.status === "done" ? "text-emerald-700 dark:text-emerald-400" : q.run?.status === "error" ? "text-red-600" : running ? "animate-pulse" : ""}>
+            <span
+              className={
+                q.run?.status === "done"
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : q.run?.status === "error"
+                    ? "text-red-600"
+                    : running
+                      ? "animate-pulse"
+                      : ""
+              }
+            >
               {q.run ? (STATUS[q.run.status] ?? q.run.status) : "not run yet"}
             </span>
             {q.run && q.run.status !== "missing" && (
@@ -501,7 +552,13 @@ function QuestionRow({
             </button>
           )}
           {q.run?.status === "awaiting_answers" && q.nodeId && (
-            <button type="button" className={btn} disabled={!!busy} onClick={() => doing("skip", act(skipQuestions(q.nodeId!)))} title="Go on without answering; or answer them in the chat">
+            <button
+              type="button"
+              className={btn}
+              disabled={!!busy}
+              onClick={() => doing("skip", act(skipQuestions(q.nodeId!)))}
+              title="Go on without answering; or answer them in the chat"
+            >
               Skip questions
             </button>
           )}
@@ -551,15 +608,39 @@ function QuestionRow({
             </label>
             <label className="flex items-center gap-1">
               at most
-              <input className={`${field} w-14`} type="number" min={1} max={60} defaultValue={q.budget?.maxMinutes ?? ""} onBlur={(e) => limit("maxMinutes", e.target.value)} placeholder="—" />
+              <input
+                className={`${field} w-14`}
+                type="number"
+                min={1}
+                max={60}
+                defaultValue={q.budget?.maxMinutes ?? ""}
+                onBlur={(e) => limit("maxMinutes", e.target.value)}
+                placeholder="—"
+              />
               min
             </label>
             <label className="flex items-center gap-1">
               $
-              <input className={`${field} w-16`} type="number" min={0} step={0.5} defaultValue={q.budget?.maxCostUsd ?? ""} onBlur={(e) => limit("maxCostUsd", e.target.value)} placeholder="—" />
+              <input
+                className={`${field} w-16`}
+                type="number"
+                min={0}
+                step={0.5}
+                defaultValue={q.budget?.maxCostUsd ?? ""}
+                onBlur={(e) => limit("maxCostUsd", e.target.value)}
+                placeholder="—"
+              />
             </label>
             <label className="flex items-center gap-1">
-              <input className={`${field} w-12`} type="number" min={1} max={8} defaultValue={q.budget?.maxSubquestions ?? ""} onBlur={(e) => limit("maxSubquestions", e.target.value)} placeholder="—" />
+              <input
+                className={`${field} w-12`}
+                type="number"
+                min={1}
+                max={8}
+                defaultValue={q.budget?.maxSubquestions ?? ""}
+                onBlur={(e) => limit("maxSubquestions", e.target.value)}
+                placeholder="—"
+              />
               sub-questions
             </label>
           </div>
@@ -570,7 +651,13 @@ function QuestionRow({
               if (sub.trim()) void act(api.add(projectId, { question: sub.trim(), parentId: q.id })).then(() => setSub(""));
             }}
           >
-            <input className={`${field} flex-1`} value={sub} onChange={(e) => setSub(e.target.value)} placeholder="A sub-question of your own" aria-label="New sub-question" />
+            <input
+              className={`${field} flex-1`}
+              value={sub}
+              onChange={(e) => setSub(e.target.value)}
+              placeholder="A sub-question of your own"
+              aria-label="New sub-question"
+            />
             <button type="submit" className={btn} disabled={!sub.trim()}>
               Add
             </button>

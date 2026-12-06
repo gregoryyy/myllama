@@ -57,10 +57,7 @@ export function writeProjectSelection(home: string, projectId: string, sel: Grap
   }
   const research = clean(sel);
   mkdirSync(dirname(path), { recursive: true });
-  writeAtomic(
-    path,
-    `# The part of a knowledge graph deep research in this project starts from (myllama, ROAD.md M17).\n${stringify({ ...doc, research })}`,
-  );
+  writeAtomic(path, `# The part of a knowledge graph deep research in this project starts from (myllama, ROAD.md M17).\n${stringify({ ...doc, research })}`);
   return research;
 }
 

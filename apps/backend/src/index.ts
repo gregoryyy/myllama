@@ -88,7 +88,17 @@ settings.on("change", () => features.setDisabled(settings.config.disabledFeature
 // started after the features said which optional parts they need (GLiNER…)
 worker.start();
 mountServiceRoutes(app, kernel.services);
-app.get("/api/features", (c) => c.json(features.infos().map((f) => ({ ...f, hooks: kernel.hooks.describe().filter((h) => h.features.includes(f.id)).map((h) => h.hook) }))));
+app.get("/api/features", (c) =>
+  c.json(
+    features.infos().map((f) => ({
+      ...f,
+      hooks: kernel.hooks
+        .describe()
+        .filter((h) => h.features.includes(f.id))
+        .map((h) => h.hook),
+    })),
+  ),
+);
 app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
 let stopping = false;

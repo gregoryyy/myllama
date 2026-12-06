@@ -142,7 +142,9 @@ export function ContextPanel({ view, onClose, onCompact, compacting, loadMessage
           <div className="text-xs text-neutral-500">
             Next send to {modelLabel(view.modelRef)} · {METHOD_NOTE[view.method]}
             {view.windowSource === "runtime" ? " · window as loaded in Ollama now" : view.windowSource === "override" ? " · window from models.yaml" : ""}
-            {view.estimatedCostUsd ? ` · about ${view.estimatedCostUsd < 0.01 ? `$${view.estimatedCostUsd.toFixed(4)}` : `$${view.estimatedCostUsd.toFixed(2)}`} with a typical answer` : ""}
+            {view.estimatedCostUsd
+              ? ` · about ${view.estimatedCostUsd < 0.01 ? `$${view.estimatedCostUsd.toFixed(4)}` : `$${view.estimatedCostUsd.toFixed(2)}`} with a typical answer`
+              : ""}
           </div>
         </div>
         <div className="flex rounded-lg border border-neutral-200 text-xs dark:border-neutral-700">
@@ -166,10 +168,26 @@ export function ContextPanel({ view, onClose, onCompact, compacting, loadMessage
           {/* stacked bar: segments, answer reserve, free; the line marks auto-compaction */}
           <div className="relative mb-1 flex h-3 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
             {segs.map((s, i) => (
-              <div key={i} style={{ width: `${(s.tokens / scale) * 100}%`, background: SEGMENT_COLOR[s.kind] }} title={`${s.label}: ${s.tokens.toLocaleString()}`} />
+              <div
+                key={i}
+                style={{ width: `${(s.tokens / scale) * 100}%`, background: SEGMENT_COLOR[s.kind] }}
+                title={`${s.label}: ${s.tokens.toLocaleString()}`}
+              />
             ))}
-            {window && <div style={{ width: `${(view.outputReserve / scale) * 100}%` }} className="bg-[repeating-linear-gradient(45deg,#d4d4d4_0_3px,transparent_3px_6px)] dark:bg-[repeating-linear-gradient(45deg,#525252_0_3px,transparent_3px_6px)]" title={`Reserved for the answer: ${view.outputReserve.toLocaleString()}`} />}
-            {view.autoCompactAt && window && <div className="absolute inset-y-0 w-0.5 bg-amber-500" style={{ left: `${(view.autoCompactAt / window) * 100}%` }} title={`Auto-compacts above ${view.autoCompactAt.toLocaleString()}`} />}
+            {window && (
+              <div
+                style={{ width: `${(view.outputReserve / scale) * 100}%` }}
+                className="bg-[repeating-linear-gradient(45deg,#d4d4d4_0_3px,transparent_3px_6px)] dark:bg-[repeating-linear-gradient(45deg,#525252_0_3px,transparent_3px_6px)]"
+                title={`Reserved for the answer: ${view.outputReserve.toLocaleString()}`}
+              />
+            )}
+            {view.autoCompactAt && window && (
+              <div
+                className="absolute inset-y-0 w-0.5 bg-amber-500"
+                style={{ left: `${(view.autoCompactAt / window) * 100}%` }}
+                title={`Auto-compacts above ${view.autoCompactAt.toLocaleString()}`}
+              />
+            )}
           </div>
           <div className="mb-3 flex justify-between text-[11px] text-neutral-500">
             <span>{view.autoCompactAt ? `auto-compacts above ${formatTokens(view.autoCompactAt)}` : "auto-compaction off"}</span>
@@ -202,14 +220,18 @@ export function ContextPanel({ view, onClose, onCompact, compacting, loadMessage
           </table>
           {last && (
             <div className="mt-3 text-xs text-neutral-500">
-              Last answer{last.modelRef && last.modelRef !== view.modelRef ? ` (${modelLabel(last.modelRef)})` : ""}: provider reported {last.inputTokens.toLocaleString()} input tokens
-              {last.predicted ? `; the meter showed ${last.predicted.toLocaleString()} (${Math.abs(diff! * 100).toFixed(1)}% ${diff! >= 0 ? "under" : "over"})` : ""}.
+              Last answer{last.modelRef && last.modelRef !== view.modelRef ? ` (${modelLabel(last.modelRef)})` : ""}: provider reported{" "}
+              {last.inputTokens.toLocaleString()} input tokens
+              {last.predicted
+                ? `; the meter showed ${last.predicted.toLocaleString()} (${Math.abs(diff! * 100).toFixed(1)}% ${diff! >= 0 ? "under" : "over"})`
+                : ""}
+              .
             </div>
           )}
           {view.compaction && (
             <div className="mt-2 text-xs text-neutral-500">
-              Compacted {new Date(view.compaction.createdAt).toLocaleString()}: {view.compaction.info.messages} messages ≈{formatTokens(view.compaction.info.tokensBefore)} → ≈
-              {formatTokens(view.compaction.info.tokensAfter)} tokens.
+              Compacted {new Date(view.compaction.createdAt).toLocaleString()}: {view.compaction.info.messages} messages ≈
+              {formatTokens(view.compaction.info.tokensBefore)} → ≈{formatTokens(view.compaction.info.tokensAfter)} tokens.
             </div>
           )}
           {onCompact && (
@@ -224,7 +246,11 @@ export function ContextPanel({ view, onClose, onCompact, compacting, loadMessage
                 type="button"
                 disabled={compacting || view.compactableMessages === 0}
                 onClick={() => onCompact(focus)}
-                title={view.compactableMessages === 0 ? "Nothing old enough: the most recent turns are always kept verbatim" : `Summarize ${view.compactableMessages} older messages`}
+                title={
+                  view.compactableMessages === 0
+                    ? "Nothing old enough: the most recent turns are always kept verbatim"
+                    : `Summarize ${view.compactableMessages} older messages`
+                }
                 className="rounded-lg bg-neutral-900 px-3 py-1 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
               >
                 {compacting ? "Compacting…" : view.compactableMessages ? `Compact ${view.compactableMessages} messages` : "Compact now"}

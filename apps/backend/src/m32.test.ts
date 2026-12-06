@@ -29,11 +29,28 @@ function turn(reply = "Thursday.") {
   } as never;
   const writer = { parts: [] as Array<{ type: string; call?: ToolCallRecord }> };
   // the chat's model, as modelCalls asks it (the model id filled in)
-  const calls = { stream: (_ref: string, r: object, o: { signal?: AbortSignal }) => (rm as { provider: { chat: (r: unknown, s?: AbortSignal) => AsyncIterable<ChatEvent> } }).provider.chat({ model: "test", ...r }, o.signal) } as never;
-  const t = { conversationId: `c-${Math.random()}`, rm, pseudo: null, calls, writer, send: async (e: ServerChatEvent) => void sent.push(e), signal: new AbortController().signal };
+  const calls = {
+    stream: (_ref: string, r: object, o: { signal?: AbortSignal }) =>
+      (rm as { provider: { chat: (r: unknown, s?: AbortSignal) => AsyncIterable<ChatEvent> } }).provider.chat({ model: "test", ...r }, o.signal),
+  } as never;
+  const t = {
+    conversationId: `c-${Math.random()}`,
+    rm,
+    pseudo: null,
+    calls,
+    writer,
+    send: async (e: ServerChatEvent) => void sent.push(e),
+    signal: new AbortController().signal,
+  };
   return { t, sent, asked, writer };
 }
-const req = (server = "notes") => ({ server, messages: [{ role: "user" as const, text: "When do we deploy?" }], systemPrompt: "One sentence.", maxTokens: 50, signal: new AbortController().signal });
+const req = (server = "notes") => ({
+  server,
+  messages: [{ role: "user" as const, text: "When do we deploy?" }],
+  systemPrompt: "One sentence.",
+  maxTokens: 50,
+  signal: new AbortController().signal,
+});
 /** answer the approval the sampler is waiting for */
 async function answer(sent: ServerChatEvent[], ok: boolean, remember = false) {
   for (let i = 0; i < 50 && !sent.some((e) => e.type === "tool" && e.approval); i++) await new Promise((r) => setTimeout(r, 5));
@@ -50,7 +67,14 @@ describe("MCP sampling (M32)", () => {
     const p = sample(req());
     await answer(sent, true, true);
     expect(await p).toEqual({ text: "Thursday.", model: "ollama:test", stopReason: "endTurn" });
-    expect(asked[0]).toMatchObject({ model: "test", messages: [{ role: "system", content: "One sentence." }, { role: "user", content: "When do we deploy?" }], options: { maxOutputTokens: 50 } });
+    expect(asked[0]).toMatchObject({
+      model: "test",
+      messages: [
+        { role: "system", content: "One sentence." },
+        { role: "user", content: "When do we deploy?" },
+      ],
+      options: { maxOutputTokens: 50 },
+    });
     expect(writer.parts.at(-1)).toMatchObject({ type: "tool_call", call: { status: "done", result: "Thursday." } });
     // remembered: the next request from this server in this chat doesn't ask
     sent.length = 0;
@@ -72,7 +96,9 @@ describe("@skill and project switches (M32)", () => {
     expect(skillMentions("Use @pdf-forms and (@notes) but not me@example.com")).toEqual(["pdf-forms", "notes"]);
     const skillText = (n: string) => (n === "pdf-forms" ? "# Skill: pdf-forms\nFill PDF forms." : null);
     const m = userMessage("Please @pdf-forms this, @nobody too", [], { skillText }).message.content;
-    expect(m).toMatch(/^# Skill: pdf-forms\nFill PDF forms\.\n\n---\nThe user mentioned @pdf-forms: follow this skill \(above\) for this message:\n\nPlease @pdf-forms this, @nobody too$/);
+    expect(m).toMatch(
+      /^# Skill: pdf-forms\nFill PDF forms\.\n\n---\nThe user mentioned @pdf-forms: follow this skill \(above\) for this message:\n\nPlease @pdf-forms this, @nobody too$/,
+    );
     expect(userMessage("No mention here", [], { skillText }).message.content).toBe("No mention here");
   });
 
@@ -83,7 +109,13 @@ describe("@skill and project switches (M32)", () => {
       writeFileSync(join(base, "skills", n, "SKILL.md"), `---\nname: ${n}\ndescription: ${n} skill\n---\nDo ${n}.`);
     }
     const switches: Record<string, { off: string[]; on: string[] }> = { a: { off: ["notes"], on: [] }, b: { off: [], on: ["pdf-forms"] } };
-    const skills = new Skills(() => [{ dir: join(base, "skills"), kind: "myllama", depth: 1 }], () => ["pdf-forms"], undefined, undefined, (id) => switches[id] ?? null);
+    const skills = new Skills(
+      () => [{ dir: join(base, "skills"), kind: "myllama", depth: 1 }],
+      () => ["pdf-forms"],
+      undefined,
+      undefined,
+      (id) => switches[id] ?? null,
+    );
     const on = (p?: string) => skills.enabled(p).map((s) => s.name);
     expect(on()).toEqual(["notes"]);
     expect(on("a")).toEqual([]);

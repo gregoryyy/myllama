@@ -10,8 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { StreamClock } from "./timing.ts";
 import { TextBreaks } from "./textBreaks.ts";
-import type {
-  ChatMessage, ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
+import type { ChatMessage, ChatEvent, ChatRequest, Effort, ModelInfo, Provider, ProviderStatus, StopReason, WebSource } from "@myllama/core";
 
 export interface AnthropicOptions {
   id?: string;
@@ -76,11 +75,7 @@ export class AnthropicProvider implements Provider {
       const effort = (caps?.effort ?? {}) as Record<string, unknown>;
       const adaptive = supported(thinking.types?.adaptive);
       const budgetThinking = !adaptive && supported(thinking.types?.enabled);
-      const effortLevels: Effort[] = supported(effort)
-        ? EFFORT_KEYS.filter((k) => supported(effort[k]))
-        : budgetThinking
-          ? ["off", "high"]
-          : [];
+      const effortLevels: Effort[] = supported(effort) ? EFFORT_KEYS.filter((k) => supported(effort[k])) : budgetThinking ? ["off", "high"] : [];
       const maxOutput = m.max_tokens ?? 64_000;
       const webSearch = supported((caps?.server_tools as Record<string, unknown> | undefined)?.web_search);
       this.traits.set(m.id, { adaptive, budgetThinking, effortLevels, maxOutput, webSearch });
@@ -117,9 +112,7 @@ export class AnthropicProvider implements Provider {
       .filter((m) => m.role === "system")
       .map((m) => m.content)
       .join("\n\n");
-    const messages = req.messages
-      .filter((m) => m.role !== "system")
-      .reduce<Anthropic.MessageParam[]>(toAnthropicMessages, []);
+    const messages = req.messages.filter((m) => m.role !== "system").reduce<Anthropic.MessageParam[]>(toAnthropicMessages, []);
     const r = await this.client.messages.countTokens({ model: req.model, messages, ...(system ? { system } : {}) }, { signal });
     return r.input_tokens;
   }
@@ -159,7 +152,11 @@ export class AnthropicProvider implements Provider {
 }
 
 /** The request: system prompt apart, thinking by the model's traits, web search and client tools. */
-function buildParams(req: ChatRequest, t: ModelTraits, caching: boolean): { params: Anthropic.MessageCreateParamsNonStreaming; messages: Anthropic.MessageParam[] } {
+function buildParams(
+  req: ChatRequest,
+  t: ModelTraits,
+  caching: boolean,
+): { params: Anthropic.MessageCreateParamsNonStreaming; messages: Anthropic.MessageParam[] } {
   const system = req.messages
     .filter((m) => m.role === "system")
     .map((m) => m.content)
@@ -182,7 +179,11 @@ function buildParams(req: ChatRequest, t: ModelTraits, caching: boolean): { para
   }
   const tools: Anthropic.ToolUnion[] = [];
   if (req.nativeWebSearch)
-    tools.push(WEB_SEARCH_2026.test(req.model) ? { type: "web_search_20260209", name: "web_search", max_uses: 5 } : { type: "web_search_20250305", name: "web_search", max_uses: 5 });
+    tools.push(
+      WEB_SEARCH_2026.test(req.model)
+        ? { type: "web_search_20260209", name: "web_search", max_uses: 5 }
+        : { type: "web_search_20250305", name: "web_search", max_uses: 5 },
+    );
   for (const tool of req.tools ?? []) {
     if (req.nativeWebSearch && tool.name === "web_search") continue;
     tools.push({ name: tool.name, description: tool.description, input_schema: tool.parameters as Anthropic.Tool.InputSchema });

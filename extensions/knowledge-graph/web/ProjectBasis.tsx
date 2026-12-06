@@ -91,7 +91,14 @@ export function ProjectBasis({ projectId }: { projectId: string; path: string })
           </label>
           <label className="flex items-center gap-1.5">
             At most
-            <input type="number" min={1} max={200} className={`${field} w-16`} value={sel.limit ?? 30} onChange={(e) => set({ limit: Number(e.target.value) || 30 })} />
+            <input
+              type="number"
+              min={1}
+              max={200}
+              className={`${field} w-16`}
+              value={sel.limit ?? 30}
+              onChange={(e) => set({ limit: Number(e.target.value) || 30 })}
+            />
             entities
           </label>
         </div>
@@ -113,11 +120,21 @@ export function ProjectBasis({ projectId }: { projectId: string; path: string })
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="text-neutral-500">Relations (predicates, comma-separated; empty: all)</span>
-            <input className={field} value={(sel.predicates ?? []).join(", ")} onChange={(e) => set({ predicates: list(e.target.value) })} placeholder="party_to, obliges, part_of" />
+            <input
+              className={field}
+              value={(sel.predicates ?? []).join(", ")}
+              onChange={(e) => set({ predicates: list(e.target.value) })}
+              placeholder="party_to, obliges, part_of"
+            />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-neutral-500">Found in these library files (folders or globs, one per line; empty: all)</span>
-            <textarea className={`${field} h-16 font-mono text-xs`} value={(sel.files ?? []).join("\n")} onChange={(e) => set({ files: list(e.target.value) })} placeholder={"deals/acme\n**/*.pdf"} />
+            <textarea
+              className={`${field} h-16 font-mono text-xs`}
+              value={(sel.files ?? []).join("\n")}
+              onChange={(e) => set({ files: list(e.target.value) })}
+              placeholder={"deals/acme\n**/*.pdf"}
+            />
           </label>
         </div>
         <div className="flex items-center gap-2">
@@ -140,7 +157,9 @@ export function ProjectBasis({ projectId }: { projectId: string; path: string })
               Preview
             </button>
           </div>
-          {preview === null && <div className="text-xs text-neutral-500">Nothing in the graph fits: the run would start from the library and the web alone.</div>}
+          {preview === null && (
+            <div className="text-xs text-neutral-500">Nothing in the graph fits: the run would start from the library and the web alone.</div>
+          )}
           {preview && (
             <div className="text-xs">
               <div className="mb-1 text-neutral-500">

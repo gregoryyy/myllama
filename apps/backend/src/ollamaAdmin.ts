@@ -228,7 +228,11 @@ export class OllamaAdmin {
 
   /** Load into memory (keep_alive as configured) by sending an empty request. */
   async load(name: string, keepAlive?: string): Promise<void> {
-    await this.call("/api/generate", { method: "POST", body: JSON.stringify({ model: name, prompt: "", stream: false, ...(keepAlive ? { keep_alive: keepAlive } : {}) }), timeoutMs: 5 * 60_000 });
+    await this.call("/api/generate", {
+      method: "POST",
+      body: JSON.stringify({ model: name, prompt: "", stream: false, ...(keepAlive ? { keep_alive: keepAlive } : {}) }),
+      timeoutMs: 5 * 60_000,
+    });
   }
 
   async unload(name: string): Promise<void> {

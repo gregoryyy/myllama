@@ -99,7 +99,12 @@ export function simpleDiff(before: string, after: string, path: string): string 
 }
 
 /** Run a command in the folder with sh; output (stdout and stderr together) and the exit code. */
-export function runShell(command: string, cwd: string, timeoutSec: number, signal?: AbortSignal): Promise<{ out: string; code: number | null; timedOut: boolean }> {
+export function runShell(
+  command: string,
+  cwd: string,
+  timeoutSec: number,
+  signal?: AbortSignal,
+): Promise<{ out: string; code: number | null; timedOut: boolean }> {
   return new Promise((done) => {
     const child = spawn("/bin/sh", ["-c", command], { ...OWN_GROUP, cwd, env: { ...process.env, MYLLAMA_AGENT: "1" } });
     let out = "";
@@ -148,7 +153,10 @@ export function workspaceTools(): BuiltIn[] {
         const p = inside(cwd, str(args.path));
         if ("error" in p) return { content: p.error, summary: p.error, isError: true };
         const files = walk(realpathSync(cwd), p.abs, 1000);
-        return { content: files.length ? `${files.length}${files.length >= 1000 ? "+" : ""} files:\n${files.join("\n")}` : "No files.", summary: `Listed ${files.length} file${files.length === 1 ? "" : "s"} in ${p.rel}` };
+        return {
+          content: files.length ? `${files.length}${files.length >= 1000 ? "+" : ""} files:\n${files.join("\n")}` : "No files.",
+          summary: `Listed ${files.length} file${files.length === 1 ? "" : "s"} in ${p.rel}`,
+        };
       },
     },
     {
@@ -173,7 +181,10 @@ export function workspaceTools(): BuiltIn[] {
         lines = lines.slice(from - 1, to);
         let text = lines.map((l, i) => `${String(from + i).padStart(5)}  ${l}`).join("\n");
         if (text.length > MAX_READ) text = `${text.slice(0, MAX_READ)}\n… (cut; read a line range)`;
-        return { content: `${p.rel}, lines ${from}–${to}:\n${text}`, summary: `Read ${p.rel}${from > 1 || to < lines.length + from - 1 ? ` (lines ${from}–${to})` : ""}` };
+        return {
+          content: `${p.rel}, lines ${from}–${to}:\n${text}`,
+          summary: `Read ${p.rel}${from > 1 || to < lines.length + from - 1 ? ` (lines ${from}–${to})` : ""}`,
+        };
       },
     },
     {
@@ -182,7 +193,11 @@ export function workspaceTools(): BuiltIn[] {
       def: {
         name: "search_files",
         description: "Search the working folder's text files for a regular expression (case-insensitive). Returns path:line: text, at most 200 matches.",
-        parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string", description: "a subfolder to search in" } }, required: ["pattern"] },
+        parameters: {
+          type: "object",
+          properties: { pattern: { type: "string" }, path: { type: "string", description: "a subfolder to search in" } },
+          required: ["pattern"],
+        },
       },
       async run(args, ctx) {
         const cwd = where(ctx);
@@ -211,7 +226,10 @@ export function workspaceTools(): BuiltIn[] {
           for (let i = 0; i < lines.length && hits.length < 200; i++) if (re.test(lines[i]!)) hits.push(`${rel}:${i + 1}: ${lines[i]!.trim().slice(0, 200)}`);
           if (hits.length >= 200) break;
         }
-        return { content: hits.length ? hits.join("\n") : "No matches.", summary: `Searched for /${str(args.pattern)}/ · ${hits.length} match${hits.length === 1 ? "" : "es"}` };
+        return {
+          content: hits.length ? hits.join("\n") : "No matches.",
+          summary: `Searched for /${str(args.pattern)}/ · ${hits.length} match${hits.length === 1 ? "" : "es"}`,
+        };
       },
     },
     {
@@ -231,7 +249,10 @@ export function workspaceTools(): BuiltIn[] {
         const before = existsSync(p.abs) ? readFileSync(p.abs, "utf8") : "";
         mkdirSync(dirname(p.abs), { recursive: true });
         writeFileSync(p.abs, str(args.content));
-        return { content: `Wrote ${p.rel} (${str(args.content).length} characters).\n${simpleDiff(before, str(args.content), p.rel).slice(0, 4000)}`, summary: `${before ? "Replaced" : "Created"} ${p.rel}` };
+        return {
+          content: `Wrote ${p.rel} (${str(args.content).length} characters).\n${simpleDiff(before, str(args.content), p.rel).slice(0, 4000)}`,
+          summary: `${before ? "Replaced" : "Created"} ${p.rel}`,
+        };
       },
     },
     {
@@ -241,7 +262,11 @@ export function workspaceTools(): BuiltIn[] {
       def: {
         name: "edit_file",
         description: "Replace one exact piece of text in a file with another. `old` must occur exactly once (add surrounding lines to make it unique).",
-        parameters: { type: "object", properties: { path: { type: "string" }, old: { type: "string" }, new: { type: "string" } }, required: ["path", "old", "new"] },
+        parameters: {
+          type: "object",
+          properties: { path: { type: "string" }, old: { type: "string" }, new: { type: "string" } },
+          required: ["path", "old", "new"],
+        },
       },
       async run(args, ctx) {
         const cwd = where(ctx);
@@ -252,7 +277,12 @@ export function workspaceTools(): BuiltIn[] {
         const before = readFileSync(p.abs, "utf8");
         const old = str(args.old);
         const count = old ? before.split(old).length - 1 : 0;
-        if (count !== 1) return { content: count ? `The text occurs ${count} times in ${p.rel}; include more context so it's unique.` : `The text isn't in ${p.rel}.`, summary: `Couldn't edit ${p.rel}`, isError: true };
+        if (count !== 1)
+          return {
+            content: count ? `The text occurs ${count} times in ${p.rel}; include more context so it's unique.` : `The text isn't in ${p.rel}.`,
+            summary: `Couldn't edit ${p.rel}`,
+            isError: true,
+          };
         const after = before.replace(old, str(args.new));
         writeFileSync(p.abs, after);
         return { content: `Edited ${p.rel}.\n${simpleDiff(before, after, p.rel).slice(0, 4000)}`, summary: `Edited ${p.rel}` };
@@ -264,8 +294,13 @@ export function workspaceTools(): BuiltIn[] {
       info: { name: "run_command", title: "Run commands", description: "The agent runs a shell command in the working folder (asks first)." },
       def: {
         name: "run_command",
-        description: "Run a shell command in the working folder (sh -c), e.g. tests or a build. Output and exit code come back. At most 120 seconds by default.",
-        parameters: { type: "object", properties: { command: { type: "string" }, timeout: { type: "number", description: "seconds, at most 600" } }, required: ["command"] },
+        description:
+          "Run a shell command in the working folder (sh -c), e.g. tests or a build. Output and exit code come back. At most 120 seconds by default.",
+        parameters: {
+          type: "object",
+          properties: { command: { type: "string" }, timeout: { type: "number", description: "seconds, at most 600" } },
+          required: ["command"],
+        },
       },
       async run(args, ctx) {
         const cwd = where(ctx);
@@ -277,7 +312,11 @@ export function workspaceTools(): BuiltIn[] {
         let out = r.out;
         if (out.length > MAX_OUT) out = `… (${out.length - MAX_OUT} characters cut)\n${out.slice(-MAX_OUT)}`;
         const code = r.timedOut ? `stopped after ${t} s` : `exit ${r.code}`;
-        return { content: `$ ${cmd}\n${out}\n(${code})`, summary: `Ran \`${cmd.length > 60 ? `${cmd.slice(0, 57)}…` : cmd}\` · ${code}`, isError: r.timedOut || (r.code !== 0 && r.code !== null) };
+        return {
+          content: `$ ${cmd}\n${out}\n(${code})`,
+          summary: `Ran \`${cmd.length > 60 ? `${cmd.slice(0, 57)}…` : cmd}\` · ${code}`,
+          isError: r.timedOut || (r.code !== 0 && r.code !== null),
+        };
       },
     },
   ];

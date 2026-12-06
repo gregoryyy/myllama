@@ -42,7 +42,9 @@ function Row({ label, t, note }: { label: string; t: StatsTotals; note?: string 
       <td className="py-1.5 text-right tabular-nums">{t.calls}</td>
       <td className="py-1.5 text-right tabular-nums">{formatTokens(t.inputTokens)}</td>
       <td className="py-1.5 text-right tabular-nums">{formatTokens(t.outputTokens)}</td>
-      <td className="py-1.5 text-right tabular-nums">{t.inputTokens && t.cacheReadTokens ? `${Math.round((t.cacheReadTokens / t.inputTokens) * 100)}%` : "–"}</td>
+      <td className="py-1.5 text-right tabular-nums">
+        {t.inputTokens && t.cacheReadTokens ? `${Math.round((t.cacheReadTokens / t.inputTokens) * 100)}%` : "–"}
+      </td>
       <td className="py-1.5 text-right tabular-nums">
         {usd(t.costUsd)}
         {t.unpricedCalls ? "*" : ""}

@@ -86,7 +86,15 @@ describe("learning an API in a chat (M46)", () => {
     const saved = await s.tools.save_api!.run({ api: "todo", summary: "the user's tasks" }, s.t);
     expect(saved.content).toContain("Saved Todo Cloud with 1 operation(s) (listTasks); 2 that didn't work were left out");
     expect(saved.content).toContain("waits in the memory inbox");
-    expect(s.proposed[0]).toMatchObject({ name: "todo", title: "Todo Cloud", summary: "the user's tasks", auth: "bearer", spec: "apis/todo.yaml", version: 1, operations: [{ id: "listTasks", method: "GET", path: "/tasks" }] });
+    expect(s.proposed[0]).toMatchObject({
+      name: "todo",
+      title: "Todo Cloud",
+      summary: "the user's tasks",
+      auth: "bearer",
+      spec: "apis/todo.yaml",
+      version: 1,
+      operations: [{ id: "listTasks", method: "GET", path: "/tasks" }],
+    });
     expect(s.apis.learnedApi("todo")!.learned.status).toBe("pending");
     expect(s.apis.learnedApi("todo")!.ops.map((o) => o.id)).toEqual(["listTasks"]);
   });
@@ -94,9 +102,13 @@ describe("learning an API in a chat (M46)", () => {
   it("asks before a call that changes something, and won't save what wasn't tried", async () => {
     const s = setup();
     await s.tools.define_api!.run(DRAFT, s.t);
-    expect(await gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "todo", operation: "addTask" } }, pub)).toEqual({ ask: "todo: POST /tasks changes something at the service" });
+    expect(await gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "todo", operation: "addTask" } }, pub)).toEqual({
+      ask: "todo: POST /tasks changes something at the service",
+    });
     expect(await gateApiCall(s.apis, {}, { name: "api_call", arguments: { api: "todo", operation: "listTasks" } }, pub)).toBeUndefined();
-    expect(await gateApiCall(s.apis, { api__todo__listTasks: "deny" }, { name: "api_call", arguments: { api: "todo", operation: "listTasks" } }, pub)).toMatchObject({ block: expect.any(String) });
+    expect(
+      await gateApiCall(s.apis, { api__todo__listTasks: "deny" }, { name: "api_call", arguments: { api: "todo", operation: "listTasks" } }, pub),
+    ).toMatchObject({ block: expect.any(String) });
     expect(await gateApiCall(s.apis, {}, { name: "web_fetch", arguments: {} }, pub)).toBeUndefined();
     const r = await s.tools.save_api!.run({ api: "todo", summary: "tasks" }, s.t);
     expect(r).toMatchObject({ isError: true, content: expect.stringContaining("try them with api_call first") });

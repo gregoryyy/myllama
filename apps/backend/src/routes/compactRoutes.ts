@@ -56,9 +56,20 @@ export async function runCompaction(
     {
       // masked like the chat and counted as compaction; never stopped by a budget, since it is part of sending the chat, which only warns
       llm: (req, s) =>
-        calls.stream(ref, { messages: req.messages, effort: req.effort, options: { maxOutputTokens: anthropic ? 8000 : undefined } }, { kind: "compaction", conversation: conv, budget: false, signal: s }),
+        calls.stream(
+          ref,
+          { messages: req.messages, effort: req.effort, options: { maxOutputTokens: anthropic ? 8000 : undefined } },
+          { kind: "compaction", conversation: conv, budget: false, signal: s },
+        ),
     },
-    { previous, prefs, nodes: prefix, focus: opts.focus, summarizerWindow: (await context.windowInfo(model, provider)).window ?? undefined, effort: clampEffort(model.capabilities.effortLevels, "low") },
+    {
+      previous,
+      prefs,
+      nodes: prefix,
+      focus: opts.focus,
+      summarizerWindow: (await context.windowInfo(model, provider)).window ?? undefined,
+      effort: clampEffort(model.capabilities.effortLevels, "low"),
+    },
     signal,
   );
   const upTo = prefix.at(-1)!;
@@ -94,7 +105,10 @@ const ContextBody = z.object({
   includeMessages: z.boolean().optional(),
   /** chat-level system prompt of a chat not created yet */
   systemPrompt: z.string().max(200_000).nullable().optional(),
-  attachments: z.array(z.object({ sha: z.string(), name: z.string() })).max(20).optional(),
+  attachments: z
+    .array(z.object({ sha: z.string(), name: z.string() }))
+    .max(20)
+    .optional(),
   /** privacy switches of a chat not created yet */
   pseudonymize: z.boolean().nullable().optional(),
   mask: z.boolean().nullable().optional(),

@@ -226,7 +226,10 @@ export class HookBus {
   }
 
   /** before_tool: arguments pass from hook to hook; the first block stops; any "ask" makes the call ask. */
-  async gate(name: "before_tool", arg: Parameters<HookMap["before_tool"]>[0]): Promise<{ block?: string; ask?: string; always?: ToolVerdict["always"]; arguments: Record<string, unknown>; firings: RuleFiring[]; feature?: string }> {
+  async gate(
+    name: "before_tool",
+    arg: Parameters<HookMap["before_tool"]>[0],
+  ): Promise<{ block?: string; ask?: string; always?: ToolVerdict["always"]; arguments: Record<string, unknown>; firings: RuleFiring[]; feature?: string }> {
     let args = arg.call.arguments;
     let ask: string | undefined;
     let always: ToolVerdict["always"];

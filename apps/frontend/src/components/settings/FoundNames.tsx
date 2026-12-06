@@ -37,11 +37,14 @@ export function FoundNamesNotice({ conversationId }: { conversationId: string | 
     }
   };
   return (
-    <div role="status" className="mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+    <div
+      role="status"
+      className="mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+    >
       <div className="flex items-start gap-2">
         <span className="flex-1">
-          {list.length === 1 ? "A name that isn't on your list was found and masked" : `${list.length} names that aren't on your list were found and masked`}: the online
-          model sees placeholders instead.
+          {list.length === 1 ? "A name that isn't on your list was found and masked" : `${list.length} names that aren't on your list were found and masked`}:
+          the online model sees placeholders instead.
         </span>
         <button type="button" className="shrink-0 text-xs underline" onClick={() => void act(() => api.reviewFoundNames(conversationId))}>
           OK
@@ -54,10 +57,20 @@ export function FoundNamesNotice({ conversationId }: { conversationId: string | 
             <span className="font-mono text-xs opacity-70">→ [{f.placeholder}]</span>
             <span className="text-xs opacity-70">{KIND[f.kind]}</span>
             <span className="flex-1" />
-            <button type="button" className="text-xs underline" title="Keep it masked in every chat, on your list (where you can add other forms)" onClick={() => void act(() => api.listFoundName(f.name))}>
+            <button
+              type="button"
+              className="text-xs underline"
+              title="Keep it masked in every chat, on your list (where you can add other forms)"
+              onClick={() => void act(() => api.listFoundName(f.name))}
+            >
               Add to list
             </button>
-            <button type="button" className="text-xs underline" title="Not a name worth hiding: send it as it is from now on" onClick={() => void act(() => api.setFoundName(f.name, "ignored"))}>
+            <button
+              type="button"
+              className="text-xs underline"
+              title="Not a name worth hiding: send it as it is from now on"
+              onClick={() => void act(() => api.setFoundName(f.name, "ignored"))}
+            >
               Don't mask
             </button>
           </li>
@@ -102,13 +115,18 @@ export function FoundNamesSection({ onError }: { onError: (e: string | null) => 
       <h3 className="text-sm font-semibold">Names found in chats</h3>
       <p className="text-sm text-neutral-500">
         In chats that mask names, text going to an online model is first searched for names that aren't on your list, on this computer. Names found get a
-        placeholder of their own and are masked in every chat from then on; the chat shows what was found. Detection can miss a name: the list is what's sure
-        to be masked.
+        placeholder of their own and are masked in every chat from then on; the chat shows what was found. Detection can miss a name: the list is what's sure to
+        be masked.
       </p>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-2">
           <span>Find names with</span>
-          <select className={input} value={det.data?.setting ?? "auto"} onChange={(e) => void setConfig("detectNames", e.target.value)} aria-label="Find names with">
+          <select
+            className={input}
+            value={det.data?.setting ?? "auto"}
+            onChange={(e) => void setConfig("detectNames", e.target.value)}
+            aria-label="Find names with"
+          >
             {SETTING_LABEL.map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
@@ -167,7 +185,12 @@ export function FoundNamesSection({ onError }: { onError: (e: string | null) => 
                     <button type="button" className={`${btn} mr-1`} onClick={() => void run(() => api.listFoundName(f.name))}>
                       Add to list
                     </button>
-                    <button type="button" className="text-xs text-neutral-400 hover:text-red-600" onClick={() => void run(() => api.forgetFoundName(f.name))} title="Forget it (it may be found again)">
+                    <button
+                      type="button"
+                      className="text-xs text-neutral-400 hover:text-red-600"
+                      onClick={() => void run(() => api.forgetFoundName(f.name))}
+                      title="Forget it (it may be found again)"
+                    >
                       Forget
                     </button>
                   </td>
@@ -181,4 +204,5 @@ export function FoundNamesSection({ onError }: { onError: (e: string | null) => 
   );
 }
 
-const input = "rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
+const input =
+  "rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";

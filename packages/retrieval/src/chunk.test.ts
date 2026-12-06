@@ -43,7 +43,10 @@ describe("chunker", () => {
     const pages = chunkMarkdown(doc);
     expect(pages.map((c) => [c.pageFrom, c.pageTo])).toEqual([[1, 2]]);
     const big = chunkMarkdown(doc.replace("Intro paragraph about revenue.", "Intro paragraph about revenue. ".repeat(30)));
-    expect(big.map((c) => [c.pageFrom, c.pageTo])).toEqual([[1, 1], [2, 2]]);
+    expect(big.map((c) => [c.pageFrom, c.pageTo])).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
   });
 
   it("splits long text by sentences with overlap and never loses text", () => {

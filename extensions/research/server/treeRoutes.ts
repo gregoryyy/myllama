@@ -16,7 +16,11 @@ const Limits = z.object({
   maxCostUsd: z.number().min(0).max(100).optional(),
   maxSubquestions: z.number().int().min(1).max(8).optional(),
 });
-const NewQuestion = z.object({ question: z.string().min(1).max(2000), parentId: z.string().max(40).nullable().optional(), notes: z.string().max(10_000).nullable().optional() });
+const NewQuestion = z.object({
+  question: z.string().min(1).max(2000),
+  parentId: z.string().max(40).nullable().optional(),
+  notes: z.string().max(10_000).nullable().optional(),
+});
 const Patch = z.object({
   question: z.string().min(1).max(2000).optional(),
   notes: z.string().max(10_000).nullable().optional(),
@@ -208,7 +212,8 @@ export function mountTreeRoutes(app: Hono, ctx: ExtensionContext, tree: Question
       const { conversationId, nodeId } = await parse(c, z.object({ conversationId: z.string().max(80), nodeId: z.string().max(80) }));
       const node = ctx.chats.getNode(nodeId);
       const conv = ctx.chats.getConversation(conversationId);
-      if (!node || node.conversationId !== conversationId || conv?.projectId !== q.projectId) throw new HttpError(400, "that answer isn't a chat in this project");
+      if (!node || node.conversationId !== conversationId || conv?.projectId !== q.projectId)
+        throw new HttpError(400, "that answer isn't a chat in this project");
       const out = tree.setRun(q.id, conversationId, nodeId);
       changed(q.projectId);
       return { question: out };
@@ -227,7 +232,9 @@ export function mountTreeRoutes(app: Hono, ctx: ExtensionContext, tree: Question
         { path: tree.path(q.id).map((p) => p.question), existing, max: MAX_SUGGESTIONS, graph: view.entities },
       );
       const reply = await ask(q.projectId, q.modelRef ?? modelRef, [{ role: "user", content: prompt }]);
-      const added = parseSuggestions(reply, existing, MAX_SUGGESTIONS).map((text) => tree.add(q.projectId, { question: text, parentId: q.id, suggested: true }));
+      const added = parseSuggestions(reply, existing, MAX_SUGGESTIONS).map((text) =>
+        tree.add(q.projectId, { question: text, parentId: q.id, suggested: true }),
+      );
       changed(q.projectId);
       return { added };
     }),
@@ -249,14 +256,22 @@ export function mountTreeRoutes(app: Hono, ctx: ExtensionContext, tree: Question
         try {
           const { notes, sources } = combineFindings(findings);
           const text = await ask(pid, modelRef, synthesisPrompt({ title, notes, sources, system: ctx.prompts.system(pid, modelRef), open }));
-          const list = sources.length ? `\n\n## Sources\n\n${sources.map((s, i) => `${i + 1}. [${s.title.replace(/[[\]]/g, "")}](${s.url})`).join("\n")}\n` : "";
+          const list = sources.length
+            ? `\n\n## Sources\n\n${sources.map((s, i) => `${i + 1}. [${s.title.replace(/[[\]]/g, "")}](${s.url})`).join("\n")}\n`
+            : "";
           const content = `# ${title}\n\n${text.trim()}${list}`;
           const prev = tree.report(pid)?.documentId;
           const doc = prev ? ctx.documents.resolve(prev) : null;
           let id: string;
           if (doc) {
             id = doc.document.id;
-            const v = ctx.documents.addVersion(id, { content, author: "model", modelRef, parentVersionId: doc.version.id, note: "report from the question tree" });
+            const v = ctx.documents.addVersion(id, {
+              content,
+              author: "model",
+              modelRef,
+              parentVersionId: doc.version.id,
+              note: "report from the question tree",
+            });
             ctx.documentChanged(id, v.id, content);
           } else {
             const d = ctx.documents.create({ title, type: "markdown", content, projectId: pid, author: "model", modelRef });

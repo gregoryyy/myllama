@@ -63,7 +63,9 @@ describe("ontologies (M16)", () => {
   });
 
   it("read a CSV term list", () => {
-    const o = fromCsv('name,kind,type,description,aliases,broader\nMethod,class,,"A way, of doing",,\nuses,predicate,,,,\nBM25,term,method,A ranking function,Okapi BM25,ranking\nranking,term,concept,,,\n');
+    const o = fromCsv(
+      'name,kind,type,description,aliases,broader\nMethod,class,,"A way, of doing",,\nuses,predicate,,,,\nBM25,term,method,A ranking function,Okapi BM25,ranking\nranking,term,concept,,,\n',
+    );
     expect(o.classes[0]).toMatchObject({ name: "method", description: "A way, of doing" });
     expect(o.terms.find((x) => x.label === "BM25")).toMatchObject({ type: "method", aliases: ["Okapi BM25"] });
     expect(o.links).toEqual([{ s: "BM25", p: "broader", o: "ranking" }]);
@@ -115,9 +117,19 @@ describe("ontologies (M16)", () => {
     s.resolve("BM25", { type: "person" });
     expect(s.findByName("BM25")!.type).toBe("ranking");
     // filtering by the broader type shows the narrower ones
-    expect(s.entities({ type: "method" }).map((e) => e.label).sort()).toEqual(["BM25", "Okapi", "hybrid search"]);
+    expect(
+      s
+        .entities({ type: "method" })
+        .map((e) => e.label)
+        .sort(),
+    ).toEqual(["BM25", "Okapi", "hybrid search"]);
     expect(s.search("okapi", { type: "method" }).map((e) => e.label)).toEqual(["Okapi"]);
-    expect(s.entities({ type: "ranking" }).map((e) => e.label).sort()).toEqual(["BM25", "Okapi"]);
+    expect(
+      s
+        .entities({ type: "ranking" })
+        .map((e) => e.label)
+        .sort(),
+    ).toEqual(["BM25", "Okapi"]);
     // the filter's list: narrower types after their broader one, counted in
     expect(s.typeTree().filter((x) => ["method", "ranking"].includes(x.type))).toEqual([
       { type: "method", n: 1, all: 3, depth: 0 },
@@ -166,7 +178,12 @@ describe("named graphs and snapshots (M16)", () => {
     g.usedModel(deal.id, "ollama:qwen");
 
     const snap = g.snapshot(deal.id, "before the call");
-    expect(snap).toMatchObject({ label: "before the call", ontology: { id: "deal-terms", version: 2, name: "Deal terms" }, model: "ollama:qwen", stats: { entities: 1 } });
+    expect(snap).toMatchObject({
+      label: "before the call",
+      ontology: { id: "deal-terms", version: 2, name: "Deal terms" },
+      model: "ollama:qwen",
+      stats: { entities: 1 },
+    });
     // the graph goes on changing; the snapshot doesn't, and can't be written
     s.resolve("Beta AG", { type: "organization" });
     const frozen = g.store(deal.id, snap.id);
@@ -190,7 +207,7 @@ describe("Obsidian vaults (M16)", () => {
 
   it("read notes, links, tags, aliases and typed properties without a model", () => {
     const texts: Record<number, string> = {
-      1: "---\naliases: [RRF]\ntype: method\ntags:\n  - retrieval\nused-in: \"[[Hybrid search]]\"\n---\n# Reciprocal Rank Fusion\n\nMerges lists; see [[BM25|the BM25 note]] and #ranking.\nextends:: [[Borda count]]\n",
+      1: '---\naliases: [RRF]\ntype: method\ntags:\n  - retrieval\nused-in: "[[Hybrid search]]"\n---\n# Reciprocal Rank Fusion\n\nMerges lists; see [[BM25|the BM25 note]] and #ranking.\nextends:: [[Borda count]]\n',
       2: "# Hybrid search\n\nUses [[BM25]] and [[Reciprocal Rank Fusion]].\n",
     };
     expect(frontMatter(texts[1]!).data).toMatchObject({ aliases: ["RRF"], type: ["method"], tags: ["retrieval"] });
@@ -200,7 +217,16 @@ describe("Obsidian vaults (M16)", () => {
     const rrf = s.findByName("RRF")!;
     expect(rrf).toMatchObject({ label: "Reciprocal Rank Fusion", type: "method" });
     const rels = s.neighbors(rrf.id).map((x) => `${x.direction} ${x.predicate} ${x.other.label}`);
-    expect(rels).toEqual(expect.arrayContaining(["out links_to BM25", "out used_in Hybrid search", "out extends Borda count", "out tagged #retrieval", "out tagged #ranking", "in links_to Hybrid search"]));
+    expect(rels).toEqual(
+      expect.arrayContaining([
+        "out links_to BM25",
+        "out used_in Hybrid search",
+        "out extends Borda count",
+        "out tagged #retrieval",
+        "out tagged #ranking",
+        "in links_to Hybrid search",
+      ]),
+    );
     expect(s.files().map((f) => f.sha.startsWith("vault:"))).toEqual([true, true]);
     // reading again replaces what a note gave before
     texts[2] = "# Hybrid search\n\nUses [[BM25]].\n";
@@ -240,6 +266,8 @@ describe("Obsidian vaults (M16)", () => {
     expect(readFileSync(join(root, "graph", "BM25.md"), "utf8")).toBe("# BM25\n\nmy own note\n");
     // its own note is updated only when unchanged since the proposal
     writeFileSync(join(root, "graph", "hybrid search.md"), `${by["hybrid search"]!.after}\nmy addition\n`);
-    expect(writeNotes(root, "graph", [{ path: "graph/hybrid search.md", before: by["hybrid search"]!.after, after: "new" }]).skipped[0]!.why).toMatch(/changed since/);
+    expect(writeNotes(root, "graph", [{ path: "graph/hybrid search.md", before: by["hybrid search"]!.after, after: "new" }]).skipped[0]!.why).toMatch(
+      /changed since/,
+    );
   });
 });

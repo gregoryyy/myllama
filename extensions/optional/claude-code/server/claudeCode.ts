@@ -45,7 +45,14 @@ const DEFAULT_SYSTEM =
   "Answer helpfully and directly. Format answers in Markdown; use fenced code blocks for code and $…$ / $$…$$ for math.";
 
 /** Variables that would make Claude Code bill an API key instead of the subscription. */
-const API_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"];
+const API_ENV = [
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_BASE_URL",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+];
 
 const PROBE_TTL_MS = 10 * 60_000;
 
@@ -337,7 +344,9 @@ export class ClaudeCodeProvider implements Provider {
         if (name.startsWith(hostPrefix)) return { behavior: "allow", updatedInput: input };
         if (!agent) return base.canUseTool!(name, input, o);
         const ok = await agent.approve({ id: o.toolUseID, name, arguments: input }, { title: o.title, description: o.description });
-        return ok ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The user declined this. Ask them how to proceed if you need it." };
+        return ok
+          ? { behavior: "allow", updatedInput: input }
+          : { behavior: "deny", message: "The user declined this. Ask them how to proceed if you need it." };
       },
       ...(hooks ? { hooks } : {}),
       model: req.model,
@@ -364,7 +373,10 @@ function userPrompt(req: ChatRequest, resume: string | undefined): string | Asyn
       parent_tool_use_id: null,
       message: {
         role: "user",
-        content: [...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mime as "image/png", data: i.data } })), { type: "text" as const, text }],
+        content: [
+          ...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mime as "image/png", data: i.data } })),
+          { type: "text" as const, text },
+        ],
       },
     } as SDKUserMessage;
   })();
@@ -528,7 +540,12 @@ class RunState {
     this.session = msg.session_id;
     this.turns = (msg as { num_turns?: number }).num_turns ?? 1;
     const u = msg.usage;
-    this.usage = { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
+    this.usage = {
+      input: u.input_tokens ?? 0,
+      output: u.output_tokens ?? 0,
+      cacheRead: u.cache_read_input_tokens ?? 0,
+      cacheWrite: u.cache_creation_input_tokens ?? 0,
+    };
     if (msg.stop_reason === "max_tokens") this.stopReason = "max_tokens";
     else if (msg.stop_reason === "refusal") {
       this.stopReason = "refusal";
@@ -560,7 +577,8 @@ class RunState {
           ...this.clock.stats(u.output, this.resultAt),
         },
       };
-    if (this.session && !this.error) yield { type: "provider_state", state: { sessionId: this.session, model: req.model, ...(req.agent ? { cwd: req.agent.cwd } : {}) } };
+    if (this.session && !this.error)
+      yield { type: "provider_state", state: { sessionId: this.session, model: req.model, ...(req.agent ? { cwd: req.agent.cwd } : {}) } };
     yield { type: "done", stopReason: this.error && this.stopReason === "end" ? "error" : this.stopReason, ...(this.error ? { error: this.error } : {}) };
   }
 }

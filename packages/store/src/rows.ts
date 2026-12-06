@@ -68,4 +68,3 @@ export function toNode(r: Row): MessageNode {
     createdAt: r.created_at as string,
   };
 }
-

@@ -37,7 +37,11 @@ describe("chat facts (M43)", () => {
     const { store, sources } = fresh();
     setSources(sources);
     const chat = sources.get("chat:c1", "chat", "chat “Moving”", "/c/c1");
-    const f = { entities: [{ name: "the user" }, { name: "Zurich", type: "Place" }], relations: [{ src: "the user", rel: "lives in", dst: "Zurich" }], quote: "The user lives in Zurich." };
+    const f = {
+      entities: [{ name: "the user" }, { name: "Zurich", type: "Place" }],
+      relations: [{ src: "the user", rel: "lives in", dst: "Zurich" }],
+      quote: "The user lives in Zurich.",
+    };
     expect(addFacts(store, chat.id, f)).toEqual({ entities: 2, relations: 1 });
     expect(addFacts(store, chat.id, f)).toEqual({ entities: 0, relations: 0 });
     const zurich = store.findByName("zurich")!;
@@ -50,7 +54,11 @@ describe("chat facts (M43)", () => {
     const { store, sources } = fresh();
     setSources(sources);
     const chat = sources.get("chat:c1", "chat", "chat “Moving”", "/c/c1?node=n1");
-    addFacts(store, chat.id, { entities: [{ name: "Zurich" }], relations: [{ src: "Lena", rel: "visits", dst: "Zurich" }], quote: "Lena visits Zurich in May." });
+    addFacts(store, chat.id, {
+      entities: [{ name: "Zurich" }],
+      relations: [{ src: "Lena", rel: "visits", dst: "Zurich" }],
+      quote: "Lena visits Zurich in May.",
+    });
     const marks = marksIn(store, "Lena will like Zürich in spring. zurich is small.", (id) => sourceTitle(id) ?? `file ${id}`);
     expect(marks.map((m) => m.label).sort()).toEqual(["Lena", "Zurich"]);
     const z = marks.find((m) => m.label === "Zurich")!;
@@ -64,7 +72,11 @@ describe("chat facts (M43)", () => {
     const lib = 7;
     store.mention({ kind: "entity", targetId: store.resolve("Lisbon", {}).id, fileId: lib, start: 0, end: 6, page: null, quote: "Lisbon" });
     const chat = sources.get("chat:c9", "chat", "chat “Trip”", "/c/c9");
-    addFacts(store, chat.id, { entities: [{ name: "Lisbon" }, { name: "Lisboa Plaza", type: "Hotel" }], relations: [{ src: "Lisboa Plaza", rel: "located in", dst: "Lisbon" }], quote: "The hotel is the Lisboa Plaza in Lisbon." });
+    addFacts(store, chat.id, {
+      entities: [{ name: "Lisbon" }, { name: "Lisboa Plaza", type: "Hotel" }],
+      relations: [{ src: "Lisboa Plaza", rel: "located in", dst: "Lisbon" }],
+      quote: "The hotel is the Lisboa Plaza in Lisbon.",
+    });
     expect(sources.idOf("chat:c9")).toBe(chat.id);
     store.forgetFile(chat.id);
     sources.remove(chat.id);

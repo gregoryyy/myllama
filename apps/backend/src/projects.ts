@@ -26,7 +26,9 @@ const ProjectYaml = z.looseObject({
   /** skills turned off or on for this project's chats, over the global switches (M32) */
   skills: z.looseObject({ off: z.array(z.string()).optional(), on: z.array(z.string()).optional() }).optional(),
   libraryFolders: z.array(z.string()).optional(),
-  summary: z.looseObject({ keep: z.string().max(1000).optional(), maxWords: z.number().int().min(50).max(5000).optional(), model: z.string().optional() }).optional(),
+  summary: z
+    .looseObject({ keep: z.string().max(1000).optional(), maxWords: z.number().int().min(50).max(5000).optional(), model: z.string().optional() })
+    .optional(),
   retrieval: z.looseObject({ mode: z.enum(["eager", "lazy", "hybrid"]).optional(), budget: z.number().int().min(500).max(500_000).optional() }).optional(),
   /** projects this one reads (their memory and graph), M45 */
   reads: z.array(z.string()).optional(),
@@ -88,11 +90,23 @@ export function promptVars(opts: { projectName?: string; userName?: string | nul
 
 /** "ollama:*", "anthropic:claude-*", or an exact ref. */
 export function matchesModel(patterns: string[], modelRef: string): boolean {
-  return patterns.some((p) => new RegExp(`^${p.trim().replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`, "i").test(modelRef));
+  return patterns.some((p) =>
+    new RegExp(
+      `^${p
+        .trim()
+        .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*/g, ".*")}$`,
+      "i",
+    ).test(modelRef),
+  );
 }
 
 function titleFromFile(file: string): string {
-  const base = file.replace(/\.md$/, "").replace(/^\d+[-_ ]*/, "").replace(/[-_]+/g, " ").trim();
+  const base = file
+    .replace(/\.md$/, "")
+    .replace(/^\d+[-_ ]*/, "")
+    .replace(/[-_]+/g, " ")
+    .trim();
   return base ? base[0]!.toUpperCase() + base.slice(1) : file;
 }
 
@@ -184,7 +198,10 @@ export class Projects {
       library: data.library === true,
       skills: data.skills?.off?.length || data.skills?.on?.length ? { off: data.skills.off ?? [], on: data.skills.on ?? [] } : undefined,
       libraryFolders: data.libraryFolders?.length ? data.libraryFolders : undefined,
-      summary: data.summary && (data.summary.keep || data.summary.maxWords || data.summary.model) ? { keep: data.summary.keep, maxWords: data.summary.maxWords, model: data.summary.model } : undefined,
+      summary:
+        data.summary && (data.summary.keep || data.summary.maxWords || data.summary.model)
+          ? { keep: data.summary.keep, maxWords: data.summary.maxWords, model: data.summary.model }
+          : undefined,
       retrieval: { mode: data.retrieval?.mode ?? "eager", budget: data.retrieval?.budget ?? DEFAULT_RETRIEVAL_BUDGET },
       reads: data.reads?.length ? data.reads.filter((r) => r !== id) : undefined,
       assistant: data.assistant?.on ? { on: true, online: data.assistant.online === true } : undefined,
@@ -212,7 +229,7 @@ export class Projects {
       } catch {
         next = [];
       }
-      for (const r of next) if (r !== id && !out.includes(r) && this.exists(r)) (out.push(r), queue.push(r));
+      for (const r of next) if (r !== id && !out.includes(r) && this.exists(r)) out.push(r), queue.push(r);
     }
     return out;
   }
@@ -268,7 +285,11 @@ export class Projects {
     }
     if (patch.skills !== undefined) {
       if (!patch.skills || (!patch.skills.off.length && !patch.skills.on.length)) doc.delete("skills");
-      else doc.set("skills", doc.createNode({ ...(patch.skills.off.length ? { off: patch.skills.off } : {}), ...(patch.skills.on.length ? { on: patch.skills.on } : {}) }));
+      else
+        doc.set(
+          "skills",
+          doc.createNode({ ...(patch.skills.off.length ? { off: patch.skills.off } : {}), ...(patch.skills.on.length ? { on: patch.skills.on } : {}) }),
+        );
     }
     if (patch.libraryFolders !== undefined) {
       if (patch.libraryFolders?.length) doc.set("libraryFolders", patch.libraryFolders);
@@ -363,7 +384,11 @@ export class Projects {
    * The project's part of the context for a model: its AGENTS.md and the enabled modules that apply to
    * it, with variables rendered.
    */
-  promptFor(id: string, modelRef: string, vars: { userName?: string | null; now?: Date } = {}): {
+  promptFor(
+    id: string,
+    modelRef: string,
+    vars: { userName?: string | null; now?: Date } = {},
+  ): {
     name: string;
     agents: string;
     modules: Array<{ file: string; title: string; text: string }>;

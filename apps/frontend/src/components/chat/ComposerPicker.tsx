@@ -44,11 +44,20 @@ const has = (q: string, ...s: Array<string | undefined>) => s.some((x) => x?.toL
 /** The things `@q` can mean: skills, resources, project documents (at most 10). */
 export function mentionItems(q: string, src: PickSources, act: PickActions): PickItem[] {
   return [
-    ...(src.skills ?? []).filter((s) => has(q, s.name)).map((s) => ({ key: `skill:${s.name}`, label: `@${s.name}`, description: `skill · ${s.description}`, run: () => act.replaceMention(`@${s.name} `) })),
-    ...(src.docs ?? []).filter((d) => has(q, d.stem, d.title)).map((d) => ({ key: `doc:${d.stem}`, label: `@${d.stem}`, description: `project document · ${d.title}`, run: () => act.replaceMention(`@${d.stem} `) })),
+    ...(src.skills ?? [])
+      .filter((s) => has(q, s.name))
+      .map((s) => ({ key: `skill:${s.name}`, label: `@${s.name}`, description: `skill · ${s.description}`, run: () => act.replaceMention(`@${s.name} `) })),
+    ...(src.docs ?? [])
+      .filter((d) => has(q, d.stem, d.title))
+      .map((d) => ({ key: `doc:${d.stem}`, label: `@${d.stem}`, description: `project document · ${d.title}`, run: () => act.replaceMention(`@${d.stem} `) })),
     ...(src.resources ?? [])
       .filter((r) => has(q, r.name, r.uri, r.server))
-      .map((r) => ({ key: `res:${r.server}:${r.uri}`, label: `@${r.server}:${r.name}`, description: `attach from ${r.server}${r.description ? ` · ${r.description}` : ""}`, run: () => act.attachResource(r.server, r.uri) })),
+      .map((r) => ({
+        key: `res:${r.server}:${r.uri}`,
+        label: `@${r.server}:${r.name}`,
+        description: `attach from ${r.server}${r.description ? ` · ${r.description}` : ""}`,
+        run: () => act.attachResource(r.server, r.uri),
+      })),
   ].slice(0, 10);
 }
 
@@ -56,11 +65,24 @@ export function mentionItems(q: string, src: PickSources, act: PickActions): Pic
 export function promptItems(q: string, src: PickSources, act: PickActions): PickItem[] {
   return (src.prompts ?? [])
     .filter((p) => has(q, `${p.server}:${p.name}`, p.title))
-    .map((p) => ({ key: `prompt:${p.server}:${p.name}`, label: `/${p.server}:${p.name}`, description: `prompt · ${p.title ?? p.description ?? ""}`, run: () => act.choosePrompt(p) }));
+    .map((p) => ({
+      key: `prompt:${p.server}:${p.name}`,
+      label: `/${p.server}:${p.name}`,
+      description: `prompt · ${p.title ?? p.description ?? ""}`,
+      run: () => act.choosePrompt(p),
+    }));
 }
 
 /** A prompt's arguments, asked before it is filled in. */
-export function PromptArgs({ prompt, onDone, onCancel }: { prompt: McpPromptInfo & { server: string }; onDone: (args: Record<string, string>) => void; onCancel: () => void }) {
+export function PromptArgs({
+  prompt,
+  onDone,
+  onCancel,
+}: {
+  prompt: McpPromptInfo & { server: string };
+  onDone: (args: Record<string, string>) => void;
+  onCancel: () => void;
+}) {
   const [values, setValues] = useState<Record<string, string>>({});
   const missing = prompt.arguments.some((a) => a.required && !values[a.name]?.trim());
   return (
@@ -92,7 +114,11 @@ export function PromptArgs({ prompt, onDone, onCancel }: { prompt: McpPromptInfo
         </label>
       ))}
       <div className="flex gap-2">
-        <button type="submit" disabled={missing} className="rounded-md bg-neutral-900 px-2.5 py-1 text-xs text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
+        <button
+          type="submit"
+          disabled={missing}
+          className="rounded-md bg-neutral-900 px-2.5 py-1 text-xs text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
+        >
           Insert
         </button>
         <button type="button" onClick={onCancel} className="rounded-md border border-neutral-200 px-2.5 py-1 text-xs dark:border-neutral-700">

@@ -23,7 +23,9 @@ function useLive(keys: string[][]) {
 const KEYS = [["kg"], ["kg-files"], ["kg-merges"], ["kg-entities"]];
 
 /** A small turning ring, for work that has started but shows no progress yet. */
-const Spinner = () => <span aria-hidden className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-70" />;
+const Spinner = () => (
+  <span aria-hidden className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-70" />
+);
 
 export function GraphPage({ search }: { search: URLSearchParams }) {
   // which graph and snapshot (M16), from the page's address; every call and cached query is about it
@@ -39,8 +41,8 @@ export function GraphPage({ search }: { search: URLSearchParams }) {
         <header>
           <h1 className="text-2xl font-semibold">Knowledge graph</h1>
           <p className="mt-1 text-sm text-neutral-500">
-            Entities and relations extracted from library files by a model, each kept only where the text names it, with the file and page it came from. Chats with the Library
-            switch on can answer from it (graph_search, graph_neighbors).
+            Entities and relations extracted from library files by a model, each kept only where the text names it, with the file and page it came from. Chats
+            with the Library switch on can answer from it (graph_search, graph_neighbors).
           </p>
           {o && (
             <p className="mt-2 text-sm">
@@ -62,7 +64,9 @@ export function GraphPage({ search }: { search: URLSearchParams }) {
         {overview.error && <p className="text-sm text-red-600">{(overview.error as Error).message}</p>}
         <GraphBar o={o} busy={running} />
         {o?.readOnly ? (
-          <p className="text-sm text-neutral-500">A snapshot is read-only: browse it, make documents and export it; to change the graph, switch to its current state.</p>
+          <p className="text-sm text-neutral-500">
+            A snapshot is read-only: browse it, make documents and export it; to change the graph, switch to its current state.
+          </p>
         ) : (
           <Extract inGraph={inGraph} setInGraph={setInGraph} />
         )}
@@ -100,7 +104,15 @@ function UpdateRow(p: {
   const todo = parts.length || (p.withNew && u.fresh.length) || (p.all && inGraph);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
-      <span className="flex-1">{p.busy ? "Extracting; checked against the library again when it ends." : inGraph ? (parts.length ? `Since the last run: ${parts.join(", ")}.` : "The graph is up to date with its files.") : "The graph is empty."}</span>
+      <span className="flex-1">
+        {p.busy
+          ? "Extracting; checked against the library again when it ends."
+          : inGraph
+            ? parts.length
+              ? `Since the last run: ${parts.join(", ")}.`
+              : "The graph is up to date with its files."
+            : "The graph is empty."}
+      </span>
       {!!u.fresh.length && (
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={p.withNew} onChange={(e) => p.setWithNew(e.target.checked)} />
@@ -167,7 +179,12 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
     setStarting(true);
     try {
       const res = await api.update({ model: model || undefined, includeNew: withNew, all });
-      if (!res.run) setNote(res.removed ? `Took ${res.removed} file${res.removed === 1 ? "" : "s"} out that are no longer in the library; nothing to read.` : "Nothing to read: the graph is up to date.");
+      if (!res.run)
+        setNote(
+          res.removed
+            ? `Took ${res.removed} file${res.removed === 1 ? "" : "s"} out that are no longer in the library; nothing to read.`
+            : "Nothing to read: the graph is up to date.",
+        );
       await qc.refetchQueries({ queryKey: ["kg"] });
       setAll(false);
     } catch (e) {
@@ -186,7 +203,11 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
           <div className="flex items-center gap-2 text-sm">
             <label className="flex items-center gap-2">
               Model
-              <select value={model} onChange={(e) => setModel(e.target.value)} className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 dark:border-neutral-700">
+              <select
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                className="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 dark:border-neutral-700"
+              >
                 <option value="">{models.data?.default ? `${models.data.default} (default)` : "default"}</option>
                 {models.data?.models.map((m) => (
                   <option key={m.ref} value={m.ref}>
@@ -197,7 +218,17 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
               </select>
             </label>
           </div>
-          {updates.data && <UpdateRow u={updates.data} withNew={withNew} setWithNew={setWithNew} all={all} setAll={setAll} busy={running || starting} onUpdate={() => void update()} />}
+          {updates.data && (
+            <UpdateRow
+              u={updates.data}
+              withNew={withNew}
+              setWithNew={setWithNew}
+              all={all}
+              setAll={setAll}
+              busy={running || starting}
+              onUpdate={() => void update()}
+            />
+          )}
           <h3 className="mt-1 text-sm font-medium text-neutral-500">Or pick files</h3>
           <div className="flex items-center gap-2">
             <label className="flex flex-1 items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1 text-sm dark:border-neutral-700">
@@ -238,7 +269,12 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
                   <span className="text-xs text-neutral-500">
                     {f.done === f.pieces ? "in the graph" : `${f.done}/${f.pieces} parts`}
                     {!running && (
-                      <button type="button" className="ml-2 text-neutral-400 hover:text-red-600" title="Take this file out of the graph" onClick={() => void api.forgetFile(f.id)}>
+                      <button
+                        type="button"
+                        className="ml-2 text-neutral-400 hover:text-red-600"
+                        title="Take this file out of the graph"
+                        onClick={() => void api.forgetFile(f.id)}
+                      >
                         remove
                       </button>
                     )}
@@ -265,7 +301,9 @@ function Extract({ inGraph, setInGraph }: { inGraph: boolean; setInGraph: (v: bo
               <div className="flex items-center gap-2">
                 <Spinner />
                 <span className="flex-1">
-                  {r.done ? `File ${r.fileIndex} of ${r.files}: ${r.file} — part ${Math.min(r.piece + 1, r.pieces)} of ${r.pieces}` : `Reading the first part${r.file ? ` of ${r.file}` : ""}; loading the model can take a minute…`}
+                  {r.done
+                    ? `File ${r.fileIndex} of ${r.files}: ${r.file} — part ${Math.min(r.piece + 1, r.pieces)} of ${r.pieces}`
+                    : `Reading the first part${r.file ? ` of ${r.file}` : ""}; loading the model can take a minute…`}
                 </span>
                 <button type="button" className={btn} onClick={() => void api.stop()}>
                   Stop
@@ -371,7 +409,8 @@ function Merges() {
       {merges.data.merges.slice(0, 30).map((m) => (
         <div key={m.id} className={`${box} flex items-center gap-3 px-4 py-2 text-sm`}>
           <span className="flex-1">
-            <b>{m.a.label}</b> <span className="text-neutral-500">({m.a.mentions})</span> and <b>{m.b.label}</b> <span className="text-neutral-500">({m.b.mentions})</span>
+            <b>{m.a.label}</b> <span className="text-neutral-500">({m.a.mentions})</span> and <b>{m.b.label}</b>{" "}
+            <span className="text-neutral-500">({m.b.mentions})</span>
             <span className="ml-2 text-xs text-neutral-500">{m.reason}</span>
           </span>
           <button type="button" className={btn} onClick={() => void decide(m.id, "merge")}>
@@ -419,12 +458,23 @@ function Entities({ types }: { types: TypeCount[] }) {
         </select>
         <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1 text-sm dark:border-neutral-700">
           <IconSearch size={14} className="text-neutral-400" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search entities" className="w-40 bg-transparent outline-none" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search"
+            aria-label="Search entities"
+            className="w-40 bg-transparent outline-none"
+          />
         </label>
       </div>
       {list.data?.entities.map((e) => (
         <div key={e.id} className={`${box} px-4 py-2 text-sm`}>
-          <button type="button" className="flex w-full items-baseline gap-2 text-left" onClick={() => setOpen(open === e.id ? null : e.id)} aria-expanded={open === e.id}>
+          <button
+            type="button"
+            className="flex w-full items-baseline gap-2 text-left"
+            onClick={() => setOpen(open === e.id ? null : e.id)}
+            aria-expanded={open === e.id}
+          >
             <span className="font-medium">{e.label}</span>
             <span className="text-xs text-neutral-500">{e.type.replace(/_/g, " ")}</span>
             <span className="flex-1 truncate text-neutral-600 dark:text-neutral-400">{e.description}</span>
@@ -515,8 +565,8 @@ function WikiSection() {
     <section className={`${box} p-4`}>
       <h2 className="font-medium">Wiki</h2>
       <p className="mb-3 mt-1 text-sm text-neutral-500">
-        A page for each thing found in at least two sources, written from the places the graph found it, every paragraph with its sources. New sources add paragraphs; what's
-        on a page, including your edits, stays.
+        A page for each thing found in at least two sources, written from the places the graph found it, every paragraph with its sources. New sources add
+        paragraphs; what's on a page, including your edits, stays.
       </p>
       <WikiPanel where={null} />
     </section>
@@ -566,15 +616,22 @@ function Schema({ terms }: { terms: SchemaTerm[] }) {
   const area = "h-28 w-full rounded-lg border border-neutral-200 bg-transparent p-2 font-mono text-xs dark:border-neutral-700";
   return (
     <details className={`${box} p-4`}>
-      <summary className="cursor-pointer font-medium">Schema {terms.length ? `(${terms.length} terms)` : "(none: the model picks types and predicates)"}</summary>
+      <summary className="cursor-pointer font-medium">
+        Schema {terms.length ? `(${terms.length} terms)` : "(none: the model picks types and predicates)"}
+      </summary>
       <p className="mt-2 text-sm text-neutral-500">
-        Limit extraction to these entity types and predicates, one per line as “name: what it means”, or “name &lt; broader: what it means” for a narrower one (filtering by
-        the broader type shows it too). Empty: a starter set the model may extend. “is_a” and “part_of” build the taxonomy.
+        Limit extraction to these entity types and predicates, one per line as “name: what it means”, or “name &lt; broader: what it means” for a narrower one
+        (filtering by the broader type shows it too). Empty: a starter set the model may extend. “is_a” and “part_of” build the taxonomy.
       </p>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <label className="text-sm">
           Types
-          <textarea value={classes} onChange={(e) => setClasses(e.target.value)} className={area} placeholder={"person\nresearcher < person\norganization\nmethod: a way of doing something"} />
+          <textarea
+            value={classes}
+            onChange={(e) => setClasses(e.target.value)}
+            className={area}
+            placeholder={"person\nresearcher < person\norganization\nmethod: a way of doing something"}
+          />
         </label>
         <label className="text-sm">
           Predicates

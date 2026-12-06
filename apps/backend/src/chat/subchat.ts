@@ -38,7 +38,10 @@ export async function runSubchat(o: {
     const calls: ToolCall[] = [];
     let raw: unknown;
     let text = "";
-    for await (const ev of o.chat({ ...o.request, messages, tools: o.toolDefs.length ? o.toolDefs : undefined, toolChoice: last ? "none" : undefined }, o.signal)) {
+    for await (const ev of o.chat(
+      { ...o.request, messages, tools: o.toolDefs.length ? o.toolDefs : undefined, toolChoice: last ? "none" : undefined },
+      o.signal,
+    )) {
       if (ev.type === "text_delta") text += ev.text;
       else if (ev.type === "tool_call") calls.push(ev.call);
       else if (ev.type === "turn_raw") raw = ev.raw;
@@ -62,7 +65,11 @@ const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 export function delegateTool(): BuiltIn {
   return {
     local: true,
-    info: { name: "delegate", title: "Sub-chats", description: "The model hands a step (reading many documents, a side question) to a helper with its own context, and gets back only the result." },
+    info: {
+      name: "delegate",
+      title: "Sub-chats",
+      description: "The model hands a step (reading many documents, a side question) to a helper with its own context, and gets back only the result.",
+    },
     def: {
       name: "delegate",
       description:
@@ -108,7 +115,11 @@ export async function pool<T, R>(items: T[], limit: number, fn: (item: T, i: num
 export function delegateEachTool(): BuiltIn {
   return {
     local: true,
-    info: { name: "delegate_each", title: "Sub-agents", description: "The model runs the same task over many items (files, documents), one helper each, and gets back each result." },
+    info: {
+      name: "delegate_each",
+      title: "Sub-agents",
+      description: "The model runs the same task over many items (files, documents), one helper each, and gets back each result.",
+    },
     def: {
       name: "delegate_each",
       description:

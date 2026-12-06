@@ -31,7 +31,8 @@ import {
   heuristicTotal,
   keepsThinking,
   previousSample,
-  skillCommand, skillMentions,
+  skillCommand,
+  skillMentions,
   type Assembled,
   type AssembleArgs,
 } from "../context.ts";
@@ -109,7 +110,12 @@ class ReplyTurn {
    * tool loop, and for agents whose own file tools are turned off because the chat masks (M30)
    */
   private get workspace(): { cwd: string } | null {
-    return workspaceFor({ agent: this.args.conversation.agent, providerType: this.providerType ?? "", masking: !!this.pseudo, callsTools: !!this.args.rm.model.capabilities.tools });
+    return workspaceFor({
+      agent: this.args.conversation.agent,
+      providerType: this.providerType ?? "",
+      masking: !!this.pseudo,
+      callsTools: !!this.args.rm.model.capabilities.tools,
+    });
   }
   /** agent mode (Claude Code / Codex with their own tools): its context is calibrated apart */
   private readonly agentMode: boolean;
@@ -140,7 +146,11 @@ class ReplyTurn {
     this.conversation = store.updateConversation(args.conversation.id, { activeLeafId: this.assistantNode.id })!;
     this.path = activePath(store.visibleNodes(this.conversation), userNode.id);
     this.skillsByTool = context.skillsByTool(rm.ref, rm.model.capabilities.tools);
-    const parts = context.promptParts(this.conversation, null, rm.ref, { skillsByTool: this.skillsByTool, query: nodeText(userNode), library: !!this.args.library });
+    const parts = context.promptParts(this.conversation, null, rm.ref, {
+      skillsByTool: this.skillsByTool,
+      query: nodeText(userNode),
+      library: !!this.args.library,
+    });
     // conversation mode: the answer is heard, so it stays in the chat (no canvas) and reads well aloud (M24)
     const prompts = this.args.spoken ? { ...parts, canvas: null, spoken: SPOKEN_NOTE } : parts;
     const turnDocs = context.turnDocs(this.conversation, this.path, nodeText(userNode));
@@ -283,14 +293,21 @@ class ReplyTurn {
     if (answer.thinking) content.push({ type: "thinking", text: answer.thinking });
     content.push(...answer.parts);
     // what this answer read by handle (the trace shows each step; the total goes with its details), and which sources are the user's facts
-    if (this.retrieval || this.factsRange || this.contextArgs?.prompts.withheld?.length) store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));
+    if (this.retrieval || this.factsRange || this.contextArgs?.prompts.withheld?.length)
+      store.setNodeParams(this.assistantNode.id, this.params(toolDefs.map((t) => t.name)));
     // rules on the finished answer: notes shown with it
     const text = answer.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
     const after = await this.ctx.hooks.afterAnswer({ conversation: this.conversation, nodeId: this.assistantNode.id, text, parts: content });
     for (const firing of after.firings) content.push({ type: "rule", firing });
     // what features add to the answer (the assistant's report, M45)
     content.push(...after.parts);
-    const finished = store.finishNode(this.assistantNode.id, { content, usage: answer.usage, stopReason: answer.stopReason, error: answer.error, providerState: answer.providerState });
+    const finished = store.finishNode(this.assistantNode.id, {
+      content,
+      usage: answer.usage,
+      stopReason: answer.stopReason,
+      error: answer.error,
+      providerState: answer.providerState,
+    });
     await send({ type: "final", node: finished, conversation: store.getConversation(this.conversation.id) ?? this.conversation });
   }
 
@@ -299,7 +316,10 @@ class ReplyTurn {
    * their own context (temperature 0, so a re-run does the same), tool steps through the usual policies,
    * rules and guardrails. The last step's output is the answer.
    */
-  private async runWorkflow(inv: { name: string; inputs: Record<string, string> }, attachments: AttachmentRef[]): Promise<Awaited<ReturnType<ReplyTurn["rounds"]>>> {
+  private async runWorkflow(
+    inv: { name: string; inputs: Record<string, string> },
+    attachments: AttachmentRef[],
+  ): Promise<Awaited<ReturnType<ReplyTurn["rounds"]>>> {
     const { ctx, conversation, assistantNode, pseudo, send, signal } = this;
     const { store, providers } = ctx;
     const writer = new CanvasWriter({
@@ -314,7 +334,15 @@ class ReplyTurn {
     });
     const fail = async (message: string) => {
       await send({ type: "done", stopReason: "error", error: message });
-      return { parts: writer.parts, usage: undefined, stopReason: "error" as StopReason, error: message, providerState: undefined, sources: null, thinking: "" };
+      return {
+        parts: writer.parts,
+        usage: undefined,
+        stopReason: "error" as StopReason,
+        error: message,
+        providerState: undefined,
+        sources: null,
+        thinking: "",
+      };
     };
     let wf: Workflow;
     try {
@@ -329,10 +357,32 @@ class ReplyTurn {
       inputs[i.name] = v;
     }
     // the tools its steps name, and the reading tools for its helpers
-    const reading = [...(this.workspace ? ["list_files", "read_file", "search_files"] : []), ...(this.retrieval ? RETRIEVAL_TOOLS.filter((t) => !t.startsWith("save")) : [])];
+    const reading = [
+      ...(this.workspace ? ["list_files", "read_file", "search_files"] : []),
+      ...(this.retrieval ? RETRIEVAL_TOOLS.filter((t) => !t.startsWith("save")) : []),
+    ];
     const want = new Set([...wf.steps.flatMap((s) => (s.tool ? [s.tool] : (s.tools ?? reading))), ...reading]);
-    const defs = [...builtIns().filter((b) => want.has(b.def.name)).map((b) => b.def), ...ctx.mcp.defs(want), ...ctx.hooks.extraTools(want)];
-    const turn: ToolTurn = { ctx, conversation, toolDefs: defs, writer, send, signal, pseudo, attachments, sources: [], retrieval: this.retrieval ?? undefined, workspace: this.workspace ?? undefined, libraryScope: this.libScope ?? undefined };
+    const defs = [
+      ...builtIns()
+        .filter((b) => want.has(b.def.name))
+        .map((b) => b.def),
+      ...ctx.mcp.defs(want),
+      ...ctx.hooks.extraTools(want),
+    ];
+    const turn: ToolTurn = {
+      ctx,
+      conversation,
+      toolDefs: defs,
+      writer,
+      send,
+      signal,
+      pseudo,
+      attachments,
+      sources: [],
+      retrieval: this.retrieval ?? undefined,
+      workspace: this.workspace ?? undefined,
+      libraryScope: this.libScope ?? undefined,
+    };
     const chatFor = async (ref: string) => {
       const rm = await resolveModel(providers, ref);
       const map = ctx.privacy(conversation, rm.providerId);
@@ -341,7 +391,13 @@ class ReplyTurn {
     };
     const outputs: Record<string, StepOutput> = {};
     const trace: NonNullable<ReplyParams["workflow"]>["steps"] = [];
-    const usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: this.args.rm.providerId, modelRef: this.args.rm.ref, billing: providers.billingOf(this.args.rm.providerId) };
+    const usageBase = {
+      conversationId: conversation.id,
+      nodeId: assistantNode.id,
+      provider: this.args.rm.providerId,
+      modelRef: this.args.rm.ref,
+      billing: providers.billingOf(this.args.rm.providerId),
+    };
     const row = async (rec: ToolCallRecord) => {
       const at = writer.parts.findIndex((p) => p.type === "tool_call" && p.call.id === rec.id);
       if (at >= 0) writer.parts[at] = { type: "tool_call", call: rec };
@@ -372,7 +428,13 @@ class ReplyTurn {
           // a prompt step: a helper with its own context, the same every run (temperature 0)
           const { rm, chat } = await chatFor(step.model ?? wf.model ?? this.args.rm.ref);
           const stepDefs = defs.filter((d) => (step.tools ?? reading).includes(d.name));
-          const rec: ToolCallRecord = { id: `wf-${step.id}`, name: `workflow:${step.id}`, arguments: { prompt: step.prompt!.slice(0, 500), ...(items ? { items: items.length } : {}) }, status: "running", summary: `${label}…` };
+          const rec: ToolCallRecord = {
+            id: `wf-${step.id}`,
+            name: `workflow:${step.id}`,
+            arguments: { prompt: step.prompt!.slice(0, 500), ...(items ? { items: items.length } : {}) },
+            status: "running",
+            summary: `${label}…`,
+          };
           await row(rec);
           const t0 = performance.now();
           const runOne = (task: string) =>
@@ -386,7 +448,10 @@ class ReplyTurn {
                 return runToolCall(sub, call);
               },
               signal,
-              onUsage: (u) => store.insertUsage(usageEvent({ ...usageBase, provider: rm.providerId, modelRef: rm.ref, billing: providers.billingOf(rm.providerId), kind: "tool_loop" }, u)),
+              onUsage: (u) =>
+                store.insertUsage(
+                  usageEvent({ ...usageBase, provider: rm.providerId, modelRef: rm.ref, billing: providers.billingOf(rm.providerId), kind: "tool_loop" }, u),
+                ),
             });
           let output: string;
           let steps = 0;
@@ -404,7 +469,13 @@ class ReplyTurn {
           }
           outputs[step.id] = { output };
           trace.push({ id: step.id, kind: "prompt", ...(items ? { items: items.length } : {}) });
-          await row({ ...rec, status: "done", ms: Math.round(performance.now() - t0), result: output.slice(0, 4000), summary: `${label}: ${items ? `${items.length} items` : "done"}${steps ? ` · ${steps} tool call${steps === 1 ? "" : "s"}` : ""} (${rm.model.displayName ?? rm.ref})` });
+          await row({
+            ...rec,
+            status: "done",
+            ms: Math.round(performance.now() - t0),
+            result: output.slice(0, 4000),
+            summary: `${label}: ${items ? `${items.length} items` : "done"}${steps ? ` · ${steps} tool call${steps === 1 ? "" : "s"}` : ""} (${rm.model.displayName ?? rm.ref})`,
+          });
         }
       }
     } catch (err) {
@@ -436,7 +507,9 @@ class ReplyTurn {
     const folders = chatFolders(this.ctx, this.conversation);
     const inScope = libraryOn ? new Set(library.docList(folders).map((f) => f.id)) : new Set<number>();
     const source = docSource({
-      library: libraryOn ? { docList: () => library.docList(folders), fileText: (id) => (inScope.has(id) ? library.fileText(id) : null), roots: () => library.roots() } : null,
+      library: libraryOn
+        ? { docList: () => library.docList(folders), fileText: (id) => (inScope.has(id) ? library.fileText(id) : null), roots: () => library.roots() }
+        : null,
       projectDocs: mode === "eager" ? [] : pinned.map((d) => ({ file: d.file, title: d.title, text: d.text })),
       attachments: mode === "eager" ? [] : attachments,
       attachmentText: (sha) => uploads.text(sha),
@@ -447,7 +520,11 @@ class ReplyTurn {
   }
 
   /** The context (DESIGN.md §3.1), compacting first when it would overflow (§3.5). */
-  private async prepareContext(): Promise<{ assemble: (sourcesBlock?: string, graphOffset?: number) => Assembled; summary: MessageNode | null; inlineLimit: number }> {
+  private async prepareContext(): Promise<{
+    assemble: (sourcesBlock?: string, graphOffset?: number) => Assembled;
+    summary: MessageNode | null;
+    inlineLimit: number;
+  }> {
     const { context, providers } = this.ctx;
     const { rm } = this.args;
     let summary = context.summaryOn(this.conversation, this.path);
@@ -477,7 +554,10 @@ class ReplyTurn {
    */
   private resumeState(summary: MessageNode | null): Record<string, unknown> | undefined {
     const prev = this.path.at(-2);
-    const state = prev?.role === "assistant" && prev.modelRef === this.args.rm.ref && prev.providerState && !(summary && prev.createdAt < summary.createdAt) ? prev.providerState : undefined;
+    const state =
+      prev?.role === "assistant" && prev.modelRef === this.args.rm.ref && prev.providerState && !(summary && prev.createdAt < summary.createdAt)
+        ? prev.providerState
+        : undefined;
     if (state && typeof state.threadId === "string" && this.ctx.store.threadAdvanced(state.threadId, Number(state.turns ?? 0))) return undefined;
     return state;
   }
@@ -517,7 +597,8 @@ class ReplyTurn {
     const mode = args.webSearch === "native" && modelNative ? "native" : ourSearch ? "myllama" : modelNative ? "native" : library ? "myllama" : null;
     const web = mode === "native" || !!ourSearch;
     if (!mode) {
-      const error = "Deep research needs web search or the library: set up a provider in Settings → Search, pick a model with its own search, or turn on Library.";
+      const error =
+        "Deep research needs web search or the library: set up a provider in Settings → Search, pick a model with its own search, or turn on Library.";
       await this.send({ type: "done", stopReason: "error", error });
       const finished = ctx.store.finishNode(this.assistantNode.id, { content: [], stopReason: "error", error });
       await this.send({ type: "final", node: finished, conversation: ctx.store.getConversation(conversation.id) ?? conversation });
@@ -542,10 +623,12 @@ class ReplyTurn {
         budget: { ...ctx.researchBudget(), ...args.researchBudget },
         reviewPlan: ctx.researchReviewPlan(),
         clarify: args.researchClarify ?? ctx.researchClarify(),
-        sourcesLabel:
-          [library ? "Library" : null, !web ? null : mode === "native" ? (NATIVE_SEARCH_LABEL[this.providerType ?? ""] ?? "web search") : `research via ${ourSearch}`]
-            .filter(Boolean)
-            .join(" + "),
+        sourcesLabel: [
+          library ? "Library" : null,
+          !web ? null : mode === "native" ? (NATIVE_SEARCH_LABEL[this.providerType ?? ""] ?? "web search") : `research via ${ourSearch}`,
+        ]
+          .filter(Boolean)
+          .join(" + "),
         library,
         web,
         privacy: this.pseudo?.parts,

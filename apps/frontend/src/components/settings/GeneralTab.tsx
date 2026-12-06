@@ -6,8 +6,7 @@ import { ErrorNote, type JsonSchema, SchemaField, Section, getIn, useSettingsAct
 export function GeneralTab({ view, models }: { view: SettingsView; models: ModelInfo[] }) {
   const { run, error } = useSettingsAction();
   const schema = view.configSchema as JsonSchema;
-  const set = (path: string[], value: unknown) =>
-    void run(() => api.patchSettings("config", [value === undefined ? { path, delete: true } : { path, value }]));
+  const set = (path: string[], value: unknown) => void run(() => api.patchSettings("config", [value === undefined ? { path, delete: true } : { path, value }]));
   return (
     <div>
       {error && (

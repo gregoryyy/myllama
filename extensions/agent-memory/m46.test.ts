@@ -17,7 +17,15 @@ const PROFILE: ApiProfile = {
   tested: "2026-12-03T09:00:00.000Z",
 };
 
-const suggestion = (p: ApiProfile, against: string | null): Suggestion => ({ kind: "api", data: p, source: "model_inferred", bearing: against ? "updates" : "new", against, quote: null, date: null });
+const suggestion = (p: ApiProfile, against: string | null): Suggestion => ({
+  kind: "api",
+  data: p,
+  source: "model_inferred",
+  bearing: against ? "updates" : "new",
+  against,
+  quote: null,
+  date: null,
+});
 
 describe("learned APIs in memory (M46)", () => {
   it("keeps a profile as an api thing with its values and a procedure, and a new version replaces it", () => {
@@ -29,7 +37,9 @@ describe("learned APIs in memory (M46)", () => {
 
     const first = p.add(suggestion(PROFILE, null), { ...w, nodeId: null }, false);
     expect(first).toMatchObject({ status: "pending", kind: "api", label: apiText(PROFILE) });
-    expect(first.label).toContain("API Open-Meteo: weather forecasts by coordinates. Base URL https://api.open-meteo.com, no key; operations forecast (GET /v1/forecast)");
+    expect(first.label).toContain(
+      "API Open-Meteo: weather forecasts by coordinates. Base URL https://api.open-meteo.com, no key; operations forecast (GET /v1/forecast)",
+    );
     const kept = p.accept(first.id);
     expect(decided).toEqual(["open-meteo"]);
     const item = m.item(kept.resultId!)!;

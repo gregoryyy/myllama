@@ -55,7 +55,12 @@ describe("assembleContext", () => {
   it("tells the model it's heard in conversation mode, in the system prompt (M24)", async () => {
     const { SPOKEN_NOTE } = await import("./chat/reply.ts");
     const path = chain(2, "ollama:m");
-    const a = assembleContext({ prompts: { global: "Be kind.", project: null, chatSystem: null, spoken: SPOKEN_NOTE }, path, summary: null, modelRef: "ollama:m" });
+    const a = assembleContext({
+      prompts: { global: "Be kind.", project: null, chatSystem: null, spoken: SPOKEN_NOTE },
+      path,
+      summary: null,
+      modelRef: "ollama:m",
+    });
     expect(a.messages[0]!.role).toBe("system");
     expect(a.messages[0]!.content).toMatch(/^Be kind\.\n\n# Conversation mode\n\nThe user is talking with you by voice/);
     // the conversation itself is unchanged
@@ -63,7 +68,10 @@ describe("assembleContext", () => {
   });
 
   it("numbers the knowledge graph part's citations after the sources searched first (M42)", () => {
-    const graph = { text: "# From the knowledge graph\n\n- **BM25** (method). Found in notes.md [[g1]]; report.pdf, p. 2 [[g2]].", items: [{ label: "BM25", tokens: 20 }] };
+    const graph = {
+      text: "# From the knowledge graph\n\n- **BM25** (method). Found in notes.md [[g1]]; report.pdf, p. 2 [[g2]].",
+      items: [{ label: "BM25", tokens: 20 }],
+    };
     const base = { prompts: { global: null, project: null, chatSystem: null, graph }, path: chain(1, "ollama:m"), summary: null, modelRef: "ollama:m" };
     expect(assembleContext(base).messages[0]!.content).toContain("Found in notes.md [1]; report.pdf, p. 2 [2].");
     const after = assembleContext({ ...base, sourcesBlock: "# Library\n[1] a\n[2] b\n[3] c", graphOffset: 3 });
@@ -172,7 +180,13 @@ describe("token calibration", () => {
     const path = chain(2, "ollama:m");
     path[1]!.usage = { inputTokens: 500, outputTokens: 50 };
     path[1]!.contextEstimate = 400;
-    const a = assembleContext({ prompts: { global: "x".repeat(400), project: null, chatSystem: null }, path, summary: null, modelRef: "ollama:m", draft: "y".repeat(400) });
+    const a = assembleContext({
+      prompts: { global: "x".repeat(400), project: null, chatSystem: null },
+      path,
+      summary: null,
+      modelRef: "ollama:m",
+      draft: "y".repeat(400),
+    });
     const h = heuristicTotal(a);
     // no calibration yet: ratio 1
     expect((await svc.measure(a, model, undefined)).total).toBe(500 + (h - 400));
@@ -187,7 +201,13 @@ describe("token calibration", () => {
     let calls = 0;
     const provider = { countTokens: async () => (calls++, 1234) } as unknown as Provider;
     const path = chain(1);
-    const a = assembleContext({ prompts: { global: "rules", project: null, chatSystem: null }, path, summary: null, modelRef: "ollama:m", draft: "z".repeat(40) });
+    const a = assembleContext({
+      prompts: { global: "rules", project: null, chatSystem: null },
+      path,
+      summary: null,
+      modelRef: "ollama:m",
+      draft: "z".repeat(40),
+    });
     const m1 = await svc.measure(a, model, provider);
     const m2 = await svc.measure(a, model, provider);
     expect(m1.method).toBe("count_tokens");
@@ -211,7 +231,15 @@ describe("provider overhead and agent usage", () => {
   it("anchors on the first call's context, not the sum of an agent's calls", async () => {
     const { previousSample } = await import("./context.ts");
     const node = (usage: Record<string, unknown>): MessageNode =>
-      ({ id: "a", role: "assistant", modelRef: "m", content: [], usage: { inputTokens: 90_000, outputTokens: 10, ...usage }, contextEstimate: 2_000, createdAt: "t" }) as unknown as MessageNode;
+      ({
+        id: "a",
+        role: "assistant",
+        modelRef: "m",
+        content: [],
+        usage: { inputTokens: 90_000, outputTokens: 10, ...usage },
+        contextEstimate: 2_000,
+        createdAt: "t",
+      }) as unknown as MessageNode;
     const a = (n: MessageNode) => ({ messages: [], segments: [], history: [n] });
     expect(previousSample(a(node({ contextTokens: 30_000 })), "m")?.reported).toBe(30_000);
     expect(previousSample(a(node({})), "m")?.reported).toBe(90_000);
@@ -243,7 +271,10 @@ describe("memory in the context", () => {
 describe("assistantText", () => {
   it("counts an answer's tool calls in one note instead of repeating each as a line", async () => {
     const { assistantText } = await import("./context.ts");
-    const call = (name: string, status = "done") => ({ type: "tool_call", call: { id: name, name, arguments: {}, status, summary: `Searched the web for “${name}”` } });
+    const call = (name: string, status = "done") => ({
+      type: "tool_call",
+      call: { id: name, name, arguments: {}, status, summary: `Searched the web for “${name}”` },
+    });
     const n = {
       ...node("a", "assistant", "", null),
       content: [
@@ -255,7 +286,9 @@ describe("assistantText", () => {
       ],
     } as MessageNode;
     const text = assistantText(n);
-    expect(text).toBe("(For this reply I used web_search twice, web_fetch once (1 declined). The calls and their results aren't repeated here.)\n\nLet me check.\n\nHere's the plan.");
+    expect(text).toBe(
+      "(For this reply I used web_search twice, web_fetch once (1 declined). The calls and their results aren't repeated here.)\n\nLet me check.\n\nHere's the plan.",
+    );
     expect(text).not.toContain("[Tool:");
     expect(assistantText(node("b", "assistant", "No tools.", null))).toBe("No tools.");
   });

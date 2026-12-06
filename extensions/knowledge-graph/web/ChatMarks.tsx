@@ -46,7 +46,11 @@ export function useGraphChat(p: ChatSlotProps) {
     enabled: !!p.conversationId && !!answers.length && !p.busy,
     staleTime: 5 * 60_000,
     retry: false,
-    queryFn: () => marksApi.marks(p.projectId, answers.map((n) => ({ id: n.id, text: p.answerText(n.id) ?? "" })).filter((t) => t.text)),
+    queryFn: () =>
+      marksApi.marks(
+        p.projectId,
+        answers.map((n) => ({ id: n.id, text: p.answerText(n.id) ?? "" })).filter((t) => t.text),
+      ),
   });
   useEffect(() => onServerEvent((ev) => ev.type === "graph_changed" && void qc.invalidateQueries({ queryKey: ["kg-marks"] })), [qc]);
   const graph = marks.data?.graph ?? null;

@@ -67,7 +67,11 @@ function UpdateBar({ where, status, pages }: { where: WikiWhere; status: WikiSta
         </span>
       )}
       {!running && status?.note && <span className="text-red-600">{status.note}</span>}
-      {!!status?.errors.length && <span className="text-amber-600" title={status.errors.join("\n")}>{status.errors.length} failed</span>}
+      {!!status?.errors.length && (
+        <span className="text-amber-600" title={status.errors.join("\n")}>
+          {status.errors.length} failed
+        </span>
+      )}
       {error && <span className="text-red-600">{error}</span>}
     </div>
   );
@@ -87,7 +91,12 @@ function PageReader({ where, entry, onRemoved }: { where: WikiWhere; entry: Wiki
     <article className="min-w-0 flex-1">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         {p && (
-          <button type="button" className={btn} title="Open the page as a document: edit it, see its versions and what each update added" onClick={() => navigate(`/d/${p.documentId}`)}>
+          <button
+            type="button"
+            className={btn}
+            title="Open the page as a document: edit it, see its versions and what each update added"
+            onClick={() => navigate(`/d/${p.documentId}`)}
+          >
             Edit · {p.versions} {p.versions === 1 ? "version" : "versions"}
           </button>
         )}
@@ -117,8 +126,8 @@ export function WikiPanel({ where }: { where: WikiWhere }) {
       <UpdateBar where={where} status={wiki.data?.status} pages={pages} />
       {!pages.length && wiki.data && (
         <p className="text-sm text-neutral-500">
-          No pages yet. A thing found in at least two sources gets a page (up to 25), and so does any entity you give one on the Knowledge graph page. Pages are written after each
-          extraction, or when you press Update.
+          No pages yet. A thing found in at least two sources gets a page (up to 25), and so does any entity you give one on the Knowledge graph page. Pages are
+          written after each extraction, or when you press Update.
         </p>
       )}
       {!!pages.length && (
@@ -158,8 +167,8 @@ export function ProjectWiki({ projectId }: { projectId: string; path: string }) 
         <header>
           <h1 className="text-2xl font-semibold">Wiki</h1>
           <p className="mt-1 text-sm text-neutral-500">
-            A page for each important thing in this project's knowledge graph, written by a local model from the places the graph found it, every paragraph with its sources.
-            New sources add paragraphs; what's on a page, including your edits, stays.
+            A page for each important thing in this project's knowledge graph, written by a local model from the places the graph found it, every paragraph with
+            its sources. New sources add paragraphs; what's on a page, including your edits, stays.
           </p>
         </header>
         <WikiPanel where={{ project: projectId }} />

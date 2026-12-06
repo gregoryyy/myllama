@@ -49,7 +49,11 @@ export function parseSuggestions(reply: string, existing: string[], max: number)
         .split("\n")
         .map((l) => /^\s*(?:[-*•]|\d+[.)])\s+(.+\?)\s*$/.exec(l)?.[1] ?? "")
         .filter(Boolean);
-  const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const key = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
   const seen = new Set(existing.map(key));
   const out: string[] = [];
   for (const r of raw) {

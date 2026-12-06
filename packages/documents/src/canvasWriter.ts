@@ -108,7 +108,13 @@ export class CanvasWriter {
     if (!existing && this.d.offer) {
       // ask mode: the document goes into the answer, to open in the canvas or not
       const docType = normalizeDocType(attrs.type);
-      this.offering = { type: "document_offer", title: attrs.title || "Untitled", docType, ...(attrs.language ? { language: attrs.language } : {}), content: "" };
+      this.offering = {
+        type: "document_offer",
+        title: attrs.title || "Untitled",
+        docType,
+        ...(attrs.language ? { language: attrs.language } : {}),
+        content: "",
+      };
       this.parts.push(this.offering);
       await this.d.send({ type: "offer", status: "streaming", title: this.offering.title, docType });
       return;
@@ -218,13 +224,22 @@ export class CanvasWriter {
       return `\n\n_(Couldn't apply the edit to "${doc.title}": ${r.failed.map((f) => f.reason).join(", ") || "no changes"}.)_\n\n`;
     }
     // several edit blocks for one document in one answer make one version
-    const earlier = this.parts.find((p): p is Extract<ContentPart, { type: "document" }> => p.type === "document" && p.ref.documentId === doc.id && p.ref.versionId === base.version.id);
+    const earlier = this.parts.find(
+      (p): p is Extract<ContentPart, { type: "document" }> => p.type === "document" && p.ref.documentId === doc.id && p.ref.versionId === base.version.id,
+    );
     if (earlier && earlier.ref.action === "edited") {
       documents.setContent(base.version.id, r.text);
       earlier.ref.changes = (earlier.ref.changes ?? 0) + r.applied;
       if (r.failed.length) earlier.ref.failed = (earlier.ref.failed ?? 0) + r.failed.length;
       this.d.onChange?.(doc.id, base.version.id, r.text);
-      await this.d.send({ type: "document", status: "done", document: documents.get(doc.id)!, version: documents.versionMeta(base.version.id)!, ref: earlier.ref, content: r.text });
+      await this.d.send({
+        type: "document",
+        status: "done",
+        document: documents.get(doc.id)!,
+        version: documents.versionMeta(base.version.id)!,
+        ref: earlier.ref,
+        content: r.text,
+      });
       return "";
     }
     const baseNote = attrs.base && Number(attrs.base) !== base.version.number ? `written for v${attrs.base}, applied to v${base.version.number}` : null;

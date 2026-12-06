@@ -9,8 +9,16 @@ describe("hostMcpServer", () => {
     const ran: Array<{ name: string; args: unknown }> = [];
     const server = hostMcpServer(
       {
-        defs: [{ name: "calculator", description: "Exact arithmetic", parameters: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] } }],
-        run: async (c) => (ran.push({ name: c.name, args: c.arguments }), c.arguments.expression === "bad" ? { content: "no", isError: true } : { content: "4" }),
+        defs: [
+          {
+            name: "calculator",
+            description: "Exact arithmetic",
+            parameters: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
+          },
+        ],
+        run: async (c) => (
+          ran.push({ name: c.name, args: c.arguments }), c.arguments.expression === "bad" ? { content: "no", isError: true } : { content: "4" }
+        ),
       },
       () => "id1",
     );
@@ -19,11 +27,23 @@ describe("hostMcpServer", () => {
     const client = new Client({ name: "t", version: "1" });
     await client.connect(b);
     const { tools } = await client.listTools();
-    expect(tools).toEqual([{ name: "calculator", description: "Exact arithmetic", inputSchema: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] } }]);
-    expect(await client.callTool({ name: "calculator", arguments: { expression: "2+2" } })).toMatchObject({ content: [{ type: "text", text: "4" }], isError: false });
+    expect(tools).toEqual([
+      {
+        name: "calculator",
+        description: "Exact arithmetic",
+        inputSchema: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
+      },
+    ]);
+    expect(await client.callTool({ name: "calculator", arguments: { expression: "2+2" } })).toMatchObject({
+      content: [{ type: "text", text: "4" }],
+      isError: false,
+    });
     expect(await client.callTool({ name: "calculator", arguments: { expression: "bad" } })).toMatchObject({ isError: true });
     expect(await client.callTool({ name: "nope", arguments: {} })).toMatchObject({ isError: true });
-    expect(ran).toEqual([{ name: "calculator", args: { expression: "2+2" } }, { name: "calculator", args: { expression: "bad" } }]);
+    expect(ran).toEqual([
+      { name: "calculator", args: { expression: "2+2" } },
+      { name: "calculator", args: { expression: "bad" } },
+    ]);
     await client.close();
   });
 });
@@ -32,7 +52,10 @@ describe("serveHostTools", () => {
   it("serves the host's tools over loopback HTTP at a secret path, until closed", async () => {
     const ran: string[] = [];
     const served = await serveHostTools(
-      { defs: [{ name: "calculator", description: "math", parameters: { type: "object", properties: { expression: { type: "string" } } } }], run: async (c) => (ran.push(String(c.arguments.expression)), { content: "4" }) },
+      {
+        defs: [{ name: "calculator", description: "math", parameters: { type: "object", properties: { expression: { type: "string" } } } }],
+        run: async (c) => (ran.push(String(c.arguments.expression)), { content: "4" }),
+      },
       () => "id",
     );
     expect(served.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\w-]{20,}\/mcp$/);

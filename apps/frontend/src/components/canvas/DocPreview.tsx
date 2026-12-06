@@ -18,7 +18,12 @@ export function sandboxedHtml(html: string): string {
 /** Minimal CSV parser: quotes, escaped quotes, commas/semicolons/tabs. */
 export function parseCsv(text: string): string[][] {
   const first = text.split("\n", 1)[0] ?? "";
-  const sep = (first.match(/\t/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? "\t" : (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const sep =
+    (first.match(/\t/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0)
+      ? "\t"
+      : (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0)
+        ? ";"
+        : ",";
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -75,7 +80,12 @@ export function DocPreview({ type, language, content, streaming }: { type: DocTy
       return streaming ? (
         <CodeBlock code={content} lang="html" complete={false} />
       ) : (
-        <iframe title="HTML preview" sandbox="allow-scripts" srcDoc={sandboxedHtml(content)} className="h-full min-h-[24rem] w-full rounded-lg border border-neutral-200 bg-white dark:border-neutral-700" />
+        <iframe
+          title="HTML preview"
+          sandbox="allow-scripts"
+          srcDoc={sandboxedHtml(content)}
+          className="h-full min-h-[24rem] w-full rounded-lg border border-neutral-200 bg-white dark:border-neutral-700"
+        />
       );
     case "csv":
       return (

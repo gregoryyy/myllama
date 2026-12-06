@@ -14,7 +14,10 @@ function keyStatusText(p: ProviderSettingsView, backend: SettingsView["secretsBa
   if (k.source === "file") return { text: "Stored in secrets.env (mode 600)" };
   if (k.source === "env") return { text: "From an environment variable" };
   if (k.source === "literal")
-    return { text: `A plain-text key is written in providers.yaml. Paste it here to move it to the ${backend === "keychain" ? "Keychain" : "secrets file"}.`, warn: true };
+    return {
+      text: `A plain-text key is written in providers.yaml. Paste it here to move it to the ${backend === "keychain" ? "Keychain" : "secrets file"}.`,
+      warn: true,
+    };
   return { text: "No key set" };
 }
 
@@ -38,7 +41,11 @@ function ExtensionRisk({ p }: { p: ProviderSettingsView }) {
   if (x.accepted)
     return (
       <p className="text-xs text-neutral-500">
-        At your own risk: {x.risk.provider}'s <a className="underline" href={x.risk.terms} target="_blank" rel="noreferrer">terms</a> accepted on {x.accepted}.{" "}
+        At your own risk: {x.risk.provider}'s{" "}
+        <a className="underline" href={x.risk.terms} target="_blank" rel="noreferrer">
+          terms
+        </a>{" "}
+        accepted on {x.accepted}.{" "}
         <button type="button" className="underline" disabled={busy} onClick={() => void run(() => api.acceptProviderTerms(p.id, false))}>
           Withdraw
         </button>
@@ -76,7 +83,11 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const set = (path: (string | number)[], value: unknown) =>
-    run(() => api.patchSettings("providers", [value === undefined ? { path: ["providers", p.id, ...path], delete: true } : { path: ["providers", p.id, ...path], value }]));
+    run(() =>
+      api.patchSettings("providers", [
+        value === undefined ? { path: ["providers", p.id, ...path], delete: true } : { path: ["providers", p.id, ...path], value },
+      ]),
+    );
   const keyStatus = keyStatusText(p, backend);
   const showBaseUrl = p.type === "ollama" || p.type === "openai" || p.type === "mistral" || !!p.baseUrl;
   const supported = ["ollama", "anthropic", "openai", "mistral", "claude-code", "codex", "vibe"].includes(p.type);
@@ -86,7 +97,11 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
     setTest(null);
     try {
       const r = await api.testProvider(p.id);
-      setTest(r.status.available ? { ok: true, text: `Connected${r.status.version ? ` (v${r.status.version})` : ""} · ${r.models} model${r.models === 1 ? "" : "s"}` } : { ok: false, text: r.status.error ?? "Unavailable" });
+      setTest(
+        r.status.available
+          ? { ok: true, text: `Connected${r.status.version ? ` (v${r.status.version})` : ""} · ${r.models} model${r.models === 1 ? "" : "s"}` }
+          : { ok: false, text: r.status.error ?? "Unavailable" },
+      );
     } catch (err) {
       setTest({ ok: false, text: (err as Error).message });
     } finally {
@@ -94,7 +109,11 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
     }
   };
 
-  const status = !p.enabled ? { cls: "bg-neutral-400", text: "Disabled" } : p.status.available ? { cls: "bg-green-500", text: "Connected" } : { cls: "bg-amber-500", text: p.status.error ?? "Unavailable" };
+  const status = !p.enabled
+    ? { cls: "bg-neutral-400", text: "Disabled" }
+    : p.status.available
+      ? { cls: "bg-green-500", text: "Connected" }
+      : { cls: "bg-amber-500", text: p.status.error ?? "Unavailable" };
 
   return (
     <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
@@ -116,7 +135,9 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
       {supported && p.enabled && (
         <div className="mt-4 space-y-3">
           {showBaseUrl && (
-            <Field label="Base URL" description={
+            <Field
+              label="Base URL"
+              description={
                 p.type === "ollama"
                   ? "Where Ollama listens."
                   : p.type === "mistral"
@@ -138,9 +159,7 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
 
           {p.key && (
             <Field label="API key" description={keyStatus.warn ? undefined : keyStatus.text}>
-              {keyStatus.warn && (
-                <div className="mb-2 text-xs text-amber-700 dark:text-amber-400">{keyStatus.text}</div>
-              )}
+              {keyStatus.warn && <div className="mb-2 text-xs text-amber-700 dark:text-amber-400">{keyStatus.text}</div>}
               <form
                 className="flex gap-2"
                 onSubmit={async (e) => {
@@ -187,8 +206,8 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
           {p.type === "codex" && (
             <p className="text-sm text-neutral-500">
               Uses your Codex login (ChatGPT plan), not an API key, so answers count toward your plan's Codex limits. Install it with{" "}
-              <code>npm install -g @openai/codex</code> and run <code>codex login</code>. In a chat it runs in a read-only sandbox; with Agent on, it edits files
-              inside the chat's folder (no network) without asking per command, and myllama shows each command and change. myllama's own tools (library,
+              <code>npm install -g @openai/codex</code> and run <code>codex login</code>. In a chat it runs in a read-only sandbox; with Agent on, it edits
+              files inside the chat's folder (no network) without asking per command, and myllama shows each command and change. myllama's own tools (library,
               skills, your MCP servers) are offered to it like to Claude, each call approved by myllama.
             </p>
           )}
@@ -196,21 +215,26 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
             <p className="text-sm text-neutral-500">
               Uses your Mistral Vibe login (Le Chat Pro or Team), not an API key, so answers count toward your plan's limits. Install it with{" "}
               <code>uv tool install --python 3.14 mistral-vibe</code> and run <code>vibe</code> once to sign in. Answers arrive in one piece when Vibe is done.
-              In a chat Vibe's own tools are off; with Agent on it works in the chat's folder, and since nobody can approve a call while it runs, calls that need
-              approval are denied and listed in the answer ("ask"), or file edits are let through ("edits"). myllama's own tools (library, skills, your MCP
-              servers) are offered to it through Vibe's agent socket. Models: <code>default</code> is Vibe's own choice; add aliases under{" "}
-              <code>models:</code> in providers.yaml.
+              In a chat Vibe's own tools are off; with Agent on it works in the chat's folder, and since nobody can approve a call while it runs, calls that
+              need approval are denied and listed in the answer ("ask"), or file edits are let through ("edits"). myllama's own tools (library, skills, your MCP
+              servers) are offered to it through Vibe's agent socket. Models: <code>default</code> is Vibe's own choice; add aliases under <code>models:</code>{" "}
+              in providers.yaml.
             </p>
           )}
           {p.type === "mistral" && (
             <p className="text-sm text-neutral-500">
-              Mistral's API (La Plateforme), billed per token. Prices aren't built in: add them per model in models.yaml (<code>pricing:</code>) to see costs in Stats.
+              Mistral's API (La Plateforme), billed per token. Prices aren't built in: add them per model in models.yaml (<code>pricing:</code>) to see costs in
+              Stats.
             </p>
           )}
           {p.type === "anthropic" && (
             <>
               <Field label="Refusal fallbacks" description="If a model declines, retry on a fallback model in the same request (supported models only).">
-                <Toggle label="Refusal fallbacks" checked={p.options.refusalFallbacks !== "off"} onChange={(v) => void set(["refusalFallbacks"], v ? "default" : "off")} />
+                <Toggle
+                  label="Refusal fallbacks"
+                  checked={p.options.refusalFallbacks !== "off"}
+                  onChange={(v) => void set(["refusalFallbacks"], v ? "default" : "off")}
+                />
               </Field>
               <Field label="Prompt caching" description="Cache the conversation prefix to cut cost and latency on follow-ups.">
                 <Toggle label="Prompt caching" checked={p.options.promptCaching !== false} onChange={(v) => void set(["promptCaching"], v)} />
@@ -240,7 +264,9 @@ function ProviderCard({ p, backend }: { p: ProviderSettingsView; backend: Settin
           <button
             type="button"
             className={`${btn} text-red-700 dark:text-red-400`}
-            onClick={() => confirm(`Remove ${p.id} from providers.yaml?`) && void run(() => api.patchSettings("providers", [{ path: ["providers", p.id], delete: true }]))}
+            onClick={() =>
+              confirm(`Remove ${p.id} from providers.yaml?`) && void run(() => api.patchSettings("providers", [{ path: ["providers", p.id], delete: true }]))
+            }
           >
             Remove provider
           </button>
@@ -281,7 +307,9 @@ function AddProvider({ existing }: { existing: string[] }) {
       onSubmit={async (e) => {
         e.preventDefault();
         if (!idOk) return setError("Use a new id of lowercase letters, digits and dashes.");
-        const ok = await run(() => api.patchSettings("providers", [{ path: ["providers", id], value: { type: "openai", baseUrl, api: apiStyle, enabled: true } }]));
+        const ok = await run(() =>
+          api.patchSettings("providers", [{ path: ["providers", id], value: { type: "openai", baseUrl, api: apiStyle, enabled: true } }]),
+        );
         if (ok && key.trim()) await run(() => api.setProviderKey(id, key.trim()));
         if (ok) {
           setOpen(false);

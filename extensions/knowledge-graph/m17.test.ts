@@ -46,7 +46,9 @@ describe("the research basis (M17)", () => {
     expect(b.entities).toEqual(["Acme Corp", "Supply Agreement", "BM25"]);
     expect(b.relations).toBe(2);
     expect(b.text).toContain(`What the ${from} says`);
-    expect(b.text).toContain("- **Acme Corp** (company), also Acme: A supplier. Relations: party to Supply Agreement [[g1]]; uses BM25 [[g2]]. Found in deal.md [[g3]].");
+    expect(b.text).toContain(
+      "- **Acme Corp** (company), also Acme: A supplier. Relations: party to Supply Agreement [[g1]]; uses BM25 [[g2]]. Found in deal.md [[g3]].",
+    );
     expect(b.sources.map((x) => x.title)).toEqual(["contract.pdf", "notes.md", "deal.md", "contract.pdf, p. 3"]);
     // two steps reach the obligation and the other party; none keeps only the named one
     expect(selectBasis(graph(), "What does Acme owe?", { hops: 2 }, { fileName, from })!.entities).toEqual(

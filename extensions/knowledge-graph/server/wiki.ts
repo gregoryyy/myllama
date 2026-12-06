@@ -66,11 +66,16 @@ export interface WikiStatus {
 const IDLE: WikiStatus = { status: "idle", graph: null, page: null, done: 0, total: 0, written: 0, errors: [], note: null };
 
 /** One excerpt as the same text from the same source, whatever its id. */
-export const excerptKey = (m: Pick<Mention, "fileId" | "quote">) => `${m.fileId}:${createHash("sha1").update(m.quote.replace(/\s+/g, " ").trim()).digest("hex").slice(0, 12)}`;
+export const excerptKey = (m: Pick<Mention, "fileId" | "quote">) =>
+  `${m.fileId}:${createHash("sha1").update(m.quote.replace(/\s+/g, " ").trim()).digest("hex").slice(0, 12)}`;
 
 /** The word triples of a quote, to tell two windows on one passage. */
 const triples = (q: string) => {
-  const w = q.replace(/…/g, " ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const w = q
+    .replace(/…/g, " ")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
   return new Set(w.slice(2).map((_, i) => `${w[i]} ${w[i + 1]} ${w[i + 2]}`));
 };
 
@@ -89,7 +94,9 @@ function samePassage(a: Set<string>, b: Set<string>): boolean {
  * three times.
  */
 export function excerptsOf(store: GraphStore, id: string): Mention[] {
-  const all = [...store.mentionsOf(id, 200), ...store.neighbors(id, 30).flatMap((r) => store.mentionsOf(r.id, 5))].sort((a, b) => b.quote.length - a.quote.length);
+  const all = [...store.mentionsOf(id, 200), ...store.neighbors(id, 30).flatMap((r) => store.mentionsOf(r.id, 5))].sort(
+    (a, b) => b.quote.length - a.quote.length,
+  );
   const kept: Array<{ m: Mention; t: Set<string> }> = [];
   const keys = new Set<string>();
   for (const m of all) {
@@ -297,8 +304,18 @@ export class Wiki {
     if (!fresh.length) return false;
     const doc = r?.documentId ? this.ctx.documents.get(r.documentId) : undefined;
     const current = doc ? this.ctx.documents.content(doc.currentVersionId) : null;
-    const excerpts: Excerpt[] = fresh.map((x) => ({ title: `${name(x.fileId)}${x.page ? `, p. ${x.page}` : ""}`, url: sourceUrl(x.fileId, x.page, x.quote), quote: wholeSentences(x.quote) }));
-    const relations = store.neighbors(e.id, 12).map((n) => (n.direction === "out" ? `${e.label} ${n.predicate.replace(/_/g, " ")} ${n.other.label}` : `${n.other.label} ${n.predicate.replace(/_/g, " ")} ${e.label}`));
+    const excerpts: Excerpt[] = fresh.map((x) => ({
+      title: `${name(x.fileId)}${x.page ? `, p. ${x.page}` : ""}`,
+      url: sourceUrl(x.fileId, x.page, x.quote),
+      quote: wholeSentences(x.quote),
+    }));
+    const relations = store
+      .neighbors(e.id, 12)
+      .map((n) =>
+        n.direction === "out"
+          ? `${e.label} ${n.predicate.replace(/_/g, " ")} ${n.other.label}`
+          : `${n.other.label} ${n.predicate.replace(/_/g, " ")} ${e.label}`,
+      );
     const paras = parseParagraphs(await askText(this.ctx, m, wikiPrompt(e, current, excerpts, relations), signal, 2000), excerpts.length);
     const state: State = r?.state === 1 ? 1 : 0;
     const read = [...covered, ...fresh.map(excerptKey)];

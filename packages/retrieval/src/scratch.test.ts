@@ -12,7 +12,12 @@ describe("scratch store", () => {
     const a = store.createConversation("A");
     const b = store.createConversation("B");
     const s = new Scratch(store.db);
-    const page = s.save(a.id, { kind: "page", title: "EU AI Act summary", text: "# AI Act\n## Risk classes\nHigh-risk systems need conformity assessment.", source: "https://example.org/ai-act" });
+    const page = s.save(a.id, {
+      kind: "page",
+      title: "EU AI Act summary",
+      text: "# AI Act\n## Risk classes\nHigh-risk systems need conformity assessment.",
+      source: "https://example.org/ai-act",
+    });
     s.save(b.id, { kind: "note", title: "other chat", text: "conformity assessment elsewhere" });
     expect(s.list(a.id).map((i) => i.title)).toEqual(["EU AI Act summary"]);
     expect(s.search(a.id, "conformity").map((h) => h.id)).toEqual([page.id]);
@@ -21,7 +26,13 @@ describe("scratch store", () => {
     const ctx = { conversationId: a.id, signal: AbortSignal.timeout(1000) } as never;
     expect((await save!.run({ title: "Findings", text: "Deadline: 2 August 2026" }, ctx)).content).toMatch(/^Saved as scratch:\d+/);
     expect((await search!.run({ query: "deadline" }, ctx)).content).toContain("Findings");
-    const source = docSource({ library: null, projectDocs: [], attachments: [], attachmentText: () => null, scratch: { docs: () => s.docs(a.id), text: (id) => s.text(a.id, id) } });
+    const source = docSource({
+      library: null,
+      projectDocs: [],
+      attachments: [],
+      attachmentText: () => null,
+      scratch: { docs: () => s.docs(a.id), text: (id) => s.text(a.id, id) },
+    });
     expect(source.list().map((d) => d.id)).toEqual([`scratch:${page.id}`, `scratch:${page.id + 2}`]);
     expect(source.text(`scratch:${page.id}`)).toContain("Risk classes");
     expect(source.text(`scratch:${page.id + 1}`)).toBeNull(); // the other chat's

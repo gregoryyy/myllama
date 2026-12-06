@@ -47,7 +47,11 @@ function partialSuffix(s: string, tags: readonly string[]): number {
   return best;
 }
 
-type State = { mode: "text" } | { mode: "header"; kind: "document" | "edit" } | { mode: "doc"; started: boolean } | { mode: "edit"; attrs: Record<string, string> };
+type State =
+  | { mode: "text" }
+  | { mode: "header"; kind: "document" | "edit" }
+  | { mode: "doc"; started: boolean }
+  | { mode: "edit"; attrs: Record<string, string> };
 
 export class DocStreamParser {
   private buf = "";
@@ -114,7 +118,10 @@ export class DocStreamParser {
         this.state = { mode: "header", kind };
         return;
       }
-      const keep = partialSuffix(this.buf, OPENERS.map((o) => `${o} `));
+      const keep = partialSuffix(
+        this.buf,
+        OPENERS.map((o) => `${o} `),
+      );
       const emit = this.buf.slice(0, this.buf.length - keep);
       if (emit) out.push({ type: "text", text: emit });
       this.buf = this.buf.slice(emit.length);

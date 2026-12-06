@@ -18,9 +18,7 @@ export class ToolCallParts {
 
   /** The finished calls in order; malformed arguments become {} (the tool reports what's missing). */
   done(): Array<{ id: string; name: string; arguments: Record<string, unknown> }> {
-    return [...this.calls.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([i, c]) => ({ id: c.id || `call_${i}`, name: c.name, arguments: parseArgs(c.args) }));
+    return [...this.calls.entries()].sort((a, b) => a[0] - b[0]).map(([i, c]) => ({ id: c.id || `call_${i}`, name: c.name, arguments: parseArgs(c.args) }));
   }
 }
 

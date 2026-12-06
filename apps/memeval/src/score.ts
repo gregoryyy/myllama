@@ -63,14 +63,19 @@ export function judgePrompt(q: Pick<Question, "question_id" | "question_type" | 
 
 /** The judge's yes or no; null when it said neither. */
 export function parseVerdict(text: string): boolean | null {
-  const t = text.trim().toLowerCase().replace(/^[^a-z]+/, "");
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/^[^a-z]+/, "");
   return t.startsWith("yes") ? true : t.startsWith("no") ? false : null;
 }
 
 /** An answer that declines ("I don't know", "I have no record of …") rather than giving one. */
 export function declines(answer: string): boolean {
   const start = answer.trim().slice(0, 200).toLowerCase().replace(/[’`]/g, "'");
-  return /^(i don't know|i do not know|i'm not sure|i am not sure|i can't (tell|say|answer|find)|i cannot (tell|say|answer|find)|i (don't|do not) have (any |that |enough )?(record|information|memory|details)|i have no (record|information|memory)|there is no (record|information)|(sorry|unfortunately),? i)/.test(start);
+  return /^(i don't know|i do not know|i'm not sure|i am not sure|i can't (tell|say|answer|find)|i cannot (tell|say|answer|find)|i (don't|do not) have (any |that |enough )?(record|information|memory|details)|i have no (record|information|memory)|there is no (record|information)|(sorry|unfortunately),? i)/.test(
+    start,
+  );
 }
 
 export interface Metrics {
@@ -101,7 +106,13 @@ export function metrics(rows: Row[]): Metrics {
   for (let i = 0; i < 10; i++) {
     const inBin = both.filter((r) => Math.min(9, Math.floor(r.confidence! / 10)) === i);
     if (inBin.length)
-      bins.push({ from: i * 10, to: i * 10 + 10, n: inBin.length, accuracy: mean(inBin.map((r) => (r.correct ? 1 : 0)))!, confidence: mean(inBin.map((r) => r.confidence! / 100))! });
+      bins.push({
+        from: i * 10,
+        to: i * 10 + 10,
+        n: inBin.length,
+        accuracy: mean(inBin.map((r) => (r.correct ? 1 : 0)))!,
+        confidence: mean(inBin.map((r) => r.confidence! / 100))!,
+      });
   }
   return {
     n: rows.length,

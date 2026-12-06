@@ -54,9 +54,11 @@ export const questionPrompt = (q: Question) => `[Today is ${q.question_date}.]\n
 /** The whole history as text, for the long-context control. */
 export function transcript(q: Question): string {
   return q.haystack_sessions
-    .map((s, i) => `### Conversation on ${q.haystack_dates[i] ?? "an unknown date"}\n\n${s.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.content}`).join("\n\n")}`)
+    .map(
+      (s, i) =>
+        `### Conversation on ${q.haystack_dates[i] ?? "an unknown date"}\n\n${s.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.content}`).join("\n\n")}`,
+    )
     .join("\n\n");
 }
 
-export const contextPrompt = (q: Question) =>
-  `Here are our earlier conversations:\n\n${transcript(q)}\n\n---\n\n${questionPrompt(q)}`;
+export const contextPrompt = (q: Question) => `Here are our earlier conversations:\n\n${transcript(q)}\n\n---\n\n${questionPrompt(q)}`;

@@ -36,7 +36,13 @@ describe("selectPages", () => {
 describe("tools", () => {
   const ctx = (sources: WebSource[] = []): ToolContext => ({
     signal: new AbortController().signal,
-    search: async () => ({ provider: "test", results: [{ title: "A", url: "https://a", snippet: "a" }, { title: "B", url: "https://b", snippet: "b" }] }),
+    search: async () => ({
+      provider: "test",
+      results: [
+        { title: "A", url: "https://a", snippet: "a" },
+        { title: "B", url: "https://b", snippet: "b" },
+      ],
+    }),
     fetchPage: async (url) => ({ url, title: "T", text: "body" }),
     attachments: [{ sha: "s", name: "report.pdf", mime: "application/pdf", size: 1, kind: "document", pages: 2 }],
     readAttachment: () => "<!-- page 1 -->\none\n<!-- page 2 -->\ntwo",
@@ -78,5 +84,4 @@ describe("tools", () => {
     expect(await b.decision).toBe(true);
     expect(stored).toEqual(["k-9"]);
   });
-
 });

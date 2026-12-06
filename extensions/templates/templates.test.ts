@@ -11,10 +11,19 @@ import { copyToProject, listTemplates, projectTemplate, type ChecklistItem } fro
 
 const criteria = { minSources: 1, quotes: true, minConfidence: "medium" as const };
 const sources: NumberedSource[] = [
-  { n: 1, title: "supply-agreement.md", url: "/library/f/2", text: "A change of control at Acme Corp lets Northwind Logistics end the Supply Agreement within 90 days." },
+  {
+    n: 1,
+    title: "supply-agreement.md",
+    url: "/library/f/2",
+    text: "A change of control at Acme Corp lets Northwind Logistics end the Supply Agreement within 90 days.",
+  },
   { n: 2, title: "overview.md", url: "/library/f/1", text: "Acme Corp is selling 60% of its shares to Beta Holding." },
 ];
-const item: ChecklistItem = { id: "change-of-control", question: "Can a counterparty end an agreement on a change of control?", escalate: ["library", "web", "research"] };
+const item: ChecklistItem = {
+  id: "change-of-control",
+  question: "Can a counterparty end an agreement on a change of control?",
+  escalate: ["library", "web", "research"],
+};
 
 describe("the due-diligence template (M27)", () => {
   it("ships a valid template and copies it into a project", () => {
@@ -35,7 +44,9 @@ describe("the due-diligence template (M27)", () => {
       '```json\n{"status":"risk","finding":"Northwind can end it within 90 days [1].","confidence":"high","citations":[{"n":1,"quote":"lets Northwind Logistics end the Supply Agreement"}]}\n```',
     );
     expect(judge(good, sources, criteria)).toEqual({ good: true, why: [] });
-    const invented = parseVerdict('{"status":"risk","finding":"x","confidence":"medium","citations":[{"n":1,"quote":"more than 50% of the shares"},{"n":7,"quote":"y"}]}');
+    const invented = parseVerdict(
+      '{"status":"risk","finding":"x","confidence":"medium","citations":[{"n":1,"quote":"more than 50% of the shares"},{"n":7,"quote":"y"}]}',
+    );
     expect(judge(invented, sources, criteria).why).toEqual(["cites sources it wasn't given", "1 quote isn't in the cited source"]);
     const unsure = parseVerdict('{"status":"Not found","finding":"","confidence":"low","citations":[]}');
     expect(judge(unsure, sources, criteria).why).toEqual(["the sources don't cover it", "cites 0 sources, 1 needed", "confidence low, medium needed"]);
@@ -90,7 +101,12 @@ describe("the due-diligence template (M27)", () => {
     const store = new TemplateStore(new DatabaseSync(":memory:"));
     const attempt: Attempt = {
       level: "library",
-      verdict: { status: "risk", finding: "Northwind can end it [2]; the sale is a change of control [1][2].", confidence: "high", citations: [{ n: 2, quote: "q" }] },
+      verdict: {
+        status: "risk",
+        finding: "Northwind can end it [2]; the sale is a change of control [1][2].",
+        confidence: "high",
+        citations: [{ n: 2, quote: "q" }],
+      },
       good: true,
       why: [],
       sources: [
@@ -109,13 +125,17 @@ describe("the due-diligence template (M27)", () => {
         template,
         setup: { target: "Acme Corp", folder: "~/deals/acme", templateId: "due-diligence" },
         documents: [{ fileId: 2, rel: "supply-agreement.md", type: "contract", summary: "Supply agreement, 2025." }],
-        entities: { party: [{ label: "Acme Corp", type: "company", description: "a supplier", places: [{ title: "supply-agreement.md", url: "/library/f/2" }] }] },
+        entities: {
+          party: [{ label: "Acme Corp", type: "company", description: "a supplier", places: [{ title: "supply-agreement.md", url: "/library/f/2" }] }],
+        },
         checklist: store.checklist("deal"),
         open: [],
       },
       list,
     );
-    expect(r.checklist).toContain("- **Risk: Does any agreement let a counterparty end or change it if the target changes owner (change of control)?** Northwind can end it [1]; the sale is a change of control [2][1]. *(from the deal room)*");
+    expect(r.checklist).toContain(
+      "- **Risk: Does any agreement let a counterparty end or change it if the target changes owner (change of control)?** Northwind can end it [1]; the sale is a change of control [2][1]. *(from the deal room)*",
+    );
     expect(r.checklist).toContain("**Which agreements can a counterparty end early, with what notice, and on what grounds?** — not checked yet.");
     expect(r.sections).toContain("### Contract (1)\n\n- **supply-agreement.md**: Supply agreement, 2025.");
     expect(r.checklist).toContain("Liability is capped. [2] *(from the deal room)*");

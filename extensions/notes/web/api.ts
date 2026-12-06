@@ -9,12 +9,14 @@ export const api = {
   annotations: (f: { conversationId?: string; tag?: string } = {}) => request<Annotation[]>(`${base}/annotations?${query(f)}`),
   addAnnotation: (body: { conversationId: string; nodeId: string; quote: string; occurrence: number; note?: string; color?: ChatColor; tags?: string[] }) =>
     request<Annotation>(`${base}/annotations`, json("POST", body)),
-  patchAnnotation: (id: string, patch: { note?: string; color?: ChatColor; tags?: string[] }) => request<Annotation>(`${base}/annotations/${id}`, json("PATCH", patch)),
+  patchAnnotation: (id: string, patch: { note?: string; color?: ChatColor; tags?: string[] }) =>
+    request<Annotation>(`${base}/annotations/${id}`, json("PATCH", patch)),
   deleteAnnotation: (id: string) => request<void>(`${base}/annotations/${id}`, { method: "DELETE" }),
   tags: () => request<{ tag: string; highlights: number; chats: number }[]>(`${base}/tags`),
   chatExportUrl: (id: string) => `${base}/chats/${id}/export`,
   notesExportUrl: (tag?: string | null) => `${base}/export${tag ? `?tag=${encodeURIComponent(tag)}` : ""}`,
   // the chat's own fields
   conversations: () => request<Conversation[]>("/api/conversations"),
-  patchConversation: (id: string, patch: { tags?: string[]; color?: ChatColor | null }) => request<Conversation>(`/api/conversations/${id}`, json("PATCH", patch)),
+  patchConversation: (id: string, patch: { tags?: string[]; color?: ChatColor | null }) =>
+    request<Conversation>(`/api/conversations/${id}`, json("PATCH", patch)),
 };

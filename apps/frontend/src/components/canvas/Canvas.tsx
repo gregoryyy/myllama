@@ -48,7 +48,7 @@ interface Props {
 const btn = "rounded-md px-2 py-1 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800";
 
 export function Canvas(p: Props) {
-  const active = p.activeId && p.openIds.includes(p.activeId) ? p.activeId : p.openIds.at(-1) ?? null;
+  const active = p.activeId && p.openIds.includes(p.activeId) ? p.activeId : (p.openIds.at(-1) ?? null);
   return (
     <div className="flex h-full min-h-0 flex-col bg-white dark:bg-neutral-900">
       <div className="flex items-center gap-1 overflow-x-auto border-b border-neutral-200 px-2 pt-1.5 dark:border-neutral-800">
@@ -58,7 +58,12 @@ export function Canvas(p: Props) {
         <div className="flex-1" />
         {p.onLayout && p.layout !== "window" && (
           <>
-            <button type="button" className={btn} title={p.layout === "overlay" ? "Back to the side panel" : "Full window"} onClick={() => p.onLayout!(p.layout === "overlay" ? "side" : "overlay")}>
+            <button
+              type="button"
+              className={btn}
+              title={p.layout === "overlay" ? "Back to the side panel" : "Full window"}
+              onClick={() => p.onLayout!(p.layout === "overlay" ? "side" : "overlay")}
+            >
               {p.layout === "overlay" ? "⤡" : "⤢"}
             </button>
             {active && (
@@ -70,7 +75,15 @@ export function Canvas(p: Props) {
         )}
       </div>
       {active ? (
-        <DocPane key={active} id={active} leafId={p.leafId} live={p.live[active]} focus={p.focus?.id === active ? p.focus : null} actions={p.actions} busy={p.busy} />
+        <DocPane
+          key={active}
+          id={active}
+          leafId={p.leafId}
+          live={p.live[active]}
+          focus={p.focus?.id === active ? p.focus : null}
+          actions={p.actions}
+          busy={p.busy}
+        />
       ) : (
         <div className="p-6 text-sm text-neutral-500">No document open.</div>
       )}
@@ -78,12 +91,28 @@ export function Canvas(p: Props) {
   );
 }
 
-function Tab({ id, active, leafId, live, onClick, onClose }: { id: string; active: boolean; leafId?: string | null; live?: LiveDoc; onClick: () => void; onClose: () => void }) {
+function Tab({
+  id,
+  active,
+  leafId,
+  live,
+  onClick,
+  onClose,
+}: {
+  id: string;
+  active: boolean;
+  leafId?: string | null;
+  live?: LiveDoc;
+  onClick: () => void;
+  onClose: () => void;
+}) {
   const q = useQuery({ queryKey: ["document", id, leafId ?? null], queryFn: () => api.document(id, leafId), retry: false });
   return (
     <div
       className={`group flex max-w-[14rem] items-center gap-1 rounded-t-lg border border-b-0 px-2.5 py-1 text-xs ${
-        active ? "border-neutral-200 bg-white font-medium dark:border-neutral-700 dark:bg-neutral-900" : "border-transparent text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+        active
+          ? "border-neutral-200 bg-white font-medium dark:border-neutral-700 dark:bg-neutral-900"
+          : "border-transparent text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
       }`}
     >
       <button type="button" onClick={onClick} className="truncate" title={q.data?.document.title}>
@@ -191,7 +220,7 @@ function DocPane({
 
   const doc = view.document;
   const streamingHere = live?.streaming && (!pinned || pinned === live.versionId);
-  const content = streamingHere ? live!.content : draft ?? (isCurrent ? view.content : (pinnedContent.data?.content ?? ""));
+  const content = streamingHere ? live!.content : (draft ?? (isCurrent ? view.content : (pinnedContent.data?.content ?? "")));
   const idx = view.versions.findIndex((v) => v.id === versionId);
   const go = (d: -1 | 1) => {
     const v = view.versions[idx + d];
@@ -218,10 +247,23 @@ function DocPane({
         <Preview doc={doc} versionId={versionId} content={content} streaming={!!streamingHere} />
       </div>
     ) : doc.type === "markdown" ? (
-      <MarkdownEditor className="h-full rounded-none border-0" value={content} onChange={edit} mode={mode === "split" ? "split" : "source"} outline={false} rewrite={actions?.rewrite} />
+      <MarkdownEditor
+        className="h-full rounded-none border-0"
+        value={content}
+        onChange={edit}
+        mode={mode === "split" ? "split" : "source"}
+        outline={false}
+        rewrite={actions?.rewrite}
+      />
     ) : (
       <div className="flex h-full min-h-0">
-        <MarkdownEditor className={`h-full rounded-none border-0 ${mode === "split" ? "w-1/2" : "w-full"}`} value={content} onChange={edit} outline={false} rewrite={actions?.rewrite} />
+        <MarkdownEditor
+          className={`h-full rounded-none border-0 ${mode === "split" ? "w-1/2" : "w-full"}`}
+          value={content}
+          onChange={edit}
+          outline={false}
+          rewrite={actions?.rewrite}
+        />
         {mode === "split" && (
           <div className="h-full w-1/2 overflow-auto border-l border-neutral-200 p-4 dark:border-neutral-800">
             <Preview doc={doc} versionId={versionId} content={content} streaming={false} />
@@ -234,49 +276,49 @@ function DocPane({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-1.5 border-b border-neutral-200 px-3 py-2 dark:border-neutral-800">
         <div className="flex items-center gap-2">
-        <input
-          key={doc.title}
-          defaultValue={doc.title}
-          aria-label="Document title"
-          onBlur={(e) => void rename(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-          className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none"
-        />
-        <span className="text-xs text-neutral-500">
-          {doc.type}
-          {doc.language ? ` · ${doc.language}` : ""}
-        </span>
-        <span className="flex items-center text-xs">
-          <button type="button" className={btn} onClick={() => go(-1)} disabled={idx <= 0} aria-label="Previous version">
-            <IconChevronLeft size={13} />
-          </button>
-          <span className="tabular-nums" title={meta ? versionTitle(meta) : undefined}>
-            v{meta?.number ?? "?"}
-            <span className="text-neutral-400">/{view.versions.length}</span>
+          <input
+            key={doc.title}
+            defaultValue={doc.title}
+            aria-label="Document title"
+            onBlur={(e) => void rename(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none"
+          />
+          <span className="text-xs text-neutral-500">
+            {doc.type}
+            {doc.language ? ` · ${doc.language}` : ""}
           </span>
-          <button type="button" className={btn} onClick={() => go(1)} disabled={idx < 0 || idx >= view.versions.length - 1} aria-label="Next version">
-            <IconChevronRight size={13} />
-          </button>
-        </span>
+          <span className="flex items-center text-xs">
+            <button type="button" className={btn} onClick={() => go(-1)} disabled={idx <= 0} aria-label="Previous version">
+              <IconChevronLeft size={13} />
+            </button>
+            <span className="tabular-nums" title={meta ? versionTitle(meta) : undefined}>
+              v{meta?.number ?? "?"}
+              <span className="text-neutral-400">/{view.versions.length}</span>
+            </span>
+            <button type="button" className={btn} onClick={() => go(1)} disabled={idx < 0 || idx >= view.versions.length - 1} aria-label="Next version">
+              <IconChevronRight size={13} />
+            </button>
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-lg border border-neutral-200 text-xs dark:border-neutral-700">
-          {(["preview", "edit", "split", "diff"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMode(m)}
-              disabled={(m === "edit" || m === "split") && !editable}
-              title={(m === "edit" || m === "split") && !editable ? "Only the newest version on this branch can be edited" : undefined}
-              className={`px-2 py-0.5 capitalize disabled:opacity-40 ${mode === m ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${m !== "preview" ? "border-l border-neutral-200 dark:border-neutral-700" : ""}`}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
-        <div className="flex-1" />
-        <SaveToProject view={view} onError={setError} />
-        <ExportMenu view={view} versionId={versionId} content={content} />
+          <div className="flex rounded-lg border border-neutral-200 text-xs dark:border-neutral-700">
+            {(["preview", "edit", "split", "diff"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                disabled={(m === "edit" || m === "split") && !editable}
+                title={(m === "edit" || m === "split") && !editable ? "Only the newest version on this branch can be edited" : undefined}
+                className={`px-2 py-0.5 capitalize disabled:opacity-40 ${mode === m ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${m !== "preview" ? "border-l border-neutral-200 dark:border-neutral-700" : ""}`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          <div className="flex-1" />
+          <SaveToProject view={view} onError={setError} />
+          <ExportMenu view={view} versionId={versionId} content={content} />
         </div>
       </div>
 
@@ -323,7 +365,11 @@ function DocPane({
         <span className="ml-auto tabular-nums">≈{formatTokens(estimateTokens(content))} tokens</span>
       </div>
       {error && <div className="px-3 pb-1 text-xs text-red-600">{error}</div>}
-      {doc.path && <div className="px-3 pb-1 text-[11px] text-neutral-500">Saved to the project as {doc.path.replace(/^projects\/[^/]+\/docs\//, "")}; new versions update it.</div>}
+      {doc.path && (
+        <div className="px-3 pb-1 text-[11px] text-neutral-500">
+          Saved to the project as {doc.path.replace(/^projects\/[^/]+\/docs\//, "")}; new versions update it.
+        </div>
+      )}
 
       <SelectionArea doc={view} actions={actions} disabled={busy}>
         {body}
@@ -353,10 +399,17 @@ function DiffView({ before, after }: { before: string | null; after: string }) {
   const changed = lines.filter((l) => l.kind !== "same").length;
   return (
     <div className="h-full overflow-auto p-3">
-      <div className="mb-2 text-xs text-neutral-500">{changed ? `${changed} changed line${changed === 1 ? "" : "s"} against the previous version` : "No changes against the previous version"}</div>
+      <div className="mb-2 text-xs text-neutral-500">
+        {changed ? `${changed} changed line${changed === 1 ? "" : "s"} against the previous version` : "No changes against the previous version"}
+      </div>
       <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5">
         {lines.map((l, i) => (
-          <div key={i} className={l.kind === "add" ? "bg-green-100 dark:bg-green-950/60" : l.kind === "del" ? "bg-red-100 text-neutral-500 line-through dark:bg-red-950/60" : ""}>
+          <div
+            key={i}
+            className={
+              l.kind === "add" ? "bg-green-100 dark:bg-green-950/60" : l.kind === "del" ? "bg-red-100 text-neutral-500 line-through dark:bg-red-950/60" : ""
+            }
+          >
             {l.kind === "add" ? "+ " : l.kind === "del" ? "- " : "  "}
             {l.text || " "}
           </div>
@@ -394,7 +447,10 @@ function SelectionArea({ doc, actions, disabled, children }: { doc: DocumentView
     <div ref={ref} className="relative min-h-0 flex-1" onMouseUp={onUp}>
       {children}
       {sel && actions && (
-        <div className="absolute z-20 flex items-center gap-1 rounded-lg border border-neutral-200 bg-white p-1 text-xs shadow-lg dark:border-neutral-700 dark:bg-neutral-900" style={{ left: sel.x, top: sel.y }}>
+        <div
+          className="absolute z-20 flex items-center gap-1 rounded-lg border border-neutral-200 bg-white p-1 text-xs shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+          style={{ left: sel.x, top: sel.y }}
+        >
           {instructing ? (
             <form
               className="flex items-center gap-1"
@@ -459,7 +515,12 @@ function SaveToProject({ view, onError }: { view: DocumentView; onError: (e: str
   };
   return (
     <div className="relative">
-      <button type="button" className={`${btn} flex items-center gap-1`} onClick={() => setOpen((o) => !o)} title={saved ? "Saved to a project" : "Save to a project"}>
+      <button
+        type="button"
+        className={`${btn} flex items-center gap-1`}
+        onClick={() => setOpen((o) => !o)}
+        title={saved ? "Saved to a project" : "Save to a project"}
+      >
         <IconFolder size={13} />
         {done ?? (saved ? (projects.find((p) => p.id === saved)?.name ?? "Project") : "Save to project")}
       </button>
@@ -467,7 +528,12 @@ function SaveToProject({ view, onError }: { view: DocumentView; onError: (e: str
         <div className="absolute right-0 top-7 z-30 w-56 rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
           {projects.length === 0 && <div className="px-2 py-1.5 text-xs text-neutral-500">No projects yet: create one in the sidebar.</div>}
           {projects.map((p) => (
-            <button key={p.id} type="button" onClick={() => void save(p.id)} className="block w-full truncate rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => void save(p.id)}
+              className="block w-full truncate rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            >
               {p.name}
               {p.id === saved ? " (update)" : ""}
             </button>
@@ -487,7 +553,9 @@ function ExportMenu({ view, versionId, content }: { view: DocumentView; versionI
   const items = useMemo(
     () =>
       [
-        md ? { label: "Markdown (.md)", href: api.exportUrl(id, "md", { version: versionId ?? undefined }) } : { label: "File", href: api.exportUrl(id, "file", { version: versionId ?? undefined }) },
+        md
+          ? { label: "Markdown (.md)", href: api.exportUrl(id, "md", { version: versionId ?? undefined }) }
+          : { label: "File", href: api.exportUrl(id, "file", { version: versionId ?? undefined }) },
         md || view.document.type === "html" ? { label: "HTML", href: api.exportUrl(id, "html", { version: versionId ?? undefined }) } : null,
         md ? { label: "Word (.docx, needs Pandoc)", href: api.exportUrl(id, "docx", { version: versionId ?? undefined }) } : null,
       ].filter(Boolean) as Array<{ label: string; href: string }>,
@@ -519,7 +587,12 @@ function ExportMenu({ view, versionId, content }: { view: DocumentView; versionI
       {open && (
         <div className="absolute right-0 top-7 z-30 w-56 rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
           {items.map((i) => (
-            <a key={i.label} href={i.href} onClick={() => setOpen(false)} className="block rounded-lg px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            <a
+              key={i.label}
+              href={i.href}
+              onClick={() => setOpen(false)}
+              className="block rounded-lg px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            >
               {i.label}
             </a>
           ))}

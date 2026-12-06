@@ -85,7 +85,10 @@ export interface ChecklistRow {
 
 const now = () => new Date().toISOString();
 const freshSteps = (): Record<StepId, StepState> =>
-  Object.fromEntries(STEPS.map((s) => [s, { status: "pending", note: null, done: 0, total: 0, startedAt: null, finishedAt: null }])) as Record<StepId, StepState>;
+  Object.fromEntries(STEPS.map((s) => [s, { status: "pending", note: null, done: 0, total: 0, startedAt: null, finishedAt: null }])) as Record<
+    StepId,
+    StepState
+  >;
 
 type Row = Record<string, unknown>;
 
@@ -114,7 +117,9 @@ export class TemplateStore {
   create(o: { projectId: string; templateId: string; target: string; folder: string; modelRef: string }): Setup {
     const t = now();
     this.db
-      .prepare("INSERT OR REPLACE INTO tmpl_projects (project_id, template_id, target, folder, model_ref, steps, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .prepare(
+        "INSERT OR REPLACE INTO tmpl_projects (project_id, template_id, target, folder, model_ref, steps, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
       .run(o.projectId, o.templateId, o.target, o.folder, o.modelRef, JSON.stringify(freshSteps()), t, t);
     return this.setup(o.projectId)!;
   }
@@ -123,7 +128,9 @@ export class TemplateStore {
     const s = this.setup(projectId);
     if (!s) return null;
     const n = { ...s, ...patch };
-    this.db.prepare("UPDATE tmpl_projects SET target = ?, model_ref = ?, report_doc = ?, updated_at = ? WHERE project_id = ?").run(n.target, n.modelRef, n.reportDoc, now(), projectId);
+    this.db
+      .prepare("UPDATE tmpl_projects SET target = ?, model_ref = ?, report_doc = ?, updated_at = ? WHERE project_id = ?")
+      .run(n.target, n.modelRef, n.reportDoc, now(), projectId);
     return this.setup(projectId);
   }
 
@@ -135,12 +142,14 @@ export class TemplateStore {
   }
 
   documents(projectId: string): DocumentRow[] {
-    return (this.db.prepare("SELECT file_id, rel, type, summary FROM tmpl_documents WHERE project_id = ? ORDER BY type, rel").all(projectId) as Row[]).map((r) => ({
-      fileId: r.file_id as number,
-      rel: r.rel as string,
-      type: r.type as string,
-      summary: (r.summary as string | null) ?? null,
-    }));
+    return (this.db.prepare("SELECT file_id, rel, type, summary FROM tmpl_documents WHERE project_id = ? ORDER BY type, rel").all(projectId) as Row[]).map(
+      (r) => ({
+        fileId: r.file_id as number,
+        rel: r.rel as string,
+        type: r.type as string,
+        summary: (r.summary as string | null) ?? null,
+      }),
+    );
   }
 
   setDocument(projectId: string, d: DocumentRow): void {
@@ -164,7 +173,9 @@ export class TemplateStore {
 
   setItem(projectId: string, itemId: string, attempts: Attempt[], kept: Attempt | null): void {
     this.db
-      .prepare("INSERT OR REPLACE INTO tmpl_checklist (project_id, item_id, status, finding, confidence, level, good, attempts, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .prepare(
+        "INSERT OR REPLACE INTO tmpl_checklist (project_id, item_id, status, finding, confidence, level, good, attempts, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
       .run(
         projectId,
         itemId,

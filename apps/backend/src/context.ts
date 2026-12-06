@@ -141,9 +141,16 @@ export function userMessage(
   text = text.replace(/^\s*\/goal\s+(?:--(?:tokens|minutes|usd)\s+[\d.]+\s+)*/i, "");
   const cmd = opts.skillText ? skillCommand(text) : null;
   const skill = cmd ? opts.skillText!(cmd.name) : null;
-  if (cmd && skill) text = `${skill}\n\n---\nThe user asked you to use the skill above. Follow it for this message:\n\n${cmd.rest || "(no further text: ask what to do, as the skill says)"}`;
+  if (cmd && skill)
+    text = `${skill}\n\n---\nThe user asked you to use the skill above. Follow it for this message:\n\n${cmd.rest || "(no further text: ask what to do, as the skill says)"}`;
   // `@skill` anywhere in the message (M32): the skills named go in front, like /skill
-  const named = !cmd && opts.skillText ? skillMentions(text).flatMap((n) => { const t = opts.skillText!(n); return t ? [{ n, t }] : []; }) : [];
+  const named =
+    !cmd && opts.skillText
+      ? skillMentions(text).flatMap((n) => {
+          const t = opts.skillText!(n);
+          return t ? [{ n, t }] : [];
+        })
+      : [];
   if (named.length)
     text = `${named.map((x) => x.t).join("\n\n---\n")}\n\n---\nThe user mentioned ${named.map((x) => `@${x.n}`).join(", ")}: follow ${named.length > 1 ? "these skills" : "this skill"} (above) for this message:\n\n${text}`;
   const images: NonNullable<ChatMessage["images"]> = [];
@@ -220,9 +227,7 @@ export interface Assembled {
 export function modelSwitchNote(path: MessageNode[], currentModelRef: string): string | null {
   const others = [
     ...new Set(
-      path
-        .filter((n) => n.role === "assistant" && n.modelRef && n.modelRef !== currentModelRef && nodeText(n))
-        .map((n) => n.modelRef!.replace(/^[^:]+:/, "")),
+      path.filter((n) => n.role === "assistant" && n.modelRef && n.modelRef !== currentModelRef && nodeText(n)).map((n) => n.modelRef!.replace(/^[^:]+:/, "")),
     ),
   ];
   if (!others.length) return null;
@@ -274,7 +279,11 @@ export function assistantText(n: MessageNode): string {
       line(`[${what}]`);
     } else if (p.type === "document_offer") {
       // offered in the answer (canvas.auto: ask): the model sees what it wrote
-      line(p.documentId ? `[Wrote the document "${p.title}" (id ${p.documentId}); the user opened it in the canvas.]` : `[Offered the document "${p.title}" in the answer:]\n${p.content}`);
+      line(
+        p.documentId
+          ? `[Wrote the document "${p.title}" (id ${p.documentId}); the user opened it in the canvas.]`
+          : `[Offered the document "${p.title}" in the answer:]\n${p.content}`,
+      );
     }
   }
   if (!used.size) return out.trim();
@@ -330,7 +339,8 @@ export function assembleContext(a: AssembleArgs): Assembled {
     segments.push({ kind, label, tokens: estimateTokens(text), items });
   };
 
-  if (a.prompts.global) add("global", "AGENTS.md", a.prompts.global, [{ label: "~/.myllama/AGENTS.md", tokens: estimateTokens(a.prompts.global), file: "AGENTS.md" }]);
+  if (a.prompts.global)
+    add("global", "AGENTS.md", a.prompts.global, [{ label: "~/.myllama/AGENTS.md", tokens: estimateTokens(a.prompts.global), file: "AGENTS.md" }]);
   const proj = a.prompts.project;
   if (proj?.agents) add("project", `Project: ${proj.name}`, proj.agents);
   if (proj?.modules.length) {
@@ -369,7 +379,9 @@ export function assembleContext(a: AssembleArgs): Assembled {
     add(
       "summary",
       `Summary of ${info?.messages ?? "earlier"} messages`,
-      [`${SUMMARY_HEADING}\n\nThe conversation before the messages below was compacted into this summary.\n\n${summaryText(a.summary)}`, keptBlock(info?.kept)].filter(Boolean).join("\n\n"),
+      [`${SUMMARY_HEADING}\n\nThe conversation before the messages below was compacted into this summary.\n\n${summaryText(a.summary)}`, keptBlock(info?.kept)]
+        .filter(Boolean)
+        .join("\n\n"),
     );
   }
   if (a.sourcesBlock) add("sources", "Web sources", a.sourcesBlock);
@@ -476,17 +488,19 @@ export function heuristicTotal(a: Assembled): number {
  * The latest answer by this model on the verbatim history whose context we estimated and the provider
  * counted: the anchor for incremental counts.
  */
-export function previousSample(
-  a: Assembled,
-  modelRef: string,
-): { heuristic: number; reported: number; createdAt: string; thinking: number } | null {
+export function previousSample(a: Assembled, modelRef: string): { heuristic: number; reported: number; createdAt: string; thinking: number } | null {
   for (let i = a.history.length - 1; i >= 0; i--) {
     const n = a.history[i]!;
     if (n.role !== "assistant" || n.modelRef !== modelRef || !n.usage || n.usage.estimated || !n.contextEstimate || !(n.usage.inputTokens > 0)) continue;
     // an answer of several model calls whose first context isn't known can't anchor
     if (n.usage.contextTokens === null) continue;
     // (a compaction since then is fine: the removed part is subtracted at the model's ratio)
-    return { heuristic: n.contextEstimate, reported: n.usage.contextTokens ?? n.usage.inputTokens, createdAt: n.createdAt, thinking: estimateTokens(nodeText(n, "thinking")) };
+    return {
+      heuristic: n.contextEstimate,
+      reported: n.usage.contextTokens ?? n.usage.inputTokens,
+      createdAt: n.createdAt,
+      thinking: estimateTokens(nodeText(n, "thinking")),
+    };
   }
   return null;
 }
@@ -510,7 +524,9 @@ export function turnDocsBlock(docs: TurnDoc[]): string {
     );
   }
   if (mentioned.length) {
-    parts.push(`# Referenced project documents\n\n${mentioned.map((d) => `<document title="${attr(d.title)}" file="${attr(d.file ?? "")}">\n${d.content}\n</document>`).join("\n\n")}`);
+    parts.push(
+      `# Referenced project documents\n\n${mentioned.map((d) => `<document title="${attr(d.title)}" file="${attr(d.file ?? "")}">\n${d.content}\n</document>`).join("\n\n")}`,
+    );
   }
   return parts.join("\n\n");
 }
@@ -666,7 +682,9 @@ export class ContextService {
     let projectDocs: PromptParts["projectDocs"] = [];
     let handles: PromptParts["handles"] = null;
     if (pid && this.deps.projectDocs) {
-      const pinned = this.deps.projectDocs.forContext(pid, null).pinned.map((d) => ({ file: `projects/${pid}/docs/${d.file}`, name: d.file, title: d.title, text: d.text }));
+      const pinned = this.deps.projectDocs
+        .forContext(pid, null)
+        .pinned.map((d) => ({ file: `projects/${pid}/docs/${d.file}`, name: d.file, title: d.title, text: d.text }));
       // retrieval (M21): lazy sends none whole, hybrid the small ones; the rest are read by handle
       const mode = this.retrieval(conv, projectId).mode;
       const whole = pinned.filter((d) => mode === "eager" || (mode === "hybrid" && estimateTokens(d.text) <= HYBRID_INLINE));
@@ -845,14 +863,17 @@ export class ContextService {
       ),
     });
     const agent = !!conv?.agent && ["claude-code", "codex", "vibe"].includes(this.deps.providers.typeOf(model.provider) ?? "");
-    const pseudo = this.deps.privacy?.(conv ?? { projectId: args.projectId ?? null, pseudonymize: args.pseudonymize ?? null, mask: args.mask ?? null }, model.provider) ?? null;
+    const pseudo =
+      this.deps.privacy?.(conv ?? { projectId: args.projectId ?? null, pseudonymize: args.pseudonymize ?? null, mask: args.mask ?? null }, model.provider) ??
+      null;
     const [measured, win] = await Promise.all([this.measure(assembled, model, provider, { agent }), this.windowInfo(model, provider)]);
     const segments: ContextSegment[] = assembled.segments.map((s) => ({
       ...s,
       tokens: Math.round(s.tokens * measured.scale),
       items: s.items?.map((i) => ({ ...i, tokens: Math.round(i.tokens * measured.scale) })),
     }));
-    if (measured.overhead > 0) segments.unshift({ kind: "provider", label: overheadLabel(this.deps.providers.typeOf(model.provider)), tokens: measured.overhead });
+    if (measured.overhead > 0)
+      segments.unshift({ kind: "provider", label: overheadLabel(this.deps.providers.typeOf(model.provider)), tokens: measured.overhead });
     const last = [...path].reverse().find((n) => n.role === "assistant" && n.usage && !n.usage.estimated);
     const info = summary ? compactionInfo(summary) : undefined;
     return {
@@ -867,9 +888,7 @@ export class ContextService {
       fits: win.window ? measured.total + win.reserve <= win.window : true,
       compaction: summary && info ? { nodeId: summary.id, upToNodeId: summary.parentId!, createdAt: summary.createdAt, info } : null,
       compactableMessages: compactablePrefix(assembled.history, this.deps.config().compaction.keepTurns).filter((n) => n.role !== "summary").length,
-      lastReported: last
-        ? { nodeId: last.id, modelRef: last.modelRef, inputTokens: last.usage!.inputTokens, predicted: last.contextPredicted }
-        : undefined,
+      lastReported: last ? { nodeId: last.id, modelRef: last.modelRef, inputTokens: last.usage!.inputTokens, predicted: last.contextPredicted } : undefined,
       messages: args.includeMessages ? (pseudo ? pseudo.messages(assembled.messages) : assembled.messages) : undefined,
       pseudonymized: pseudo ? true : undefined,
       ...this.costAndBudgets(model, measured.total, win.reserve, conv?.projectId ?? args.projectId ?? null),
@@ -887,8 +906,11 @@ export class ContextService {
     if (!stats || !budgets.length) return { estimatedCostUsd: cost, budgetWarnings: [] };
     const warnings = stats
       .budgets(budgets)
-      .filter((b) => (b.scope === "total" || (b.scope === "provider" && b.id === model.provider) || (b.scope === "project" && b.id === projectId)) && b.spentUsd + (cost ?? 0) > b.limitUsd);
+      .filter(
+        (b) =>
+          (b.scope === "total" || (b.scope === "provider" && b.id === model.provider) || (b.scope === "project" && b.id === projectId)) &&
+          b.spentUsd + (cost ?? 0) > b.limitUsd,
+      );
     return { estimatedCostUsd: cost, budgetWarnings: warnings };
   }
 }
-

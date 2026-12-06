@@ -108,7 +108,11 @@ export function parseReflection(reply: string, episodes: EpisodeRef[], known: Ar
   const ids = new Set(episodes.map((e) => e.id));
   const have = new Set(known.map((k) => k.text.toLowerCase()));
   const list = Array.isArray(got?.items) ? got.items : [];
-  const date = episodes.map((e) => e.date).sort().at(-1) ?? null;
+  const date =
+    episodes
+      .map((e) => e.date)
+      .sort()
+      .at(-1) ?? null;
   return list.slice(0, 5).flatMap((x: unknown): Suggestion[] => {
     const o = (x ?? {}) as Record<string, unknown>;
     const text = str(o.text);
@@ -230,7 +234,9 @@ export class Episodes {
     const conv = this.ctx.chats.getConversation(conversationId);
     if (!conv?.activeLeafId) return null;
     const after = this.lastAt(conversationId) ?? "";
-    const nodes = this.ctx.chats.ancestors(conv.activeLeafId).filter((n) => n.conversationId === conv.id && (n.role === "user" || n.role === "assistant") && n.createdAt > after && nodeText(n).trim());
+    const nodes = this.ctx.chats
+      .ancestors(conv.activeLeafId)
+      .filter((n) => n.conversationId === conv.id && (n.role === "user" || n.role === "assistant") && n.createdAt > after && nodeText(n).trim());
     return { conv, nodes };
   }
 
@@ -245,11 +251,22 @@ export class Episodes {
     if (!ref) throw new Error("no local model to write episodes with");
     const date = last.createdAt.slice(0, 10);
     const text = transcript(nodes.map((n) => ({ role: n.role, text: nodeText(n) })));
-    const ep = parseEpisode(await askMemoryModel(this.ctx, ref, episodePrompt({ title: conv.title, date, transcript: text, inProject: !!conv.projectId }), 800));
+    const ep = parseEpisode(
+      await askMemoryModel(this.ctx, ref, episodePrompt({ title: conv.title, date, transcript: text, inProject: !!conv.projectId }), 800),
+    );
     if (!ep) throw new Error(`${ref} wrote no episode for “${conv.title}”`);
     const w: Where = { projectId: conv.projectId ?? null, conversationId: conv.id };
     const r = this.mem.memorize(
-      { text: `Chat “${conv.title}” (${date}): ${ep.summary}`, kind: "episode", about: ep.about, scope: conv.projectId ? "project" : "user", importance: 4, source: "model_inferred", validFrom: last.createdAt, nodeId: last.id },
+      {
+        text: `Chat “${conv.title}” (${date}): ${ep.summary}`,
+        kind: "episode",
+        about: ep.about,
+        scope: conv.projectId ? "project" : "user",
+        importance: 4,
+        source: "model_inferred",
+        validFrom: last.createdAt,
+        nodeId: last.id,
+      },
       w,
     );
     this.ctx.db
@@ -261,10 +278,14 @@ export class Episodes {
 
   /** Read a project's unread episodes and suggest the lessons and decisions they support. */
   async reflect(projectId: string, ref: string): Promise<number> {
-    const rows = this.ctx.db.prepare("SELECT item_id, conversation_id FROM amem_episode WHERE project_id = ? AND reflected = 0 ORDER BY to_at DESC LIMIT ?").all(projectId, REFLECT_MAX) as Row[];
+    const rows = this.ctx.db
+      .prepare("SELECT item_id, conversation_id FROM amem_episode WHERE project_id = ? AND reflected = 0 ORDER BY to_at DESC LIMIT ?")
+      .all(projectId, REFLECT_MAX) as Row[];
     const episodes = rows.flatMap((r) => {
       const i = this.mem.item(r.item_id as string);
-      return i && i.status === "active" ? [{ id: i.id, date: (i.validFrom ?? i.createdAt).slice(0, 10), text: i.text, conversationId: r.conversation_id as string }] : [];
+      return i && i.status === "active"
+        ? [{ id: i.id, date: (i.validFrom ?? i.createdAt).slice(0, 10), text: i.text, conversationId: r.conversation_id as string }]
+        : [];
     });
     if (!episodes.length) return 0;
     const w: Where = { projectId, conversationId: episodes[0]!.conversationId };

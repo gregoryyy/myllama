@@ -62,7 +62,10 @@ export function outline(text: string): Section[] {
 /** The outline as lines for the model. */
 export function outlineText(sections: Section[]): string {
   return sections
-    .map((s) => `${"  ".repeat(Math.max(0, s.level - 1))}§${s.n} ${s.title} · ≈${s.tokens.toLocaleString("en-US")} tokens${s.pages ? ` · p. ${s.pages[0]}${s.pages[1] !== s.pages[0] ? `–${s.pages[1]}` : ""}` : ""}`)
+    .map(
+      (s) =>
+        `${"  ".repeat(Math.max(0, s.level - 1))}§${s.n} ${s.title} · ≈${s.tokens.toLocaleString("en-US")} tokens${s.pages ? ` · p. ${s.pages[0]}${s.pages[1] !== s.pages[0] ? `–${s.pages[1]}` : ""}` : ""}`,
+    )
     .join("\n");
 }
 
@@ -137,7 +140,11 @@ export function retrievalTools(): BuiltIn[] {
   return [
     {
       local: true,
-      info: { name: "list_documents", title: "List documents", description: "The model lists the documents it can read from (library, project, attachments) with their sizes." },
+      info: {
+        name: "list_documents",
+        title: "List documents",
+        description: "The model lists the documents it can read from (library, project, attachments) with their sizes.",
+      },
       def: {
         name: "list_documents",
         description:
@@ -157,13 +164,21 @@ export function retrievalTools(): BuiltIn[] {
         if (!r) return { content: "No documents to read from in this chat.", summary: "No documents", isError: true };
         const folder = str(args.folder).toLowerCase();
         const words = str(args.query).toLowerCase().split(/\s+/).filter(Boolean);
-        const all = r.source.list().filter((d) => (!folder || d.title.toLowerCase().startsWith(folder) || d.where.toLowerCase().startsWith(folder)) && words.every((w) => `${d.where} ${d.title}`.toLowerCase().includes(w)));
+        const all = r.source
+          .list()
+          .filter(
+            (d) =>
+              (!folder || d.title.toLowerCase().startsWith(folder) || d.where.toLowerCase().startsWith(folder)) &&
+              words.every((w) => `${d.where} ${d.title}`.toLowerCase().includes(w)),
+          );
         const offset = Math.max(0, Math.floor(Number(args.offset) || 0));
         const page = all.slice(offset, offset + LIST_PAGE);
         const lines = page.map((d) => `${d.id}  ${d.title} · ${d.where} · ≈${d.tokens.toLocaleString("en-US")} tokens${d.pages ? ` · ${d.pages} pages` : ""}`);
         const more = all.length > offset + page.length ? `\n… ${all.length - offset - page.length} more (offset ${offset + page.length})` : "";
         return {
-          content: lines.length ? `${all.length} document${all.length === 1 ? "" : "s"}${offset ? ` (from ${offset + 1})` : ""}:\n${lines.join("\n")}${more}` : "No documents match.",
+          content: lines.length
+            ? `${all.length} document${all.length === 1 ? "" : "s"}${offset ? ` (from ${offset + 1})` : ""}:\n${lines.join("\n")}${more}`
+            : "No documents match.",
           summary: `Listed ${all.length} document${all.length === 1 ? "" : "s"}${folder ? ` in ${folder}` : ""}${words.length ? ` matching “${words.join(" ")}”` : ""}`,
         };
       },
@@ -174,7 +189,11 @@ export function retrievalTools(): BuiltIn[] {
       def: {
         name: "outline",
         description: "A document's sections (its headings) with their sizes and pages. Use it to decide what to read with read_section or read_pages.",
-        parameters: { type: "object", properties: { document: { type: "string", description: "the document's id from list_documents, e.g. lib:12" } }, required: ["document"] },
+        parameters: {
+          type: "object",
+          properties: { document: { type: "string", description: "the document's id from list_documents, e.g. lib:12" } },
+          required: ["document"],
+        },
       },
       async run(args, ctx) {
         const r = scopeOf(ctx);
@@ -191,10 +210,14 @@ export function retrievalTools(): BuiltIn[] {
       info: { name: "read_section", title: "Read a section", description: "The model reads one section of a document." },
       def: {
         name: "read_section",
-        description: 'Read one section of a document: "§3" is the third entry of its outline; "4" or a heading\'s words find the heading ("4 Change of control").',
+        description:
+          'Read one section of a document: "§3" is the third entry of its outline; "4" or a heading\'s words find the heading ("4 Change of control").',
         parameters: {
           type: "object",
-          properties: { document: { type: "string", description: "the document's id, e.g. lib:12" }, section: { type: "string", description: "§n or the heading" } },
+          properties: {
+            document: { type: "string", description: "the document's id, e.g. lib:12" },
+            section: { type: "string", description: "§n or the heading" },
+          },
           required: ["document", "section"],
         },
       },
@@ -205,11 +228,20 @@ export function retrievalTools(): BuiltIn[] {
         const text = r && doc ? r.source.text(id) : null;
         if (!r || !doc || text === null) return { content: `No document ${id}. Use list_documents for the ids.`, summary: `No document ${id}`, isError: true };
         const s = findSection(outline(text), str(args.section));
-        if (!s) return { content: `No section “${str(args.section)}” in ${doc.title}. Its outline:\n${outlineText(outline(text))}`, summary: `${doc.title}: no section ${str(args.section)}`, isError: true };
+        if (!s)
+          return {
+            content: `No section “${str(args.section)}” in ${doc.title}. Its outline:\n${outlineText(outline(text))}`,
+            summary: `${doc.title}: no section ${str(args.section)}`,
+            isError: true,
+          };
         const body = text.slice(s.start, s.end).trim();
         const over = charge(r.budget, body, `§${s.n} of ${doc.title}`);
         if (over) return over;
-        return { content: `${doc.title}, §${s.n} ${s.title}${s.pages ? ` (p. ${s.pages[0]}–${s.pages[1]})` : ""}:\n\n${body}`, summary: `Read §${s.n} “${s.title}” of ${doc.title} · ≈${pulled(body).toLocaleString("en-US")} tokens`, pulled: pulled(body) };
+        return {
+          content: `${doc.title}, §${s.n} ${s.title}${s.pages ? ` (p. ${s.pages[0]}–${s.pages[1]})` : ""}:\n\n${body}`,
+          summary: `Read §${s.n} “${s.title}” of ${doc.title} · ≈${pulled(body).toLocaleString("en-US")} tokens`,
+          pulled: pulled(body),
+        };
       },
     },
     {
@@ -231,10 +263,19 @@ export function retrievalTools(): BuiltIn[] {
         const text = r && doc ? r.source.text(id) : null;
         if (!r || !doc || text === null) return { content: `No document ${id}. Use list_documents for the ids.`, summary: `No document ${id}`, isError: true };
         const sel = selectPages(text, str(args.pages));
-        if (!sel.text) return { content: `No such pages in ${doc.title}${doc.pages ? ` (it has ${doc.pages})` : " (it has no page numbers: use read_section)"}.`, summary: `${doc.title}: no pages ${str(args.pages)}`, isError: true };
+        if (!sel.text)
+          return {
+            content: `No such pages in ${doc.title}${doc.pages ? ` (it has ${doc.pages})` : " (it has no page numbers: use read_section)"}.`,
+            summary: `${doc.title}: no pages ${str(args.pages)}`,
+            isError: true,
+          };
         const over = charge(r.budget, sel.text, `pages ${str(args.pages)} of ${doc.title}`);
         if (over) return over;
-        return { content: `${doc.title}, pages ${str(args.pages)}:\n\n${sel.text}`, summary: `Read pages ${str(args.pages)} of ${doc.title} · ≈${pulled(sel.text).toLocaleString("en-US")} tokens`, pulled: pulled(sel.text) };
+        return {
+          content: `${doc.title}, pages ${str(args.pages)}:\n\n${sel.text}`,
+          summary: `Read pages ${str(args.pages)} of ${doc.title} · ≈${pulled(sel.text).toLocaleString("en-US")} tokens`,
+          pulled: pulled(sel.text),
+        };
       },
     },
   ];
@@ -256,7 +297,11 @@ export function handlesBlock(docs: DocRef[]): string | null {
 
 /** The documents one chat turn can read: the library (when the chat uses it), the project's documents, the attachments. */
 export function docSource(d: {
-  library: { docList: () => Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number }>; fileText: (id: number) => string | null; roots: () => Array<{ path: string; name?: string }> } | null;
+  library: {
+    docList: () => Array<{ id: number; rel: string; root: string; pages: number | null; tokens: number }>;
+    fileText: (id: number) => string | null;
+    roots: () => Array<{ path: string; name?: string }>;
+  } | null;
   projectDocs: Array<{ file: string; title: string; text: string }>;
   attachments: AttachmentRef[];
   attachmentText: (sha: string) => string | null;
@@ -270,7 +315,13 @@ export function docSource(d: {
       cache ??= [
         ...attachmentDocs(d.attachments, d.attachmentText),
         ...d.projectDocs.map((p) => ({ id: `doc:${p.file}`, title: p.title, where: "project documents", tokens: estimateTokens(p.text) })),
-        ...(d.library?.docList() ?? []).map((f) => ({ id: `lib:${f.id}`, title: f.rel, where: `library · ${rootName(f.root)}`, tokens: f.tokens, pages: f.pages })),
+        ...(d.library?.docList() ?? []).map((f) => ({
+          id: `lib:${f.id}`,
+          title: f.rel,
+          where: `library · ${rootName(f.root)}`,
+          tokens: f.tokens,
+          pages: f.pages,
+        })),
       ];
       return [...cache, ...(d.scratch?.docs() ?? [])];
     },

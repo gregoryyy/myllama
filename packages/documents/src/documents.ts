@@ -120,9 +120,7 @@ export class Documents {
     const id = newId();
     const t = now();
     this.db
-      .prepare(
-        "INSERT INTO documents (id, title, type, language, conversation_id, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      )
+      .prepare("INSERT INTO documents (id, title, type, language, conversation_id, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, input.title.trim() || "Untitled", input.type, input.language ?? null, input.conversationId ?? null, input.projectId ?? null, t, t);
     this.addVersion(id, { content: input.content, author: input.author, nodeId: input.nodeId, modelRef: input.modelRef, parentVersionId: null });
     return this.resolve(id)!;
@@ -177,7 +175,13 @@ export class Documents {
     if (!cur) return undefined;
     this.db
       .prepare("UPDATE documents SET title = ?, path = ?, project_id = ?, updated_at = ? WHERE id = ?")
-      .run(patch.title?.trim() || cur.title, patch.path !== undefined ? patch.path : (cur.path ?? null), patch.projectId !== undefined ? patch.projectId : (cur.projectId ?? null), now(), id);
+      .run(
+        patch.title?.trim() || cur.title,
+        patch.path !== undefined ? patch.path : (cur.path ?? null),
+        patch.projectId !== undefined ? patch.projectId : (cur.projectId ?? null),
+        now(),
+        id,
+      );
     return this.get(id);
   }
 

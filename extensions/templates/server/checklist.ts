@@ -48,7 +48,10 @@ const LEVEL_NOTE: Record<Level, string> = {
 };
 
 /** The prompt for one item at one level. `background` is what the knowledge graph knows (not citable). */
-export function itemPrompt(item: ChecklistItem, o: { target: string; level: Level; sources: NumberedSource[]; background?: string | null; feedback?: string[] }): string {
+export function itemPrompt(
+  item: ChecklistItem,
+  o: { target: string; level: Level; sources: NumberedSource[]; background?: string | null; feedback?: string[] },
+): string {
   const block = o.sources.map((s) => `[${s.n}] ${s.title}\n${s.text}`).join("\n\n---\n\n");
   return [
     `You check one point of a due diligence on ${o.target || "the target company"}.`,
@@ -60,7 +63,9 @@ export function itemPrompt(item: ChecklistItem, o: { target: string; level: Leve
     `{"status":"fine|risk|unclear|not_found","finding":"one to three sentences, citing sources as [n]","confidence":"low|medium|high","citations":[{"n":1,"quote":"a short phrase copied word for word from source 1"}]}`,
     `"fine": the sources show it isn't a risk. "risk": they show it is. "unclear": they touch on it but don't settle it. "not_found": they don't cover it.`,
     `Give a citation, with a word-for-word quote, for every source your finding relies on.`,
-    o.feedback?.length ? `\nYour last answer to this had these problems: ${o.feedback.join("; ")}. Answer again, fixing them; cite only what the sources say word for word.` : "",
+    o.feedback?.length
+      ? `\nYour last answer to this had these problems: ${o.feedback.join("; ")}. Answer again, fixing them; cite only what the sources say word for word.`
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -70,7 +75,9 @@ export function itemPrompt(item: ChecklistItem, o: { target: string; level: Leve
 export function parseVerdict(reply: string): Verdict | null {
   const v = firstJson(reply, (x) => (x && typeof x === "object" && "status" in x ? (x as Record<string, unknown>) : undefined));
   if (!v) return null;
-  const status = String(v.status ?? "").toLowerCase().replace(/[\s-]+/g, "_") as Status;
+  const status = String(v.status ?? "")
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_") as Status;
   if (!STATUSES.includes(status)) return null;
   const conf = String(v.confidence ?? "low").toLowerCase();
   const citations = (Array.isArray(v.citations) ? v.citations : [])
@@ -79,7 +86,9 @@ export function parseVerdict(reply: string): Verdict | null {
     .filter((c) => Number.isInteger(c.n) && c.n > 0);
   return {
     status,
-    finding: String(v.finding ?? "").trim().slice(0, 2000),
+    finding: String(v.finding ?? "")
+      .trim()
+      .slice(0, 2000),
     confidence: (CONFIDENCE as readonly string[]).includes(conf) ? (conf as Confidence) : "low",
     citations,
   };

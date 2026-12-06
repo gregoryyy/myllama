@@ -74,7 +74,9 @@ export class Skills {
     if (!sw || (!sw.off.length && !sw.on.length)) return all;
     const off = new Set(sw.off);
     const on = new Set(sw.on);
-    return all.map((s) => (on.has(s.name) ? { ...s, enabled: true, projectSwitch: "on" as const } : off.has(s.name) ? { ...s, enabled: false, projectSwitch: "off" as const } : s));
+    return all.map((s) =>
+      on.has(s.name) ? { ...s, enabled: true, projectSwitch: "on" as const } : off.has(s.name) ? { ...s, enabled: false, projectSwitch: "off" as const } : s,
+    );
   }
 
   private loadAll(projectId?: string | null): Loaded[] {
@@ -166,7 +168,15 @@ export class Skills {
   /** `scripts`: the chat can run skill scripts (agent mode, M32) */
   loadText(name: string, projectId?: string | null, byTool = true, scripts = false): { ok: true; text: string; skill: Loaded } | { ok: false; text: string } {
     const s = this.get(name, projectId);
-    if (!s) return { ok: false, text: `There is no skill named "${name}". Skills: ${this.enabled(projectId).map((x) => x.name).join(", ") || "none"}.` };
+    if (!s)
+      return {
+        ok: false,
+        text: `There is no skill named "${name}". Skills: ${
+          this.enabled(projectId)
+            .map((x) => x.name)
+            .join(", ") || "none"
+        }.`,
+      };
     if (!s.enabled) return { ok: false, text: `The skill "${s.name}" is turned off.` };
     const files = s.resources.length
       ? `\n\n---\nFiles in this skill (${
@@ -258,7 +268,10 @@ export class Skills {
 /** Claude Code's skills (its own and, one level down, the synced ones), for importing. */
 export function claudeSkills(dir = CLAUDE_SKILLS_DIR): SkillInfo[] {
   // its own skills first, then the synced ones
-  return new Skills(() => [{ dir, kind: "claude", depth: 3 }], () => [])
+  return new Skills(
+    () => [{ dir, kind: "claude", depth: 3 }],
+    () => [],
+  )
     .list()
     .sort((a, b) => Number(a.source === "claude-synced") - Number(b.source === "claude-synced") || a.name.localeCompare(b.name));
 }
@@ -271,7 +284,11 @@ export function importSkill(srcDir: string, sourceRoot: string, targetRoot: stri
   const src = realpathSync(srcDir);
   if (!src.startsWith(realpathSync(sourceRoot) + sep)) throw new Error("that folder isn't a Claude Code skill");
   if (!existsSync(join(src, "SKILL.md"))) throw new Error("that folder has no SKILL.md");
-  const clean = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+  const clean = name
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
   if (!Skills.validName(clean)) throw new Error(`"${name}" can't be used as a folder name`);
   const dst = join(targetRoot, clean);
   if (existsSync(dst)) throw new Error(`a myllama skill named ${clean} exists already`);

@@ -28,7 +28,8 @@ describe("where an address points (M28)", () => {
       "ff02::1",
     ])
       expect(isPrivateAddress(ip), ip).toBe(true);
-    for (const ip of ["93.184.216.34", "1.1.1.1", "2606:4700::1111", "::ffff:1.1.1.1", "64:ff9b::101:101", "2002:0101:0101::1"]) expect(isPrivateAddress(ip), ip).toBe(false);
+    for (const ip of ["93.184.216.34", "1.1.1.1", "2606:4700::1111", "::ffff:1.1.1.1", "64:ff9b::101:101", "2002:0101:0101::1"])
+      expect(isPrivateAddress(ip), ip).toBe(false);
     expect(isPrivateAddress("not-an-ip")).toBe(true);
   });
 

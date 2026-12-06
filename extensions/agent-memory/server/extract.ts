@@ -46,7 +46,11 @@ export function sparingEpisodes(found: Suggestion[], known: Known[]): Suggestion
 /** The lines of memory.md that a chat gets (the user's, and its project's), as known memories with ids. */
 export function fileLines(file: MemoryFile | undefined, projectId: string | null, max = 60): Known[] {
   if (!file) return [];
-  const id = (pid: string | null, line: string) => `md_${createHash("sha1").update(`${pid ?? ""}\n${line.toLowerCase()}`).digest("hex").slice(0, 8)}`;
+  const id = (pid: string | null, line: string) =>
+    `md_${createHash("sha1")
+      .update(`${pid ?? ""}\n${line.toLowerCase()}`)
+      .digest("hex")
+      .slice(0, 8)}`;
   const of = (pid: string | null) => file.items(pid).map((line) => ({ id: id(pid, line), text: line, date: null, line: { projectId: pid, line } }));
   return [...(projectId ? of(projectId) : []), ...of(null)].slice(0, max);
 }
@@ -73,12 +77,14 @@ export function extractPrompt(turn: Turn, known: Known[]): ChatMessage[] {
     ' "relations":[{"src":"…","rel":"works_at","dst":"…","single":true,"quote":"…"}]}',
     "",
     "said_by: user when the user said it; inferred when you concluded it. relation, set against the memories below: same — it already says this, or less (it will be skipped); updates — the facts changed since that memory (moved, changed jobs, a new deadline), so it is no longer true; contradicts — it conflicts with one and it isn't clear which is right; new — otherwise, including when both can be true.",
-    turn.inProject
-      ? "scope: project for what belongs to this project's work, user for what is about the user in general."
-      : "scope: user.",
+    turn.inProject ? "scope: project for what belongs to this project's work, user for what is about the user in general." : "scope: user.",
     "values: typed facts about a thing (dates as YYYY-MM-DD, amounts with their currency). relations: lower_snake_case; single when it holds one value at a time (lives_in, works_at).",
   ].join("\n");
-  const memory = known.length ? known.map((k) => `- [${k.id}]${k.line ? ` (${k.line.projectId ? "project memory" : "memory.md"}, undated)` : k.date ? ` (${k.date})` : ""} ${k.text}`).join("\n") : "(nothing yet)";
+  const memory = known.length
+    ? known
+        .map((k) => `- [${k.id}]${k.line ? ` (${k.line.projectId ? "project memory" : "memory.md"}, undated)` : k.date ? ` (${k.date})` : ""} ${k.text}`)
+        .join("\n")
+    : "(nothing yet)";
   const user = `Memories already kept (memory.md lines go with every chat; the dated ones were recalled for this exchange):\n${memory}\n\nThe exchange:\n\nUser: ${clip(turn.user, USER_MAX)}\n\nAssistant: ${clip(turn.answer, ANSWER_MAX)}`;
   return [
     { role: "system", content: system },
@@ -162,10 +168,15 @@ const MONTHS = "january february march april may june july august september octo
  * place on May 20, 2023]"), as YYYY-MM-DD; the last one if several.
  */
 export function statedDate(text: string): string | null {
-  const re = /\b(?:today is|the date is|takes place on|it is now|as of today,?)\s+(?:\w+day,?\s+)?(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})|(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+),?\s+(\d{4}))/gi;
+  const re =
+    /\b(?:today is|the date is|takes place on|it is now|as of today,?)\s+(?:\w+day,?\s+)?(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})|(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+),?\s+(\d{4}))/gi;
   let out: string | null = null;
   for (const m of text.matchAll(re)) {
-    const [y, mo, d] = m[1] ? [m[1], Number(m[2]), Number(m[3])] : m[4] ? [m[6]!, MONTHS.indexOf(m[4].toLowerCase()) + 1, Number(m[5])] : [m[9]!, MONTHS.indexOf(m[8]!.toLowerCase()) + 1, Number(m[7])];
+    const [y, mo, d] = m[1]
+      ? [m[1], Number(m[2]), Number(m[3])]
+      : m[4]
+        ? [m[6]!, MONTHS.indexOf(m[4].toLowerCase()) + 1, Number(m[5])]
+        : [m[9]!, MONTHS.indexOf(m[8]!.toLowerCase()) + 1, Number(m[7])];
     const iso = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     if (mo >= 1 && isoDate(iso)?.slice(0, 10) === iso) out = iso;
   }
@@ -195,7 +206,14 @@ function memoryOf(r: Raw, turn: Turn, known: Map<string, string>): Suggestion | 
   const kind: ItemKind = ITEM_KINDS.includes(str(r.kind) as ItemKind) ? (str(r.kind) as ItemKind) : "fact";
   const scope: Scope = turn.inProject && str(r.scope) === "project" ? "project" : "user";
   const imp = typeof r.importance === "number" ? Math.round(Math.min(10, Math.max(1, r.importance))) : 5;
-  return { kind: "item", data: { text, kind, about: strs(r.about), scope, importance: imp }, bearing, against: bearing === "new" ? null : against, ...(bearing === "updates" && ids.length > 1 ? { others: ids.slice(1).map((id) => ({ id })) } : {}), ...grounding(r, turn) };
+  return {
+    kind: "item",
+    data: { text, kind, about: strs(r.about), scope, importance: imp },
+    bearing,
+    against: bearing === "new" ? null : against,
+    ...(bearing === "updates" && ids.length > 1 ? { others: ids.slice(1).map((id) => ({ id })) } : {}),
+    ...grounding(r, turn),
+  };
 }
 
 function suggestionOf(r: Raw, turn: Turn): Suggestion | null {
@@ -211,7 +229,13 @@ function relationOf(r: Raw, turn: Turn): Suggestion | null {
   const rel = normRel(str(r.rel));
   const dst = who(r.dst);
   if (!src || !rel || !dst || rel === "about") return null;
-  return { kind: "relation", data: { src, rel, dst, single: r.single === true, srcType: str(r.src_type) || undefined, dstType: str(r.dst_type) || undefined }, bearing: "new", against: null, ...grounding(r, turn) };
+  return {
+    kind: "relation",
+    data: { src, rel, dst, single: r.single === true, srcType: str(r.src_type) || undefined, dstType: str(r.dst_type) || undefined },
+    bearing: "new",
+    against: null,
+    ...grounding(r, turn),
+  };
 }
 
 /** A kept memory the turn shows is no longer true (not one a suggested memory already updates). */
@@ -220,7 +244,13 @@ function outdatedOf(r: Raw, turn: Turn, known: Map<string, string>, taken: Set<s
   if (!known.has(id) || taken.has(id)) return null;
   taken.add(id);
   const by = str(r.by);
-  return { kind: "retire", data: { text: known.get(id) ?? id, by: known.has(by) && by !== id ? by : null }, bearing: "updates", against: id, ...grounding(r, turn) };
+  return {
+    kind: "retire",
+    data: { text: known.get(id) ?? id, by: known.has(by) && by !== id ? by : null },
+    bearing: "updates",
+    against: id,
+    ...grounding(r, turn),
+  };
 }
 
 /** The suggestions in a model's reply: checked, without repeats, at most a few of each kind. */
@@ -332,7 +362,11 @@ export class Extractor {
       found.push(...parseOutdated(await askMemoryModel(this.ctx, ref, outdatedPrompt(turn, current)), turn, current, taken));
     }
     const lines = new Map(known.flatMap((k) => (k.line ? [[k.id, k.line] as const] : [])));
-    const placed = sparingEpisodes(found, known).map((s) => ({ ...s, line: s.against ? (lines.get(s.against) ?? null) : null, others: s.others?.map((o) => ({ id: o.id, line: lines.get(o.id) ?? null })) }));
+    const placed = sparingEpisodes(found, known).map((s) => ({
+      ...s,
+      line: s.against ? (lines.get(s.against) ?? null) : null,
+      others: s.others?.map((o) => ({ id: o.id, line: lines.get(o.id) ?? null })),
+    }));
     for (const s of placed) this.proposals.add(s, { ...w, nodeId: job.nodeId }, keepsAtOnce(cfg.memoryExtract.confirm, s));
   }
 
@@ -347,7 +381,12 @@ export class Extractor {
 
   /** What memory holds that the turn may touch: memory.md's lines, what recall finds, and the user's own facts (an old address doesn't share words with the new one). */
   private known(user: string, answer: string, w: Where): Known[] {
-    const dated = (i: { id: string; kind: string; text: string; validFrom: string | null; createdAt: string }): Known => ({ id: i.id, text: i.text, date: (i.validFrom ?? i.createdAt).slice(0, 10), ...(i.kind === "episode" ? { episode: true } : {}) });
+    const dated = (i: { id: string; kind: string; text: string; validFrom: string | null; createdAt: string }): Known => ({
+      id: i.id,
+      text: i.text,
+      date: (i.validFrom ?? i.createdAt).slice(0, 10),
+      ...(i.kind === "episode" ? { episode: true } : {}),
+    });
     const me = this.mem.find("the user", w);
     const items = [...this.mem.recall(`${user}\n${answer.slice(0, 1500)}`, w, { limit: 12 }).items, ...(me ? this.mem.itemsAbout(me.id, w, 12) : [])];
     const seen = new Set<string>();

@@ -75,7 +75,8 @@ export function readDraft(raw: unknown): { draft: ApiDraft } | { problems: strin
 
 type Json = Record<string, unknown>;
 
-const schemaOf = (p: z.infer<typeof Param>): Json => (p.type === "array" ? { type: "array", items: { type: "string" } } : { type: p.type, ...(p.example !== undefined ? { example: p.example } : {}) });
+const schemaOf = (p: z.infer<typeof Param>): Json =>
+  p.type === "array" ? { type: "array", items: { type: "string" } } : { type: p.type, ...(p.example !== undefined ? { example: p.example } : {}) };
 
 /** The OpenAPI 3 spec for a draft (what apis.ts loads). */
 export function draftToSpec(d: ApiDraft, meta: { version: number; learnedAt: string }): Json {
@@ -94,14 +95,22 @@ export function draftToSpec(d: ApiDraft, meta: { version: number; learnedAt: str
       const example = o.body.example;
       op.requestBody = {
         required: o.body.required !== false,
-        content: { "application/json": { schema: { type: "object", ...(o.body.description ? { description: o.body.description } : {}), ...(example !== undefined ? { example } : {}) } } },
+        content: {
+          "application/json": {
+            schema: { type: "object", ...(o.body.description ? { description: o.body.description } : {}), ...(example !== undefined ? { example } : {}) },
+          },
+        },
       };
     }
     item[o.method] = op;
   }
   return {
     openapi: "3.0.3",
-    info: { title: d.title, version: String(meta.version), description: `Learned by myllama on ${meta.learnedAt.slice(0, 10)} from ${d.docs.join(", ") || "the service's documentation"}.` },
+    info: {
+      title: d.title,
+      version: String(meta.version),
+      description: `Learned by myllama on ${meta.learnedAt.slice(0, 10)} from ${d.docs.join(", ") || "the service's documentation"}.`,
+    },
     servers: [{ url: d.baseUrl }],
     paths,
   };

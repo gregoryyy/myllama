@@ -13,7 +13,15 @@ function setup() {
   const m = new AgentMemory(db);
   return { db, m, p: new Proposals(db, m), f: new Forgetting(db, m) };
 }
-const fact = (text: string): Suggestion => ({ kind: "item", data: { text, kind: "fact", about: [], scope: "user", importance: 5 }, source: "user_said", bearing: "new", against: null, quote: text, date: null });
+const fact = (text: string): Suggestion => ({
+  kind: "item",
+  data: { text, kind: "fact", about: [], scope: "user", importance: 5 },
+  source: "user_said",
+  bearing: "new",
+  against: null,
+  quote: text,
+  date: null,
+});
 
 describe("forgetting (M41)", () => {
   it("lets unused memories fade into the archive, slower with each use; profile and preferences stay", () => {
@@ -46,7 +54,12 @@ describe("forgetting (M41)", () => {
     const ep2 = m.memorize({ text: "Chat “Trip 2” (2026-11-08): the night train was late.", kind: "episode", scope: "project" }, B).item;
     const both = m.memorize({ text: "Night trains need a buffer day.", kind: "lesson", source: "reflection", scope: "project" }, A).item;
     const one = m.memorize({ text: "The user goes by night train.", kind: "decision", source: "reflection", scope: "project" }, A).item;
-    for (const [src, dst] of [[both, ep1], [both, ep2], [one, ep1]] as const) m.relate({ src: src.id, rel: "because", dst: dst.id }, A);
+    for (const [src, dst] of [
+      [both, ep1],
+      [both, ep2],
+      [one, ep1],
+    ] as const)
+      m.relate({ src: src.id, rel: "because", dst: dst.id }, A);
 
     m.forget(ep1.id, A);
     expect(m.item(one.id)?.status).toBe("archived");
@@ -120,7 +133,12 @@ describe("forgetting (M41)", () => {
     m.relate({ src: "the user", rel: "booked", dst: "Lisboa Plaza", dstType: "hotel" }, A);
     m.setAttr({ entity: "Lisboa Plaza", key: "stars", value: "4", type: "number" }, A);
 
-    const all = f.toJson() as { format: string; items: Array<{ id: string; status: string }>; entities: Array<{ name: string; aliases: string[] }>; evidence: Array<{ recordId: string; conversationId: string }> };
+    const all = f.toJson() as {
+      format: string;
+      items: Array<{ id: string; status: string }>;
+      entities: Array<{ name: string; aliases: string[] }>;
+      evidence: Array<{ recordId: string; conversationId: string }>;
+    };
     expect(all.format).toBe("myllama-agent-memory");
     expect(all.items.map((i) => [i.id, i.status])).toEqual([
       [hotel.id, "active"],

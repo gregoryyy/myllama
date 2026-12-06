@@ -1,14 +1,7 @@
 // Usage statistics over usage_events (DESIGN.md §3.6). Everything is computed from the local database;
 // nothing leaves the machine. Days are local-time days.
 import type { DatabaseSync } from "node:sqlite";
-import type {
-  BudgetStatus,
-  ConversationStats,
-  StatsFilter,
-  StatsOverview,
-  StatsTotals,
-  UsageEvent,
-} from "@myllama/core";
+import type { BudgetStatus, ConversationStats, StatsFilter, StatsOverview, StatsTotals, UsageEvent } from "@myllama/core";
 
 type Row = Record<string, unknown>;
 
@@ -116,7 +109,14 @@ export class Stats {
               COALESCE(SUM(u.cost_usd),0) AS costUsd, COUNT(*) AS calls
        ${FROM} ${w.sql} GROUP BY day, key ORDER BY day`,
       w.params,
-    ).map((r) => ({ day: r.day as string, key: r.key as string, inputTokens: Number(r.inputTokens), outputTokens: Number(r.outputTokens), costUsd: Number(r.costUsd), calls: Number(r.calls) }));
+    ).map((r) => ({
+      day: r.day as string,
+      key: r.key as string,
+      inputTokens: Number(r.inputTokens),
+      outputTokens: Number(r.outputTokens),
+      costUsd: Number(r.costUsd),
+      calls: Number(r.calls),
+    }));
 
     const byProvider = this.all(
       `SELECT u.provider AS provider, u.billing AS billing, ${TOTALS} ${FROM} ${w.sql} GROUP BY u.provider, u.billing ORDER BY inputTokens + outputTokens DESC`,
@@ -128,10 +128,12 @@ export class Stats {
       w.params,
     ).map((r) => ({ modelRef: r.modelRef as string, billing: r.billing as UsageEvent["billing"], ...totals(r) }));
 
-    const byKind = this.all(`SELECT u.kind AS kind, ${TOTALS} ${FROM} ${w.sql} GROUP BY u.kind ORDER BY inputTokens + outputTokens DESC`, w.params).map((r) => ({
-      kind: r.kind as UsageEvent["kind"],
-      ...totals(r),
-    }));
+    const byKind = this.all(`SELECT u.kind AS kind, ${TOTALS} ${FROM} ${w.sql} GROUP BY u.kind ORDER BY inputTokens + outputTokens DESC`, w.params).map(
+      (r) => ({
+        kind: r.kind as UsageEvent["kind"],
+        ...totals(r),
+      }),
+    );
 
     const topConversations = this.all(
       `SELECT u.conversation_id AS id, c.title AS title, ${PROJECT} AS projectId, c.deleted_at AS deletedAt,
@@ -181,8 +183,12 @@ export class Stats {
 
     const options = {
       // ordered by all-time use, independent of the filter, so chart colors stay with their entity
-      providers: this.all("SELECT provider AS v FROM usage_events GROUP BY provider ORDER BY SUM(input_tokens + output_tokens) DESC, v", []).map((r) => r.v as string),
-      models: this.all("SELECT model_ref AS v FROM usage_events GROUP BY model_ref ORDER BY SUM(input_tokens + output_tokens) DESC, v", []).map((r) => r.v as string),
+      providers: this.all("SELECT provider AS v FROM usage_events GROUP BY provider ORDER BY SUM(input_tokens + output_tokens) DESC, v", []).map(
+        (r) => r.v as string,
+      ),
+      models: this.all("SELECT model_ref AS v FROM usage_events GROUP BY model_ref ORDER BY SUM(input_tokens + output_tokens) DESC, v", []).map(
+        (r) => r.v as string,
+      ),
       kinds: this.all("SELECT DISTINCT kind AS v FROM usage_events ORDER BY v", []).map((r) => r.v as string),
       projects: this.all(`SELECT DISTINCT ${PROJECT} AS v ${FROM} WHERE ${PROJECT} IS NOT NULL ORDER BY v`, []).map((r) => r.v as string),
     };
@@ -249,9 +255,7 @@ export class Stats {
 
     const branches = branchIds.length
       ? totals(
-          this.db
-            .prepare(`SELECT ${TOTALS} FROM usage_events u WHERE u.conversation_id IN (${branchIds.map(() => "?").join(",")})`)
-            .get(...branchIds) as Row,
+          this.db.prepare(`SELECT ${TOTALS} FROM usage_events u WHERE u.conversation_id IN (${branchIds.map(() => "?").join(",")})`).get(...branchIds) as Row,
         )
       : null;
 

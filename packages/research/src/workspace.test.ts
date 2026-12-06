@@ -7,17 +7,26 @@ describe("the research workspace (M17)", () => {
     expect(before).toContain("Suggest up to 5 sub-questions");
     expect(before).toContain("- Who are the parties?");
     expect(before).toContain("knowledge graph knows that it touches: Acme Corp.");
-    const after = suggestPrompt({ question: "What does the clause allow?", answer: "Northwind may end it within 90 days." }, { path: ["Is the Acme deal safe?"], existing: [], max: 3 });
+    const after = suggestPrompt(
+      { question: "What does the clause allow?", answer: "Northwind may end it within 90 days." },
+      { path: ["Is the Acme deal safe?"], existing: [], max: 3 },
+    );
     expect(after).toContain("Suggest up to 3 follow-up questions");
     expect(after).toContain("found (short answer):\nNorthwind may end it within 90 days.");
     expect(after).toContain("The question sits under:\n- Is the Acme deal safe?");
   });
 
   it("reads suggestions from JSON or a list, without repeats or what exists", () => {
-    expect(parseSuggestions('```json\n{"questions":["Who advises Beta Holding?","who advises beta holding?","short","What is the notice period?"]}\n```', ["What is the notice period"], 5)).toEqual([
-      "Who advises Beta Holding?",
+    expect(
+      parseSuggestions(
+        '```json\n{"questions":["Who advises Beta Holding?","who advises beta holding?","short","What is the notice period?"]}\n```',
+        ["What is the notice period"],
+        5,
+      ),
+    ).toEqual(["Who advises Beta Holding?"]);
+    expect(parseSuggestions("Here you go:\n1. What penalties apply to late delivery?\n- Who signed the agreement?\nnot a question", [], 1)).toEqual([
+      "What penalties apply to late delivery?",
     ]);
-    expect(parseSuggestions("Here you go:\n1. What penalties apply to late delivery?\n- Who signed the agreement?\nnot a question", [], 1)).toEqual(["What penalties apply to late delivery?"]);
     expect(parseSuggestions('[{"question":"What changed in 2025?"}]', [], 5)).toEqual(["What changed in 2025?"]);
   });
 

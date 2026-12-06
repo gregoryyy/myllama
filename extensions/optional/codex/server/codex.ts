@@ -36,11 +36,9 @@ export interface CodexProviderOptions {
 const DEFAULT_SYSTEM =
   "You are chatting with the user in myllama, a local chat app. Answer helpfully and directly. Format answers in Markdown; " +
   "use fenced code blocks for code and $…$ / $$…$$ for math.";
-const CHAT_MODE =
-  "This is a chat, not a coding task: don't run commands or look at files unless the user asks you to.";
+const CHAT_MODE = "This is a chat, not a coding task: don't run commands or look at files unless the user asks you to.";
 const AGENT_PROMPT =
-  "You are working in the user's folder from myllama, a local chat app. The user sees your commands and file changes. " +
-  "Format replies in Markdown.";
+  "You are working in the user's folder from myllama, a local chat app. The user sees your commands and file changes. " + "Format replies in Markdown.";
 
 /** Variables that would make Codex bill an API key instead of the ChatGPT plan. */
 const API_ENV = ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"];
@@ -159,7 +157,8 @@ export class CodexProvider implements Provider {
     try {
       const out = await this.run(["login", "status"]);
       if (!/logged in/i.test(out) || /not logged in/i.test(out)) return { id: this.id, available: false, error: "Codex isn't logged in — run `codex login`" };
-      if (/api key/i.test(out)) return { id: this.id, available: false, error: "Codex is logged in with an API key, not your ChatGPT plan — run `codex login`" };
+      if (/api key/i.test(out))
+        return { id: this.id, available: false, error: "Codex is logged in with an API key, not your ChatGPT plan — run `codex login`" };
       const version = (await this.run(["--version"]).catch(() => "")).trim().replace(/^codex-cli\s*/, "");
       return { id: this.id, available: true, version: version ? `ChatGPT login · ${version}` : "ChatGPT login" };
     } catch (err) {
@@ -309,7 +308,12 @@ class CodexTurn {
         this.threadId = ev.thread_id;
         return;
       case "turn.completed":
-        this.usage = { input: ev.usage.input_tokens, cached: ev.usage.cached_input_tokens, output: ev.usage.output_tokens, reasoning: ev.usage.reasoning_output_tokens };
+        this.usage = {
+          input: ev.usage.input_tokens,
+          cached: ev.usage.cached_input_tokens,
+          output: ev.usage.output_tokens,
+          reasoning: ev.usage.reasoning_output_tokens,
+        };
         return;
       case "turn.failed":
         this.error = ev.error.message;
@@ -374,7 +378,10 @@ class CodexTurn {
         },
       };
     if (this.threadId && !this.error)
-      yield { type: "provider_state", state: { threadId: this.threadId, model: req.model, turns: turnsBefore + 1, ...(req.agent ? { cwd: req.agent.cwd } : {}) } };
+      yield {
+        type: "provider_state",
+        state: { threadId: this.threadId, model: req.model, turns: turnsBefore + 1, ...(req.agent ? { cwd: req.agent.cwd } : {}) },
+      };
     yield { type: "done", stopReason: this.error ? "error" : "end", ...(this.error ? { error: friendly(this.error) } : {}) };
   }
 }

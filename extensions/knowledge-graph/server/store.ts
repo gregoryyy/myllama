@@ -205,7 +205,8 @@ export class GraphStore {
       if (!cols.some((c) => c.name === "imported")) db.exec(`ALTER TABLE ${t} ADD COLUMN imported INTEGER NOT NULL DEFAULT 0`);
     }
     // M16: class hierarchies (a type's broader type)
-    if (!(db.prepare("PRAGMA table_info(kg_schemas)").all() as Array<{ name: string }>).some((c) => c.name === "parent")) db.exec("ALTER TABLE kg_schemas ADD COLUMN parent TEXT");
+    if (!(db.prepare("PRAGMA table_info(kg_schemas)").all() as Array<{ name: string }>).some((c) => c.name === "parent"))
+      db.exec("ALTER TABLE kg_schemas ADD COLUMN parent TEXT");
   }
 
   /** The schema's broader classes, by class name (cached until the schema changes). */
@@ -298,13 +299,15 @@ export class GraphStore {
     const key = nameKey(name);
     if (!key) return null;
     const row = this.db.prepare("SELECT id FROM kg_entities WHERE key = ? UNION SELECT entity_id FROM kg_aliases WHERE key = ? LIMIT 1").get(key, key) as
-      { id: string } | undefined;
+      | { id: string }
+      | undefined;
     return row ? this.entity(row.id) : null;
   }
 
   entity(id: string): Entity | null {
     const r = this.db.prepare("SELECT id, label, type, description, imported FROM kg_entities WHERE id = ?").get(id) as
-      { id: string; label: string; type: string; description: string | null; imported: number } | undefined;
+      | { id: string; label: string; type: string; description: string | null; imported: number }
+      | undefined;
     if (!r) return null;
     const { imported, ...e } = r;
     return { ...e, aliases: this.aliases(id), mentions: this.mentionCount(id), ...(imported ? { imported: true } : {}) };
@@ -333,7 +336,8 @@ export class GraphStore {
       if (!found.description && o.description) this.db.prepare("UPDATE kg_entities SET description = ? WHERE id = ?").run(o.description.slice(0, 1000), id);
       // a generic type ("concept"; "note", a vault note known only from a link) gives way to a specific one,
       // and a type to a narrower one under it in the schema (person → researcher)
-      if ((GENERIC.has(found.type) && !GENERIC.has(type)) || this.narrower(type, found.type)) this.db.prepare("UPDATE kg_entities SET type = ? WHERE id = ?").run(type, id);
+      if ((GENERIC.has(found.type) && !GENERIC.has(type)) || this.narrower(type, found.type))
+        this.db.prepare("UPDATE kg_entities SET type = ? WHERE id = ?").run(type, id);
     } else {
       id = newId("e");
       this.db
@@ -360,7 +364,10 @@ export class GraphStore {
   private index(id: string): void {
     const e = this.db.prepare("SELECT label, description FROM kg_entities WHERE id = ?").get(id) as { label: string; description: string | null } | undefined;
     this.db.prepare("DELETE FROM kg_fts WHERE id = ?").run(id);
-    if (e) this.db.prepare("INSERT INTO kg_fts (label, aliases, description, id) VALUES (?, ?, ?, ?)").run(e.label, this.aliases(id).join(" · "), e.description ?? "", id);
+    if (e)
+      this.db
+        .prepare("INSERT INTO kg_fts (label, aliases, description, id) VALUES (?, ?, ?, ?)")
+        .run(e.label, this.aliases(id).join(" · "), e.description ?? "", id);
   }
 
   /** Entities by name, alias or description (full text; a name counts most), the exact name first. */
@@ -371,11 +378,15 @@ export class GraphStore {
     let ids: string[] = [];
     if (words.length) {
       const fts = words.map((w) => `"${w}"*`).join(" ");
-      ids = (this.db.prepare("SELECT id FROM kg_fts WHERE kg_fts MATCH ? ORDER BY bm25(kg_fts, 10, 5, 1) LIMIT 200").all(fts) as Array<{ id: string }>).map((r) => r.id);
+      ids = (this.db.prepare("SELECT id FROM kg_fts WHERE kg_fts MATCH ? ORDER BY bm25(kg_fts, 10, 5, 1) LIMIT 200").all(fts) as Array<{ id: string }>).map(
+        (r) => r.id,
+      );
       // all words must match first; any word as a fallback
       if (!ids.length && words.length > 1)
         ids = (
-          this.db.prepare("SELECT id FROM kg_fts WHERE kg_fts MATCH ? ORDER BY bm25(kg_fts, 10, 5, 1) LIMIT 200").all(words.map((w) => `"${w}"*`).join(" OR ")) as Array<{
+          this.db
+            .prepare("SELECT id FROM kg_fts WHERE kg_fts MATCH ? ORDER BY bm25(kg_fts, 10, 5, 1) LIMIT 200")
+            .all(words.map((w) => `"${w}"*`).join(" OR ")) as Array<{
             id: string;
           }>
         ).map((r) => r.id);
@@ -459,13 +470,17 @@ export class GraphStore {
   }
 
   relation(id: string): Relation | null {
-    const r = this.db.prepare("SELECT id, source, predicate, target, confidence FROM kg_relations WHERE id = ?").get(id) as Omit<Relation, "mentions"> | undefined;
+    const r = this.db.prepare("SELECT id, source, predicate, target, confidence FROM kg_relations WHERE id = ?").get(id) as
+      | Omit<Relation, "mentions">
+      | undefined;
     return r ? { ...r, mentions: this.mentionCount(id) } : null;
   }
 
   relations(): Relation[] {
     return this.db
-      .prepare("SELECT r.id, r.source, r.predicate, r.target, r.confidence, (SELECT COUNT(*) FROM kg_mentions m WHERE m.target_id = r.id) AS mentions FROM kg_relations r")
+      .prepare(
+        "SELECT r.id, r.source, r.predicate, r.target, r.confidence, (SELECT COUNT(*) FROM kg_mentions m WHERE m.target_id = r.id) AS mentions FROM kg_relations r",
+      )
       .all() as unknown as Relation[];
   }
 
@@ -706,9 +721,9 @@ export class GraphStore {
       this.db.prepare("UPDATE kg_entities SET key = ? WHERE id = ?").run(`merged:${foldId}`, foldId);
       for (const a of [fold.label, ...fold.aliases]) this.addAlias(keepId, a);
       this.db.prepare("UPDATE OR IGNORE kg_mentions SET target_id = ? WHERE target_id = ?").run(keepId, foldId);
-      for (const r of this.db.prepare("SELECT id, source, predicate, target, confidence FROM kg_relations WHERE source = ? OR target = ?").all(foldId, foldId) as Array<
-        Omit<Relation, "mentions">
-      >) {
+      for (const r of this.db
+        .prepare("SELECT id, source, predicate, target, confidence FROM kg_relations WHERE source = ? OR target = ?")
+        .all(foldId, foldId) as Array<Omit<Relation, "mentions">>) {
         const s = r.source === foldId ? keepId : r.source;
         const t = r.target === foldId ? keepId : r.target;
         const moved = this.relate(s, r.predicate, t, r.confidence);
@@ -733,7 +748,9 @@ export class GraphStore {
   schema(): SchemaTerm[] {
     // a snapshot from before class hierarchies has no parent column
     const parent = (this.db.prepare("PRAGMA table_info(kg_schemas)").all() as Array<{ name: string }>).some((c) => c.name === "parent");
-    return this.db.prepare(`SELECT kind, name, label, description${parent ? ", parent" : ""} FROM kg_schemas ORDER BY kind, name`).all() as unknown as SchemaTerm[];
+    return this.db
+      .prepare(`SELECT kind, name, label, description${parent ? ", parent" : ""} FROM kg_schemas ORDER BY kind, name`)
+      .all() as unknown as SchemaTerm[];
   }
 
   setSchema(terms: SchemaTerm[]): void {

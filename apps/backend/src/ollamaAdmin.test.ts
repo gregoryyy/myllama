@@ -27,7 +27,10 @@ MESSAGE assistant "Hallo!"`);
     expect(parseModelfile("FROM x\nFOO bar").errors).toEqual(["line 2: unknown instruction FOO"]);
   });
   it("reads /api/show parameters", () => {
-    expect(parameterLines('num_ctx                        8192\nstop                           "<|eot_id|>"')).toEqual(["PARAMETER num_ctx 8192", 'PARAMETER stop "<|eot_id|>"']);
+    expect(parameterLines('num_ctx                        8192\nstop                           "<|eot_id|>"')).toEqual([
+      "PARAMETER num_ctx 8192",
+      'PARAMETER stop "<|eot_id|>"',
+    ]);
   });
 });
 
@@ -43,7 +46,11 @@ describe("OllamaAdmin pull", () => {
     const fetchImpl = (async () =>
       new Response(new Blob([`${lines.map((l) => JSON.stringify(l)).join("\n")}\n`]).stream(), { status: 200 })) as unknown as typeof fetch;
     let changed = 0;
-    const admin = new OllamaAdmin(() => "http://ollama", () => changed++, fetchImpl);
+    const admin = new OllamaAdmin(
+      () => "http://ollama",
+      () => changed++,
+      fetchImpl,
+    );
     const job = admin.pull("x:1");
     for (let i = 0; i < 50 && admin.pulls()[0]!.status === "running"; i++) await new Promise((r) => setTimeout(r, 5));
     const done = admin.pulls().find((j) => j.id === job.id)!;
@@ -51,8 +58,13 @@ describe("OllamaAdmin pull", () => {
     expect(changed).toBe(1);
   });
   it("reports Ollama errors", async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ error: "pull model manifest: file does not exist" }), { status: 404 })) as unknown as typeof fetch;
-    const admin = new OllamaAdmin(() => "http://ollama", () => undefined, fetchImpl);
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ error: "pull model manifest: file does not exist" }), { status: 404 })) as unknown as typeof fetch;
+    const admin = new OllamaAdmin(
+      () => "http://ollama",
+      () => undefined,
+      fetchImpl,
+    );
     admin.pull("nope:1");
     for (let i = 0; i < 50 && admin.pulls()[0]!.status === "running"; i++) await new Promise((r) => setTimeout(r, 5));
     expect(admin.pulls()[0]).toMatchObject({ status: "error", error: "pull model manifest: file does not exist" });

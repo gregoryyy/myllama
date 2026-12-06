@@ -169,7 +169,16 @@ export function useChatStream(o: {
               if (!l) return l;
               const list = l.tools ?? [];
               const tools = list.some((t) => t.id === ev.call.id) ? list.map((t) => (t.id === ev.call.id ? ev.call : t)) : [...list, ev.call];
-              const approval = ev.approval ? { id: ev.approval.id, callId: ev.call.id, remember: ev.approval.remember ? (ev.approval.rememberLabel ?? true) : undefined, secret: ev.approval.secret } : l.approval?.callId === ev.call.id ? null : l.approval;
+              const approval = ev.approval
+                ? {
+                    id: ev.approval.id,
+                    callId: ev.call.id,
+                    remember: ev.approval.remember ? (ev.approval.rememberLabel ?? true) : undefined,
+                    secret: ev.approval.secret,
+                  }
+                : l.approval?.callId === ev.call.id
+                  ? null
+                  : l.approval;
               return { ...l, tools, approval };
             });
             break;
@@ -182,7 +191,9 @@ export function useChatStream(o: {
             });
             break;
           case "offer_delta":
-            setLive((l) => (l?.offers?.length ? { ...l, offers: l.offers.map((o, i) => (i === l.offers!.length - 1 ? { ...o, content: o.content + ev.text } : o)) } : l));
+            setLive((l) =>
+              l?.offers?.length ? { ...l, offers: l.offers.map((o, i) => (i === l.offers!.length - 1 ? { ...o, content: o.content + ev.text } : o)) } : l,
+            );
             break;
           case "document_delta":
             setLiveDocs((m) => (m[ev.documentId] ? { ...m, [ev.documentId]: { ...m[ev.documentId]!, content: m[ev.documentId]!.content + ev.text } } : m));

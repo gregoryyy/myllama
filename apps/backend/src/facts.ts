@@ -23,7 +23,12 @@ export function mergeFacts(graph: ContextContribution["graph"], facts: FactsPart
   if (!parts.length) return { graph: graph ?? null, withheld };
   const out: Graph = graph
     ? { text: graph.text, items: [...graph.items], sources: [...(graph.sources ?? [])], entities: [...(graph.entities ?? [])] }
-    : { text: "# Facts\n\nWhat the user's own sources say about this message. Cite the places with their numbers, like other sources ([1]).", items: [], sources: [], entities: [] };
+    : {
+        text: "# Facts\n\nWhat the user's own sources say about this message. Cite the places with their numbers, like other sources ([1]).",
+        items: [],
+        sources: [],
+        entities: [],
+      };
   for (const f of parts) {
     const offset = out.sources!.length;
     const text = f.text.replace(/\[\[g(\d+)\]\]/g, (_m, n: string) => `[[g${offset + Number(n)}]]`);

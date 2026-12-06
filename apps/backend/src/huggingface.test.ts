@@ -14,7 +14,12 @@ const SMOLVLM = [
 
 describe("GGUF models from Hugging Face (M25)", () => {
   it("reads a repository from what people paste", () => {
-    for (const s of ["ggml-org/SmolVLM2-2.2B-Instruct-GGUF", "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF", "hf.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF", "huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF/tree/main"])
+    for (const s of [
+      "ggml-org/SmolVLM2-2.2B-Instruct-GGUF",
+      "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF",
+      "hf.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF",
+      "huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF/tree/main",
+    ])
       expect(parseHfRepo(s)).toEqual({ repo: "ggml-org/SmolVLM2-2.2B-Instruct-GGUF", quant: null });
     expect(parseHfRepo(" hf.co/bartowski/Qwen3-8B-GGUF:Q4_K_M ")).toEqual({ repo: "bartowski/Qwen3-8B-GGUF", quant: "Q4_K_M" });
     expect(parseHfRepo("just-a-name")).toBeNull();
@@ -53,12 +58,17 @@ describe("GGUF models from Hugging Face (M25)", () => {
         asked.push(String(url));
         return new Response(JSON.stringify(body), { status });
       }) as typeof fetch;
-    const r = await hfRepo("https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF", fake(200, { id: "ggml-org/SmolVLM2-2.2B-Instruct-GGUF", gated: false, siblings: SMOLVLM }));
+    const r = await hfRepo(
+      "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF",
+      fake(200, { id: "ggml-org/SmolVLM2-2.2B-Instruct-GGUF", gated: false, siblings: SMOLVLM }),
+    );
     expect(asked[0]).toBe("https://huggingface.co/api/models/ggml-org/SmolVLM2-2.2B-Instruct-GGUF?blobs=true");
     expect(r).toMatchObject({ repo: "ggml-org/SmolVLM2-2.2B-Instruct-GGUF", url: "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF", gated: false });
     expect(r.quants).toHaveLength(3);
     await expect(hfRepo("nobody/nothing", fake(401, { error: "x" }))).rejects.toThrow(/isn't on Hugging Face, or it's private/);
-    await expect(hfRepo("a/safetensors-only", fake(200, { id: "a/safetensors-only", siblings: [{ rfilename: "model.safetensors" }] }))).rejects.toThrow(/has no GGUF files/);
+    await expect(hfRepo("a/safetensors-only", fake(200, { id: "a/safetensors-only", siblings: [{ rfilename: "model.safetensors" }] }))).rejects.toThrow(
+      /has no GGUF files/,
+    );
     await expect(hfRepo("not a repo", fake(200, {}))).rejects.toThrow(/Give a Hugging Face repository/);
     expect((await hfRepo("g/m", fake(200, { id: "g/m", gated: "manual", siblings: [{ rfilename: "m-Q4_0.gguf", size: 1 }] }))).gated).toBe("manual");
   });

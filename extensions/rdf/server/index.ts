@@ -8,7 +8,12 @@ import { Parser, type Quad, type Term } from "n3";
 import { RdfXmlParser } from "rdfxml-streaming-parser";
 
 const FORMATS: RdfFormat[] = ["turtle", "ntriples", "trig", "nquads", "rdfxml", "jsonld"];
-const N3_FORMAT: Partial<Record<RdfFormat, string>> = { turtle: "text/turtle", ntriples: "application/n-triples", trig: "application/trig", nquads: "application/n-quads" };
+const N3_FORMAT: Partial<Record<RdfFormat, string>> = {
+  turtle: "text/turtle",
+  ntriples: "application/n-triples",
+  trig: "application/trig",
+  nquads: "application/n-quads",
+};
 
 /** At most this many triples from one file. */
 const MAX_TRIPLES = 500_000;
@@ -16,7 +21,12 @@ const MAX_TRIPLES = 500_000;
 function term(t: Pick<Term, "termType" | "value"> & { language?: string; datatype?: { value: string } }): RdfTerm {
   if (t.termType === "Literal") {
     const dt = t.datatype?.value;
-    return { type: "literal", value: t.value, ...(t.language ? { lang: t.language } : {}), ...(dt && !dt.endsWith("#string") && !dt.endsWith("#langString") ? { datatype: dt } : {}) };
+    return {
+      type: "literal",
+      value: t.value,
+      ...(t.language ? { lang: t.language } : {}),
+      ...(dt && !dt.endsWith("#string") && !dt.endsWith("#langString") ? { datatype: dt } : {}),
+    };
   }
   return t.termType === "BlankNode" ? { type: "blank", value: `_:${t.value}` } : { type: "iri", value: t.value };
 }

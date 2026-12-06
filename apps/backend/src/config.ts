@@ -27,7 +27,10 @@ export const ConfigSchema = z.looseObject({
   server: z
     .looseObject({
       port: z.number().int().min(1024).max(65535).default(7331).meta({ title: "Port", description: "Takes effect after a restart." }),
-      openBrowser: z.boolean().default(true).meta({ title: "Open the browser on start", description: "Open myllama in the default browser, signed in, when the server starts (not over SSH, and not when it's already open)." }),
+      openBrowser: z.boolean().default(true).meta({
+        title: "Open the browser on start",
+        description: "Open myllama in the default browser, signed in, when the server starts (not over SSH, and not when it's already open).",
+      }),
     })
     .prefault({})
     .meta({ title: "Server" }),
@@ -42,13 +45,11 @@ export const ConfigSchema = z.looseObject({
         .max(128_000)
         .default(64_000)
         .meta({ title: "Max output tokens", description: "Upper limit per answer for API models (capped at each model's own limit)." }),
-      maxReplyChars: z
-        .number()
-        .int()
-        .min(1000)
-        .max(10_000_000)
-        .default(250_000)
-        .meta({ title: "Max reply length", description: "Characters of text and thinking one answer may stream before it is cut off (any model; a reply that only repeats itself is cut off sooner)." }),
+      maxReplyChars: z.number().int().min(1000).max(10_000_000).default(250_000).meta({
+        title: "Max reply length",
+        description:
+          "Characters of text and thinking one answer may stream before it is cut off (any model; a reply that only repeats itself is cut off sooner).",
+      }),
     })
     .prefault({})
     .meta({ title: "Defaults" }),
@@ -74,48 +75,46 @@ export const ConfigSchema = z.looseObject({
     .meta({ title: "Compaction" }),
   extraction: z
     .looseObject({
-      worker: z
-        .enum(["auto", "off"])
-        .default("auto")
-        .meta({ title: "Python extraction worker", description: "auto: start services/py-worker with uv for PDF tables, Office files and OCR. off: built-in text extraction only. Takes effect after a restart." }),
-      inlineShare: z
-        .number()
-        .min(0.05)
-        .max(0.9)
-        .default(0.25)
-        .meta({ title: "Attachment size", description: "Largest share of the model's window one attached document may use; longer files are cut, with a note." }),
+      worker: z.enum(["auto", "off"]).default("auto").meta({
+        title: "Python extraction worker",
+        description:
+          "auto: start services/py-worker with uv for PDF tables, Office files and OCR. off: built-in text extraction only. Takes effect after a restart.",
+      }),
+      inlineShare: z.number().min(0.05).max(0.9).default(0.25).meta({
+        title: "Attachment size",
+        description: "Largest share of the model's window one attached document may use; longer files are cut, with a note.",
+      }),
     })
     .prefault({})
     .meta({ title: "Files" }),
   library: z
     .looseObject({
       roots: z
-        .array(z.object({ path: z.string().min(1), name: z.string().optional(), include: z.array(z.string()).optional(), exclude: z.array(z.string()).optional() }))
+        .array(
+          z.object({ path: z.string().min(1), name: z.string().optional(), include: z.array(z.string()).optional(), exclude: z.array(z.string()).optional() }),
+        )
         .default([])
         .meta({ title: "Library folders", description: "Folders whose documents are indexed for search. Edit them on the Library page." }),
-      embedModel: z.string().optional().meta({ title: "Embedding model", description: "An Ollama embedding model, e.g. ollama:qwen3-embedding:0.6b. Default: the first one installed. Changing it rebuilds the index." }),
+      embedModel: z.string().optional().meta({
+        title: "Embedding model",
+        description: "An Ollama embedding model, e.g. ollama:qwen3-embedding:0.6b. Default: the first one installed. Changing it rebuilds the index.",
+      }),
       topK: z.number().int().min(1).max(40).default(8).meta({ title: "Passages per search" }),
-      rerank: z
-        .enum(RERANKERS)
-        .default("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
-        .meta({
-          title: "Reranker",
-          description:
-            "A cross-encoder in the Python worker reads the question with each of the best 30 passages and puts the ones that answer it first: on the retrieval eval, the right passage in the top five went from 77% to 87%. mmarco-mMiniLMv2 (471 MB, ~0.7 s a search) is as good as bge-reranker-v2-m3 (2.27 GB, ~3 s). Installs PyTorch and downloads the model on first use.",
-        }),
+      rerank: z.enum(RERANKERS).default("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1").meta({
+        title: "Reranker",
+        description:
+          "A cross-encoder in the Python worker reads the question with each of the best 30 passages and puts the ones that answer it first: on the retrieval eval, the right passage in the top five went from 77% to 87%. mmarco-mMiniLMv2 (471 MB, ~0.7 s a search) is as good as bge-reranker-v2-m3 (2.27 GB, ~3 s). Installs PyTorch and downloads the model on first use.",
+      }),
     })
     .prefault({})
     .meta({ title: "Library" }),
   skills: z
     .looseObject({
-      claude: z
-        .enum(["top", "all", "off"])
-        .default("off")
-        .meta({
-          title: "Claude Code skills",
-          description:
-            "off (default): myllama uses only its own skills (~/.myllama/skills, project skills); import a Claude Code skill on the Skills page to make it myllama's. top / all: also use ~/.claude/skills directly (all includes the synced copies of Anthropic's skills).",
-        }),
+      claude: z.enum(["top", "all", "off"]).default("off").meta({
+        title: "Claude Code skills",
+        description:
+          "off (default): myllama uses only its own skills (~/.myllama/skills, project skills); import a Claude Code skill on the Skills page to make it myllama's. top / all: also use ~/.claude/skills directly (all includes the synced copies of Anthropic's skills).",
+      }),
       disabled: z.array(z.string()).default([]).meta({ title: "Turned-off skills" }),
     })
     .prefault({})
@@ -135,43 +134,50 @@ export const ConfigSchema = z.looseObject({
       }),
     )
     .default([])
-    .meta({ title: "Budgets", description: "Daily or monthly cost limits; the composer warns before a send that would go over one. Edit them on the Stats page." }),
+    .meta({
+      title: "Budgets",
+      description: "Daily or monthly cost limits; the composer warns before a send that would go over one. Edit them on the Stats page.",
+    }),
   memory: z
     .looseObject({
-      enabled: z
-        .boolean()
-        .default(true)
-        .meta({ title: "Use memory", description: "Chats get what's in ~/.myllama/memory.md (and a project's memory.md), and models can add to it with the remember tool." }),
-      suggest: z
-        .boolean()
-        .default(true)
-        .meta({ title: "Suggest memories", description: "After each answer a local model picks what's worth keeping from the turn (facts, preferences, decisions, dates) for agent memory; they wait on the Memory graph page." }),
-      confirm: z
-        .enum(["all", "inferred", "none"])
-        .default("all")
-        .meta({ title: "Confirm suggestions", description: "all: every suggestion waits for you; inferred: what you said yourself is kept at once; none: kept at once. Contradictions always wait." }),
-      suggestModel: z
-        .string()
-        .optional()
-        .meta({ title: "Model for suggestions", description: "A local model; empty: the chat's model when it's local, else a small local one.", widget: "model" }),
+      enabled: z.boolean().default(true).meta({
+        title: "Use memory",
+        description: "Chats get what's in ~/.myllama/memory.md (and a project's memory.md), and models can add to it with the remember tool.",
+      }),
+      suggest: z.boolean().default(true).meta({
+        title: "Suggest memories",
+        description:
+          "After each answer a local model picks what's worth keeping from the turn (facts, preferences, decisions, dates) for agent memory; they wait on the Memory graph page.",
+      }),
+      confirm: z.enum(["all", "inferred", "none"]).default("all").meta({
+        title: "Confirm suggestions",
+        description: "all: every suggestion waits for you; inferred: what you said yourself is kept at once; none: kept at once. Contradictions always wait.",
+      }),
+      suggestModel: z.string().optional().meta({
+        title: "Model for suggestions",
+        description: "A local model; empty: the chat's model when it's local, else a small local one.",
+        widget: "model",
+      }),
     })
     .prefault({})
     .meta({ title: "Memory" }),
   features: z
     .looseObject({
-      disabled: z
-        .array(z.string())
-        .default([])
-        .meta({ title: "Features turned off", description: "Optional features and extensions to leave out (memory, voice, stars, notes, research, apis, privacy, chat-search). Off at once; on again after a restart." }),
+      disabled: z.array(z.string()).default([]).meta({
+        title: "Features turned off",
+        description:
+          "Optional features and extensions to leave out (memory, voice, stars, notes, research, apis, privacy, chat-search). Off at once; on again after a restart.",
+      }),
     })
     .prefault({})
     .meta({ title: "Features" }),
   security: z
     .looseObject({
-      launchToken: z
-        .boolean()
-        .default(true)
-        .meta({ title: "Browser sign-in", description: "myllama's own API answers only browsers signed in to it (the server signs your default browser in when it starts, or with the Sign in button), so other programs on this computer can't use it. Turn off only if something else on this computer needs /api." }),
+      launchToken: z.boolean().default(true).meta({
+        title: "Browser sign-in",
+        description:
+          "myllama's own API answers only browsers signed in to it (the server signs your default browser in when it starts, or with the Sign in button), so other programs on this computer can't use it. Turn off only if something else on this computer needs /api.",
+      }),
     })
     .prefault({})
     .meta({ title: "Security" }),
@@ -180,14 +186,23 @@ export const ConfigSchema = z.looseObject({
       folders: z.array(z.string()).default([]).meta({ title: "Extra folders", description: "Folders agents may use besides a chat's working folder." }),
       commands: z
         .looseObject({
-          deny: z.array(z.string()).default([]).meta({ title: "Commands never run", description: "Patterns (* matches anything), e.g. git push*. Built-in: sudo, rm -rf /, piping into sh…" }),
-          allow: z.array(z.string()).default([]).meta({ title: "Only these commands", description: "When set, agents may run only commands matching one of these." }),
+          deny: z
+            .array(z.string())
+            .default([])
+            .meta({ title: "Commands never run", description: "Patterns (* matches anything), e.g. git push*. Built-in: sudo, rm -rf /, piping into sh…" }),
+          allow: z
+            .array(z.string())
+            .default([])
+            .meta({ title: "Only these commands", description: "When set, agents may run only commands matching one of these." }),
         })
         .prefault({}),
       hosts: z
         .looseObject({
           deny: z.array(z.string()).default([]).meta({ title: "Hosts never used" }),
-          allow: z.array(z.string()).default([]).meta({ title: "Only these hosts", description: "When set, fetching and API calls may only go to these (e.g. *.example.com)." }),
+          allow: z
+            .array(z.string())
+            .default([])
+            .meta({ title: "Only these hosts", description: "When set, fetching and API calls may only go to these (e.g. *.example.com)." }),
         })
         .prefault({}),
       budget: z
@@ -202,50 +217,58 @@ export const ConfigSchema = z.looseObject({
     .meta({ title: "Guardrails", description: "Limits for agents, workflows and chats, enforced by myllama whatever the model says." }),
   privacy: z
     .looseObject({
-      detectNames: z
-        .enum(["auto", "worker", "model", "off"])
-        .default("auto")
-        .meta({
-          title: "Find names to mask",
-          description:
-            "In chats that mask names, look for names that aren't on the list and mask them too. auto: GLiNER if the worker has it, else a local model; worker: GLiNER in the Python worker (installs it, ~1 GB with its model); model: a local model; off: the list only.",
-        }),
-      detectModel: z.string().optional().meta({ title: "Model for finding names", description: "A local model (provider:model). Empty: the smallest local chat model." }),
-      detectPlaces: z.boolean().default(false).meta({ title: "Mask places found", description: "Also mask places found (towns, streets). Off: only people and organizations." }),
+      detectNames: z.enum(["auto", "worker", "model", "off"]).default("auto").meta({
+        title: "Find names to mask",
+        description:
+          "In chats that mask names, look for names that aren't on the list and mask them too. auto: GLiNER if the worker has it, else a local model; worker: GLiNER in the Python worker (installs it, ~1 GB with its model); model: a local model; off: the list only.",
+      }),
+      detectModel: z
+        .string()
+        .optional()
+        .meta({ title: "Model for finding names", description: "A local model (provider:model). Empty: the smallest local chat model." }),
+      detectPlaces: z
+        .boolean()
+        .default(false)
+        .meta({ title: "Mask places found", description: "Also mask places found (towns, streets). Off: only people and organizations." }),
     })
     .prefault({})
     .meta({ title: "Privacy" }),
   voice: z
     .looseObject({
-      model: z
-        .string()
-        .optional()
-        .meta({ title: "Whisper model", description: "Path to a whisper.cpp model (ggml-*.bin) for dictation. Empty: the largest one found in ~/.myllama/models or ~/.cache/whisper." }),
-      language: z
-        .string()
-        .default("auto")
-        .meta({ title: "Spoken language", description: "auto, or a language code such as en or de." }),
+      model: z.string().optional().meta({
+        title: "Whisper model",
+        description: "Path to a whisper.cpp model (ggml-*.bin) for dictation. Empty: the largest one found in ~/.myllama/models or ~/.cache/whisper.",
+      }),
+      language: z.string().default("auto").meta({ title: "Spoken language", description: "auto, or a language code such as en or de." }),
     })
     .prefault({})
     .meta({ title: "Voice" }),
   canvas: z
     .looseObject({
-      auto: z
-        .enum(["auto", "ask", "off"])
-        .default("auto")
-        .meta({
-          title: "Documents in the canvas",
-          description:
-            "auto: models put reports, code files and other deliverables into the canvas. ask: they offer them in the answer, with Open in canvas. off: everything stays in the chat (you can still open answers in the canvas).",
-        }),
+      auto: z.enum(["auto", "ask", "off"]).default("auto").meta({
+        title: "Documents in the canvas",
+        description:
+          "auto: models put reports, code files and other deliverables into the canvas. ask: they offer them in the answer, with Open in canvas. off: everything stays in the chat (you can still open answers in the canvas).",
+      }),
     })
     .prefault({})
     .meta({ title: "Canvas" }),
   helper: z
     .looseObject({
-      model: z.string().optional().meta({ title: "Helper model", description: "A local model for chat titles and the proposed next prompt (provider:model). Empty: the smallest local chat model of 7–15B. Never an online model." }),
-      titles: z.boolean().default(true).meta({ title: "Write chat titles", description: "After a chat's first answer, the helper model writes a short title (unless you renamed the chat)." }),
-      nextPrompt: z.boolean().default(true).meta({ title: "Propose the next prompt", description: "After each answer the helper model guesses your next message; it shows in gray in the empty composer: Tab fills it in, Enter sends it, typing replaces it." }),
+      model: z.string().optional().meta({
+        title: "Helper model",
+        description:
+          "A local model for chat titles and the proposed next prompt (provider:model). Empty: the smallest local chat model of 7–15B. Never an online model.",
+      }),
+      titles: z
+        .boolean()
+        .default(true)
+        .meta({ title: "Write chat titles", description: "After a chat's first answer, the helper model writes a short title (unless you renamed the chat)." }),
+      nextPrompt: z.boolean().default(true).meta({
+        title: "Propose the next prompt",
+        description:
+          "After each answer the helper model guesses your next message; it shows in gray in the empty composer: Tab fills it in, Enter sends it, typing replaces it.",
+      }),
     })
     .prefault({})
     .meta({ title: "Helper model" }),
@@ -269,7 +292,8 @@ export const ProvidersSchema = z.looseObject({
     .prefault({})
     .superRefine((providers, ctx) => {
       for (const [id, p] of Object.entries(providers)) {
-        if (!BUILT_IN_IDS.has(id) && !p.type) ctx.addIssue({ code: "custom", path: [id, "type"], message: "type is required (ollama, anthropic, openai or mistral)" });
+        if (!BUILT_IN_IDS.has(id) && !p.type)
+          ctx.addIssue({ code: "custom", path: [id, "type"], message: "type is required (ollama, anthropic, openai or mistral)" });
       }
     }),
 });
@@ -367,7 +391,12 @@ export interface AppConfig {
   workerEnabled: boolean;
   toolPolicies: Record<string, "auto" | "ask" | "deny">;
   skills: { claude: "top" | "all" | "off"; disabled: string[] };
-  library: { roots: Array<{ path: string; name?: string; include?: string[]; exclude?: string[] }>; embedModel: string | null; topK: number; rerank: (typeof RERANKERS)[number] };
+  library: {
+    roots: Array<{ path: string; name?: string; include?: string[]; exclude?: string[] }>;
+    embedModel: string | null;
+    topK: number;
+    rerank: (typeof RERANKERS)[number];
+  };
   inlineShare: number;
   providers: ProviderConfig[];
   modelOverrides: Record<string, ModelOverride>;
@@ -399,11 +428,7 @@ function resolveEnvRefs(value: string): string {
   return value.replace(/\$\{env:([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, n: string, d?: string) => process.env[n] || d || "");
 }
 
-function derive(
-  cfg: z.infer<typeof ConfigSchema>,
-  prov: z.infer<typeof ProvidersSchema>,
-  models: z.infer<typeof ModelsSchema>,
-): AppConfig {
+function derive(cfg: z.infer<typeof ConfigSchema>, prov: z.infer<typeof ProvidersSchema>, models: z.infer<typeof ModelsSchema>): AppConfig {
   const builtIn = builtInProviders();
   const ids = [...new Set([...Object.keys(builtIn), ...Object.keys(prov.providers)])];
   const providers = ids.map((id): ProviderConfig => {
@@ -439,7 +464,12 @@ function derive(
     disabledFeatures: cfg.features.disabled,
     launchToken: process.env.MYLLAMA_LAUNCH_TOKEN === "off" ? false : cfg.security.launchToken,
     openBrowser: process.env.MYLLAMA_OPEN_BROWSER === "off" ? false : cfg.server.openBrowser,
-    guardrails: { folders: cfg.guardrails.folders, commands: { allow: cfg.guardrails.commands.allow, deny: cfg.guardrails.commands.deny }, hosts: { allow: cfg.guardrails.hosts.allow, deny: cfg.guardrails.hosts.deny }, budget: { ...cfg.guardrails.budget } },
+    guardrails: {
+      folders: cfg.guardrails.folders,
+      commands: { allow: cfg.guardrails.commands.allow, deny: cfg.guardrails.commands.deny },
+      hosts: { allow: cfg.guardrails.hosts.allow, deny: cfg.guardrails.hosts.deny },
+      budget: { ...cfg.guardrails.budget },
+    },
     nameDetection: { setting: cfg.privacy.detectNames, model: cfg.privacy.detectModel?.trim() || null, places: cfg.privacy.detectPlaces },
     budgets: cfg.budgets,
     workerEnabled: cfg.extraction.worker === "auto",

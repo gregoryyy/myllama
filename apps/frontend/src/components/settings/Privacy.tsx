@@ -13,7 +13,8 @@ import { btnPrimarySm as btnPrimary, btnSm as btn } from "../ui/ui.tsx";
 import { useDismiss } from "../../hooks/useDismiss.ts";
 import { FoundNamesSection, useNameDetection } from "./FoundNames.tsx";
 
-const input = "rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
+const input =
+  "rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
 const KIND_LABEL: Record<PseudonymKind, string> = { person: "person", org: "organization", place: "place", other: "other" };
 
 export function usePseudonyms() {
@@ -23,7 +24,10 @@ export function usePseudonyms() {
 /** Names a local model found: tick the ones to add. */
 export function SuggestPanel({ source, onDone }: { source: { conversationId?: string; sha?: string; text?: string }; onDone: () => void }) {
   const qc = useQueryClient();
-  const [state, setState] = useState<{ loading: boolean; error?: string; model?: string; list: Array<PseudonymSuggestion & { pick: boolean }> }>({ loading: true, list: [] });
+  const [state, setState] = useState<{ loading: boolean; error?: string; model?: string; list: Array<PseudonymSuggestion & { pick: boolean }> }>({
+    loading: true,
+    list: [],
+  });
   const key = JSON.stringify(source);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => {
@@ -140,7 +144,9 @@ export function PrivacyMenu({
             : "Mask names and identifiers (emails, phone numbers, IBANs…) for online models"
         }
         className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs disabled:opacity-50 ${
-          active ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          active
+            ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+            : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
         }`}
       >
         <IconShield size={14} />
@@ -148,7 +154,9 @@ export function PrivacyMenu({
         <IconChevronDown size={12} />
       </button>
       {open && (
-        <div className={`absolute ${alignLeft ? "left-0" : "right-0"} top-8 z-30 flex w-[24rem] max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}>
+        <div
+          className={`absolute ${alignLeft ? "left-0" : "right-0"} top-8 z-30 flex w-[24rem] max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}
+        >
           <div className="text-xs text-neutral-500">
             Replaced by placeholders before anything goes to an online model (Claude, OpenAI, Codex), including attachments, documents and tool results, and
             blacked out in images (an image that can&apos;t be read stays here); answers show the real values. Local models get everything as it is.
@@ -156,7 +164,9 @@ export function PrivacyMenu({
           <PrivacySwitch
             title="Names"
             detail={`${count ? `${count} name${count === 1 ? "" : "s"} from your list` : "No names in your list yet"}${
-              detecting ? `, and names found on this computer (${detection.data?.engine === "worker" ? "GLiNER" : (detection.data?.model ?? "a local model").replace(/^[^:]+:/, "")})` : ""
+              detecting
+                ? `, and names found on this computer (${detection.data?.engine === "worker" ? "GLiNER" : (detection.data?.model ?? "a local model").replace(/^[^:]+:/, "")})`
+                : ""
             } → [PERSON_1], [ORG_1]…`}
             checked={namesOn}
             own={value.pseudonymize}
@@ -174,11 +184,13 @@ export function PrivacyMenu({
           <button type="button" className="self-start text-xs text-neutral-500 underline" onClick={() => navigate("/settings/privacy")}>
             Edit names and patterns
           </button>
-          {(namesOn || maskOn) && localModel && <div className="text-xs text-amber-700 dark:text-amber-400">The chosen model runs locally, so nothing is masked for it.</div>}
+          {(namesOn || maskOn) && localModel && (
+            <div className="text-xs text-amber-700 dark:text-amber-400">The chosen model runs locally, so nothing is masked for it.</div>
+          )}
           {(namesOn || maskOn) && agent && (
             <div className="text-xs text-amber-700 dark:text-amber-400">
-              Codex reads the folder with its own tools, which can't be turned off: what it reads goes to the model unmasked. Claude Code, Vibe and models
-              that call tools read it through myllama&apos;s tools, masked.
+              Codex reads the folder with its own tools, which can't be turned off: what it reads goes to the model unmasked. Claude Code, Vibe and models that
+              call tools read it through myllama&apos;s tools, masked.
             </div>
           )}
           {conversationId &&
@@ -196,7 +208,14 @@ export function PrivacyMenu({
 }
 
 /** One of the chat's privacy switches, with a way back to the project's default when it differs. */
-function PrivacySwitch(p: { title: string; detail: string; checked: boolean; own: boolean | null; projectDefault: boolean; onChange: (v: boolean | null) => void }) {
+function PrivacySwitch(p: {
+  title: string;
+  detail: string;
+  checked: boolean;
+  own: boolean | null;
+  projectDefault: boolean;
+  onChange: (v: boolean | null) => void;
+}) {
   return (
     <div className="flex flex-col gap-0.5">
       <label className="flex items-start gap-2">
@@ -227,7 +246,15 @@ function NameRow({ e }: { e: PseudonymEntry }) {
         <input
           value={aliases}
           onChange={(x) => setAliases(x.target.value)}
-          onBlur={() => aliases !== (e.aliases ?? []).join(", ") && void save({ aliases: aliases.split(",").map((a) => a.trim()).filter(Boolean) })}
+          onBlur={() =>
+            aliases !== (e.aliases ?? []).join(", ") &&
+            void save({
+              aliases: aliases
+                .split(",")
+                .map((a) => a.trim())
+                .filter(Boolean),
+            })
+          }
           placeholder="other forms, comma-separated"
           aria-label={`${e.name}: aliases`}
           className={`${input} w-full`}
@@ -286,7 +313,11 @@ export function PrivacyTab() {
         system prompt, attachments, documents, library passages and tool results. Answers come back with the real values. Turn it on per chat in the chat
         header, or for a project's new chats on the project page. Local models see the real text; web searches leave the placeholders out.
       </p>
-      {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>}
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {error}
+        </div>
+      )}
       {names.data?.error && <div className="text-sm text-red-600">{names.data.error}</div>}
 
       <form
@@ -300,7 +331,13 @@ export function PrivacyTab() {
           });
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a name, e.g. Anna Schmidt" aria-label="Name" className={`${input} min-w-0 flex-1`} />
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Add a name, e.g. Anna Schmidt"
+          aria-label="Name"
+          className={`${input} min-w-0 flex-1`}
+        />
         <select value={kind} onChange={(e) => setKind(e.target.value as PseudonymKind)} className={input} aria-label="Kind">
           {(Object.keys(KIND_LABEL) as PseudonymKind[]).map((k) => (
             <option key={k} value={k}>
@@ -355,7 +392,13 @@ export function PrivacyTab() {
           <p className="text-sm text-neutral-500">A local model (Ollama) reads the text and suggests names; the text isn't sent online for this.</p>
           {"sha" in find || (find.text && busy === null) ? null : (
             <>
-              <textarea value={findText} onChange={(e) => setFindText(e.target.value)} rows={5} placeholder="Paste text, or load a document" className={`${input} text-sm`} />
+              <textarea
+                value={findText}
+                onChange={(e) => setFindText(e.target.value)}
+                rows={5}
+                placeholder="Paste text, or load a document"
+                className={`${input} text-sm`}
+              />
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={btnPrimary} disabled={!findText.trim()} onClick={() => setFind({ text: findText })}>
                   Find names
@@ -478,7 +521,14 @@ function PatternsSection({ view, onError }: { view: { patterns: MaskPatterns; pa
       setPreview(null);
       return;
     }
-    const t = setTimeout(() => void api.previewPseudonyms(sample).then((r) => setPreview(r.text), () => setPreview(null)), 300);
+    const t = setTimeout(
+      () =>
+        void api.previewPseudonyms(sample).then(
+          (r) => setPreview(r.text),
+          () => setPreview(null),
+        ),
+      300,
+    );
     return () => clearTimeout(t);
   }, [sample, view]);
   return (
@@ -500,7 +550,11 @@ function PatternsSection({ view, onError }: { view: { patterns: MaskPatterns; pa
         <div key={`${c.label}-${i}`} className="flex flex-wrap items-center gap-2 text-sm">
           <span className="min-w-[8rem] font-medium">{c.label}</span>
           <code className="min-w-0 flex-1 truncate text-xs">{c.regex}</code>
-          <button type="button" className="text-xs text-neutral-400 hover:text-red-600" onClick={() => void save({ ...p, custom: p.custom.filter((_, k) => k !== i) })}>
+          <button
+            type="button"
+            className="text-xs text-neutral-400 hover:text-red-600"
+            onClick={() => void save({ ...p, custom: p.custom.filter((_, k) => k !== i) })}
+          >
             Remove
           </button>
         </div>
@@ -527,14 +581,32 @@ function PatternsSection({ view, onError }: { view: { patterns: MaskPatterns; pa
           });
         }}
       >
-        <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Label, e.g. Customer number" aria-label="Pattern label" className={`${input} w-48`} />
-        <input value={regex} onChange={(e) => setRegex(e.target.value)} placeholder="Regular expression, e.g. KD-\d{6}" aria-label="Pattern" className={`${input} min-w-0 flex-1 font-mono text-xs`} />
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder="Label, e.g. Customer number"
+          aria-label="Pattern label"
+          className={`${input} w-48`}
+        />
+        <input
+          value={regex}
+          onChange={(e) => setRegex(e.target.value)}
+          placeholder="Regular expression, e.g. KD-\d{6}"
+          aria-label="Pattern"
+          className={`${input} min-w-0 flex-1 font-mono text-xs`}
+        />
         <button type="submit" className={btn} disabled={!label.trim() || !regex.trim()}>
           Add pattern
         </button>
       </form>
       <div className="flex flex-col gap-1">
-        <textarea value={sample} onChange={(e) => setSample(e.target.value)} rows={2} placeholder="Try it: type text with names, emails, phone numbers…" className={`${input} text-sm`} />
+        <textarea
+          value={sample}
+          onChange={(e) => setSample(e.target.value)}
+          rows={2}
+          placeholder="Try it: type text with names, emails, phone numbers…"
+          className={`${input} text-sm`}
+        />
         {preview !== null && (
           <div className="rounded-lg bg-neutral-50 px-2 py-1.5 font-mono text-xs dark:bg-neutral-800/60">
             <span className="text-neutral-500">Sent as: </span>

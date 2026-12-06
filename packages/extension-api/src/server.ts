@@ -2,7 +2,25 @@
 // `defineExtension({...})`; the backend gives it an ExtensionContext: narrow views of what the server
 // shares, never the server's own objects. Its routes are mounted at /api/ext/<id>.
 import type { DatabaseSync } from "node:sqlite";
-import type { AttachmentRef, ChatEvent, ChatMessage, ChatRequest, Clarification, ClarifyAnswer, Conversation, Effort, GraphChoice, GraphSelection, ModelInfo, ResearchLimits, ResearchState, Provider, ServerChatEvent, UsageKind, WebSource } from "@myllama/core";
+import type {
+  AttachmentRef,
+  ChatEvent,
+  ChatMessage,
+  ChatRequest,
+  Clarification,
+  ClarifyAnswer,
+  Conversation,
+  Effort,
+  GraphChoice,
+  GraphSelection,
+  ModelInfo,
+  ResearchLimits,
+  ResearchState,
+  Provider,
+  ServerChatEvent,
+  UsageKind,
+  WebSource,
+} from "@myllama/core";
 import type { Documents } from "@myllama/documents/documents";
 import type { ServerEvent } from "@myllama/kernel/events";
 import type { ContextContribution, ContextScope, FactsPart, HookMap, HookName, ToolVerdict } from "@myllama/kernel/hooks";
@@ -307,7 +325,14 @@ export interface KnowledgeGraphAccess {
   /** a project's own graph (M27): reuse or make a graph of this name, import an ontology into it, make it the project's research basis, and extract the files */
   setup(o: GraphSetup): Promise<{ graphId: string }>;
   /** how the extraction running now (or last) goes */
-  extraction(): { status: "idle" | "running" | "done" | "stopped" | "error"; graph: string | null; done: number; total: number; errors: string[]; note: string | null };
+  extraction(): {
+    status: "idle" | "running" | "done" | "stopped" | "error";
+    graph: string | null;
+    done: number;
+    total: number;
+    errors: string[];
+    note: string | null;
+  };
   /** the entities of these types (narrower ones included) in a project's research graph, the most mentioned first, with where they were found */
   entities(projectId: string, o: { types?: string[]; limit?: number }): Array<{ label: string; type: string; description: string | null; places: WebSource[] }>;
   /** what you confirmed from a chat (a memory suggestion, M39) into the chat's graph (its project's, else the default), the chat cited as the place (M43) */
@@ -348,7 +373,9 @@ export interface ResearchWorkspace {
   /** research a question now, on the server, in its own chat in the project (added to the tree), without clarifying questions */
   ask(o: { projectId: string; question: string; modelRef: string; limits?: ResearchLimits; web?: boolean }): Promise<{ questionId: string; nodeId: string }>;
   /** a run's state, short answer and report with its numbered sources; null when there is no such run */
-  result(nodeId: string): { status: ResearchState["status"]; answer: string | null; documentId: string | null; report: string | null; sources: WebSource[] } | null;
+  result(
+    nodeId: string,
+  ): { status: ResearchState["status"]; answer: string | null; documentId: string | null; report: string | null; sources: WebSource[] } | null;
 }
 
 export interface SeedQuestion {

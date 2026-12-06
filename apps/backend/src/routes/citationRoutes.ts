@@ -51,7 +51,11 @@ export async function handleCheckCitations(
       {
         // masked like the chat, within the budgets, counted as a citation check with this answer
         llm: (req, signal) =>
-          calls.stream(modelRef, { messages: req.messages, effort: req.effort, options: anthropic ? { maxOutputTokens: 8000 } : undefined }, { kind: "citation_check", conversation: conv, nodeId: node.id, signal }),
+          calls.stream(
+            modelRef,
+            { messages: req.messages, effort: req.effort, options: anthropic ? { maxOutputTokens: 8000 } : undefined },
+            { kind: "citation_check", conversation: conv, nodeId: node.id, signal },
+          ),
         fetchPage: (url, signal) => uploads.readPage(url, { signal, maxChars: 20_000 }),
       },
       abort.signal,

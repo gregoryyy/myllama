@@ -32,7 +32,9 @@ describe("rdf parsers", () => {
       "jsonld",
     );
     expect(t).toHaveLength(2);
-    await expect(rdf.parse(JSON.stringify({ "@context": "https://example.org/context.jsonld", "@id": "x" }), "jsonld")).rejects.toThrow(/aren't fetched from the web/);
+    await expect(rdf.parse(JSON.stringify({ "@context": "https://example.org/context.jsonld", "@id": "x" }), "jsonld")).rejects.toThrow(
+      /aren't fetched from the web/,
+    );
   });
 
   it("says what's wrong with a broken file", async () => {

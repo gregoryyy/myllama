@@ -1,5 +1,21 @@
 import { DocumentOffer, type Offer } from "./DocumentOffer.tsx";
-import { checkCitations, citationBasis, type AssistantReport, type CitationCheckResult, type AttachmentRef, type ContentPart, type ToolCallRecord, type ConversationStats, type DocumentRef, type ModelInfo, type ReplyParams, type ResearchState, type RuleFiring, type StopReason, type Usage } from "@myllama/core";
+import {
+  checkCitations,
+  citationBasis,
+  type AssistantReport,
+  type CitationCheckResult,
+  type AttachmentRef,
+  type ContentPart,
+  type ToolCallRecord,
+  type ConversationStats,
+  type DocumentRef,
+  type ModelInfo,
+  type ReplyParams,
+  type ResearchState,
+  type RuleFiring,
+  type StopReason,
+  type Usage,
+} from "@myllama/core";
 import { AssistantReportCard } from "./AssistantReport.tsx";
 import type { AnswerMark } from "@myllama/extension-api/web";
 import { Markdown, copyText, safeHref } from "@myllama/markdown";
@@ -41,7 +57,9 @@ function RuleRow({ firing }: { firing: RuleFiring }) {
       <span>
         <span className="font-medium">Rule “{firing.rule}”</span>
         <span className="text-indigo-700/80 dark:text-indigo-300/80"> · {firing.detail}</span>
-        <span className="ml-1 text-xs text-indigo-500/80" title={`from ${firing.source}`}>({firing.source})</span>
+        <span className="ml-1 text-xs text-indigo-500/80" title={`from ${firing.source}`}>
+          ({firing.source})
+        </span>
       </span>
     </div>
   );
@@ -74,8 +92,18 @@ function CopyIcon({ text, title = "Copy" }: { text: string; title?: string }) {
 
 /** Save text as a .md file, named after its first heading or line. */
 export function downloadMarkdown(text: string, name?: string) {
-  const first = name ?? text.split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "") ?? "answer";
-  const base = first.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "answer";
+  const first =
+    name ??
+    text
+      .split("\n")
+      .find((l) => l.trim())
+      ?.replace(/^#+\s*/, "") ??
+    "answer";
+  const base =
+    first
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 60) || "answer";
   const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: `${base}.md` });
   document.body.appendChild(a);
@@ -419,7 +447,10 @@ function splitAtSteers(text: string, marks: SteerMark[]): Array<{ text: string; 
 
 function SteerRow({ text }: { text: string }) {
   return (
-    <div className="my-2 flex items-start gap-2 rounded-lg bg-amber-50/70 px-3 py-1.5 text-sm dark:bg-amber-950/30" title="You added this while the answer was being written">
+    <div
+      className="my-2 flex items-start gap-2 rounded-lg bg-amber-50/70 px-3 py-1.5 text-sm dark:bg-amber-950/30"
+      title="You added this while the answer was being written"
+    >
       <span className="shrink-0 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">You added</span>
       <span className="min-w-0 whitespace-pre-wrap text-neutral-700 dark:text-neutral-300">{text}</span>
     </div>
@@ -472,7 +503,14 @@ function Thinking({ text, active, ms }: { text: string; active: boolean; ms?: nu
   );
 }
 
-const CALL_KIND: Record<string, string> = { chat: "answer", research: "research", citation_check: "citation check", compaction: "compaction", tool_loop: "tool call", sampling: "MCP sampling call" };
+const CALL_KIND: Record<string, string> = {
+  chat: "answer",
+  research: "research",
+  citation_check: "citation check",
+  compaction: "compaction",
+  tool_loop: "tool call",
+  sampling: "MCP sampling call",
+};
 
 function usageDetails(u: Usage, calls?: ConversationStats["perNode"][string]): string {
   const lines = [
@@ -527,7 +565,14 @@ export function paramRows(modelRef: string | undefined, params: ReplyParams | un
 }
 
 /** The answer's stats line; clicking it shows how the answer was made and what it used. */
-function ReplyDetails(p: { modelRef?: string; params?: ReplyParams; usage?: Usage; calls?: ConversationStats["perNode"][string]; models?: ModelInfo[]; children: ReactNode }) {
+function ReplyDetails(p: {
+  modelRef?: string;
+  params?: ReplyParams;
+  usage?: Usage;
+  calls?: ConversationStats["perNode"][string];
+  models?: ModelInfo[];
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   // open below when there's no room above (an answer near the top of the window)
   const [below, setBelow] = useState(false);
@@ -549,7 +594,9 @@ function ReplyDetails(p: { modelRef?: string; params?: ReplyParams; usage?: Usag
         {p.children}
       </button>
       {open && (
-        <div className={`absolute ${below ? "top-7" : "bottom-7"} left-0 z-30 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}>
+        <div
+          className={`absolute ${below ? "top-7" : "bottom-7"} left-0 z-30 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}
+        >
           <div className="mb-1.5 font-medium text-neutral-700 dark:text-neutral-200">How this answer was made</div>
           <dl className="grid grid-cols-[7.5rem_1fr] gap-x-2 gap-y-1">
             {rows.map(([k, v]) => (
@@ -560,7 +607,11 @@ function ReplyDetails(p: { modelRef?: string; params?: ReplyParams; usage?: Usag
             ))}
           </dl>
           {!p.params && <p className="mt-1.5 text-neutral-500">Settings weren't recorded for answers from before this was added.</p>}
-          {p.usage && <pre className="mt-2 whitespace-pre-wrap border-t border-neutral-100 pt-2 font-sans text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">{usageDetails(p.usage, p.calls)}</pre>}
+          {p.usage && (
+            <pre className="mt-2 whitespace-pre-wrap border-t border-neutral-100 pt-2 font-sans text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              {usageDetails(p.usage, p.calls)}
+            </pre>
+          )}
         </div>
       )}
     </div>
@@ -604,7 +655,10 @@ export function AssistantMessage(p: AssistantProps) {
     [basis, results.length, p.streaming],
   );
   return (
-    <div id={p.anchorId} className={`group rounded-xl transition-shadow duration-700 ${p.highlight ? "ring-2 ring-amber-300/70 ring-offset-4 ring-offset-white dark:ring-amber-500/50 dark:ring-offset-neutral-950" : ""}`}>
+    <div
+      id={p.anchorId}
+      className={`group rounded-xl transition-shadow duration-700 ${p.highlight ? "ring-2 ring-amber-300/70 ring-offset-4 ring-offset-white dark:ring-amber-500/50 dark:ring-offset-neutral-950" : ""}`}
+    >
       {p.ext?.top}
       <Sources sources={p.sources} searching={p.research ? undefined : p.searching} cited={cited} check={basis.fromAnswer ? undefined : p.citationCheck} />
       {p.thinking && <Thinking text={p.thinking} active={thinkingActive} ms={p.thinkingMs} />}
@@ -630,27 +684,38 @@ export function AssistantMessage(p: AssistantProps) {
           <span>•</span>
         </div>
       )}
-      {p.steers?.length ? (
-        // the answer in pieces, with what you added where the model took it
-        splitAtSteers(p.text, p.steers).map((seg, i, all) => (
-          <Fragment key={i}>
-            {seg.steer && <SteerRow text={seg.steer} />}
-            {seg.text.trim() && (
-              <Markdown
-                text={seg.text}
-                streaming={p.streaming && i === all.length - 1}
-                className="answer"
-                citations={chipSources}
-                citationsEnd={basis.listStart == null ? basis.listStart : Math.max(0, basis.listStart - seg.start)}
-              />
-            )}
-          </Fragment>
-        ))
-      ) : (
-        p.text && <Markdown text={p.text} streaming={p.streaming} className="answer" citations={chipSources} citationsEnd={basis.listStart} marks={p.streaming ? undefined : p.ext?.marks} />
-      )}
-      {p.documents?.map((r) => <DocumentCard key={r.versionId} r={r} onOpen={p.onOpenDocument ? () => p.onOpenDocument!(r) : undefined} />)}
-      {p.offers?.map((o, i) => <DocumentOffer key={i} offer={o} onOpen={p.onOpenOffer ? () => p.onOpenOffer!(i) : undefined} />)}
+      {p.steers?.length
+        ? // the answer in pieces, with what you added where the model took it
+          splitAtSteers(p.text, p.steers).map((seg, i, all) => (
+            <Fragment key={i}>
+              {seg.steer && <SteerRow text={seg.steer} />}
+              {seg.text.trim() && (
+                <Markdown
+                  text={seg.text}
+                  streaming={p.streaming && i === all.length - 1}
+                  className="answer"
+                  citations={chipSources}
+                  citationsEnd={basis.listStart == null ? basis.listStart : Math.max(0, basis.listStart - seg.start)}
+                />
+              )}
+            </Fragment>
+          ))
+        : p.text && (
+            <Markdown
+              text={p.text}
+              streaming={p.streaming}
+              className="answer"
+              citations={chipSources}
+              citationsEnd={basis.listStart}
+              marks={p.streaming ? undefined : p.ext?.marks}
+            />
+          )}
+      {p.documents?.map((r) => (
+        <DocumentCard key={r.versionId} r={r} onOpen={p.onOpenDocument ? () => p.onOpenDocument!(r) : undefined} />
+      ))}
+      {p.offers?.map((o, i) => (
+        <DocumentOffer key={i} offer={o} onOpen={p.onOpenOffer ? () => p.onOpenOffer!(i) : undefined} />
+      ))}
       {p.text && !p.streaming && basis.sources.length > 0 && (
         <CitationPanel
           text={basis.body}
@@ -674,7 +739,9 @@ export function AssistantMessage(p: AssistantProps) {
         ))}
       {p.report && !p.streaming && <AssistantReportCard report={p.report} />}
       {!p.streaming && (
-        <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}>
+        <div
+          className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 ${multi ? "opacity-100" : "opacity-60"}`}
+        >
           <Siblings nav={p.siblings} />
           {p.text && <CopyIcon text={p.text} />}
           {p.ext?.actions}

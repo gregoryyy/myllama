@@ -47,7 +47,13 @@ export function useDictation(onText: (text: string) => void) {
     } catch (err) {
       setState("idle");
       const name = (err as DOMException).name;
-      setError(name === "NotAllowedError" ? "Microphone access is blocked. Allow it for this site in the browser's settings." : name === "NotFoundError" ? "No microphone found." : (err as Error).message);
+      setError(
+        name === "NotAllowedError"
+          ? "Microphone access is blocked. Allow it for this site in the browser's settings."
+          : name === "NotFoundError"
+            ? "No microphone found."
+            : (err as Error).message,
+      );
       return;
     }
     const type = mimeType();

@@ -13,17 +13,12 @@ import { scratchTools } from "@myllama/retrieval/scratch";
 import { delegateEachTool, delegateTool } from "../chat/subchat.ts";
 
 /** Reading documents by handle (M21): list_documents, outline, read_section, read_pages. */
-const retrievalFeature: F = { id: "retrieval", title: "Reading by handle", tools: (k) => [...retrievalTools(), ...scratchTools(k.scratch), delegateTool(), delegateEachTool()] };
-import {
-  agentsFeature,
-  canvasFeature,
-  chatSearchFeature,
-  ollamaFeature,
-  projectsFeature,
-  settingsFeature,
-  statsFeature,
-  uploadsFeature,
-} from "./simple.ts";
+const retrievalFeature: F = {
+  id: "retrieval",
+  title: "Reading by handle",
+  tools: (k) => [...retrievalTools(), ...scratchTools(k.scratch), delegateTool(), delegateEachTool()],
+};
+import { agentsFeature, canvasFeature, chatSearchFeature, ollamaFeature, projectsFeature, settingsFeature, statsFeature, uploadsFeature } from "./simple.ts";
 import { extensionFeatures } from "../kernel/extensions.ts";
 import { mcpFeature, skillsFeature } from "./tools.ts";
 

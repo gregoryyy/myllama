@@ -21,7 +21,9 @@ export interface ModelCallDeps {
 
 /** Why a used-up budget blocks a call to this provider in this project, or null. */
 export function budgetBlock(budgets: BudgetStatus[], providerId: string, projectId: string | null): string | null {
-  const hit = budgets.find((b) => b.exceeded && (b.scope === "total" || (b.scope === "provider" && b.id === providerId) || (b.scope === "project" && b.id === projectId)));
+  const hit = budgets.find(
+    (b) => b.exceeded && (b.scope === "total" || (b.scope === "provider" && b.id === providerId) || (b.scope === "project" && b.id === projectId)),
+  );
   if (!hit) return null;
   const which = hit.scope === "total" ? "" : `${hit.id} `;
   return `the ${hit.period === "day" ? "daily" : "monthly"} ${which}budget ($${hit.limitUsd}) is used up`;
@@ -98,7 +100,8 @@ export function modelCalls(d: ModelCallDeps): ModelCalls {
     };
     for await (const ev of stream(ref, req, { ...opts, signal })) {
       if (ev.type === "text_delta") text += ev.text;
-      else if (ev.type === "done" && (ev.stopReason === "error" || ev.stopReason === "refusal")) error = ev.error ?? (ev.stopReason === "refusal" ? "the model declined" : "the model failed");
+      else if (ev.type === "done" && (ev.stopReason === "error" || ev.stopReason === "refusal"))
+        error = ev.error ?? (ev.stopReason === "refusal" ? "the model declined" : "the model failed");
     }
     if (error && !text) throw new ModelFailed(`${ref}: ${error}`);
     return text;

@@ -18,7 +18,19 @@ export interface Guardrails {
 export const DEFAULT_DENY = ["sudo *", "rm -rf /", "rm -rf /*", "rm -rf ~*", "*mkfs*", "* | sh", "* | bash", "*|sh", "*|bash", "chmod -R 777 /*"];
 
 /** Where programs live: an absolute path there is a program or a system file, not "outside the folder". */
-const SYSTEM = ["/bin/", "/usr/", "/opt/homebrew/", "/sbin/", "/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr", "/tmp/", "/private/tmp/", "/var/folders/"];
+const SYSTEM = [
+  "/bin/",
+  "/usr/",
+  "/opt/homebrew/",
+  "/sbin/",
+  "/dev/null",
+  "/dev/stdin",
+  "/dev/stdout",
+  "/dev/stderr",
+  "/tmp/",
+  "/private/tmp/",
+  "/var/folders/",
+];
 
 /** Tool arguments that name a file or folder, by tool. */
 const PATH_ARGS: Record<string, string[]> = {
@@ -106,7 +118,8 @@ export function checkCall(g: Guardrails, cwd: string | null, call: { name: strin
     if (hit) return `the command matches “${hit}”, which isn't allowed`;
     if (PIPE_TO_SHELL.test(c)) return "the command pipes into a shell, which isn't allowed";
     // with an allow list, every command in the line must be on it
-    if (g.commands.allow.length && !parts.every((p) => g.commands.allow.some((a) => globMatch(a, p)))) return "the command isn't on the list of allowed commands";
+    if (g.commands.allow.length && !parts.every((p) => g.commands.allow.some((a) => globMatch(a, p))))
+      return "the command isn't on the list of allowed commands";
     if (cwd) {
       // a command may not reach outside the folder (absolute paths, ~, cd ..)
       if (/(^|[;&|]\s*)cd\s+(\.\.|\/|~)/.test(c) && !roots.some((r) => c.includes(r))) return "the command leaves the working folder (cd)";
@@ -152,7 +165,11 @@ export function parseGoal(text: string): { goal: string; budget: Partial<Guardra
 
 /** The note that turns a message into a goal: keep working with the tools until it's reached. */
 export function goalNote(goal: string, budget: Partial<Guardrails["budget"]>): string {
-  const limits = [budget.tokens && `${budget.tokens.toLocaleString("en-US")} tokens`, budget.minutes && `${budget.minutes} minutes`, budget.usd && `$${budget.usd}`].filter(Boolean);
+  const limits = [
+    budget.tokens && `${budget.tokens.toLocaleString("en-US")} tokens`,
+    budget.minutes && `${budget.minutes} minutes`,
+    budget.usd && `$${budget.usd}`,
+  ].filter(Boolean);
   return (
     `This is a goal to work towards, not a single question: ${goal}\n` +
     "Plan the steps, then use the tools step by step until the goal is reached or you're stuck; don't stop to ask unless you must. " +

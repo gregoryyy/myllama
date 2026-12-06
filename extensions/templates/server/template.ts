@@ -40,7 +40,9 @@ interface SeedQ {
   notes?: string;
   children?: SeedQ[];
 }
-const Seed: z.ZodType<SeedQ> = z.lazy(() => z.object({ question: z.string().min(3).max(500), notes: z.string().max(2000).optional(), children: z.array(Seed).optional() }));
+const Seed: z.ZodType<SeedQ> = z.lazy(() =>
+  z.object({ question: z.string().min(3).max(500), notes: z.string().max(2000).optional(), children: z.array(Seed).optional() }),
+);
 
 export const Template = z.object({
   name: z.string().min(1).max(120),
@@ -52,7 +54,12 @@ export const Template = z.object({
   /** a file next to template.yaml (CSV or RDF) */
   ontology: z.string().max(200).optional(),
   basis: z
-    .object({ types: z.array(z.string()).optional(), predicates: z.array(z.string()).optional(), hops: z.number().int().min(0).max(2).optional(), limit: z.number().int().min(1).max(200).optional() })
+    .object({
+      types: z.array(z.string()).optional(),
+      predicates: z.array(z.string()).optional(),
+      hops: z.number().int().min(0).max(2).optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    })
     .optional(),
   checklist: z.object({ criteria: Criteria.default({ minSources: 1, quotes: true, minConfidence: "medium" }), items: z.array(Item).max(60) }),
   questions: z.array(Seed).max(50).default([]),

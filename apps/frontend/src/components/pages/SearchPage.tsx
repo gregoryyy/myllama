@@ -71,7 +71,9 @@ export function SearchPage() {
         </label>
         {debounced && results.isSuccess && (
           <p className="text-xs text-neutral-500">
-            {list.length ? `${list.length} chat${list.length === 1 ? "" : "s"}${list.length >= 30 ? " (the best 30)" : ""}` : `No chats contain “${debounced}”.`}
+            {list.length
+              ? `${list.length} chat${list.length === 1 ? "" : "s"}${list.length >= 30 ? " (the best 30)" : ""}`
+              : `No chats contain “${debounced}”.`}
           </p>
         )}
         {results.isError && <p className="text-sm text-red-600">{(results.error as Error).message}</p>}
@@ -80,7 +82,11 @@ export function SearchPage() {
             const project = r.conversation.projectId ? projects.find((p) => p.id === r.conversation.projectId)?.name : null;
             return (
               <div key={r.conversation.id} className="rounded-xl border border-neutral-200 px-4 py-3 dark:border-neutral-800">
-                <a href={`/c/${r.conversation.id}`} onClick={open(`/c/${r.conversation.id}`)} className="flex items-baseline justify-between gap-3 hover:underline">
+                <a
+                  href={`/c/${r.conversation.id}`}
+                  onClick={open(`/c/${r.conversation.id}`)}
+                  className="flex items-baseline justify-between gap-3 hover:underline"
+                >
                   <span className="truncate font-medium">{r.conversation.title}</span>
                   <span className="shrink-0 text-xs text-neutral-500">
                     {project ? `${project} · ` : ""}
@@ -90,7 +96,12 @@ export function SearchPage() {
                 {r.tagMatch?.length ? (
                   <div className="mt-1 flex flex-wrap gap-1">
                     {r.tagMatch.map((t) => (
-                      <a key={t} href={`/notes?tag=${encodeURIComponent(t)}`} onClick={open(`/notes?tag=${encodeURIComponent(t)}`)} className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600 hover:underline dark:bg-neutral-800 dark:text-neutral-300">
+                      <a
+                        key={t}
+                        href={`/notes?tag=${encodeURIComponent(t)}`}
+                        onClick={open(`/notes?tag=${encodeURIComponent(t)}`)}
+                        className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600 hover:underline dark:bg-neutral-800 dark:text-neutral-300"
+                      >
                         #{t}
                       </a>
                     ))}
@@ -99,7 +110,12 @@ export function SearchPage() {
                 {r.hits.map((h) => {
                   const href = `/c/${r.conversation.id}?node=${h.nodeId}`;
                   return (
-                    <a key={h.annotationId ?? h.nodeId} href={href} onClick={open(href)} className="mt-1.5 block rounded-lg px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800/60">
+                    <a
+                      key={h.annotationId ?? h.nodeId}
+                      href={href}
+                      onClick={open(href)}
+                      className="mt-1.5 block rounded-lg px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800/60"
+                    >
                       <span className="mr-1.5 text-xs font-medium text-neutral-400">{h.role === "user" ? "You" : h.role === "note" ? "Note" : "Answer"}</span>
                       <Snippet text={h.snippet} />
                     </a>
@@ -109,7 +125,11 @@ export function SearchPage() {
             );
           })}
         </div>
-        {!debounced && <p className="text-sm text-neutral-500">Finds words in every message and title, in your highlights and notes, and chat tags. Opening a message takes you to it in its chat.</p>}
+        {!debounced && (
+          <p className="text-sm text-neutral-500">
+            Finds words in every message and title, in your highlights and notes, and chat tags. Opening a message takes you to it in its chat.
+          </p>
+        )}
       </div>
     </div>
   );

@@ -10,21 +10,34 @@ import { formatBytes, modelLabel } from "../../util.ts";
 import { btn, input } from "../ui/ui.tsx";
 import { findQuote, highlight } from "./findQuote.ts";
 
-
 function hitLabel(h: Pick<LibraryHit, "rel" | "pageFrom" | "pageTo">): string {
   const name = h.rel.split("/").pop() ?? h.rel;
   if (!h.pageFrom) return name;
   return h.pageTo && h.pageTo !== h.pageFrom ? `${name}, pp. ${h.pageFrom}–${h.pageTo}` : `${name}, p. ${h.pageFrom}`;
 }
 
-export function LibraryPage({ fileId, page, quote = null, models }: { fileId: number | null; page: number | null; quote?: string | null; models: ModelInfo[] }) {
+export function LibraryPage({
+  fileId,
+  page,
+  quote = null,
+  models,
+}: {
+  fileId: number | null;
+  page: number | null;
+  quote?: string | null;
+  models: ModelInfo[];
+}) {
   if (fileId) return <LibraryFile id={fileId} page={page} quote={quote} />;
   return <LibraryHome models={models} />;
 }
 
 function LibraryHome({ models }: { models: ModelInfo[] }) {
   const qc = useQueryClient();
-  const status = useQuery({ queryKey: ["library", "status"], queryFn: api.libraryStatus, refetchInterval: (q) => ((q.state.data as LibraryStatus | undefined)?.state !== "idle" ? 2000 : 30_000) });
+  const status = useQuery({
+    queryKey: ["library", "status"],
+    queryFn: api.libraryStatus,
+    refetchInterval: (q) => ((q.state.data as LibraryStatus | undefined)?.state !== "idle" ? 2000 : 30_000),
+  });
   const [newPath, setNewPath] = useState("");
   const [error, setError] = useState<string | null>(null);
   const s = status.data;
@@ -46,10 +59,15 @@ function LibraryHome({ models }: { models: ModelInfo[] }) {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Library</h1>
           <p className="text-sm text-neutral-500">
-            Folders of documents the models can search: PDFs, Office files, notes. Files are read where they are and indexed on this machine; turn on Library in the composer's Tools menu to use them. Answers cite file and page.
+            Folders of documents the models can search: PDFs, Office files, notes. Files are read where they are and indexed on this machine; turn on Library in
+            the composer's Tools menu to use them. Answers cite file and page.
           </p>
         </div>
-        {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>}
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+            {error}
+          </div>
+        )}
 
         <section>
           <h2 className="mb-2 font-medium">Folders</h2>
@@ -62,7 +80,11 @@ function LibraryHome({ models }: { models: ModelInfo[] }) {
                 <span className={`text-xs ${r.exists ? "text-neutral-500" : "text-red-600"}`}>
                   {r.exists ? `${r.indexed} of ${r.files} files indexed${r.errors ? ` · ${r.errors} couldn't be read` : ""}` : "folder not found"}
                 </span>
-                <button type="button" className="text-xs text-neutral-500 hover:text-red-600" onClick={() => void setRoots((s?.roots ?? []).filter((x) => x.path !== r.path))}>
+                <button
+                  type="button"
+                  className="text-xs text-neutral-500 hover:text-red-600"
+                  onClick={() => void setRoots((s?.roots ?? []).filter((x) => x.path !== r.path))}
+                >
                   Remove
                 </button>
               </div>
@@ -77,12 +99,20 @@ function LibraryHome({ models }: { models: ModelInfo[] }) {
               void setRoots([...s.roots, { path: newPath.trim(), exists: true, files: 0, indexed: 0, errors: 0 }]).then(() => setNewPath(""));
             }}
           >
-            <input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder="~/Documents/Papers" className={`${input} flex-1 font-mono`} aria-label="Folder to add" />
+            <input
+              value={newPath}
+              onChange={(e) => setNewPath(e.target.value)}
+              placeholder="~/Documents/Papers"
+              className={`${input} flex-1 font-mono`}
+              aria-label="Folder to add"
+            />
             <button type="submit" className={btn} disabled={!newPath.trim()}>
               Add folder
             </button>
           </form>
-          <p className="mt-1 text-xs text-neutral-500">Hidden folders, node_modules and ~/Library are skipped. Changes in these folders are picked up automatically.</p>
+          <p className="mt-1 text-xs text-neutral-500">
+            Hidden folders, node_modules and ~/Library are skipped. Changes in these folders are picked up automatically.
+          </p>
         </section>
 
         {s && (
@@ -106,7 +136,10 @@ function LibraryHome({ models }: { models: ModelInfo[] }) {
               <button
                 type="button"
                 className={btn}
-                onClick={() => confirm("Read and embed every file again? This can take a while for a large library.") && void api.libraryReindex(true).then((x) => qc.setQueryData(["library", "status"], x))}
+                onClick={() =>
+                  confirm("Read and embed every file again? This can take a while for a large library.") &&
+                  void api.libraryReindex(true).then((x) => qc.setQueryData(["library", "status"], x))
+                }
               >
                 Rebuild index
               </button>
@@ -115,7 +148,10 @@ function LibraryHome({ models }: { models: ModelInfo[] }) {
               <span>Search by meaning with</span>
               <select
                 value={s.embedModel ?? ""}
-                onChange={(e) => confirm("Changing the embedding model rebuilds the whole index. Continue?") && void api.librarySetEmbedModel(e.target.value || null).then((x) => qc.setQueryData(["library", "status"], x))}
+                onChange={(e) =>
+                  confirm("Changing the embedding model rebuilds the whole index. Continue?") &&
+                  void api.librarySetEmbedModel(e.target.value || null).then((x) => qc.setQueryData(["library", "status"], x))
+                }
                 className="rounded-md border border-neutral-200 bg-transparent px-1.5 py-0.5 dark:border-neutral-700"
                 aria-label="Embedding model"
               >
@@ -160,7 +196,9 @@ function TestSearch() {
   return (
     <section>
       <h2 className="mb-1 font-medium">Try a search</h2>
-      <p className="mb-2 text-xs text-neutral-500">What a model gets when it searches the library: the best passages, ranked by keywords and meaning together.</p>
+      <p className="mb-2 text-xs text-neutral-500">
+        What a model gets when it searches the library: the best passages, ranked by keywords and meaning together.
+      </p>
       <form
         className="flex gap-2"
         onSubmit={async (e) => {
@@ -174,7 +212,13 @@ function TestSearch() {
           }
         }}
       >
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. hotel limit per night" className={`${input} flex-1`} aria-label="Search the library" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="e.g. hotel limit per night"
+          className={`${input} flex-1`}
+          aria-label="Search the library"
+        />
         <button type="submit" className={btn} disabled={busy || !q.trim()}>
           {busy ? "Searching…" : "Search"}
         </button>
@@ -246,7 +290,11 @@ function Files() {
                   >
                     {f.rel}
                   </a>
-                  {f.status !== "indexed" && <span className={`text-xs ${f.status === "error" ? "text-red-600" : "text-neutral-500"}`}>{f.status === "error" ? f.error : "waiting"}</span>}
+                  {f.status !== "indexed" && (
+                    <span className={`text-xs ${f.status === "error" ? "text-red-600" : "text-neutral-500"}`}>
+                      {f.status === "error" ? f.error : "waiting"}
+                    </span>
+                  )}
                 </td>
                 <td className="py-1.5 pr-3 text-right tabular-nums">{formatBytes(f.size)}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums">{f.pages ?? "–"}</td>
@@ -305,7 +353,14 @@ function LibraryFile({ id, page, quote }: { id: number; page: number | null; quo
               <h1 className="break-words text-xl font-semibold">{f.title || f.rel.split("/").pop()}</h1>
               <p className="break-all font-mono text-xs text-neutral-500">{f.path}</p>
               <p className="text-xs text-neutral-500">
-                {[formatBytes(f.size), f.pages ? `${f.pages} pages` : null, f.chunks ? `${f.chunks} passages` : null, f.extractor ? `read with ${f.extractor}` : null].filter(Boolean).join(" · ")}
+                {[
+                  formatBytes(f.size),
+                  f.pages ? `${f.pages} pages` : null,
+                  f.chunks ? `${f.chunks} passages` : null,
+                  f.extractor ? `read with ${f.extractor}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 {text.data ? ` · ≈${formatTokens(Math.ceil(text.data.length / 4))} tokens` : ""}
               </p>
             </div>

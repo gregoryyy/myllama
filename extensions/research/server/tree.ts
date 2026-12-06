@@ -84,7 +84,9 @@ export class QuestionTree {
 
   /** A project's questions, parents before children, siblings in order. */
   list(projectId: string): Question[] {
-    const all = (this.db.prepare("SELECT * FROM research_questions WHERE project_id = ? ORDER BY position, created_at").all(projectId) as Row[]).map(toQuestion);
+    const all = (this.db.prepare("SELECT * FROM research_questions WHERE project_id = ? ORDER BY position, created_at").all(projectId) as Row[]).map(
+      toQuestion,
+    );
     const kids = new Map<string | null, Question[]>();
     for (const q of all) kids.set(q.parentId, [...(kids.get(q.parentId) ?? []), q]);
     const out: Question[] = [];
@@ -138,7 +140,10 @@ export class QuestionTree {
     return this.get(id)!;
   }
 
-  update(id: string, patch: { question?: string; notes?: string | null; modelRef?: string | null; budget?: ResearchLimits | null; suggested?: boolean }): Question | null {
+  update(
+    id: string,
+    patch: { question?: string; notes?: string | null; modelRef?: string | null; budget?: ResearchLimits | null; suggested?: boolean },
+  ): Question | null {
     const q = this.get(id);
     if (!q) return null;
     const next = { ...q, ...patch };
@@ -196,7 +201,9 @@ export class QuestionTree {
 
   /** The research chat that answers a question (its latest run). */
   setRun(id: string, conversationId: string, nodeId: string): Question | null {
-    this.db.prepare("UPDATE research_questions SET conversation_id = ?, node_id = ?, suggested = 0, updated_at = ? WHERE id = ?").run(conversationId, nodeId, now(), id);
+    this.db
+      .prepare("UPDATE research_questions SET conversation_id = ?, node_id = ?, suggested = 0, updated_at = ? WHERE id = ?")
+      .run(conversationId, nodeId, now(), id);
     return this.get(id);
   }
 

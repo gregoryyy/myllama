@@ -39,7 +39,10 @@ describe("memory", () => {
     const m = new Memory(home);
     m.add("Reviews are on Fridays", "work");
     m.add("Dentist every six months", "me");
-    const block = m.block("me", [{ id: "work", name: "Work" }, { id: "atlas", name: "Atlas" }])!;
+    const block = m.block("me", [
+      { id: "work", name: "Work" },
+      { id: "atlas", name: "Atlas" },
+    ])!;
     expect(block.text).toContain("## This project\n- Dentist every six months");
     expect(block.text).toContain('## From the project "Work"\n- Reviews are on Fridays');
     expect(block.text).not.toContain("Atlas");

@@ -121,7 +121,11 @@ export class Voice {
     const whisper = findBinary("whisper-cli");
     const ffmpeg = findBinary("ffmpeg");
     const configured = this.config().model;
-    const model = configured ? (existsSync(configured.replace(/^~(?=\/)/, homedir())) ? configured.replace(/^~(?=\/)/, homedir()) : null) : findModel(this.modelDirs);
+    const model = configured
+      ? existsSync(configured.replace(/^~(?=\/)/, homedir()))
+        ? configured.replace(/^~(?=\/)/, homedir())
+        : null
+      : findModel(this.modelDirs);
     const problem = !whisper
       ? "whisper.cpp isn't installed. Install it with: brew install whisper-cpp"
       : !ffmpeg
@@ -137,7 +141,15 @@ export class Voice {
   status(): VoiceStatus {
     const s = this.setup();
     const vad = findVadModel(this.modelDirs);
-    return { dictation: { available: !s.problem, model: s.model ? basename(s.model) : null, language: this.language(s.model), problem: s.problem, vad: vad ? basename(vad) : null } };
+    return {
+      dictation: {
+        available: !s.problem,
+        model: s.model ? basename(s.model) : null,
+        language: this.language(s.model),
+        problem: s.problem,
+        vad: vad ? basename(vad) : null,
+      },
+    };
   }
 
   /** English-only models (*.en) can't detect or transcribe other languages */
@@ -165,7 +177,11 @@ export class Voice {
       const input = join(dir, `in.${/^[a-z0-9]{1,5}$/.test(ext) ? ext : "webm"}`);
       const wav = join(dir, "speech-16k.wav");
       writeFileSync(input, audio);
-      await run(s.ffmpeg!, ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", input, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav], Math.max(60_000, timeoutMs / 5));
+      await run(
+        s.ffmpeg!,
+        ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", input, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav],
+        Math.max(60_000, timeoutMs / 5),
+      );
       const threads = String(Math.max(1, Math.min(8, cpus().length - 1)));
       // Silero VAD: whisper only hears the parts with speech, so silence doesn't turn into "Thank you."
       const vad = findVadModel(this.modelDirs);
@@ -180,11 +196,23 @@ export class Voice {
   }
 }
 
-const EXT: Record<string, string> = { "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/aac": "aac" };
+const EXT: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/mp4": "m4a",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/aac": "aac",
+};
 
 export function mountVoiceRoutes(app: Hono, voice: Voice): void {
   app.get("/", async (c) => c.json({ ...voice.status(), speech: await voice.speech() }));
-  const SpeakBody = z.object({ text: z.string().trim().min(1).max(2000), voice: z.string().regex(/^[a-z]{2}_[a-z]+$/), speed: z.number().min(0.5).max(2).default(1) });
+  const SpeakBody = z.object({
+    text: z.string().trim().min(1).max(2000),
+    voice: z.string().regex(/^[a-z]{2}_[a-z]+$/),
+    speed: z.number().min(0.5).max(2).default(1),
+  });
   const speak = withErrors<null>(async (c) => {
     const b = await parse(c, SpeakBody);
     const problem = voice.speaker ? voice.speaker.problem() : "Kokoro needs the Python worker.";

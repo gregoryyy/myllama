@@ -19,8 +19,8 @@ export function ProjectAssistant({ p, onPatch }: { p: ProjectDetail; onPatch: (p
           <span>
             <span className="font-medium">Personal assistant</span>
             <span className="block text-xs text-neutral-500">
-              Chats answer only from your facts: this project's knowledge graph, memory, the projects below and calendars open to it. Each fact is cited; what nothing
-              backs is marked, and a question the facts can't answer is answered as such. Each answer reports what it used and what left this Mac.
+              Chats answer only from your facts: this project's knowledge graph, memory, the projects below and calendars open to it. Each fact is cited; what
+              nothing backs is marked, and a question the facts can't answer is answered as such. Each answer reports what it used and what left this Mac.
             </span>
           </span>
         </label>
@@ -29,7 +29,9 @@ export function ProjectAssistant({ p, onPatch }: { p: ProjectDetail; onPatch: (p
             <input type="checkbox" checked={online} onChange={(e) => onPatch({ assistant: { on: true, online: e.target.checked } })} className="mt-0.5" />
             <span>
               Online models may answer, always with names and identifiers masked
-              <span className="block text-neutral-500">{online ? "Calendars kept on this Mac are still left out for them." : "Off: only local models answer, so nothing leaves this Mac."}</span>
+              <span className="block text-neutral-500">
+                {online ? "Calendars kept on this Mac are still left out for them." : "Off: only local models answer, so nothing leaves this Mac."}
+              </span>
             </span>
           </label>
         )}
@@ -38,14 +40,19 @@ export function ProjectAssistant({ p, onPatch }: { p: ProjectDetail; onPatch: (p
         <div>
           <span className="font-medium">Reads</span>
           <span className="block text-xs text-neutral-500">
-            This project's chats also see the memory and knowledge graph of these projects, read-only (and what those read in turn). Nothing is copied or changed there.
+            This project's chats also see the memory and knowledge graph of these projects, read-only (and what those read in turn). Nothing is copied or
+            changed there.
           </span>
         </div>
         {others.length ? (
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {others.map((o) => (
               <label key={o.id} className="flex items-center gap-1.5 text-xs">
-                <input type="checkbox" checked={reads.includes(o.id)} onChange={(e) => onPatch({ reads: e.target.checked ? [...reads, o.id] : reads.filter((r) => r !== o.id) })} />
+                <input
+                  type="checkbox"
+                  checked={reads.includes(o.id)}
+                  onChange={(e) => onPatch({ reads: e.target.checked ? [...reads, o.id] : reads.filter((r) => r !== o.id) })}
+                />
                 {o.name}
               </label>
             ))}

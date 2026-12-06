@@ -52,7 +52,10 @@ describe("text_to_speech (M25)", () => {
 
   it("says why it can't speak, and refuses empty or too long text", async () => {
     const t = fakeCtx();
-    expect(await speechTool(t.ctx, () => "Kokoro's model files aren't there").run({ text: "Hi" }, {} as never)).toMatchObject({ isError: true, content: expect.stringContaining("model files") });
+    expect(await speechTool(t.ctx, () => "Kokoro's model files aren't there").run({ text: "Hi" }, {} as never)).toMatchObject({
+      isError: true,
+      content: expect.stringContaining("model files"),
+    });
     expect(speechTool(t.ctx, () => "not set up").unavailable?.()).toBe("not set up");
     const ok = speechTool(t.ctx, () => null);
     expect((await ok.run({ text: " " }, {} as never)).isError).toBe(true);

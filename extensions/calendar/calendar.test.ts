@@ -61,7 +61,14 @@ describe("calendar files (M45)", () => {
     const ev = parseIcs(ICS);
     expect(ev.map((e) => e.summary)).toEqual(["Dentist", "Team stand-up", "Team stand-up (moved)", "Holiday in Annecy", "Pay the rent"]);
     const dentist = ev[0]!;
-    expect(dentist).toMatchObject({ start: d(2026, 12, 4, 10), end: d(2026, 12, 4, 11), allDay: false, location: "Rue de la Paix 4, Lyon", attendees: ["Dr. Anna Muller"], description: "Bring the X-ray\nand the insurance card" });
+    expect(dentist).toMatchObject({
+      start: d(2026, 12, 4, 10),
+      end: d(2026, 12, 4, 11),
+      allDay: false,
+      location: "Rue de la Paix 4, Lyon",
+      attendees: ["Dr. Anna Muller"],
+      description: "Bring the X-ray\nand the insurance card",
+    });
     expect(JSON.stringify(dentist)).not.toContain("anna@example.test");
     expect(parseDate("20261204T100000Z")!.date.toISOString()).toBe("2026-12-04T10:00:00.000Z");
   });
@@ -109,7 +116,9 @@ describe("calendar files (M45)", () => {
     const [part] = c.factsFor("What's on tomorrow?", "life", d(2026, 12, 3));
     expect(part).toMatchObject({ title: "Calendar (me)", local: true });
     expect(part!.text).toContain("Events in the me calendar for tomorrow.");
-    expect(part!.text).toMatch(/Fri, 4 Dec 2026, 10:00–11:00: Dentist \(at Rue de la Paix 4, Lyon; with Dr\. Anna Muller\)\. Notes: Bring the X-ray and the insurance card \[\[g1\]\]/);
+    expect(part!.text).toMatch(
+      /Fri, 4 Dec 2026, 10:00–11:00: Dentist \(at Rue de la Paix 4, Lyon; with Dr\. Anna Muller\)\. Notes: Bring the X-ray and the insurance card \[\[g1\]\]/,
+    );
     expect(part!.sources).toHaveLength(2);
     // its words find events further away
     expect(c.factsFor("When is my holiday in Annecy?", "life", d(2026, 12, 3))[0]!.text).toContain("Holiday in Annecy");

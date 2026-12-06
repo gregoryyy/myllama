@@ -99,7 +99,9 @@ export class NameMap {
     // longest first, so "Anna Schmidt" wins over "Anna"
     terms.sort((a, b) => b.length - a.length);
     // a name may carry a genitive s ("Annas Bericht"); it's kept after the placeholder
-    this.find = terms.length ? new RegExp(`(?<![${LETTER}])(${terms.map((t) => escapeRe(t).replace(/\s+/g, "\\s+")).join("|")})(s?)(?![${LETTER}])`, "giu") : null;
+    this.find = terms.length
+      ? new RegExp(`(?<![${LETTER}])(${terms.map((t) => escapeRe(t).replace(/\s+/g, "\\s+")).join("|")})(s?)(?![${LETTER}])`, "giu")
+      : null;
     const ph = [...this.byPlaceholder.keys()];
     this.restoreRe = ph.length ? new RegExp(`\\[?(?<![${LETTER}])(${ph.map(escape).join("|")})(?![${LETTER}])\\]?`, "gu") : null;
   }
@@ -188,7 +190,10 @@ export class NameMap {
     if (!text) return text;
     const named = this.restoreRe ? text.replace(this.restoreRe, (m, ph: string) => this.byPlaceholder.get(ph)?.name ?? m) : text;
     if (!this.rules.length && !this.lookup) return named;
-    return named.replace(/\[?(?<![\p{L}\p{N}_])([A-Z][A-Z_]*_\d+)(?![\p{L}\p{N}_])\]?/gu, (m, ph: string) => this.registry.valueOf(ph) ?? this.lookup?.(ph) ?? m);
+    return named.replace(
+      /\[?(?<![\p{L}\p{N}_])([A-Z][A-Z_]*_\d+)(?![\p{L}\p{N}_])\]?/gu,
+      (m, ph: string) => this.registry.valueOf(ph) ?? this.lookup?.(ph) ?? m,
+    );
   }
 
   /** Every string in a JSON value (tool arguments, results). */
@@ -277,7 +282,16 @@ export class Pseudonyms {
             return typeof o?.label === "string" && typeof o.regex === "string" ? [{ label: o.label, regex: o.regex }] : [];
           })
         : [];
-      return { email: flag("email"), phone: flag("phone"), iban: flag("iban"), card: flag("card"), ip: flag("ip"), address: flag("address"), birthdate: flag("birthdate"), custom };
+      return {
+        email: flag("email"),
+        phone: flag("phone"),
+        iban: flag("iban"),
+        card: flag("card"),
+        ip: flag("ip"),
+        address: flag("address"),
+        birthdate: flag("birthdate"),
+        custom,
+      };
     } catch {
       return { ...DEFAULT_PATTERNS };
     }
@@ -300,7 +314,16 @@ export class Pseudonyms {
     editYaml(this.file, `${HEADER}names: []\n`, (doc) =>
       doc.set(
         "patterns",
-        doc.createNode({ email: p.email, phone: p.phone, iban: p.iban, card: p.card, ip: p.ip, address: p.address, birthdate: p.birthdate, custom: p.custom.map((c) => ({ label: c.label.trim(), regex: c.regex })) }),
+        doc.createNode({
+          email: p.email,
+          phone: p.phone,
+          iban: p.iban,
+          card: p.card,
+          ip: p.ip,
+          address: p.address,
+          birthdate: p.birthdate,
+          custom: p.custom.map((c) => ({ label: c.label.trim(), regex: c.regex })),
+        }),
       ),
     );
     this.invalidate();
@@ -315,24 +338,24 @@ export class Pseudonyms {
     if (this.cache) return this.cache;
     this.error = null;
     let out: PseudonymEntry[] = [];
-      try {
-        const raw = (readYaml(this.file) as { names?: unknown } | null)?.names;
-        out = (Array.isArray(raw) ? raw : []).flatMap((r): PseudonymEntry[] => {
-          const e = r as Record<string, unknown>;
-          if (typeof e?.name !== "string" || !e.name.trim()) return [];
-          const kind = KINDS.includes(e.kind as PseudonymKind) ? (e.kind as PseudonymKind) : "person";
-          return [
-            {
-              name: e.name.trim(),
-              aliases: Array.isArray(e.aliases) ? e.aliases.filter((a): a is string => typeof a === "string" && !!a.trim()).map((a) => a.trim()) : [],
-              kind,
-              placeholder: typeof e.placeholder === "string" && /^[A-Z]+_\d+$/.test(e.placeholder) ? e.placeholder : undefined,
-            },
-          ];
-        });
-      } catch (err) {
-        this.error = `pseudonyms.yaml: ${(err as Error).message}`;
-      }
+    try {
+      const raw = (readYaml(this.file) as { names?: unknown } | null)?.names;
+      out = (Array.isArray(raw) ? raw : []).flatMap((r): PseudonymEntry[] => {
+        const e = r as Record<string, unknown>;
+        if (typeof e?.name !== "string" || !e.name.trim()) return [];
+        const kind = KINDS.includes(e.kind as PseudonymKind) ? (e.kind as PseudonymKind) : "person";
+        return [
+          {
+            name: e.name.trim(),
+            aliases: Array.isArray(e.aliases) ? e.aliases.filter((a): a is string => typeof a === "string" && !!a.trim()).map((a) => a.trim()) : [],
+            kind,
+            placeholder: typeof e.placeholder === "string" && /^[A-Z]+_\d+$/.test(e.placeholder) ? e.placeholder : undefined,
+          },
+        ];
+      });
+    } catch (err) {
+      this.error = `pseudonyms.yaml: ${(err as Error).message}`;
+    }
     // entries without a placeholder get the next free one (saved on the next edit); found names keep theirs
     const used = new Set([...out.flatMap((e) => (e.placeholder ? [e.placeholder] : [])), ...this.found.list().map((f) => f.placeholder)]);
     for (const e of out) if (!e.placeholder) e.placeholder = nextPlaceholder(e.kind, used);
@@ -391,7 +414,16 @@ export class Pseudonyms {
     for (const n of names) {
       const name = n.name.replace(/\s+/g, " ").trim();
       if (name.length < 2 || known.has(name.toLowerCase())) continue;
-      const row: FoundName = { name, kind: n.kind, placeholder: nextPlaceholder(n.kind, used), status: "auto", conversationId, foundAt: new Date().toISOString(), reviewed: false, engine };
+      const row: FoundName = {
+        name,
+        kind: n.kind,
+        placeholder: nextPlaceholder(n.kind, used),
+        status: "auto",
+        conversationId,
+        foundAt: new Date().toISOString(),
+        reviewed: false,
+        engine,
+      };
       if (this.found.add(row)) {
         added.push(row);
         known.add(name.toLowerCase());
@@ -472,7 +504,10 @@ export class Pseudonyms {
 
   private write(list: PseudonymEntry[]): void {
     editYaml(this.file, `${HEADER}names: []\n`, (doc) =>
-      doc.set("names", doc.createNode(list.map((e) => ({ name: e.name, ...(e.aliases?.length ? { aliases: e.aliases } : {}), kind: e.kind, placeholder: e.placeholder })))),
+      doc.set(
+        "names",
+        doc.createNode(list.map((e) => ({ name: e.name, ...(e.aliases?.length ? { aliases: e.aliases } : {}), kind: e.kind, placeholder: e.placeholder }))),
+      ),
     );
     this.invalidate();
   }
@@ -505,7 +540,13 @@ export function parseNameList(text: string): Array<{ name: string; aliases: stri
     .filter((l) => l && !l.startsWith("#"))
     .map((l) => {
       const [name, rest] = l.split(/\s*[;\t|]\s*/, 2);
-      return { name: (name ?? "").replace(/^"|"$/g, "").trim(), aliases: (rest ?? "").split(/\s*,\s*/).map((a) => a.replace(/^"|"$/g, "").trim()).filter(Boolean) };
+      return {
+        name: (name ?? "").replace(/^"|"$/g, "").trim(),
+        aliases: (rest ?? "")
+          .split(/\s*,\s*/)
+          .map((a) => a.replace(/^"|"$/g, "").trim())
+          .filter(Boolean),
+      };
     })
     .filter((x) => x.name.length >= 2);
 }
@@ -551,7 +592,10 @@ export function pseudonymizedChat(
 
 /** A web search query without its placeholders (names don't go to the search provider). */
 export function stripPlaceholders(query: string): string {
-  return query.replace(/\[[A-Z][A-Z_]*_\d+\]/g, " ").replace(/\s+/g, " ").trim();
+  return query
+    .replace(/\[[A-Z][A-Z_]*_\d+\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** `pseudonymizedChat` when a name map applies, else the chat as it is. */

@@ -1,7 +1,16 @@
 // Project pages (DESIGN.md §3.3). "/p/:id" lists the project's chats; "/p/:id/settings" holds the rest:
 // name, defaults for new chats, privacy, prompts (AGENTS.md plus ordered modules, edited in place),
 // project documents, and deleting the project.
-import { EFFORTS, formatTokens, type Conversation, type Effort, type ModelInfo, type ProjectDetail, type ProjectPatch, type RetrievalMode } from "@myllama/core";
+import {
+  EFFORTS,
+  formatTokens,
+  type Conversation,
+  type Effort,
+  type ModelInfo,
+  type ProjectDetail,
+  type ProjectPatch,
+  type RetrievalMode,
+} from "@myllama/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../api.ts";
@@ -96,7 +105,12 @@ function ProjectChats({ p, projectId, models, defaultModel }: { p: ProjectDetail
           </div>
         )}
 
-        <button type="button" onClick={toSettings} className="self-start text-left text-xs text-neutral-500 hover:underline" title="Change in the project's settings">
+        <button
+          type="button"
+          onClick={toSettings}
+          className="self-start text-left text-xs text-neutral-500 hover:underline"
+          title="Change in the project's settings"
+        >
           New chats use {model?.displayName ?? modelRef ?? "the app's default model"}
           {p.defaults.effort ? ` (${p.defaults.effort} effort)` : ""} · ≈{formatTokens(promptTokens)} tokens of project instructions
           {p.library ? " · library on" : ""}
@@ -109,7 +123,13 @@ function ProjectChats({ p, projectId, models, defaultModel }: { p: ProjectDetail
           {chats.length > 8 && (
             <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm dark:border-neutral-700">
               <IconSearch size={14} className="text-neutral-400" />
-              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`Search ${chats.length} chats`} aria-label="Search this project's chats" className="flex-1 bg-transparent outline-none" />
+              <input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder={`Search ${chats.length} chats`}
+                aria-label="Search this project's chats"
+                className="flex-1 bg-transparent outline-none"
+              />
             </label>
           )}
           {chats.length === 0 ? (
@@ -170,7 +190,8 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
     }
   };
 
-  const order = (files: string[]) => apply(() => api.patchProject(projectId, { modules: files.map((f) => ({ file: f, enabled: p.modules.find((m) => m.file === f)!.enabled })) }));
+  const order = (files: string[]) =>
+    apply(() => api.patchProject(projectId, { modules: files.map((f) => ({ file: f, enabled: p.modules.find((m) => m.file === f)!.enabled })) }));
   const toggle = (file: string) =>
     apply(() => api.patchProject(projectId, { modules: p.modules.map((m) => ({ file: m.file, enabled: m.file === file ? !m.enabled : m.enabled })) }));
   const drop = (target: string) => {
@@ -187,7 +208,11 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-6">
         <div>
-          <button type="button" onClick={() => navigate(`/p/${projectId}`)} className="mb-3 flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200">
+          <button
+            type="button"
+            onClick={() => navigate(`/p/${projectId}`)}
+            className="mb-3 flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+          >
             <IconChevronLeft size={15} /> {p.name}: chats
           </button>
           <div className="text-xs font-medium uppercase tracking-wide text-neutral-500">Project settings</div>
@@ -198,7 +223,9 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
               key={`name-${p.name}`}
               defaultValue={p.name}
               aria-label="Project name"
-              onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== p.name && void apply(() => api.patchProject(projectId, { name: e.target.value }))}
+              onBlur={(e) =>
+                e.target.value.trim() && e.target.value.trim() !== p.name && void apply(() => api.patchProject(projectId, { name: e.target.value }))
+              }
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
               className="w-full bg-transparent text-2xl font-semibold outline-none"
             />
@@ -230,7 +257,11 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
             placement="down"
           />
           {p.defaults.model && (
-            <button type="button" className="text-xs text-neutral-500 underline" onClick={() => void apply(() => api.patchProject(projectId, { defaults: { model: null } }))}>
+            <button
+              type="button"
+              className="text-xs text-neutral-500 underline"
+              onClick={() => void apply(() => api.patchProject(projectId, { defaults: { model: null } }))}
+            >
               use the app default
             </button>
           )}
@@ -250,7 +281,11 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
             </select>
           </label>
           <label className="flex items-center gap-1.5" title="New chats replace the names in your privacy list before sending to online models">
-            <input type="checkbox" checked={!!p.pseudonymize} onChange={(e) => void apply(() => api.patchProject(projectId, { pseudonymize: e.target.checked }))} />
+            <input
+              type="checkbox"
+              checked={!!p.pseudonymize}
+              onChange={(e) => void apply(() => api.patchProject(projectId, { pseudonymize: e.target.checked }))}
+            />
             <span className="text-neutral-500">mask names</span>
           </label>
           <label className="flex items-center gap-1.5" title="New chats search your library (Library page) for what they're asked; each chat can change it">
@@ -259,7 +294,10 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
           </label>
           {p.library && (
             <div title="The library folders new chats search (M31); each chat can change it">
-              <FolderScope chosen={p.libraryFolders ?? []} onChange={(f) => void apply(() => api.patchProject(projectId, { libraryFolders: f.length ? f : null }))} />
+              <FolderScope
+                chosen={p.libraryFolders ?? []}
+                onChange={(f) => void apply(() => api.patchProject(projectId, { libraryFolders: f.length ? f : null }))}
+              />
             </div>
           )}
           <label className="flex items-center gap-1.5" title="New chats mask emails, phone numbers and other identifiers before sending to online models">
@@ -293,7 +331,9 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
                 <span className="text-xs tabular-nums text-neutral-500">≈{formatTokens(p.agentsTokens)}</span>
               </button>
               <div className="mt-2 px-1 text-xs font-medium text-neutral-500">Modules, in order</div>
-              {p.modules.length === 0 && <div className="px-3 py-1 text-xs text-neutral-500">Modules are optional prompt pieces you can switch on and off.</div>}
+              {p.modules.length === 0 && (
+                <div className="px-3 py-1 text-xs text-neutral-500">Modules are optional prompt pieces you can switch on and off.</div>
+              )}
               {p.modules.map((m) => (
                 // biome-ignore lint/a11y/noStaticElementInteractions: drag to reorder modules; no keyboard reorder yet
                 <div
@@ -308,11 +348,23 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
                   <span className="cursor-grab select-none text-neutral-400" title="Drag to reorder" aria-hidden>
                     ⋮⋮
                   </span>
-                  <input type="checkbox" checked={m.enabled} onChange={() => void toggle(m.file)} title={m.enabled ? "Enabled" : "Disabled"} aria-label={`Enable ${m.title}`} />
-                  <button type="button" onClick={() => setSelected(m.file)} className={`min-w-0 flex-1 text-left ${m.enabled ? "" : "text-neutral-400 line-through"}`}>
+                  <input
+                    type="checkbox"
+                    checked={m.enabled}
+                    onChange={() => void toggle(m.file)}
+                    title={m.enabled ? "Enabled" : "Disabled"}
+                    aria-label={`Enable ${m.title}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSelected(m.file)}
+                    className={`min-w-0 flex-1 text-left ${m.enabled ? "" : "text-neutral-400 line-through"}`}
+                  >
                     <span className="block truncate">{m.title}</span>
                     {(m.when || m.error) && (
-                      <span className={`block truncate text-xs ${m.error ? "text-red-600" : "text-neutral-500"}`}>{m.error ?? `only for ${m.when!.join(", ")}`}</span>
+                      <span className={`block truncate text-xs ${m.error ? "text-red-600" : "text-neutral-500"}`}>
+                        {m.error ?? `only for ${m.when!.join(", ")}`}
+                      </span>
                     )}
                   </button>
                   <span className="text-xs tabular-nums text-neutral-500">≈{formatTokens(m.tokens)}</span>
@@ -320,7 +372,9 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
                     type="button"
                     title="Remove module"
                     aria-label={`Remove ${m.title}`}
-                    onClick={() => confirm(`Remove “${m.title}”? The file moves to the project's .trash folder.`) && void apply(() => api.deleteModule(projectId, m.file))}
+                    onClick={() =>
+                      confirm(`Remove “${m.title}”? The file moves to the project's .trash folder.`) && void apply(() => api.deleteModule(projectId, m.file))
+                    }
                     className="hidden text-neutral-400 hover:text-red-600 group-hover:block"
                   >
                     <IconTrash size={13} />
@@ -345,8 +399,8 @@ function ProjectSettings({ p, projectId, models, defaultModel }: { p: ProjectDet
                 <IconPlus size={14} /> Add module
               </button>
               <p className="mt-3 px-1 text-xs leading-5 text-neutral-500">
-                Variables: <code>{"{{date}}"}</code>, <code>{"{{project.name}}"}</code>, <code>{"{{user.name}}"}</code>. A module's frontmatter can limit it to some models,
-                e.g. <code>when: ollama:*</code>. HTML comments are not sent.
+                Variables: <code>{"{{date}}"}</code>, <code>{"{{project.name}}"}</code>, <code>{"{{user.name}}"}</code>. A module's frontmatter can limit it to
+                some models, e.g. <code>when: ollama:*</code>. HTML comments are not sent.
               </p>
             </div>
             <FileEditor
@@ -404,7 +458,10 @@ function ContextSection({ p, models, onPatch }: { p: ProjectDetail; models: Mode
     <section className="flex flex-col gap-2 text-sm">
       <h2 className="text-sm font-semibold">Context</h2>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-1.5" title="Whole: pinned documents and attachments go into the prompt. In parts: the model gets their names and sizes and reads the parts it needs. Hybrid: small ones whole, large ones in parts.">
+        <label
+          className="flex items-center gap-1.5"
+          title="Whole: pinned documents and attachments go into the prompt. In parts: the model gets their names and sizes and reads the parts it needs. Hybrid: small ones whole, large ones in parts."
+        >
           <span className="text-neutral-500">documents</span>
           <select value={p.retrieval?.mode ?? "eager"} onChange={(e) => onPatch({ retrieval: { mode: e.target.value as RetrievalMode } })} className={field}>
             <option value="eager">whole, in the prompt</option>
@@ -425,7 +482,10 @@ function ContextSection({ p, models, onPatch }: { p: ProjectDetail; models: Mode
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex min-w-0 flex-1 items-center gap-1.5" title="What a summary of this project's chats must keep, besides goals, decisions and open questions">
+        <label
+          className="flex min-w-0 flex-1 items-center gap-1.5"
+          title="What a summary of this project's chats must keep, besides goals, decisions and open questions"
+        >
           <span className="shrink-0 text-neutral-500">summaries keep</span>
           <input
             value={keep}
@@ -440,7 +500,9 @@ function ContextSection({ p, models, onPatch }: { p: ProjectDetail; models: Mode
           <input
             value={words}
             onChange={(e) => setWords(e.target.value.replace(/\D/g, ""))}
-            onBlur={() => (Number(words) || null) !== (p.summary?.maxWords ?? null) && onPatch({ summary: { maxWords: Number(words) >= 50 ? Number(words) : null } })}
+            onBlur={() =>
+              (Number(words) || null) !== (p.summary?.maxWords ?? null) && onPatch({ summary: { maxWords: Number(words) >= 50 ? Number(words) : null } })
+            }
             placeholder="—"
             className={`${field} w-20 tabular-nums`}
             aria-label="Summary length in words"

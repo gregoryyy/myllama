@@ -53,7 +53,10 @@ export function DictateButton({ onText, onError }: { onText: (text: string) => v
         className={`${base} bg-red-50 pl-2 pr-3 text-red-700 dark:bg-red-950/50 dark:text-red-300`}
       >
         <span className="relative flex h-5 w-5 items-center justify-center">
-          <span className="absolute inset-0 rounded-full bg-red-500/25 transition-transform duration-75" style={{ transform: `scale(${0.6 + d.level * 0.9})` }} />
+          <span
+            className="absolute inset-0 rounded-full bg-red-500/25 transition-transform duration-75"
+            style={{ transform: `scale(${0.6 + d.level * 0.9})` }}
+          />
           <IconStop size={10} className="relative" />
         </span>
         <span className="tabular-nums">
@@ -64,7 +67,13 @@ export function DictateButton({ onText, onError }: { onText: (text: string) => v
   }
   if (d.state === "transcribing")
     return (
-      <button type="button" onClick={d.cancel} title="Transcribing on this computer (Escape cancels)" aria-label="Transcribing" className={`${base} px-3 text-neutral-500`}>
+      <button
+        type="button"
+        onClick={d.cancel}
+        title="Transcribing on this computer (Escape cancels)"
+        aria-label="Transcribing"
+        className={`${base} px-3 text-neutral-500`}
+      >
         <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-600 dark:border-neutral-600 dark:border-t-neutral-300" />
         Transcribing
       </button>

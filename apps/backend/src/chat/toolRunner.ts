@@ -45,7 +45,13 @@ export function toolsForTurn(
   const mcp = ctx.mcp.defs(want).filter((d) => (policies[d.name] ?? ctx.mcp.defaultPolicy(d.name)) !== "deny");
   // tools from features that change while running (API tools from apis.yaml)
   const extra = ctx.hooks.extraTools(want).filter((d) => policies[d.name] !== "deny");
-  return [...builtIns().filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny").map((t) => t.def), ...mcp, ...extra];
+  return [
+    ...builtIns()
+      .filter((t) => want.has(t.def.name) && policies[t.def.name] !== "deny")
+      .map((t) => t.def),
+    ...mcp,
+    ...extra,
+  ];
 }
 
 export interface ToolTurn {
@@ -105,7 +111,10 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   let realArgs = pseudo ? pseudo.mapStrings(call.arguments, (s) => pseudo.restore(s)) : call.arguments;
   const rec: ToolCallRecord = { id: call.id, name: call.name, arguments: realArgs, status: "running" };
   t.writer.parts.push({ type: "tool_call", call: rec });
-  let policy = ctx.providers.config.toolPolicies[call.name] ?? tool?.defaultPolicy ?? (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
+  let policy =
+    ctx.providers.config.toolPolicies[call.name] ??
+    tool?.defaultPolicy ??
+    (call.name.startsWith("mcp__") ? (ctx.mcp.defaultPolicy(call.name) ?? "ask") : "auto");
   let out: { content: string; summary: string; isError?: boolean; pulled?: number; files?: ToolCallRecord["files"] };
   // rules (hooks) see the real values; they may stop the call, make it ask first, or change its arguments
   const gate = offered ? await ctx.hooks.gate("before_tool", { conversation: t.conversation, call: { ...call, arguments: realArgs } }) : null;
@@ -116,7 +125,13 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   }
   // a page no message, result or page named asks first, unless web_fetch is set to run on its own in config.yaml
   let why = gate?.ask;
-  if (call.name === "web_fetch" && policy === "auto" && !ctx.providers.config.toolPolicies.web_fetch && t.seen && !urlSeen(String(realArgs.url ?? ""), t.seen())) {
+  if (
+    call.name === "web_fetch" &&
+    policy === "auto" &&
+    !ctx.providers.config.toolPolicies.web_fetch &&
+    t.seen &&
+    !urlSeen(String(realArgs.url ?? ""), t.seen())
+  ) {
     policy = "ask";
     why ??= `Read ${String(realArgs.url ?? "")}: an address nothing in this chat named`;
   }
@@ -124,7 +139,11 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
   if (!tool || !offered) {
     out = { content: `There is no tool named ${call.name}.`, summary: `Unknown tool ${call.name}`, isError: true };
   } else if (gate?.block) {
-    out = { content: `This call was blocked by a rule: ${gate.block} Don't try it again in another way; answer without it, or tell the user.`, summary: `${tool.info.title}: blocked by a rule (${gate.block})`, isError: true };
+    out = {
+      content: `This call was blocked by a rule: ${gate.block} Don't try it again in another way; answer without it, or tell the user.`,
+      summary: `${tool.info.title}: blocked by a rule (${gate.block})`,
+      isError: true,
+    };
     rec.status = "denied";
     rec.blocked = true;
   } else if (policy === "deny") {
@@ -132,7 +151,10 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
     rec.status = "denied";
   } else if (policy === "ask" && t.interactive === false) {
     rec.status = "denied";
-    out = { content: "This call needs the user's yes, which a helper can't ask for. Leave it out and say so.", summary: `${tool.info.title}: needs a yes (not asked in a helper)` };
+    out = {
+      content: "This call needs the user's yes, which a helper can't ask for. Leave it out and say so.",
+      summary: `${tool.info.title}: needs a yes (not asked in a helper)`,
+    };
   } else if (policy === "ask" && !(await approve(t, rec, why, gate?.always))) {
     rec.status = "denied";
     out = { content: "The user declined this tool call. Answer without it, or ask the user.", summary: `${tool.info.title}: declined` };
@@ -143,7 +165,10 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
       out = await tool.run(runArgs, {
         signal: t.signal,
         search: async (q, signal) => {
-          const r = await webSearch(pseudo ? stripPlaceholders(q) : q, ctx.search(), { limit: 6, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+          const r = await webSearch(pseudo ? stripPlaceholders(q) : q, ctx.search(), {
+            limit: 6,
+            signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+          });
           return { provider: r.provider, results: r.results };
         },
         fetchPage: (url, signal) => ctx.uploads.readPage(url, { signal, maxChars: 20_000 }),
@@ -169,7 +194,12 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
     }
     rec.ms = Math.round(performance.now() - t0);
     // rules on the result (with real values): redact, replace
-    const after = await ctx.hooks.afterTool({ conversation: t.conversation, call: { ...call, arguments: realArgs }, content: pseudo ? pseudo.restore(out.content) : out.content, isError: out.isError });
+    const after = await ctx.hooks.afterTool({
+      conversation: t.conversation,
+      call: { ...call, arguments: realArgs },
+      content: pseudo ? pseudo.restore(out.content) : out.content,
+      isError: out.isError,
+    });
     for (const f of after.firings) t.writer.parts.push({ type: "rule", firing: f });
     if (after.firings.length) out = { ...out, content: pseudo ? pseudo.pseudonymize(after.content) : after.content, isError: after.isError };
   }
@@ -183,9 +213,18 @@ export async function runToolCall(t: ToolTurn, call: ToolCall): Promise<{ conten
 }
 
 /** Ask the user about a call (Allow / Deny in the answer). */
-async function approve(t: Pick<ToolTurn, "send" | "signal">, rec: ToolCallRecord, summary?: string, always?: { label: string; allow: () => void }): Promise<boolean> {
+async function approve(
+  t: Pick<ToolTurn, "send" | "signal">,
+  rec: ToolCallRecord,
+  summary?: string,
+  always?: { label: string; allow: () => void },
+): Promise<boolean> {
   const a = requestApproval(t.signal);
-  await t.send({ type: "tool", call: { ...rec, ...(summary ? { summary } : {}) }, approval: { id: a.id, ...(always ? { remember: true, rememberLabel: always.label } : {}) } });
+  await t.send({
+    type: "tool",
+    call: { ...rec, ...(summary ? { summary } : {}) },
+    approval: { id: a.id, ...(always ? { remember: true, rememberLabel: always.label } : {}) },
+  });
   const ok = await a.decision;
   if (ok && always && approvalRemembered(a.id)) always.allow();
   return ok;
@@ -235,13 +274,35 @@ export class AgentRows {
         if (!t.ctx) return null;
         const why = checkCall(t.ctx.providers.config.guardrails, settings.cwd, call);
         if (!why) return null;
-        const firing: RuleFiring = { rule: "Guardrail", source: "config.yaml guardrails", event: "before_tool", action: "block", detail: `Blocked ${call.name}: ${why}`, tool: call.name, conversationId: t.conversation?.id, at: new Date().toISOString() };
+        const firing: RuleFiring = {
+          rule: "Guardrail",
+          source: "config.yaml guardrails",
+          event: "before_tool",
+          action: "block",
+          detail: `Blocked ${call.name}: ${why}`,
+          tool: call.name,
+          conversationId: t.conversation?.id,
+          at: new Date().toISOString(),
+        };
         this.t.writer.parts.push({ type: "rule", firing });
-        this.row({ id: call.id || `guard-${Date.now()}`, name: call.name, arguments: call.arguments, status: "denied", blocked: true, summary: `${call.name}: blocked by a guardrail (${why})` });
+        this.row({
+          id: call.id || `guard-${Date.now()}`,
+          name: call.name,
+          arguments: call.arguments,
+          status: "denied",
+          blocked: true,
+          summary: `${call.name}: blocked by a guardrail (${why})`,
+        });
         return `${why}. This is a guardrail set by the user; don't try to get around it.`;
       },
       approve: async (call, prompt) => {
-        const rec = this.row({ id: call.id, name: call.name, arguments: call.arguments, status: "running", summary: this.rows.get(call.id)?.summary ?? prompt.title ?? call.name });
+        const rec = this.row({
+          id: call.id,
+          name: call.name,
+          arguments: call.arguments,
+          status: "running",
+          summary: this.rows.get(call.id)?.summary ?? prompt.title ?? call.name,
+        });
         const ok = await approve(this.t, rec, prompt.title);
         if (!ok) rec.status = "denied";
         await this.t.send({ type: "tool", call: { ...rec } });

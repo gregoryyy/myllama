@@ -149,7 +149,8 @@ export async function serveAgentSocket(tools: HostTools, newId: () => string): P
       }
       answer(msg).then(
         (result) => sock.end(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id ?? null, result })}\n`),
-        (err: Error & { code?: number }) => sock.end(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id ?? null, error: { code: err.code ?? -32603, message: err.message } })}\n`),
+        (err: Error & { code?: number }) =>
+          sock.end(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id ?? null, error: { code: err.code ?? -32603, message: err.message } })}\n`),
       );
     });
     sock.on("error", () => {});
@@ -194,7 +195,12 @@ export class VibeProvider implements Provider {
 
   async status(): Promise<ProviderStatus> {
     const bin = await this.binary();
-    if (!bin) return { id: this.id, available: false, error: "Mistral Vibe isn't installed — run `uv tool install --python 3.14 mistral-vibe`, then `vibe` once to sign in" };
+    if (!bin)
+      return {
+        id: this.id,
+        available: false,
+        error: "Mistral Vibe isn't installed — run `uv tool install --python 3.14 mistral-vibe`, then `vibe` once to sign in",
+      };
     try {
       const out = await this.exec(bin, ["--version"], this.opts.cwd, AbortSignal.timeout(15_000));
       if (out.code !== 0) return { id: this.id, available: false, error: lastLine(out.stderr || out.stdout) || `vibe --version exited with ${out.code}` };
@@ -229,7 +235,12 @@ export class VibeProvider implements Provider {
   async *chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     const started = performance.now();
     const bin = await this.binary();
-    if (!bin) return yield { type: "done", stopReason: "error", error: "Mistral Vibe isn't installed. Run `uv tool install --python 3.14 mistral-vibe`, then `vibe` once to sign in." };
+    if (!bin)
+      return yield {
+        type: "done",
+        stopReason: "error",
+        error: "Mistral Vibe isn't installed. Run `uv tool install --python 3.14 mistral-vibe`, then `vibe` once to sign in.",
+      };
     const agent = req.agent;
     const sameFolder = (req.resume?.cwd ?? null) === (agent?.cwd ?? null);
     const resumeId = typeof req.resume?.sessionId === "string" && req.resume.model === req.model && sameFolder ? req.resume.sessionId : undefined;
@@ -299,7 +310,12 @@ function readExport(outDir: string): VibeExport | null {
 }
 
 /** A finished run as events: the answer (and calls the user denied), usage, the session to resume, done. */
-function* vibeResult(req: ChatRequest, { run, exp }: { run: VibeRun; exp: VibeExport | null }, resumeId: string | undefined, started: number): Generator<ChatEvent> {
+function* vibeResult(
+  req: ChatRequest,
+  { run, exp }: { run: VibeRun; exp: VibeExport | null },
+  resumeId: string | undefined,
+  started: number,
+): Generator<ChatEvent> {
   const text = run.stdout.trim();
   const ended = performance.now();
   if (text) yield { type: "text_delta", text };
@@ -322,7 +338,10 @@ function* vibeResult(req: ChatRequest, { run, exp }: { run: VibeRun; exp: VibeEx
   if (exp?.session_id && !failed) {
     const resumed = !!resumeId && exp.session_id === resumeId;
     const turnsBefore = typeof req.resume?.turns === "number" && resumed ? req.resume.turns : 0;
-    yield { type: "provider_state", state: { sessionId: exp.session_id, model: req.model, turns: turnsBefore + 1, ...(req.agent ? { cwd: req.agent.cwd } : {}) } };
+    yield {
+      type: "provider_state",
+      state: { sessionId: exp.session_id, model: req.model, turns: turnsBefore + 1, ...(req.agent ? { cwd: req.agent.cwd } : {}) },
+    };
   }
   if (!failed) return yield { type: "done", stopReason: outcome === "length" ? "max_tokens" : "end" };
   if (outcome === "refusal") return yield { type: "done", stopReason: "refusal", error: "Mistral declined to answer." };
@@ -335,7 +354,8 @@ function lastLine(s: string): string {
 }
 
 function friendly(msg: string): string {
-  if (/sign in|signed in|not logged|unauthori[sz]ed|401|api key/i.test(msg)) return "Mistral Vibe isn't signed in. Run `vibe` in a terminal once and sign in with your Mistral account.";
+  if (/sign in|signed in|not logged|unauthori[sz]ed|401|api key/i.test(msg))
+    return "Mistral Vibe isn't signed in. Run `vibe` in a terminal once and sign in with your Mistral account.";
   if (/usage limit|rate limit|429|quota/i.test(msg)) return "You've reached your Mistral plan's limit for now. Try again later or pick another model.";
   if (/ENOENT/.test(msg)) return "Mistral Vibe isn't installed. Run `uv tool install --python 3.14 mistral-vibe`, then `vibe` once to sign in.";
   return `Vibe: ${msg}`;

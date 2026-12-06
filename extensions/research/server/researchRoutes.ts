@@ -33,7 +33,11 @@ export function mountResearchRoutes(app: Hono, deps: { jobs: ResearchJobs; store
   app.post("/:nodeId/resume", async (c) => {
     const nodeId = c.req.param("nodeId");
     if (!store.getNode(nodeId)) return c.json({ error: "answer not found" }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { plan?: Array<{ question?: unknown; query?: unknown }>; answers?: Array<{ question?: unknown; answer?: unknown }>; skip?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as {
+      plan?: Array<{ question?: unknown; query?: unknown }>;
+      answers?: Array<{ question?: unknown; answer?: unknown }>;
+      skip?: unknown;
+    };
     const plan = Array.isArray(body.plan)
       ? body.plan
           .flatMap((p) =>
@@ -44,13 +48,18 @@ export function mountResearchRoutes(app: Hono, deps: { jobs: ResearchJobs; store
           .slice(0, 8)
       : undefined;
     // answers to the clarifying questions (M14); `skip` goes on without them
-    const answers = body.skip === true
-      ? []
-      : Array.isArray(body.answers)
-        ? body.answers
-            .flatMap((a) => (typeof a?.question === "string" && typeof a.answer === "string" ? [{ question: a.question.slice(0, 300), answer: a.answer.slice(0, 1000) }] : []))
-            .slice(0, 4)
-        : undefined;
+    const answers =
+      body.skip === true
+        ? []
+        : Array.isArray(body.answers)
+          ? body.answers
+              .flatMap((a) =>
+                typeof a?.question === "string" && typeof a.answer === "string"
+                  ? [{ question: a.question.slice(0, 300), answer: a.answer.slice(0, 1000) }]
+                  : [],
+              )
+              .slice(0, 4)
+          : undefined;
     try {
       await jobs.resume(nodeId, plan, answers);
     } catch (err) {

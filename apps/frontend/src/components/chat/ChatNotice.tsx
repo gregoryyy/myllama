@@ -45,5 +45,5 @@ export function ChatNotice({
         </div>
       )}
     </>
-    );
+  );
 }

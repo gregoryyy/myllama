@@ -21,7 +21,8 @@ function setup(script: string) {
     skills: {
       loadText: () => ({ ok: false as const, text: "" }),
       readFile: () => ({ ok: false, text: "" }),
-      scriptPath: (_n: string, p: string) => (p === "scripts/run.mjs" ? { ok: true as const, path: join(skill, p), dir: skill } : { ok: false as const, text: "no such file" }),
+      scriptPath: (_n: string, p: string) =>
+        p === "scripts/run.mjs" ? { ok: true as const, path: join(skill, p), dir: skill } : { ok: false as const, text: "no such file" },
     },
   } as unknown as ToolContext;
   return { work, ctx };
@@ -30,7 +31,9 @@ const run = (ctx: ToolContext, args: string[] = []) => skillScriptTool().run({ s
 
 describe.runIf(sandboxAvailable())("skill scripts in the sandbox (M32)", () => {
   it("run in the chat's folder and write there", async () => {
-    const { work, ctx } = setup(`import { writeFileSync } from "node:fs"; writeFileSync("out.txt", "made " + process.argv[2]); console.log("wrote", process.env.SKILL_DIR ? "with SKILL_DIR" : "");`);
+    const { work, ctx } = setup(
+      `import { writeFileSync } from "node:fs"; writeFileSync("out.txt", "made " + process.argv[2]); console.log("wrote", process.env.SKILL_DIR ? "with SKILL_DIR" : "");`,
+    );
     const r = await run(ctx, ["it"]);
     expect(r).toMatchObject({ isError: false, summary: "Ran demo/scripts/run.mjs in the sandbox · exit 0" });
     expect(r.content).toContain("wrote with SKILL_DIR");
@@ -54,7 +57,9 @@ describe.runIf(sandboxAvailable())("skill scripts in the sandbox (M32)", () => {
     const srv = createServer((_q, res) => res.end("hello")).listen(0, "127.0.0.1");
     await new Promise((r) => srv.once("listening", r));
     const port = (srv.address() as { port: number }).port;
-    const { ctx } = setup(`const r = await fetch("http://127.0.0.1:${port}/").then((x) => x.text(), (e) => "blocked: " + (e.cause?.code ?? e.message)); console.log(r);`);
+    const { ctx } = setup(
+      `const r = await fetch("http://127.0.0.1:${port}/").then((x) => x.text(), (e) => "blocked: " + (e.cause?.code ?? e.message)); console.log(r);`,
+    );
     try {
       const r = await run(ctx);
       expect(r.content).toMatch(/blocked: (EPERM|ECONNREFUSED|EACCES)/);
@@ -66,7 +71,10 @@ describe.runIf(sandboxAvailable())("skill scripts in the sandbox (M32)", () => {
 
   it("needs agent mode and a script of the skill", async () => {
     const { ctx } = setup("console.log(1)");
-    expect(await skillScriptTool().run({ skill: "demo", script: "scripts/run.mjs" }, { ...ctx, workspace: undefined })).toMatchObject({ isError: true, summary: "No working folder" });
+    expect(await skillScriptTool().run({ skill: "demo", script: "scripts/run.mjs" }, { ...ctx, workspace: undefined })).toMatchObject({
+      isError: true,
+      summary: "No working folder",
+    });
     expect(await skillScriptTool().run({ skill: "demo", script: "../../etc/passwd" }, ctx)).toMatchObject({ isError: true, content: "no such file" });
   });
 });
@@ -86,38 +94,42 @@ describe("the sandbox's profile (M28)", () => {
     }
   });
 
-  it.runIf(sandboxAvailable())("can't read a hidden place or start programs outside it; network only when allowed", async () => {
-    const base = mkdtempSync(join(tmpdir(), "myllama-sbx-"));
-    const secret = join(base, "secret");
-    mkdirSync(secret);
-    writeFileSync(join(secret, "key"), "sk-hidden");
-    const run = (argv: string[], network = false) => {
-      const [cmd, ...args] = sandboxArgv(argv, { writable: [base], hidden: [secret], network });
-      return spawnSync(cmd!, args, { encoding: "utf8", env: sandboxEnv() });
-    };
-    const read = run(["/bin/cat", join(secret, "key")]);
-    expect(read.stdout).not.toContain("sk-hidden");
-    expect(read.stderr).toMatch(/not permitted/i);
-    expect(run(["/bin/cat", "/etc/hosts"]).status).toBe(0);
-    const open = run(["/usr/bin/open", "-h"]);
-    expect(open.status).not.toBe(0);
-    const srv = createServer((_q, res) => res.end("hello")).listen(0, "127.0.0.1");
-    await new Promise((r) => srv.once("listening", r));
-    const port = (srv.address() as { port: number }).port;
-    // asynchronously: the server answers from this process
-    const curl = (network: boolean) =>
-      new Promise<string>((done) => {
-        const [cmd, ...args] = sandboxArgv(["/usr/bin/curl", "-s", "--max-time", "5", `http://127.0.0.1:${port}/`], { writable: [base], network });
-        const p = spawn(cmd!, args, { env: sandboxEnv() });
-        let out = "";
-        p.stdout.on("data", (b: Buffer) => (out += b.toString()));
-        p.on("close", () => done(out));
-      });
-    try {
-      expect(await curl(false)).not.toContain("hello");
-      expect(await curl(true)).toBe("hello");
-    } finally {
-      srv.close();
-    }
-  }, 30_000);
+  it.runIf(sandboxAvailable())(
+    "can't read a hidden place or start programs outside it; network only when allowed",
+    async () => {
+      const base = mkdtempSync(join(tmpdir(), "myllama-sbx-"));
+      const secret = join(base, "secret");
+      mkdirSync(secret);
+      writeFileSync(join(secret, "key"), "sk-hidden");
+      const run = (argv: string[], network = false) => {
+        const [cmd, ...args] = sandboxArgv(argv, { writable: [base], hidden: [secret], network });
+        return spawnSync(cmd!, args, { encoding: "utf8", env: sandboxEnv() });
+      };
+      const read = run(["/bin/cat", join(secret, "key")]);
+      expect(read.stdout).not.toContain("sk-hidden");
+      expect(read.stderr).toMatch(/not permitted/i);
+      expect(run(["/bin/cat", "/etc/hosts"]).status).toBe(0);
+      const open = run(["/usr/bin/open", "-h"]);
+      expect(open.status).not.toBe(0);
+      const srv = createServer((_q, res) => res.end("hello")).listen(0, "127.0.0.1");
+      await new Promise((r) => srv.once("listening", r));
+      const port = (srv.address() as { port: number }).port;
+      // asynchronously: the server answers from this process
+      const curl = (network: boolean) =>
+        new Promise<string>((done) => {
+          const [cmd, ...args] = sandboxArgv(["/usr/bin/curl", "-s", "--max-time", "5", `http://127.0.0.1:${port}/`], { writable: [base], network });
+          const p = spawn(cmd!, args, { env: sandboxEnv() });
+          let out = "";
+          p.stdout.on("data", (b: Buffer) => (out += b.toString()));
+          p.on("close", () => done(out));
+        });
+      try {
+        expect(await curl(false)).not.toContain("hello");
+        expect(await curl(true)).toBe("hello");
+      } finally {
+        srv.close();
+      }
+    },
+    30_000,
+  );
 });

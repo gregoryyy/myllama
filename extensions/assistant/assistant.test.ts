@@ -45,7 +45,10 @@ describe("the assistant's check (M45)", () => {
     const r = checkAnswer(text, { sources: SOURCES, facts: FACTS, entities: ["Anna Muller"] });
     expect(r).toMatchObject({ sentences: 1, unbacked: [], used: { entities: ["Anna Muller"], memory: true } });
     expect(checkAnswer("There's no meeting on Sunday, 6 December [3].", { sources: SOURCES, facts: FACTS })).toMatchObject({ sentences: 1, unbacked: [] });
-    expect(checkAnswer("I can't see your calendar from here. A local model would be able to check that.", { sources: SOURCES, facts: FACTS })).toMatchObject({ declined: true, sentences: 0 });
+    expect(checkAnswer("I can't see your calendar from here. A local model would be able to check that.", { sources: SOURCES, facts: FACTS })).toMatchObject({
+      declined: true,
+      sentences: 0,
+    });
   });
 
   it("knows an answer that says the facts don't answer", () => {
@@ -66,9 +69,22 @@ describe("the assistant's check (M45)", () => {
 
   it("reports what an answer used and what left this Mac", () => {
     const parts: ContentPart[] = [{ type: "sources", query: "", results: SOURCES }];
-    const local = reportFor({ text: "The dentist is tomorrow at 10:00 [3].", parts, params: { facts: FACTS, graph: ["Dentist"] } }, { ref: "ollama:qwen3.8:27b-mlx", provider: "ollama", local: true });
-    expect(local).toMatchObject({ model: { ref: "ollama:qwen3.8:27b-mlx", local: true }, sent: null, withheld: [], sentences: 1, unbacked: [], used: { entities: ["Dentist"] } });
-    const online = reportFor({ text: "Nothing is planned.", parts: [], params: { withheld: ["Calendar (me)"], privacy: { names: true, mask: true } } }, { ref: "anthropic:claude-sonnet-5-5", provider: "anthropic", local: false });
+    const local = reportFor(
+      { text: "The dentist is tomorrow at 10:00 [3].", parts, params: { facts: FACTS, graph: ["Dentist"] } },
+      { ref: "ollama:qwen3.8:27b-mlx", provider: "ollama", local: true },
+    );
+    expect(local).toMatchObject({
+      model: { ref: "ollama:qwen3.8:27b-mlx", local: true },
+      sent: null,
+      withheld: [],
+      sentences: 1,
+      unbacked: [],
+      used: { entities: ["Dentist"] },
+    });
+    const online = reportFor(
+      { text: "Nothing is planned.", parts: [], params: { withheld: ["Calendar (me)"], privacy: { names: true, mask: true } } },
+      { ref: "anthropic:claude-sonnet-5-5", provider: "anthropic", local: false },
+    );
     expect(online).toMatchObject({ sent: { provider: "anthropic", masked: { names: true, identifiers: true } }, withheld: ["Calendar (me)"] });
   });
 

@@ -14,7 +14,8 @@ import { rangeFor } from "./dates.ts";
 import { occurrences, parseIcs, type IcsEvent, type Occurrence } from "./ics.ts";
 
 const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const HEADER = "# Calendars myllama reads (Settings → Calendar). projects: the projects whose chats see it (\"*\": every chat).\n# online: true lets its events go to online models (masked); by default they stay on this Mac.\n";
+const HEADER =
+  '# Calendars myllama reads (Settings → Calendar). projects: the projects whose chats see it ("*": every chat).\n# online: true lets its events go to online models (masked); by default they stay on this Mac.\n';
 
 const Entry = z.object({
   source: z.string().min(1),
@@ -44,15 +45,17 @@ interface Loaded {
 
 const isUrl = (s: string) => /^https?:\/\//i.test(s);
 const shownOf = (s: string) => (isUrl(s) ? `${new URL(s).origin}/…` : s);
-const STOP = new Set("what when where which have does with from about there their this that will would could should next last week today tomorrow events event calendar meeting meetings appointment appointments please tell show".split(" "));
+const STOP = new Set(
+  "what when where which have does with from about there their this that will would could should next last week today tomorrow events event calendar meeting meetings appointment appointments please tell show".split(
+    " ",
+  ),
+);
 
 export class Calendars {
   private cals = new Map<string, Loaded>();
   private timer: NodeJS.Timeout | null = null;
 
-  constructor(
-    private readonly o: { home: string; dataDir: string; fetch?: typeof fetch; onChange?: () => void },
-  ) {}
+  constructor(private readonly o: { home: string; dataDir: string; fetch?: typeof fetch; onChange?: () => void }) {}
 
   get file(): string {
     return join(this.o.home, "calendar.yaml");
@@ -144,13 +147,23 @@ export class Calendars {
   list(): { file: string; calendars: CalendarInfo[] } {
     return {
       file: this.file,
-      calendars: [...this.cals.entries()].map(([name, l]) => ({ name, ...l.entry, shown: shownOf(l.entry.source), status: l.status, error: l.error, events: l.events.length, loadedAt: l.loadedAt })),
+      calendars: [...this.cals.entries()].map(([name, l]) => ({
+        name,
+        ...l.entry,
+        shown: shownOf(l.entry.source),
+        status: l.status,
+        error: l.error,
+        events: l.events.length,
+        loadedAt: l.loadedAt,
+      })),
     };
   }
 
   /** The calendars a project's chats may see (a chat outside projects: only the ones open to every chat). */
   visibleTo(projectId: string | null): string[] {
-    return [...this.cals.entries()].filter(([, l]) => l.status === "ready" && (l.entry.projects.includes("*") || (!!projectId && l.entry.projects.includes(projectId)))).map(([n]) => n);
+    return [...this.cals.entries()]
+      .filter(([, l]) => l.status === "ready" && (l.entry.projects.includes("*") || (!!projectId && l.entry.projects.includes(projectId))))
+      .map(([n]) => n);
   }
 
   /** Occurrences of a calendar in a window. */
@@ -173,8 +186,9 @@ export class Calendars {
       const inRange = this.occurrences(name, from, to, 40);
       // events the question's words name, a half year back and a year ahead
       const matched = words.length
-        ? this.occurrences(name, new Date(now.getTime() - 183 * 86_400_000), new Date(now.getTime() + 366 * 86_400_000), 2000)
-            .filter((e) => words.some((w) => [e.summary, e.location, e.description, ...e.attendees].some((f) => f?.toLowerCase().includes(w))))
+        ? this.occurrences(name, new Date(now.getTime() - 183 * 86_400_000), new Date(now.getTime() + 366 * 86_400_000), 2000).filter((e) =>
+            words.some((w) => [e.summary, e.location, e.description, ...e.attendees].some((f) => f?.toLowerCase().includes(w))),
+          )
         : [];
       // a recurring event once: its next occurrence (else its last one)
       const once = new Map<string, Occurrence>();
@@ -183,7 +197,9 @@ export class Calendars {
         if (!had || (had.end < now && e.start > had.start) || (e.start >= now && e.start < had.start)) once.set(e.uid, e);
       }
       const nearest = [...once.values()].slice(0, 15);
-      const all = [...inRange, ...nearest.filter((m) => !inRange.some((r) => r.uid === m.uid && r.start.getTime() === m.start.getTime()))].sort((a, b) => a.start.getTime() - b.start.getTime());
+      const all = [...inRange, ...nearest.filter((m) => !inRange.some((r) => r.uid === m.uid && r.start.getTime() === m.start.getTime()))].sort(
+        (a, b) => a.start.getTime() - b.start.getTime(),
+      );
       const part = factsPart(name, l.entry, all, range?.label ?? "the next two weeks", this.path(l.entry.source));
       if (part) out.push(part);
     }
@@ -194,7 +210,9 @@ export class Calendars {
   save(name: string, entry: CalendarEntry): void {
     if (!NAME.test(name)) throw new Error("the name may only have lower-case letters, digits, - and _ (up to 32)");
     if (!isUrl(entry.source) && !existsSync(this.path(entry.source))) throw new Error(`no file ${entry.source}`);
-    this.edit((doc) => doc.setIn(["calendars", name], doc.createNode({ source: entry.source, projects: entry.projects, ...(entry.online ? { online: true } : {}) })));
+    this.edit((doc) =>
+      doc.setIn(["calendars", name], doc.createNode({ source: entry.source, projects: entry.projects, ...(entry.online ? { online: true } : {}) })),
+    );
   }
 
   remove(name: string): void {
@@ -223,12 +241,25 @@ export function factsPart(name: string, entry: CalendarEntry, events: Occurrence
       : `${fmtDay(e.start)}, ${fmtTime(e.start)}–${fmtTime(e.end)}`;
     const extra = [e.location ? `at ${e.location}` : null, e.attendees.length ? `with ${e.attendees.slice(0, 6).join(", ")}` : null].filter(Boolean).join("; ");
     const note = e.description ? ` Notes: ${e.description.replace(/\s+/g, " ").slice(0, 160)}` : "";
-    const n = sources.push({ title: `${name} calendar: ${e.summary}, ${fmtDay(e.start)}`, url: isUrl(entry.source) ? "#calendar" : `file://${path}`, snippet: `${when}: ${e.summary}${extra ? ` (${extra})` : ""}` });
+    const n = sources.push({
+      title: `${name} calendar: ${e.summary}, ${fmtDay(e.start)}`,
+      url: isUrl(entry.source) ? "#calendar" : `file://${path}`,
+      snippet: `${when}: ${e.summary}${extra ? ` (${extra})` : ""}`,
+    });
     return `- ${when}: ${e.summary}${extra ? ` (${extra})` : ""}.${note} [[g${n}]]`;
   });
   // nothing on those days is a fact too, with a source to cite
-  const none = events.length ? "" : ` [[g${sources.push({ title: `${name} calendar, ${label}`, url: isUrl(entry.source) ? "#calendar" : `file://${path}`, snippet: "no events" })}]]`;
+  const none = events.length
+    ? ""
+    : ` [[g${sources.push({ title: `${name} calendar, ${label}`, url: isUrl(entry.source) ? "#calendar" : `file://${path}`, snippet: "no events" })}]]`;
   const head = `Events in the ${name} calendar for ${label}${events.length ? "" : ": none"}.${none}`;
   const text = [head, ...lines].join("\n");
-  return { title: `Calendar (${name})`, text, items: [{ label: `${name} calendar (${events.length} events)`, tokens: Math.ceil(text.length / 4) }], sources, entities: [], local: !entry.online };
+  return {
+    title: `Calendar (${name})`,
+    text,
+    items: [{ label: `${name} calendar (${events.length} events)`, tokens: Math.ceil(text.length / 4) }],
+    sources,
+    entities: [],
+    local: !entry.online,
+  };
 }

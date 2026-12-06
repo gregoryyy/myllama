@@ -70,7 +70,9 @@ export function SettingsPage({ tab, models }: { tab: string | null; models: Mode
               }}
               aria-current={t.id === active ? "page" : undefined}
               className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm ${
-                t.id === active ? "border-neutral-900 font-medium dark:border-neutral-100" : "border-transparent text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                t.id === active
+                  ? "border-neutral-900 font-medium dark:border-neutral-100"
+                  : "border-transparent text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
               }`}
             >
               {t.label}

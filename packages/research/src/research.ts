@@ -97,7 +97,9 @@ export function graphLinesFor(text: string, question: string): string[] {
     .filter((l) => {
       const m = /^- \*\*(.+?)\*\* \([^)]*\)(?:, also ([^:.]+))?/.exec(l);
       if (!m) return false;
-      return [m[1]!, ...(m[2]?.split(", ") ?? [])].some((n) => n.length >= 2 && new RegExp(`(^|[^\\p{L}\\p{N}])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u").test(q));
+      return [m[1]!, ...(m[2]?.split(", ") ?? [])].some(
+        (n) => n.length >= 2 && new RegExp(`(^|[^\\p{L}\\p{N}])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u").test(q),
+      );
     })
     .map(uncited);
 }
@@ -211,13 +213,18 @@ function transcript(context: ChatMessage[], maxChars = 4000): string {
 /** Pull the sub-question list out of a model reply; tolerant of prose and code fences around the JSON. */
 export function parsePlan(reply: string, question: string, max: number): Array<{ question: string; query: string }> {
   const plan = firstJson(reply, (parsed) => {
-    const list = Array.isArray(parsed) ? parsed : ((parsed as { subquestions?: unknown; questions?: unknown } | null)?.subquestions ?? (parsed as { questions?: unknown } | null)?.questions);
+    const list = Array.isArray(parsed)
+      ? parsed
+      : ((parsed as { subquestions?: unknown; questions?: unknown } | null)?.subquestions ?? (parsed as { questions?: unknown } | null)?.questions);
     if (!Array.isArray(list)) return undefined;
     const out = list
       .map((x) =>
         typeof x === "string"
           ? { question: x, query: x }
-          : { question: String((x as { question?: unknown }).question ?? ""), query: String((x as { query?: unknown }).query ?? (x as { question?: unknown }).question ?? "") },
+          : {
+              question: String((x as { question?: unknown }).question ?? ""),
+              query: String((x as { query?: unknown }).query ?? (x as { question?: unknown }).question ?? ""),
+            },
       )
       .filter((x) => x.question.trim())
       .map((x) => ({ question: x.question.trim(), query: (x.query.trim() || x.question.trim()).slice(0, 200) }))
@@ -283,8 +290,12 @@ export function parseClarify(reply: string): Clarification[] {
       if (p.specific === true || !Array.isArray(p.questions)) return [];
       return p.questions
         .map((q) => ({
-          question: String((q as { question?: unknown })?.question ?? "").trim().slice(0, 300),
-          suggestion: String((q as { suggestion?: unknown })?.suggestion ?? "").trim().slice(0, 300),
+          question: String((q as { question?: unknown })?.question ?? "")
+            .trim()
+            .slice(0, 300),
+          suggestion: String((q as { suggestion?: unknown })?.suggestion ?? "")
+            .trim()
+            .slice(0, 300),
         }))
         .filter((q) => q.question)
         .slice(0, 4);
@@ -417,7 +428,11 @@ export async function* runResearch(input: ResearchInput, deps: ResearchDeps, out
 
   // ---- 0. clarifying questions (M14): a new job with a vague question pauses here for answers
   if (!cp?.steps.length && input.clarify && !input.answers) {
-    const ask = await collect(deps, { messages: [{ role: "user", content: clarifyPrompt(input.question, ctx) }], effort: input.effort === "off" ? undefined : "low" }, signal);
+    const ask = await collect(
+      deps,
+      { messages: [{ role: "user", content: clarifyPrompt(input.question, ctx) }], effort: input.effort === "off" ? undefined : "low" },
+      signal,
+    );
     if (ask.usage) yield account(ask.usage, "plan");
     if (stopped()) {
       finish("stopped");

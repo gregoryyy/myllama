@@ -18,7 +18,11 @@ function Frame({ lang, code, complete, error, children }: { lang: string; code: 
   if (!complete || error || source || !children) {
     return (
       <div>
-        {error && <div className="mdl-note mdl-note-error">Couldn't render {lang}: {error.split("\n")[0]}</div>}
+        {error && (
+          <div className="mdl-note mdl-note-error">
+            Couldn't render {lang}: {error.split("\n")[0]}
+          </div>
+        )}
         {!complete && <div className="mdl-note">Renders when complete…</div>}
         {source && children && (
           <button type="button" className="mdl-btn mdl-btn-inline" onClick={() => setSource(false)}>

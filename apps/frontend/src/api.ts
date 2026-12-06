@@ -78,7 +78,21 @@ export const api = {
   conversation: (id: string) => request<ConversationDetail>(`/api/conversations/${id}`),
   patchConversation: (
     id: string,
-    patch: { title?: string; activeLeafId?: string; projectId?: string | null; systemPrompt?: string | null; openDocuments?: string[]; agent?: AgentSettings | null; pseudonymize?: boolean | null; mask?: boolean | null; library?: boolean | null; libraryFolders?: string[] | null; retrieval?: RetrievalMode | null; tags?: string[]; color?: ChatColor | null },
+    patch: {
+      title?: string;
+      activeLeafId?: string;
+      projectId?: string | null;
+      systemPrompt?: string | null;
+      openDocuments?: string[];
+      agent?: AgentSettings | null;
+      pseudonymize?: boolean | null;
+      mask?: boolean | null;
+      library?: boolean | null;
+      libraryFolders?: string[] | null;
+      retrieval?: RetrievalMode | null;
+      tags?: string[];
+      color?: ChatColor | null;
+    },
   ) =>
     request<Conversation>(`/api/conversations/${id}`, {
       method: "PATCH",
@@ -96,9 +110,13 @@ export const api = {
   searchChats: (q: string, signal?: AbortSignal) => request<ChatSearchResult[]>(`/api/chats/search?q=${encodeURIComponent(q)}`, { signal }),
   rules: () => request<RuleInfo>("/api/rules"),
   workspaceFiles: (conversationId: string) => request<{ cwd: string; files: string[] }>(`/api/conversations/${conversationId}/workspace/files`),
-  workspaceFile: (conversationId: string, path: string) => request<{ path: string; text: string }>(`/api/conversations/${conversationId}/workspace/file?path=${encodeURIComponent(path)}`),
+  workspaceFile: (conversationId: string, path: string) =>
+    request<{ path: string; text: string }>(`/api/conversations/${conversationId}/workspace/file?path=${encodeURIComponent(path)}`),
   workspaceRun: (conversationId: string, command: string) =>
-    request<{ command: string; output: string; code: number | null; timedOut: boolean }>(`/api/conversations/${conversationId}/workspace/run`, json("POST", { command })),
+    request<{ command: string; output: string; code: number | null; timedOut: boolean }>(
+      `/api/conversations/${conversationId}/workspace/run`,
+      json("POST", { command }),
+    ),
   workflows: (projectId?: string | null) => request<WorkflowInfo[]>(`/api/workflows${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`),
   services: () => request<ServiceInfo[]>("/api/services"),
   restartService: (id: string) => request<ServiceInfo[]>(`/api/services/${encodeURIComponent(id)}/restart`, { method: "POST" }),
@@ -108,7 +126,11 @@ export const api = {
   session: () => request<{ signedIn: true; tokenRequired: boolean }>("/api/session"),
   /** a message for an answer that is still running (steering) */
   steer: (nodeId: string, text: string) =>
-    request<{ ok: true; to: "answer" | "research" }>(`/api/nodes/${nodeId}/steer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }),
+    request<{ ok: true; to: "answer" | "research" }>(`/api/nodes/${nodeId}/steer`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+    }),
   branch: (nodeId: string, body: BranchBody) =>
     request<Conversation>(`/api/nodes/${nodeId}/branch`, {
       method: "POST",
@@ -132,7 +154,8 @@ export const api = {
 
   // ----- editable prompt files (DESIGN.md §12.1)
   file: (path: string) => request<RawFile>(`/api/files/raw?path=${encodeURIComponent(path)}`),
-  saveFile: (path: string, text: string, baseHash?: string) => request<RawFile>(`/api/files/raw?path=${encodeURIComponent(path)}`, json("PUT", { text, baseHash })),
+  saveFile: (path: string, text: string, baseHash?: string) =>
+    request<RawFile>(`/api/files/raw?path=${encodeURIComponent(path)}`, json("PUT", { text, baseHash })),
   fileVersions: (path: string) => request<FileVersion[]>(`/api/files/versions?path=${encodeURIComponent(path)}`),
   fileVersion: (path: string, id: number) => request<{ text: string; hash: string }>(`/api/files/versions/${id}?path=${encodeURIComponent(path)}`),
 
@@ -140,8 +163,15 @@ export const api = {
   documents: (conversationId: string) => request<CanvasDocument[]>(`/api/conversations/${conversationId}/documents`),
   document: (id: string, leaf?: string | null) => request<DocumentView>(`/api/documents/${id}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`),
   documentVersion: (id: string, versionId: string) => request<{ version: DocumentVersionMeta; content: string }>(`/api/documents/${id}/versions/${versionId}`),
-  createDocument: (body: { title: string; type?: DocType; language?: string; content?: string; conversationId?: string; nodeId?: string | null; open?: boolean }) =>
-    request<DocumentView>("/api/documents", json("POST", body)),
+  createDocument: (body: {
+    title: string;
+    type?: DocType;
+    language?: string;
+    content?: string;
+    conversationId?: string;
+    nodeId?: string | null;
+    open?: boolean;
+  }) => request<DocumentView>("/api/documents", json("POST", body)),
   saveDocument: (id: string, body: { content: string; baseVersionId: string; nodeId?: string | null }) =>
     request<{ version: DocumentVersionMeta }>(`/api/documents/${id}/content`, json("PUT", body)),
   restoreDocument: (id: string, versionId: string, nodeId?: string | null) =>
@@ -169,8 +199,10 @@ export const api = {
   deleteProjectDoc: (id: string, file: string) => request<ProjectDoc[]>(`/api/projects/${id}/docs/${encodeURIComponent(file)}`, { method: "DELETE" }),
 
   // ----- usage statistics (DESIGN.md §3.6)
-  statsOverview: (f: StatsFilter, stackBy: "provider" | "model" = "provider") => request<StatsOverview>(`/api/stats/overview?${statsQuery(f)}&stackBy=${stackBy}`),
-  conversationStats: (id: string, leaf?: string | null) => request<ConversationStats>(`/api/stats/conversations/${id}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`),
+  statsOverview: (f: StatsFilter, stackBy: "provider" | "model" = "provider") =>
+    request<StatsOverview>(`/api/stats/overview?${statsQuery(f)}&stackBy=${stackBy}`),
+  conversationStats: (id: string, leaf?: string | null) =>
+    request<ConversationStats>(`/api/stats/conversations/${id}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`),
   statsExportUrl: (f: StatsFilter, format: "csv" | "json") => `/api/stats/export?${statsQuery(f)}&format=${format}`,
   budgets: () => request<BudgetStatus[]>("/api/stats/budgets"),
   saveBudgets: (budgets: BudgetConfig[]) => request<BudgetStatus[]>("/api/stats/budgets", json("PUT", { budgets })),
@@ -185,7 +217,8 @@ export const api = {
   ollamaHf: (repo: string) => request<HfGgufRepo>(`/api/ollama/hf?repo=${encodeURIComponent(repo)}`),
   ollamaCancelPull: (id: string) => request<{ ok: boolean }>(`/api/ollama/pulls/${id}`, { method: "DELETE" }),
   ollamaDelete: (name: string) => request<{ ok: boolean }>(`/api/ollama/models/${encodeURIComponent(name)}`, { method: "DELETE" }),
-  ollamaCopy: (source: string, destination: string, rename = false) => request<{ ok: boolean }>("/api/ollama/copy", json("POST", { source, destination, rename })),
+  ollamaCopy: (source: string, destination: string, rename = false) =>
+    request<{ ok: boolean }>("/api/ollama/copy", json("POST", { source, destination, rename })),
   ollamaCreate: (name: string, modelfile: string) => request<{ ok: boolean }>("/api/ollama/create", json("POST", { name, modelfile })),
   ollamaLoad: (name: string) => request<{ ok: boolean }>("/api/ollama/load", json("POST", { name })),
   ollamaUnload: (name: string) => request<{ ok: boolean }>("/api/ollama/unload", json("POST", { name })),
@@ -194,7 +227,9 @@ export const api = {
   uploadFiles: (files: File[]) => {
     const form = new FormData();
     for (const f of files) form.append("file", f);
-    return fetch("/api/uploads", { method: "POST", body: form }).then(async (r) => (await r.json()) as { files?: UploadInfo[]; errors?: string[]; error?: string });
+    return fetch("/api/uploads", { method: "POST", body: form }).then(
+      async (r) => (await r.json()) as { files?: UploadInfo[]; errors?: string[]; error?: string },
+    );
   },
   upload: (sha: string) => request<UploadInfo>(`/api/uploads/${sha}`),
   uploadText: (sha: string) => fetch(`/api/uploads/${sha}/text`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))),
@@ -205,22 +240,37 @@ export const api = {
   tools: () => request<ToolInfo[]>("/api/tools"),
   setToolPolicy: (name: string, policy: ToolPolicy) => request<ToolInfo[]>(`/api/tools/${name}/policy`, json("PUT", { policy })),
   mcpSignOut: (name: string) => request<McpStatus>(`/api/mcp/${encodeURIComponent(name)}/signout`, { method: "POST" }),
-  mcpAttachResource: (server: string, uri: string) => request<UploadInfo & { name: string }>(`/api/mcp/${encodeURIComponent(server)}/resources/attach`, json("POST", { uri })),
+  mcpAttachResource: (server: string, uri: string) =>
+    request<UploadInfo & { name: string }>(`/api/mcp/${encodeURIComponent(server)}/resources/attach`, json("POST", { uri })),
   mcpPrompt: (server: string, prompt: string, args: Record<string, string>) =>
-    request<{ text: string; description?: string }>(`/api/mcp/${encodeURIComponent(server)}/prompts/${encodeURIComponent(prompt)}`, json("POST", { arguments: args })),
-  rewrite: (b: { text: string; instruction: string; modelRef: string; conversationId: string | null; projectId?: string | null; pseudonymize?: boolean | null; mask?: boolean | null }) => request<{ text: string }>("/api/rewrite", json("POST", b)),
+    request<{ text: string; description?: string }>(
+      `/api/mcp/${encodeURIComponent(server)}/prompts/${encodeURIComponent(prompt)}`,
+      json("POST", { arguments: args }),
+    ),
+  rewrite: (b: {
+    text: string;
+    instruction: string;
+    modelRef: string;
+    conversationId: string | null;
+    projectId?: string | null;
+    pseudonymize?: boolean | null;
+    mask?: boolean | null;
+  }) => request<{ text: string }>("/api/rewrite", json("POST", b)),
   openOffer: (nodeId: string, index: number) => request<{ documentId: string }>(`/api/nodes/${nodeId}/offers/${index}/open`, { method: "POST" }),
   stopAnswer: (nodeId: string) => request<{ ok: boolean }>(`/api/nodes/${nodeId}/stop`, { method: "POST" }),
   runningAnswers: () => request<Array<{ conversationId: string; nodeId: string }>>("/api/answers/running"),
   /** `value`: a key the tool asked for (M46), which goes to the Keychain */
-  approveTool: (id: string, approve: boolean, remember?: boolean, value?: string) => request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve, remember, value })),
+  approveTool: (id: string, approve: boolean, remember?: boolean, value?: string) =>
+    request<{ ok: boolean }>(`/api/tool-approvals/${id}`, json("POST", { approve, remember, value })),
 
   // ----- pseudonymization (privacy)
   setMaskPatterns: (p: MaskPatterns) => request<PseudonymsView>("/api/pseudonyms/patterns", json("PUT", p)),
   previewPseudonyms: (text: string) => request<{ text: string }>("/api/pseudonyms/preview", json("POST", { text })),
   pseudonyms: () => request<PseudonymsView>("/api/pseudonyms"),
   foundNames: (conversationId?: string | null, unreviewed = false) =>
-    request<FoundName[]>(`/api/pseudonyms/found?${new URLSearchParams({ ...(conversationId ? { conversationId } : {}), ...(unreviewed ? { unreviewed: "1" } : {}) })}`),
+    request<FoundName[]>(
+      `/api/pseudonyms/found?${new URLSearchParams({ ...(conversationId ? { conversationId } : {}), ...(unreviewed ? { unreviewed: "1" } : {}) })}`,
+    ),
   setFoundName: (name: string, status: FoundName["status"]) => request<FoundName[]>("/api/pseudonyms/found", json("PATCH", { name, status })),
   reviewFoundNames: (conversationId: string) => request<{ ok: boolean }>("/api/pseudonyms/found/review", json("POST", { conversationId })),
   listFoundName: (name: string) => request<PseudonymsView>("/api/pseudonyms/found/list", json("POST", { name })),
@@ -234,7 +284,6 @@ export const api = {
   deletePseudonym: (name: string) => request<PseudonymsView>(`/api/pseudonyms?name=${encodeURIComponent(name)}`, { method: "DELETE" }),
   suggestPseudonyms: (source: { conversationId?: string; sha?: string; text?: string }) =>
     request<{ model: string; suggestions: PseudonymSuggestion[] }>("/api/pseudonyms/suggest", json("POST", source)),
-
 
   // ----- agent mode (DESIGN.md §1.5)
   agentFolder: (path: string) => request<{ cwd: string }>("/api/agent/folder", json("POST", { path })),
@@ -258,7 +307,8 @@ export const api = {
   /** a project's own switch for a skill (M32); reset: back to the global switch */
   setProjectSkill: (projectId: string, name: string, s: { enabled: boolean } | { reset: true }) =>
     request<SkillInfo[]>(`/api/skills/${encodeURIComponent(name)}/enabled`, json("PUT", { projectId, ...s })),
-  createSkill: (body: { name: string; description: string; projectId: string | null }) => request<{ name: string; file: string }>("/api/skills", json("POST", body)),
+  createSkill: (body: { name: string; description: string; projectId: string | null }) =>
+    request<{ name: string; file: string }>("/api/skills", json("POST", body)),
 
   // ----- library (DESIGN.md §5)
   libraryStatus: () => request<LibraryStatus>("/api/library/status"),

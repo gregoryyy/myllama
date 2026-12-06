@@ -69,7 +69,8 @@ describe("notebook extension (server)", () => {
     const doc = t.documents.create({ title: "Sales", type: "notebook", content: NB, author: "model" });
     const v1 = doc.version.id;
     const v2 = t.documents.addVersion(doc.document.id, { content: `${NB}\n`, author: "model", parentVersionId: v1 }).id;
-    const put = (v: string, cells: unknown) => t.app.request(`/outputs/${doc.document.id}/${v}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cells }) });
+    const put = (v: string, cells: unknown) =>
+      t.app.request(`/outputs/${doc.document.id}/${v}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cells }) });
     const cells: CellOutput[] = [{ index: 0, hash: "abc", ranAt: "2026-11-29T00:00:00Z", ms: 12, stdout: "hi\n", images: ["iVBOR"] }];
     expect((await put(v1, cells)).status).toBe(200);
     expect((await put(v2, [{ ...cells[0], stdout: "v2" }])).status).toBe(200);

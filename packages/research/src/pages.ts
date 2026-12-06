@@ -79,7 +79,11 @@ export interface PageDoc {
 /** What extracts pages besides the built-in steps (the server wires these to the worker and the file pipeline). */
 export interface PageExtractors {
   /** HTML → Markdown by the worker (trafilatura); null when the worker isn't ready */
-  html?: (html: string, url: string, signal: AbortSignal) => Promise<{ markdown: string; title: string | null; date?: string | null; extractor: string } | null>;
+  html?: (
+    html: string,
+    url: string,
+    signal: AbortSignal,
+  ) => Promise<{ markdown: string; title: string | null; date?: string | null; extractor: string } | null>;
   /** a PDF or Office file → Markdown by the file pipeline */
   file?: (bytes: Uint8Array, name: string, mime: string, signal: AbortSignal) => Promise<{ markdown: string; title: string | null; extractor: string }>;
 }
@@ -118,7 +122,11 @@ turndown.addRule("tableRow", {
   replacement: (content, node) => {
     const row = `|${content}\n`;
     // the header separator goes under the table's first row only (not under each tbody's)
-    let table = (node as unknown as { parentNode: unknown }).parentNode as { nodeName?: string; parentNode?: unknown; querySelector?: (s: string) => unknown } | null;
+    let table = (node as unknown as { parentNode: unknown }).parentNode as {
+      nodeName?: string;
+      parentNode?: unknown;
+      querySelector?: (s: string) => unknown;
+    } | null;
     while (table && table.nodeName !== "TABLE") table = (table.parentNode as typeof table) ?? null;
     const first = table?.querySelector?.("tr") === node;
     const cells = (content.match(/\|/g) ?? []).length;
@@ -209,9 +217,7 @@ export const clean: PageStep = async (doc) => {
   const seen = new Set<string>();
   let dropped = 0;
   // a page's own footnote markers ("<sup>[1]</sup>", "\[2\]", "[citation needed]") would read as our citations
-  const unmarked = doc.markdown
-    .replace(/<sup>[^<]{0,40}<\/sup>/gi, "")
-    .replace(/\\\[(\d{1,3}|[a-z]|citation needed|note \d+|edit)\\\]/gi, "");
+  const unmarked = doc.markdown.replace(/<sup>[^<]{0,40}<\/sup>/gi, "").replace(/\\\[(\d{1,3}|[a-z]|citation needed|note \d+|edit)\\\]/gi, "");
   let code = false;
   const lines = unmarked.split("\n").filter((line) => {
     const l = line.trim();
@@ -287,4 +293,3 @@ export async function fetchPageText(
     return { url: doc.url, title: doc.title, text: cut(doc.markdown, opts.maxChars ?? 8000), date: doc.date, extractor: doc.steps.join(" → ") };
   }
 }
-

@@ -24,9 +24,7 @@ export interface Vault {
 export function vaults(library: ExtensionContext["library"]): Vault[] {
   const by = new Map<string, number>();
   for (const f of library.files({ status: "indexed", limit: 20000 })) if (f.rel.toLowerCase().endsWith(".md")) by.set(f.root, (by.get(f.root) ?? 0) + 1);
-  return [...by]
-    .filter(([root]) => existsSync(join(root, ".obsidian")))
-    .map(([root, notes]) => ({ root, name: basename(root), notes }));
+  return [...by].filter(([root]) => existsSync(join(root, ".obsidian"))).map(([root, notes]) => ({ root, name: basename(root), notes }));
 }
 
 /** A note's front matter: `key: value`, `key: [a, b]` and `key:` followed by `- item` lines. */
@@ -46,15 +44,7 @@ export function frontMatter(text: string): { data: Record<string, string[]>; end
     if (!kv) continue;
     key = kv[1]!.toLowerCase();
     const v = kv[2]!.trim();
-    data[key] = !v
-      ? []
-      : v.startsWith("[") && v.endsWith("]") && !v.startsWith("[[")
-        ? v
-            .slice(1, -1)
-            .split(",")
-            .map(clean)
-            .filter(Boolean)
-        : [clean(v)];
+    data[key] = !v ? [] : v.startsWith("[") && v.endsWith("]") && !v.startsWith("[[") ? v.slice(1, -1).split(",").map(clean).filter(Boolean) : [clean(v)];
   }
   return { data, end: m[0].length };
 }
@@ -167,27 +157,32 @@ export interface NoteProposal {
 
 /** A file name for an entity's note: no path separators or characters Obsidian can't link. */
 export function noteFile(label: string): string {
-  return `${label.replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "untitled"}.md`;
+  return `${
+    label
+      .replace(/[\\/:*?"<>|#^[\]]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 120) || "untitled"
+  }.md`;
 }
 
 /** The folder inside a vault, refusing anything that leaves it. */
 export function vaultFolder(root: string, folder: string): string {
   const abs = resolve(root, folder.replace(/^[/\\]+/, ""));
   if (abs !== root && !abs.startsWith(root + sep)) throw new Error("the folder must be inside the vault");
-  if (relative(root, abs).split(sep).some((p) => p.startsWith("."))) throw new Error("the folder can't be a hidden one (like .obsidian)");
+  if (
+    relative(root, abs)
+      .split(sep)
+      .some((p) => p.startsWith("."))
+  )
+    throw new Error("the folder can't be a hidden one (like .obsidian)");
   return abs;
 }
 
 /** An entity's note: front matter with its aliases and type, its description, relations as [[links]] and where it was found. */
 export function noteFor(store: GraphStore, e: Entity, fileName: (id: number) => string, inVault: (fileId: number) => string | null): string {
   const also = e.aliases.filter((a) => a.toLowerCase() !== e.label.toLowerCase());
-  const yaml = [
-    "---",
-    MANAGED,
-    `type: ${e.type}`,
-    ...(also.length ? ["aliases:", ...also.map((a) => `  - "${a.replace(/"/g, "'")}"`)] : []),
-    "---",
-  ];
+  const yaml = ["---", MANAGED, `type: ${e.type}`, ...(also.length ? ["aliases:", ...also.map((a) => `  - "${a.replace(/"/g, "'")}"`)] : []), "---"];
   const rels = store.neighbors(e.id, 40).map((r) => {
     const p = r.predicate.replace(/_/g, " ");
     return r.direction === "out" ? `- ${p} [[${r.other.label}]]` : `- [[${r.other.label}]] ${p} ${e.label}`;
@@ -230,8 +225,10 @@ export function proposeNotes(
     const path = relative(root, abs);
     const before = existsSync(abs) ? readFileSync(abs, "utf8") : null;
     const after = noteFor(store, e, fileName, (id) => vaultNotes.get(id) ?? null);
-    if (before !== null && !before.includes(MANAGED)) out.push({ path, entityId: e.id, label: e.label, before, after, blocked: "a note myllama didn't write is there" });
-    else if (before === null && named.has(file.replace(/\.md$/, "").toLowerCase())) out.push({ path, entityId: e.id, label: e.label, before, after, blocked: "it already has a note in the vault" });
+    if (before !== null && !before.includes(MANAGED))
+      out.push({ path, entityId: e.id, label: e.label, before, after, blocked: "a note myllama didn't write is there" });
+    else if (before === null && named.has(file.replace(/\.md$/, "").toLowerCase()))
+      out.push({ path, entityId: e.id, label: e.label, before, after, blocked: "it already has a note in the vault" });
     else if (before !== after) out.push({ path, entityId: e.id, label: e.label, before, after });
   }
   return out;
@@ -241,7 +238,11 @@ export function proposeNotes(
  * Write approved notes. Each must still be inside the folder, and a note that exists must be one
  * myllama wrote and unchanged since it was proposed (`before`).
  */
-export function writeNotes(root: string, folder: string, notes: Array<{ path: string; before: string | null; after: string }>): { written: string[]; skipped: Array<{ path: string; why: string }> } {
+export function writeNotes(
+  root: string,
+  folder: string,
+  notes: Array<{ path: string; before: string | null; after: string }>,
+): { written: string[]; skipped: Array<{ path: string; why: string }> } {
   const dir = vaultFolder(root, folder);
   const written: string[] = [];
   const skipped: Array<{ path: string; why: string }> = [];

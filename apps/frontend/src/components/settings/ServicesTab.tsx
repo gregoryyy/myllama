@@ -99,8 +99,8 @@ export function ServicesTab() {
       <section className="flex flex-col gap-2">
         <h2 className="font-medium">Features</h2>
         <p className="text-sm text-neutral-500">
-          What myllama is made of: its core and the extensions in <code>extensions/</code>. Turning one off stops its tools, hooks and endpoints at
-          once (its part of the page goes on the next reload); turning one on that didn't start with myllama needs a restart.
+          What myllama is made of: its core and the extensions in <code>extensions/</code>. Turning one off stops its tools, hooks and endpoints at once (its
+          part of the page goes on the next reload); turning one on that didn't start with myllama needs a restart.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -124,7 +124,11 @@ export function ServicesTab() {
                     <td className="py-2 pr-3">
                       <div className="font-medium">
                         {f.title}
-                        {f.extension && <span className="ml-1.5 rounded bg-neutral-100 px-1 py-0.5 text-[10px] font-normal text-neutral-500 dark:bg-neutral-800">extension</span>}
+                        {f.extension && (
+                          <span className="ml-1.5 rounded bg-neutral-100 px-1 py-0.5 text-[10px] font-normal text-neutral-500 dark:bg-neutral-800">
+                            extension
+                          </span>
+                        )}
                       </div>
                       <div className="font-mono text-xs text-neutral-500">{f.id}</div>
                       {f.extension?.description && <div className="mt-0.5 max-w-sm text-xs text-neutral-500">{f.extension.description}</div>}
@@ -166,14 +170,19 @@ function BrowserAccess() {
     <section className="flex flex-col gap-2">
       <h2 className="font-medium">Browsers</h2>
       <p className="text-sm text-neutral-500">
-        myllama answers only browsers signed in to it, so other programs on this computer can't use its API. Other apps use the OpenAI-compatible API with a key of
-        their own.
+        myllama answers only browsers signed in to it, so other programs on this computer can't use its API. Other apps use the OpenAI-compatible API with a key
+        of their own.
       </p>
       <div className="flex items-center gap-2">
         <button
           type="button"
           className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-          onClick={() => void api.rotateSession().then(() => setNote("Done: this browser stays signed in; other browsers have to sign in again."), (e: Error) => setNote(e.message))}
+          onClick={() =>
+            void api.rotateSession().then(
+              () => setNote("Done: this browser stays signed in; other browsers have to sign in again."),
+              (e: Error) => setNote(e.message),
+            )
+          }
         >
           Sign other browsers out
         </button>

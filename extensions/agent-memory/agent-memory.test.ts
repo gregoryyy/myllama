@@ -2,7 +2,18 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { AgentMemory, ftsQuery, isoDate, typedValue } from "./server/store.ts";
 import { memoryTools } from "./server/index.ts";
-import { extractPrompt, fileLines, statedDate, keepsAtOnce, outdatedPrompt, parseOutdated, parseExtraction, quoteFrom, tooShort, type Turn } from "./server/extract.ts";
+import {
+  extractPrompt,
+  fileLines,
+  statedDate,
+  keepsAtOnce,
+  outdatedPrompt,
+  parseOutdated,
+  parseExtraction,
+  quoteFrom,
+  tooShort,
+  type Turn,
+} from "./server/extract.ts";
 import { Proposals, factsOf, type Proposal } from "./server/proposals.ts";
 
 const chatA = { projectId: "trip", conversationId: "c1" };
@@ -104,15 +115,25 @@ describe("agent memory store", () => {
 describe("agent memory tools", () => {
   it("run through the backend and report what they did", async () => {
     const m = fresh();
-    const tools = Object.fromEntries(memoryTools(() => m, () => true).map((t) => [t.def.name, t]));
+    const tools = Object.fromEntries(
+      memoryTools(
+        () => m,
+        () => true,
+      ).map((t) => [t.def.name, t]),
+    );
     expect(Object.keys(tools).sort()).toEqual(["forget", "memorize", "query_memory", "recall", "relate", "set_attr"]);
     const tc = { projectId: null, conversationId: "c9" } as never;
     expect((await tools.memorize!.run({ text: "Prefers metric units", about: ["the user"] }, tc)).content).toMatch(/^Saved \[i_/);
-    expect((await tools.set_attr!.run({ entity: "Acme contract", key: "end_date", value: "2026-12-31" }, tc)).summary).toBe("Acme contract: end_date = 2026-12-31");
+    expect((await tools.set_attr!.run({ entity: "Acme contract", key: "end_date", value: "2026-12-31" }, tc)).summary).toBe(
+      "Acme contract: end_date = 2026-12-31",
+    );
     expect((await tools.query_memory!.run({ attr: "end_date", op: "lt", value: "2027-01-01" }, tc)).content).toContain("Acme contract");
     expect((await tools.recall!.run({ query: "metric" }, tc)).content).toContain("Prefers metric units");
     expect((await tools.query_memory!.run({}, tc)).isError).toBe(true);
-    const offTools = memoryTools(() => m, () => false);
+    const offTools = memoryTools(
+      () => m,
+      () => false,
+    );
     expect(offTools[0]!.unavailable?.()).toMatch(/turned off/);
   });
 });
@@ -123,7 +144,12 @@ describe("memory suggestions (M39)", () => {
     const m = new AgentMemory(db);
     return { m, p: new Proposals(db, m) };
   };
-  const turn: Turn = { user: "By the way, I moved to Freiburg in March and my lease with Haus & Co ends on 31 December 2026.", answer: "Noted — Freiburg is a lovely city.", date: "2026-11-30", inProject: false };
+  const turn: Turn = {
+    user: "By the way, I moved to Freiburg in March and my lease with Haus & Co ends on 31 December 2026.",
+    answer: "Noted — Freiburg is a lovely city.",
+    date: "2026-11-30",
+    inProject: false,
+  };
 
   it("asks with what memory holds, and the turn's date", () => {
     const msgs = extractPrompt(turn, [{ id: "i_00000001", text: "The user lives in Munich.", date: "2025-02-01" }]);
@@ -163,7 +189,12 @@ describe("memory suggestions (M39)", () => {
   it("keeps at once only what Settings say, and never a contradiction", () => {
     const said = parseExtraction('{"memories":[{"text":"a b c","said_by":"user","quote":"I moved to Freiburg"}]}', turn, [])[0]!;
     const inferred = { ...said, source: "model_inferred" as const };
-    expect([keepsAtOnce("all", said), keepsAtOnce("inferred", said), keepsAtOnce("inferred", inferred), keepsAtOnce("none", inferred)]).toEqual([false, true, false, true]);
+    expect([keepsAtOnce("all", said), keepsAtOnce("inferred", said), keepsAtOnce("inferred", inferred), keepsAtOnce("none", inferred)]).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
     expect(keepsAtOnce("none", { ...said, bearing: "contradicts" })).toBe(false);
     expect(tooShort("thanks!")).toBe(true);
   });
@@ -229,7 +260,11 @@ describe("memory suggestions (M39)", () => {
     const db = new DatabaseSync(":memory:");
     const m = new AgentMemory(db);
     const p = new Proposals(db, m, undefined, () => file);
-    const [s] = parseExtraction(`{"memories":[{"text":"The user lives in Basel since November 2026.","said_by":"user","quote":"I moved to Freiburg","existing":"${known[0]!.id}","relation":"updates"}]}`, turn, known.map((k) => k.id));
+    const [s] = parseExtraction(
+      `{"memories":[{"text":"The user lives in Basel since November 2026.","said_by":"user","quote":"I moved to Freiburg","existing":"${known[0]!.id}","relation":"updates"}]}`,
+      turn,
+      known.map((k) => k.id),
+    );
     const x = p.add({ ...s!, line: known[0]!.line }, { ...chatB, nodeId: "n3" }, false);
     expect(x.againstLabel).toBe("Lives in Freiburg (Germany); moved there in March. (memory.md)");
     const done = p.accept(x.id);
@@ -288,7 +323,10 @@ describe("memory suggestions (M39)", () => {
     expect(parseExtraction(`{"memories":[{"text":"The user moved to Zurich.","relation":"same","existing":"${zurich.id}"}]}`, turn, known)).toEqual([]);
     const reply = `{"outdated":[{"id":"${md}","by":"${zurich.id}","quote":"I moved to Freiburg"},{"id":"${stale.id}","by":"${zurich.id}"},{"id":"${stale.id}"},{"id":"i_unknown"},{"id":"${zurich.id}"}]}`;
     const found = parseOutdated(reply, turn, known, [zurich.id]);
-    expect(found.map((s) => [s.kind, s.against])).toEqual([["retire", md], ["retire", stale.id]]);
+    expect(found.map((s) => [s.kind, s.against])).toEqual([
+      ["retire", md],
+      ["retire", stale.id],
+    ]);
     const [a, b] = found.map((s) => p.add({ ...s, line: s.against === md ? known[0]!.line : null }, { ...chatB, nodeId: "n6" }, false));
     expect(a!.label).toBe("No longer true: Lives in Freiburg.");
     // a memory.md line is never taken out without asking
@@ -317,7 +355,14 @@ describe("memory suggestions (M39)", () => {
     p.accept(rel!.id);
     expect(got.map(factsOf)).toEqual([
       { entities: [{ name: "the user" }, { name: "Zurich" }], relations: [], quote: "The user lives in Zurich since November." },
-      { entities: [{ name: "Lena", type: undefined }, { name: "Zurich", type: undefined }], relations: [{ src: "Lena", rel: "visits", dst: "Zurich" }], quote: "I moved to Freiburg" },
+      {
+        entities: [
+          { name: "Lena", type: undefined },
+          { name: "Zurich", type: undefined },
+        ],
+        relations: [{ src: "Lena", rel: "visits", dst: "Zurich" }],
+        quote: "I moved to Freiburg",
+      },
     ]);
     expect(factsOf({ ...got[0]!, conversationId: null })).toBeNull();
   });
@@ -340,7 +385,11 @@ describe("the date a conversation states (M47)", () => {
 
   it("dates a memory without its own date by the stated day", () => {
     const turn: Turn = { user: "I moved to Leipzig.", answer: "Noted.", date: "2023-05-20", stated: true, inProject: false };
-    const reply = JSON.stringify({ memories: [{ text: "The user lives in Leipzig.", kind: "fact", about: ["the user"], said_by: "user", quote: "I moved to Leipzig", relation: "new", importance: 5 }] });
+    const reply = JSON.stringify({
+      memories: [
+        { text: "The user lives in Leipzig.", kind: "fact", about: ["the user"], said_by: "user", quote: "I moved to Leipzig", relation: "new", importance: 5 },
+      ],
+    });
     expect(parseExtraction(reply, turn, [])[0]).toMatchObject({ date: "2023-05-20" });
     expect(parseExtraction(reply, { ...turn, stated: false }, [])[0]).toMatchObject({ date: null });
   });

@@ -21,12 +21,19 @@ describe("hook bus", () => {
 
   it("lets a before_tool hook block a call, and keeps going when a hook fails", async () => {
     const bus = new HookBus();
-    bus.on("before_tool", () => {
-      throw new Error("broken rule");
-    }, { feature: "broken" });
+    bus.on(
+      "before_tool",
+      () => {
+        throw new Error("broken rule");
+      },
+      { feature: "broken" },
+    );
     bus.on("before_tool", ({ call }) => (call.name === "web_fetch" ? { block: "no fetching here" } : undefined), { feature: "rules" });
     expect((await bus.gate("before_tool", { conversation, call: { id: "1", name: "calculator", arguments: {} } })).block).toBeUndefined();
-    expect(await bus.gate("before_tool", { conversation, call: { id: "2", name: "web_fetch", arguments: {} } })).toMatchObject({ block: "no fetching here", feature: "rules" });
+    expect(await bus.gate("before_tool", { conversation, call: { id: "2", name: "web_fetch", arguments: {} } })).toMatchObject({
+      block: "no fetching here",
+      feature: "rules",
+    });
     let ran = 0;
     bus.on("before_compact", () => {
       throw new Error("x");
@@ -45,7 +52,9 @@ describe("hook bus", () => {
     expect(g).toMatchObject({ arguments: { q: "a x" }, ask: "check it", firings: [firing] });
     bus.on("after_tool", ({ content }) => ({ content: content.replace(/\d{4}/g, "####") }));
     expect((await bus.afterTool({ conversation, call: { id: "1", name: "t", arguments: {} }, content: "pin 1234" })).content).toBe("pin ####");
-    bus.on("before_send", ({ messages }) => (messages.some((m) => m.content.includes("forbidden")) ? { block: "no" } : { messages: [...messages, { role: "system", content: "note" }] }));
+    bus.on("before_send", ({ messages }) =>
+      messages.some((m) => m.content.includes("forbidden")) ? { block: "no" } : { messages: [...messages, { role: "system", content: "note" }] },
+    );
     expect((await bus.beforeSend({ conversation, providerId: "p", messages: [{ role: "user", content: "hi" }] })).messages).toHaveLength(2);
     expect((await bus.beforeSend({ conversation, providerId: "p", messages: [{ role: "user", content: "forbidden" }] })).block).toBe("no");
   });
@@ -77,7 +86,13 @@ describe("feature loader", () => {
         r.get("/a", (c) => c.text("a"));
       },
       hooks: () => ({ offer_tools: ({ want }) => void want.add("kernel_test_tool") }),
-      tools: () => [{ info: { name: "kernel_test_tool", title: "T", description: "" }, def: { name: "kernel_test_tool", description: "", parameters: {} }, run: async () => ({ content: "ok", summary: "ok" }) }],
+      tools: () => [
+        {
+          info: { name: "kernel_test_tool", title: "T", description: "" },
+          def: { name: "kernel_test_tool", description: "", parameters: {} },
+          run: async () => ({ content: "ok", summary: "ok" }),
+        },
+      ],
       services: () => [{ id: "svc", title: "Svc", kind: "command", status: () => ({ state: "ready" }) }],
     };
     const b: Feature = { id: "b", title: "B", optional: true, init: () => void k.log.push("init b") };

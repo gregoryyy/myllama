@@ -28,9 +28,7 @@ export function CompareGrid(p: {
     <div className={p.wide ? "md:-mx-24 xl:-mx-48" : ""}>
       <div className="mb-2 flex items-center gap-2 text-xs text-neutral-500">
         <IconColumns size={13} />
-        <span>
-          {p.answers.length} answers side by side; the chat continues from the one marked
-        </span>
+        <span>{p.answers.length} answers side by side; the chat continues from the one marked</span>
         <button type="button" onClick={p.onClose} className="ml-auto underline">
           Show one
         </button>
@@ -48,7 +46,9 @@ export function CompareGrid(p: {
                   {name(n.modelRef)}
                 </span>
                 {active ? (
-                  <span className="shrink-0 rounded-full bg-teal-100 px-2 py-0.5 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200">Continuing with this</span>
+                  <span className="shrink-0 rounded-full bg-teal-100 px-2 py-0.5 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200">
+                    Continuing with this
+                  </span>
                 ) : (
                   <button
                     type="button"

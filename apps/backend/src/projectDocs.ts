@@ -9,8 +9,39 @@ import { estimateTokens, type DocContextMode, type ProjectDoc } from "@myllama/c
 import { ProjectError, slugify, splitFrontmatter, writeAtomic } from "./projects.ts";
 
 const TEXT_EXT = new Set([
-  ".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".yaml", ".yml", ".xml", ".html", ".htm", ".svg",
-  ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".go", ".rs", ".rb", ".php", ".c", ".h", ".cpp", ".cs", ".swift", ".kt", ".sql", ".sh", ".css", ".tex", ".mmd",
+  ".md",
+  ".markdown",
+  ".txt",
+  ".csv",
+  ".tsv",
+  ".json",
+  ".yaml",
+  ".yml",
+  ".xml",
+  ".html",
+  ".htm",
+  ".svg",
+  ".py",
+  ".js",
+  ".ts",
+  ".tsx",
+  ".jsx",
+  ".java",
+  ".go",
+  ".rs",
+  ".rb",
+  ".php",
+  ".c",
+  ".h",
+  ".cpp",
+  ".cs",
+  ".swift",
+  ".kt",
+  ".sql",
+  ".sh",
+  ".css",
+  ".tex",
+  ".mmd",
 ]);
 const FILE = /^[\w][\w .()-]{0,150}$/;
 const MODES: DocContextMode[] = ["pinned", "manual", "indexed", "off"];
@@ -26,7 +57,12 @@ function kindOf(file: string): string {
 
 export function safeFileName(name: string): string {
   const ext = extname(name).toLowerCase();
-  const base = name.slice(0, name.length - ext.length).replace(/[^\w .()-]+/g, "-").replace(/^[^\w]+/, "").slice(0, 100) || "document";
+  const base =
+    name
+      .slice(0, name.length - ext.length)
+      .replace(/[^\w .()-]+/g, "-")
+      .replace(/^[^\w]+/, "")
+      .slice(0, 100) || "document";
   return `${base}${ext}`;
 }
 
@@ -39,7 +75,8 @@ export class ProjectDocs {
   constructor(private readonly projectsDir: string) {}
 
   private dir(projectId: string): string {
-    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(projectId) || !existsSync(join(this.projectsDir, projectId, "project.yaml"))) throw new ProjectError(404, "project not found");
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(projectId) || !existsSync(join(this.projectsDir, projectId, "project.yaml")))
+      throw new ProjectError(404, "project not found");
     return join(this.projectsDir, projectId, "docs");
   }
 
@@ -103,7 +140,10 @@ export class ProjectDocs {
   }
 
   /** New markdown document. Returns its file name. */
-  addMarkdown(projectId: string, input: { title: string; content: string; context?: DocContextMode; source?: string; documentId?: string; file?: string }): string {
+  addMarkdown(
+    projectId: string,
+    input: { title: string; content: string; context?: DocContextMode; source?: string; documentId?: string; file?: string },
+  ): string {
     const dir = this.dir(projectId);
     mkdirSync(dir, { recursive: true });
     const file = input.file ?? this.unique(dir, `${slugify(input.title) || "document"}.md`);
@@ -127,7 +167,8 @@ export class ProjectDocs {
   upload(projectId: string, name: string, data: Uint8Array): string {
     const dir = this.dir(projectId);
     const clean = safeFileName(name);
-    if (!TEXT_EXT.has(extname(clean).toLowerCase())) throw new ProjectError(400, `${name}: only text files can be added for now (PDF and Word arrive with file extraction)`);
+    if (!TEXT_EXT.has(extname(clean).toLowerCase()))
+      throw new ProjectError(400, `${name}: only text files can be added for now (PDF and Word arrive with file extraction)`);
     if (data.includes(0)) throw new ProjectError(400, `${name} looks binary`);
     let text: string;
     try {

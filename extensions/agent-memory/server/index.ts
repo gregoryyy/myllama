@@ -48,7 +48,11 @@ const whereOf = (tc: { projectId?: string | null; conversationId?: string | null
   conversationId: tc.conversationId ?? null,
   ...(tc.projectId && withReads ? { reads: readsOf(tc.projectId) } : {}),
 });
-const SCOPE = { type: "string", enum: ["user", "project", "chat"], description: "user: all chats (default); project: this project's chats; chat: only this chat" };
+const SCOPE = {
+  type: "string",
+  enum: ["user", "project", "chat"],
+  description: "user: all chats (default); project: this project's chats; chat: only this chat",
+};
 
 /** The backend this installation uses: the built-in SQLite store (a library-backed one would be picked here). */
 export function createBackend(ctx: Pick<ExtensionContext, "db" | "broadcast">): MemoryBackend {
@@ -66,7 +70,11 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
     {
       local: true,
       unavailable: off,
-      info: { name: "memorize", title: "Agent memory", description: "The model keeps a fact, preference or decision in long-term memory, recalled when a later message touches it." },
+      info: {
+        name: "memorize",
+        title: "Agent memory",
+        description: "The model keeps a fact, preference or decision in long-term memory, recalled when a later message touches it.",
+      },
       def: {
         name: "memorize",
         description:
@@ -90,7 +98,18 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
         const text = str(args.text);
         if (!text) return { content: "Missing text.", summary: "Nothing to memorize", isError: true };
         try {
-          const r = get().memorize({ text, kind: args.kind, about: strs(args.about), scope: args.scope, importance: args.importance, replaces: str(args.replaces) || null, quote: str(args.quote) || null }, whereOf(tc));
+          const r = get().memorize(
+            {
+              text,
+              kind: args.kind,
+              about: strs(args.about),
+              scope: args.scope,
+              importance: args.importance,
+              replaces: str(args.replaces) || null,
+              quote: str(args.quote) || null,
+            },
+            whereOf(tc),
+          );
           const about = r.about.length ? ` about ${r.about.map((e) => e.name).join(", ")}` : "";
           return r.added
             ? { content: `Saved [${r.item.id}]${about}.`, summary: `Memorized: ${text}` }
@@ -106,7 +125,8 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
       info: { name: "recall", title: "Agent memory", description: "The model searches long-term memory." },
       def: {
         name: "recall",
-        description: "Search long-term memory for facts and the things they are about. Memory relevant to the message is already shown as “Recalled memory”; use this to look further.",
+        description:
+          "Search long-term memory for facts and the things they are about. Memory relevant to the message is already shown as “Recalled memory”; use this to look further.",
         parameters: {
           type: "object",
           properties: {
@@ -129,7 +149,10 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
             ...r.entities.map((e) => `- ${e.name} (${e.type}) [${e.id}]${e.summary ? `: ${e.summary}` : ""}`),
             ...r.items.map((i) => `- ${dated(i)} [${i.id}]${i.status === "superseded" ? " (later corrected)" : ""}`),
           ];
-          return { content: lines.length ? lines.join("\n") : "Nothing in memory matches.", summary: `Recalled “${query}” · ${r.items.length + r.entities.length}` };
+          return {
+            content: lines.length ? lines.join("\n") : "Nothing in memory matches.",
+            summary: `Recalled “${query}” · ${r.items.length + r.entities.length}`,
+          };
         } catch (e) {
           return fail(e, "recall");
         }
@@ -147,7 +170,9 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
       async run(args, tc) {
         const id = str(args.id);
         const name = id ? get().forget(id, whereOf(tc)) : null;
-        return name ? { content: `Forgot ${name}.`, summary: `Forgot ${name}` } : { content: `Nothing to forget under ${id || "(no id)"}.`, summary: "Nothing to forget", isError: true };
+        return name
+          ? { content: `Forgot ${name}.`, summary: `Forgot ${name}` }
+          : { content: `Nothing to forget under ${id || "(no id)"}.`, summary: "Nothing to forget", isError: true };
       },
     },
   ];
@@ -180,11 +205,23 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
       async run(args, tc) {
         try {
           const r = get().relate!(
-            { src: str(args.src), rel: str(args.rel), dst: str(args.dst), srcType: str(args.src_type) || undefined, dstType: str(args.dst_type) || undefined, single: args.single === true, validFrom: args.valid_from, scope: args.scope },
+            {
+              src: str(args.src),
+              rel: str(args.rel),
+              dst: str(args.dst),
+              srcType: str(args.src_type) || undefined,
+              dstType: str(args.dst_type) || undefined,
+              single: args.single === true,
+              validFrom: args.valid_from,
+              scope: args.scope,
+            },
             whereOf(tc),
           );
           const line = `${r.edge.srcName} —${r.edge.rel}→ ${r.edge.dstName}`;
-          return { content: r.added ? `Saved [${r.edge.id}]${r.closed ? ` (closed ${r.closed} earlier)` : ""}.` : "Already known.", summary: `Related: ${line}` };
+          return {
+            content: r.added ? `Saved [${r.edge.id}]${r.closed ? ` (closed ${r.closed} earlier)` : ""}.` : "Already known.",
+            summary: `Related: ${line}`,
+          };
         } catch (e) {
           return fail(e, "relate");
         }
@@ -197,7 +234,8 @@ export function memoryTools(get: () => MemoryBackend, enabled: () => boolean): B
       info: { name: "set_attr", title: "Agent memory", description: "The model keeps a typed value on a thing (end date, budget, version…)." },
       def: {
         name: "set_attr",
-        description: "Keep a value on a thing in long-term memory (contract end_date = 2026-12-31, budget = 2000 EUR). Dates as YYYY-MM-DD, amounts with their currency. A new value closes the old one, which stays in history.",
+        description:
+          "Keep a value on a thing in long-term memory (contract end_date = 2026-12-31, budget = 2000 EUR). Dates as YYYY-MM-DD, amounts with their currency. A new value closes the old one, which stays in history.",
         parameters: {
           type: "object",
           properties: {
@@ -305,7 +343,15 @@ export default defineExtension({
         proposeApi: (profile, w) => {
           if (!ctx.config().memoryEnabled) return null;
           const against = kept.lastApiItem(profile.name);
-          const s = { kind: "api" as const, data: profile, source: "model_inferred" as const, bearing: against ? ("updates" as const) : ("new" as const), against, quote: null, date: null };
+          const s = {
+            kind: "api" as const,
+            data: profile,
+            source: "model_inferred" as const,
+            bearing: against ? ("updates" as const) : ("new" as const),
+            against,
+            quote: null,
+            date: null,
+          };
           const p = kept.add(s, { ...w, nodeId: null }, keepsAtOnce(ctx.config().memoryExtract.confirm, s));
           return { id: p.id, status: p.status === "accepted" ? "accepted" : "pending" };
         },
@@ -356,10 +402,18 @@ export default defineExtension({
     },
     offer_tools: (s) => {
       if (!ctx.config().memoryEnabled) return;
-      for (const t of memoryTools(() => backend, () => true)) s.want.add(t.def.name);
+      for (const t of memoryTools(
+        () => backend,
+        () => true,
+      ))
+        s.want.add(t.def.name);
     },
   }),
-  tools: (ctx) => memoryTools(() => backend, () => ctx.config().memoryEnabled),
+  tools: (ctx) =>
+    memoryTools(
+      () => backend,
+      () => ctx.config().memoryEnabled,
+    ),
   routes: (app) => {
     const get = withErrors<null>(async (c) => {
       if (!backend.overview) throw new HttpError(404, `the ${backend.name} backend has no overview`);
@@ -394,7 +448,11 @@ function mountProposalRoutes(app: Hono): void {
     const { proposals: p, extractor: x } = need();
     const status = c.req.query("status");
     return c.json({
-      proposals: p.list({ status: STATUSES.includes(status as ProposalStatus) ? (status as ProposalStatus) : undefined, conversationId: c.req.query("conversationId") || undefined, nodeId: c.req.query("nodeId") || undefined }),
+      proposals: p.list({
+        status: STATUSES.includes(status as ProposalStatus) ? (status as ProposalStatus) : undefined,
+        conversationId: c.req.query("conversationId") || undefined,
+        nodeId: c.req.query("nodeId") || undefined,
+      }),
       pending: p.pendingCount(),
       extraction: x.status(),
     });
@@ -406,7 +464,12 @@ function mountProposalRoutes(app: Hono): void {
     if (!p.get(id)) throw new HttpError(404, "no such suggestion");
     if (what === "accept") {
       const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; keep?: unknown };
-      return c.json(p.accept(id, { text: typeof body.text === "string" ? body.text : undefined, keep: body.keep === "both" ? "both" : body.keep === "new" ? "new" : undefined }));
+      return c.json(
+        p.accept(id, {
+          text: typeof body.text === "string" ? body.text : undefined,
+          keep: body.keep === "both" ? "both" : body.keep === "new" ? "new" : undefined,
+        }),
+      );
     }
     const done = what === "reject" ? p.reject(id) : p.undo(id);
     // a learned API turned down (or taken back) is no longer offered (M46)
@@ -470,7 +533,8 @@ function mountForgettingRoutes(app: Hono): void {
   const archived = withErrors<null>(async (c) => c.json({ archived: need().archived() }));
   const restore = withErrors<null>(async (c) => {
     need();
-    if (!(backend as AgentMemory).restore(c.req.param("id") ?? "", { projectId: null, conversationId: null })) throw new HttpError(404, "nothing archived with that id");
+    if (!(backend as AgentMemory).restore(c.req.param("id") ?? "", { projectId: null, conversationId: null }))
+      throw new HttpError(404, "nothing archived with that id");
     return c.json({ restored: true });
   });
   const decay = withErrors<null>(async (c) => c.json({ archived: need().decay() }));

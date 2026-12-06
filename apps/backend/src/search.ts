@@ -1,13 +1,7 @@
 // Web search for chat (DESIGN.md §6): settings from config.yaml `search:` + secret store, and the
 // context block handed to the model. Search runs before the model answers, so it works with every
 // provider, tool-calling or not.
-import {
-  SEARCH_PROVIDERS,
-  listSearchProviders,
-  parseSearxngConfig,
-  searchCandidates,
-  type SearchSettings,
-} from "@myllama/search";
+import { SEARCH_PROVIDERS, listSearchProviders, parseSearxngConfig, searchCandidates, type SearchSettings } from "@myllama/search";
 import type { SearchSettingsView, WebSource } from "@myllama/core";
 import type { Settings } from "./config.ts";
 import type { Secrets } from "./secrets.ts";
@@ -82,9 +76,7 @@ export function queryFrom(text: string): string {
 
 /** System-prompt block with numbered sources; the model cites them as [n]. */
 export function sourcesBlock(query: string, results: WebSource[], now = new Date(), offset = 0): string {
-  const list = results
-    .map((r, i) => `[${i + 1 + offset}] ${r.title}\n${r.url}\n${r.snippet}`)
-    .join("\n\n");
+  const list = results.map((r, i) => `[${i + 1 + offset}] ${r.title}\n${r.url}\n${r.snippet}`).join("\n\n");
   return (
     `Web search results for the user's latest message (query: "${query}", retrieved ${now.toISOString().slice(0, 10)}).\n` +
     `Use them where they help and cite them with the source number in square brackets, like [1] or [2][3]. ` +

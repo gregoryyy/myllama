@@ -55,7 +55,9 @@ function countVerdicts(claims: CitationCheckResult["claims"]): Partial<Record<Cl
 
 function summary(check: CitationCheckResult): string {
   const counts = countVerdicts(check.claims);
-  const parts = (["supported", "partial", "unsupported", "unclear"] as ClaimVerdict[]).filter((v) => counts[v]).map((v) => `${counts[v]} ${LABEL[v].toLowerCase()}`);
+  const parts = (["supported", "partial", "unsupported", "unclear"] as ClaimVerdict[])
+    .filter((v) => counts[v])
+    .map((v) => `${counts[v]} ${LABEL[v].toLowerCase()}`);
   return `${check.claims.length} citation${check.claims.length === 1 ? "" : "s"} checked: ${parts.join(", ")}`;
 }
 
@@ -93,7 +95,12 @@ export function CitationPanel({ text, sources, fromAnswer, check, onCheck, check
           {report.uncited.length > 0 && report.cited.length > 0 ? ` (${report.uncited.length} unused)` : ""}
         </span>
         {check && check.status !== "running" && (
-          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex items-center gap-1 hover:text-neutral-800 dark:hover:text-neutral-200">
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            className="flex items-center gap-1 hover:text-neutral-800 dark:hover:text-neutral-200"
+          >
             <IconChevronRight size={13} className={`transition-transform ${open ? "rotate-90" : ""}`} />
             {check.status === "error" ? `Check failed: ${check.error ?? "unknown error"}` : summary(check)}
           </button>

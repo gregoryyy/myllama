@@ -27,9 +27,21 @@ function fakeQuery(script: (call: Call) => SDKMessage[], calls: Call[], extra: P
 }
 
 const streamText = (text: string): SDKMessage =>
-  ({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }, parent_tool_use_id: null, uuid: "u", session_id: "s" }) as unknown as SDKMessage;
+  ({
+    type: "stream_event",
+    event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+    parent_tool_use_id: null,
+    uuid: "u",
+    session_id: "s",
+  }) as unknown as SDKMessage;
 const streamThinking = (thinking: string): SDKMessage =>
-  ({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking } }, parent_tool_use_id: null, uuid: "u", session_id: "s" }) as unknown as SDKMessage;
+  ({
+    type: "stream_event",
+    event: { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking } },
+    parent_tool_use_id: null,
+    uuid: "u",
+    session_id: "s",
+  }) as unknown as SDKMessage;
 const result = (session: string, extra: Record<string, unknown> = {}): SDKMessage =>
   ({
     type: "result",
@@ -64,7 +76,16 @@ describe("ClaudeCodeProvider", () => {
       const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamThinking("hm"), streamText("Ada"), result("s-new")], calls) });
       const evs = await collect(p.chat({ model: "opus", messages: history, effort: "high" }, new AbortController().signal));
       const o = calls[0]!.options;
-      expect(o).toMatchObject({ tools: [], settingSources: [], mcpServers: {}, strictMcpConfig: true, model: "opus", effort: "high", maxTurns: 1, includePartialMessages: true });
+      expect(o).toMatchObject({
+        tools: [],
+        settingSources: [],
+        mcpServers: {},
+        strictMcpConfig: true,
+        model: "opus",
+        effort: "high",
+        maxTurns: 1,
+        includePartialMessages: true,
+      });
       expect(o.thinking).toEqual({ type: "adaptive", display: "summarized" });
       expect(String(o.systemPrompt)).toContain("Be brief.");
       expect(o.env?.ANTHROPIC_API_KEY).toBeUndefined();
@@ -102,7 +123,11 @@ describe("ClaudeCodeProvider", () => {
     const calls: Call[] = [];
     const p = new ClaudeCodeProvider({
       cwd,
-      query: fakeQuery((c) => (c.options.resume ? [result("s", { is_error: true, result: "No conversation found with session ID: s-gone" })] : [streamText("Ada"), result("s2")]), calls),
+      query: fakeQuery(
+        (c) =>
+          c.options.resume ? [result("s", { is_error: true, result: "No conversation found with session ID: s-gone" })] : [streamText("Ada"), result("s2")],
+        calls,
+      ),
     });
     const evs = await collect(p.chat({ model: "opus", messages: history, resume: { sessionId: "s-gone", model: "opus" } }, new AbortController().signal));
     expect(calls).toHaveLength(2);
@@ -114,7 +139,13 @@ describe("ClaudeCodeProvider", () => {
   it("explains usage limits and login problems", async () => {
     const p = new ClaudeCodeProvider({
       cwd,
-      query: fakeQuery(() => [({ type: "assistant", error: "rate_limit", message: { content: [] }, session_id: "s", uuid: "u", parent_tool_use_id: null }) as unknown as SDKMessage, result("s")], []),
+      query: fakeQuery(
+        () => [
+          { type: "assistant", error: "rate_limit", message: { content: [] }, session_id: "s", uuid: "u", parent_tool_use_id: null } as unknown as SDKMessage,
+          result("s"),
+        ],
+        [],
+      ),
     });
     const evs = await collect(p.chat({ model: "opus", messages: [{ role: "user", content: "hi" }] }, new AbortController().signal));
     expect(evs.at(-1)).toMatchObject({ type: "done", stopReason: "error", error: expect.stringMatching(/usage limit/) });
@@ -124,7 +155,14 @@ describe("ClaudeCodeProvider", () => {
   it("reads models and plan from the SDK, mapping effort levels", async () => {
     const extra = {
       supportedModels: async () => [
-        { value: "opus", displayName: "Opus 5.5", description: "", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"], supportsAdaptiveThinking: true },
+        {
+          value: "opus",
+          displayName: "Opus 5.5",
+          description: "",
+          supportsEffort: true,
+          supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+          supportsAdaptiveThinking: true,
+        },
         { value: "claude-haiku-4-5", displayName: "Haiku 4.5", description: "", supportsEffort: false },
       ],
       accountInfo: async () => ({ subscriptionType: "Claude Max", tokenSource: "claude.ai" }),
@@ -160,7 +198,20 @@ describe("ClaudeCodeProvider web tools", () => {
         message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "…" }] },
         parent_tool_use_id: null,
         session_id: "s",
-        tool_use_result: { query: "ollama release", durationSeconds: 1, results: [{ tool_use_id: "t1", content: [{ title: "A", url: "https://a.test" }, { title: "B", url: "https://b.test", snippet: "b" }] }, "summary text"] },
+        tool_use_result: {
+          query: "ollama release",
+          durationSeconds: 1,
+          results: [
+            {
+              tool_use_id: "t1",
+              content: [
+                { title: "A", url: "https://a.test" },
+                { title: "B", url: "https://b.test", snippet: "b" },
+              ],
+            },
+            "summary text",
+          ],
+        },
       } as unknown as SDKMessage,
       ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t2", name: "WebFetch", input: {} } }),
       ev({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"url":"https://c.test","prompt":"x"}' } }),
@@ -182,7 +233,14 @@ describe("ClaudeCodeProvider web tools", () => {
 
     expect(evs.filter((e) => e.type === "search")).toEqual([
       { type: "search", status: "searching", query: "ollama release" },
-      { type: "search", status: "done", results: [{ title: "A", url: "https://a.test", snippet: "" }, { title: "B", url: "https://b.test", snippet: "b" }] },
+      {
+        type: "search",
+        status: "done",
+        results: [
+          { title: "A", url: "https://a.test", snippet: "" },
+          { title: "B", url: "https://b.test", snippet: "b" },
+        ],
+      },
       { type: "search", status: "done", results: [{ title: "https://c.test", url: "https://c.test", snippet: "fetched" }] },
     ]);
     expect(text(evs)).toBe("It is 1.0 [1]");
@@ -200,12 +258,29 @@ describe("ClaudeCodeProvider web tools", () => {
 describe("ClaudeCodeProvider agent mode and host tools", () => {
   const block = (index: number, id: string, name: string, input: unknown): SDKMessage[] =>
     [
-      { type: "stream_event", event: { type: "content_block_start", index, content_block: { type: "tool_use", id, name, input: {} } }, parent_tool_use_id: null, uuid: "u", session_id: "s" },
-      { type: "stream_event", event: { type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } }, parent_tool_use_id: null, uuid: "u", session_id: "s" },
+      {
+        type: "stream_event",
+        event: { type: "content_block_start", index, content_block: { type: "tool_use", id, name, input: {} } },
+        parent_tool_use_id: null,
+        uuid: "u",
+        session_id: "s",
+      },
+      {
+        type: "stream_event",
+        event: { type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } },
+        parent_tool_use_id: null,
+        uuid: "u",
+        session_id: "s",
+      },
       { type: "stream_event", event: { type: "content_block_stop", index }, parent_tool_use_id: null, uuid: "u", session_id: "s" },
     ] as unknown as SDKMessage[];
   const toolResult = (id: string, content: string, isError = false): SDKMessage =>
-    ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] }, parent_tool_use_id: null, session_id: "s" }) as unknown as SDKMessage;
+    ({
+      type: "user",
+      message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] },
+      parent_tool_use_id: null,
+      session_id: "s",
+    }) as unknown as SDKMessage;
 
   it("works in the folder with Claude Code's tools, asks before risky calls, and reports them", async () => {
     const calls: Call[] = [];
@@ -213,7 +288,14 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
     const p = new ClaudeCodeProvider({
       cwd,
       query: fakeQuery(
-        () => [...block(0, "t1", "Edit", { file_path: "/w/a.md", old_string: "x", new_string: "y" }), toolResult("t1", "The file was updated"), ...block(1, "t2", "Bash", { command: "rm -rf /", description: "Delete everything" }), toolResult("t2", "The user declined this.", true), streamText("Done."), result("s-agent")],
+        () => [
+          ...block(0, "t1", "Edit", { file_path: "/w/a.md", old_string: "x", new_string: "y" }),
+          toolResult("t1", "The file was updated"),
+          ...block(1, "t2", "Bash", { command: "rm -rf /", description: "Delete everything" }),
+          toolResult("t2", "The user declined this.", true),
+          streamText("Done."),
+          result("s-agent"),
+        ],
         calls,
       ),
     });
@@ -228,7 +310,13 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
       ),
     );
     const o = calls[0]!.options;
-    expect(o).toMatchObject({ cwd: "/w", tools: ["Read", "Edit", "Write", "Bash", "Glob", "Grep"], settingSources: ["project"], permissionMode: "acceptEdits", maxTurns: 200 });
+    expect(o).toMatchObject({
+      cwd: "/w",
+      tools: ["Read", "Edit", "Write", "Bash", "Glob", "Grep"],
+      settingSources: ["project"],
+      permissionMode: "acceptEdits",
+      maxTurns: 200,
+    });
     expect(o.systemPrompt).toMatchObject({ type: "preset", preset: "claude_code" });
     // the permission callback goes to the host
     const sig = new AbortController().signal;
@@ -236,15 +324,28 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
     expect(await o.canUseTool!("Write", { file_path: "/w/b" }, { signal: sig, toolUseID: "t8", requestId: "r" } as never)).toMatchObject({ behavior: "allow" });
     expect(asked).toEqual(["Bash", "Write"]);
     const rows = evs.flatMap((e) => (e.type === "agent_tool" ? [e.call] : []));
-    expect(rows.map((r) => `${r.name}:${r.status}:${r.summary}`)).toEqual(["Edit:running:Edit w/a.md", "Edit:done:Edit w/a.md", "Bash:running:Run: Delete everything", "Bash:denied:Run: Delete everything"]);
+    expect(rows.map((r) => `${r.name}:${r.status}:${r.summary}`)).toEqual([
+      "Edit:running:Edit w/a.md",
+      "Edit:done:Edit w/a.md",
+      "Bash:running:Run: Delete everything",
+      "Bash:denied:Run: Delete everything",
+    ]);
     expect(evs).toContainEqual({ type: "provider_state", state: { sessionId: "s-agent", model: "opus", cwd: "/w" } });
   });
 
   it("in a chat that masks, works only through the host's file tools, without the project's CLAUDE.md (M30)", async () => {
     const calls: Call[] = [];
     const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamText("ok"), result("s-m")], calls) });
-    const hostTools = { defs: [{ name: "read_file", description: "Read a file", parameters: { type: "object", properties: {} } }], run: async () => ({ content: "[PERSON_1] wrote this." }) };
-    await collect(p.chat({ model: "opus", messages: history, hostTools, agent: { cwd: "/w", approvals: "ask", approve: async () => true, ownTools: false } }, new AbortController().signal));
+    const hostTools = {
+      defs: [{ name: "read_file", description: "Read a file", parameters: { type: "object", properties: {} } }],
+      run: async () => ({ content: "[PERSON_1] wrote this." }),
+    };
+    await collect(
+      p.chat(
+        { model: "opus", messages: history, hostTools, agent: { cwd: "/w", approvals: "ask", approve: async () => true, ownTools: false } },
+        new AbortController().signal,
+      ),
+    );
     const o = calls[0]!.options;
     expect(o).toMatchObject({ cwd: "/w", tools: [], settingSources: [] });
     expect(Object.keys(o.mcpServers ?? {})).toHaveLength(1);
@@ -256,7 +357,12 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
     const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [streamText("x"), result("s2")], calls) });
     await collect(
       p.chat(
-        { model: "opus", messages: history, resume: { sessionId: "s1", model: "opus", cwd: "/a" }, agent: { cwd: "/b", approvals: "ask", approve: async () => true } },
+        {
+          model: "opus",
+          messages: history,
+          resume: { sessionId: "s1", model: "opus", cwd: "/a" },
+          agent: { cwd: "/b", approvals: "ask", approve: async () => true },
+        },
         new AbortController().signal,
       ),
     );
@@ -272,7 +378,10 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
         {
           model: "opus",
           messages: history,
-          hostTools: { defs: [{ name: "calculator", description: "math", parameters: { type: "object", properties: { expression: { type: "string" } } } }], run: async (c) => (ran.push(c.name), { content: "42" }) },
+          hostTools: {
+            defs: [{ name: "calculator", description: "math", parameters: { type: "object", properties: { expression: { type: "string" } } } }],
+            run: async (c) => (ran.push(c.name), { content: "42" }),
+          },
         },
         new AbortController().signal,
       ),
@@ -281,17 +390,38 @@ describe("ClaudeCodeProvider agent mode and host tools", () => {
     expect(o.mcpServers?.myllama).toMatchObject({ type: "sdk", name: "myllama" });
     expect(o.tools).toEqual([]);
     expect(o.maxTurns).toBe(16);
-    expect(await o.canUseTool!("mcp__myllama__calculator", {}, { signal: new AbortController().signal, toolUseID: "x", requestId: "r" } as never)).toMatchObject({ behavior: "allow" });
-    expect(await o.canUseTool!("Bash", {}, { signal: new AbortController().signal, toolUseID: "y", requestId: "r" } as never)).toMatchObject({ behavior: "deny" });
+    expect(
+      await o.canUseTool!("mcp__myllama__calculator", {}, { signal: new AbortController().signal, toolUseID: "x", requestId: "r" } as never),
+    ).toMatchObject({ behavior: "allow" });
+    expect(await o.canUseTool!("Bash", {}, { signal: new AbortController().signal, toolUseID: "y", requestId: "r" } as never)).toMatchObject({
+      behavior: "deny",
+    });
   });
 });
 
 describe("ClaudeCodeProvider usage of multi-call runs", () => {
   const messageStart = (input: number, cacheRead: number): SDKMessage =>
-    ({ type: "stream_event", event: { type: "message_start", message: { usage: { input_tokens: input, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0 } } }, parent_tool_use_id: null, uuid: "u", session_id: "s" }) as unknown as SDKMessage;
+    ({
+      type: "stream_event",
+      event: { type: "message_start", message: { usage: { input_tokens: input, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0 } } },
+      parent_tool_use_id: null,
+      uuid: "u",
+      session_id: "s",
+    }) as unknown as SDKMessage;
 
   it("reports the first call's context apart from the summed input", async () => {
-    const p = new ClaudeCodeProvider({ cwd, query: fakeQuery(() => [messageStart(100, 30_000), messageStart(200, 31_000), streamText("x"), result("s", { num_turns: 2, usage: { input_tokens: 300, output_tokens: 5, cache_read_input_tokens: 61_000, cache_creation_input_tokens: 0 } })], []) });
+    const p = new ClaudeCodeProvider({
+      cwd,
+      query: fakeQuery(
+        () => [
+          messageStart(100, 30_000),
+          messageStart(200, 31_000),
+          streamText("x"),
+          result("s", { num_turns: 2, usage: { input_tokens: 300, output_tokens: 5, cache_read_input_tokens: 61_000, cache_creation_input_tokens: 0 } }),
+        ],
+        [],
+      ),
+    });
     const evs = await collect(p.chat({ model: "opus", messages: history }, new AbortController().signal));
     expect(evs.find((e) => e.type === "usage")).toMatchObject({ usage: { inputTokens: 61_300, contextTokens: 30_100 } });
   });

@@ -34,11 +34,19 @@ describe("DocStreamParser", () => {
   }
 
   it("parses edits once complete", () => {
-    const t = 'Done.\n<edit document="d1" base="2">\n<find>Sales rose.</find>\n<replace>Sales rose 4%.</replace>\n<find>a</find><replace>b</replace>\n</edit>\nOk';
+    const t =
+      'Done.\n<edit document="d1" base="2">\n<find>Sales rose.</find>\n<replace>Sales rose 4%.</replace>\n<find>a</find><replace>b</replace>\n</edit>\nOk';
     for (const n of [1, 5, 1000]) {
       expect(run(t, n)).toEqual([
         { type: "text", text: "Done.\n" },
-        { type: "edit", attrs: { document: "d1", base: "2" }, edits: [{ find: "Sales rose.", replace: "Sales rose 4%." }, { find: "a", replace: "b" }] },
+        {
+          type: "edit",
+          attrs: { document: "d1", base: "2" },
+          edits: [
+            { find: "Sales rose.", replace: "Sales rose 4%." },
+            { find: "a", replace: "b" },
+          ],
+        },
         { type: "text", text: "Ok" },
       ]);
     }
@@ -83,7 +91,14 @@ describe("CanvasWriter", () => {
     const documents = new Documents(store.db);
     const sent: string[] = [];
     const writer = (nodeId: string) =>
-      new CanvasWriter({ documents, conversationId: conv.id, nodeId, modelRef: "m:x", pathIds: new Set([nodeId, "n1", "n2"]), send: async (e) => void sent.push(e.type) });
+      new CanvasWriter({
+        documents,
+        conversationId: conv.id,
+        nodeId,
+        modelRef: "m:x",
+        pathIds: new Set([nodeId, "n1", "n2"]),
+        send: async (e) => void sent.push(e.type),
+      });
     return { documents, writer, sent, conv };
   };
 
@@ -103,11 +118,24 @@ describe("CanvasWriter", () => {
   it("offers a new document in the answer instead of creating it, with canvas.auto: ask (M33)", async () => {
     const { documents, conv } = setup();
     const sent: Array<{ type: string }> = [];
-    const w = new CanvasWriter({ documents, conversationId: conv.id, nodeId: "n1", modelRef: "m:x", pathIds: new Set(["n1"]), send: async (e) => void sent.push(e), offer: true });
+    const w = new CanvasWriter({
+      documents,
+      conversationId: conv.id,
+      nodeId: "n1",
+      modelRef: "m:x",
+      pathIds: new Set(["n1"]),
+      send: async (e) => void sent.push(e),
+      offer: true,
+    });
     for (const ch of answer.match(/.{1,5}/gs)!) await w.feed(ch);
     await w.finish();
     expect(documents.list(conv.id)).toEqual([]);
-    expect(w.parts.find((p) => p.type === "document_offer")).toEqual({ type: "document_offer", title: "Q3 report", docType: "markdown", content: "# Q3\n\nSales rose." });
+    expect(w.parts.find((p) => p.type === "document_offer")).toEqual({
+      type: "document_offer",
+      title: "Q3 report",
+      docType: "markdown",
+      content: "# Q3\n\nSales rose.",
+    });
     expect(w.text()).toBe("Here is the report.\n\nLet me know.");
     expect(sent.map((e) => e.type).filter((t) => t.startsWith("offer"))).toContain("offer_delta");
     expect(sent.at(-1)).toMatchObject({ type: "offer", status: "done", content: "# Q3\n\nSales rose." });
@@ -118,7 +146,9 @@ describe("CanvasWriter", () => {
     const v = documents.create({ title: "Plan", type: "markdown", content: "a b c", conversationId: conv.id, author: "user", nodeId: "n1" });
     const id = v.document.id;
     const w = writer("n2");
-    await w.feed(`<edit document="${id}" base="1"><find>a</find><replace>A</replace></edit>\n<edit document="${id}" base="1"><find>c</find><replace>C</replace></edit>\nDone.`);
+    await w.feed(
+      `<edit document="${id}" base="1"><find>a</find><replace>A</replace></edit>\n<edit document="${id}" base="1"><find>c</find><replace>C</replace></edit>\nDone.`,
+    );
     await w.finish();
     const r = documents.resolve(id)!;
     expect(r.content).toBe("A b C");

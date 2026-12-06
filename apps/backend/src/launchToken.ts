@@ -132,7 +132,8 @@ export function launchTokenGuard(t: LaunchToken, enabled: () => boolean): Middle
     const path = c.req.path;
     // an MCP server's OAuth provider sends the browser back here without the cookie (it is SameSite);
     // the callback accepts only a state myllama issued (mcpAuth.ts)
-    if (!path.startsWith("/api/") || (OPEN.has(path) && c.req.method === "POST") || (path === "/api/mcp/oauth/callback" && c.req.method === "GET")) return next();
+    if (!path.startsWith("/api/") || (OPEN.has(path) && c.req.method === "POST") || (path === "/api/mcp/oauth/callback" && c.req.method === "GET"))
+      return next();
     if (!enabled()) return (t.seen(), next());
     const cookie = t.matches(getCookie(c, t.cookieName));
     if (cookie || t.matches(c.req.header("x-myllama-token"))) {
@@ -155,7 +156,8 @@ export function mountSessionRoutes(app: Hono, t: LaunchToken, enabled: () => boo
   app.post("/api/session", async (c) => {
     if (!enabled()) return c.json({ signedIn: true });
     const body = (await c.req.json().catch(() => null)) as { token?: unknown } | null;
-    if (typeof body?.token !== "string" || !(t.redeem(body.token) || t.matches(body.token))) return c.json({ error: "This sign-in link is old: use the Sign in button.", code: "launch_token" }, 401);
+    if (typeof body?.token !== "string" || !(t.redeem(body.token) || t.matches(body.token)))
+      return c.json({ error: "This sign-in link is old: use the Sign in button.", code: "launch_token" }, 401);
     t.signIn(c);
     return c.json({ signedIn: true });
   });

@@ -28,7 +28,12 @@ export function AssistantReportCard({ report: r }: { report: AssistantReport }) 
   const dot = v.tone === "ok" ? "bg-emerald-500" : v.tone === "warn" ? "bg-amber-500" : "bg-neutral-400";
   return (
     <div className="mt-2 rounded-lg border border-neutral-200 text-xs dark:border-neutral-800">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-neutral-600 dark:text-neutral-400">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-neutral-600 dark:text-neutral-400"
+      >
         <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
         <span className="min-w-0 flex-1 truncate">
           {v.text} · {r.sent ? `sent to ${r.sent.provider}` : "nothing left this Mac"}

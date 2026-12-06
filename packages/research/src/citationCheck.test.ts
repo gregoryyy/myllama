@@ -35,9 +35,7 @@ function deps(answers: Record<string, string>, seen: ChatMessage[][] = []): Chec
   };
 }
 
-const answer =
-  "Paris is the capital of France [1]. Its population is about 2.1 million [1][3]. " +
-  "The Eiffel Tower opened in 1900 [2].";
+const answer = "Paris is the capital of France [1]. Its population is about 2.1 million [1][3]. " + "The Eiffel Tower opened in 1900 [2].";
 
 describe("checkCitationClaims", () => {
   it("checks each source's claims and keeps quotes only when they are in the source", async () => {

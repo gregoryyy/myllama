@@ -22,7 +22,12 @@ export function EditableTitle({ id, title, className }: { id: string; title: str
   const [editing, setEditing] = useState(false);
   if (editing) return <TitleInput initial={title} onDone={(t) => (setEditing(false), t !== null && t !== title && void rename(id, t))} className={className} />;
   return (
-    <button type="button" onClick={() => setEditing(true)} title="Rename chat" className={`min-w-0 truncate text-left hover:text-neutral-900 dark:hover:text-white ${className ?? ""}`}>
+    <button
+      type="button"
+      onClick={() => setEditing(true)}
+      title="Rename chat"
+      className={`min-w-0 truncate text-left hover:text-neutral-900 dark:hover:text-white ${className ?? ""}`}
+    >
       {title}
     </button>
   );

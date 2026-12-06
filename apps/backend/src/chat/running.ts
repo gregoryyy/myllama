@@ -26,8 +26,10 @@ export class RunningAnswer {
   /** An event of the answer: kept for later followers, handed to the ones there now. */
   emit(e: ServerChatEvent): Promise<void> {
     const last = this.events.at(-1);
-    if (last && (e.type === "text_delta" || e.type === "thinking_delta") && last.type === e.type) this.events[this.events.length - 1] = { ...last, text: last.text + e.text };
-    else if (last && e.type === "document_delta" && last.type === "document_delta" && last.documentId === e.documentId) this.events[this.events.length - 1] = { ...last, text: last.text + e.text };
+    if (last && (e.type === "text_delta" || e.type === "thinking_delta") && last.type === e.type)
+      this.events[this.events.length - 1] = { ...last, text: last.text + e.text };
+    else if (last && e.type === "document_delta" && last.type === "document_delta" && last.documentId === e.documentId)
+      this.events[this.events.length - 1] = { ...last, text: last.text + e.text };
     else this.events.push(e);
     for (const l of this.listeners) l(e);
     return Promise.resolve();

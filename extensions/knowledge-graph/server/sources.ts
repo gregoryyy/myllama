@@ -46,7 +46,9 @@ export class Sources {
     }
     const low = Number((this.db.prepare("SELECT min(id) AS m FROM kg_sources").get() as Row).m ?? 0);
     const id = Math.min(low, 0) - 1;
-    this.db.prepare("INSERT INTO kg_sources (id, key, kind, title, url, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, key, kind, title, url, new Date().toISOString());
+    this.db
+      .prepare("INSERT INTO kg_sources (id, key, kind, title, url, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(id, key, kind, title, url, new Date().toISOString());
     return { id, key, kind, title, url };
   }
 

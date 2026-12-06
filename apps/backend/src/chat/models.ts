@@ -1,5 +1,5 @@
 // What a chat turn works with: the services it needs (ChatCtx) and the model it runs on.
-import { clampEffort, parseModelRef, type AttachmentRef, type Conversation, type Effort, type MessageNode, type ModelInfo, } from "@myllama/core";
+import { clampEffort, parseModelRef, type AttachmentRef, type Conversation, type Effort, type MessageNode, type ModelInfo } from "@myllama/core";
 import type { HookBus } from "@myllama/kernel/hooks";
 import type { Scratch } from "@myllama/retrieval/scratch";
 import type { Workflows } from "@myllama/agents/workflows";
@@ -33,7 +33,12 @@ export const MASKING_AGENTS = new Set(["claude-code", "vibe"]);
  * The folder myllama's workspace tools work in this turn (M22), or null: models that run our tool loop
  * and call tools, and agents whose own file tools are turned off because the chat masks (M30).
  */
-export function workspaceFor(o: { agent: { cwd: string } | null | undefined; providerType: string; masking: boolean; callsTools: boolean }): { cwd: string } | null {
+export function workspaceFor(o: {
+  agent: { cwd: string } | null | undefined;
+  providerType: string;
+  masking: boolean;
+  callsTools: boolean;
+}): { cwd: string } | null {
   if (!o.agent) return null;
   if (AGENT_PROVIDERS.has(o.providerType)) return o.masking && MASKING_AGENTS.has(o.providerType) ? { cwd: o.agent.cwd } : null;
   return o.callsTools ? { cwd: o.agent.cwd } : null;

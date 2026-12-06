@@ -101,7 +101,17 @@ const ECHO_MIN = 40;
 const squashSpace = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Tools a sub-chat may use: the ones that read, never the ones that write or ask. */
-const SUB_TOOLS = new Set([...RETRIEVAL_TOOLS, "library_search", "web_search", "web_fetch", "calculator", "read_attachment", "list_files", "read_file", "search_files"]);
+const SUB_TOOLS = new Set([
+  ...RETRIEVAL_TOOLS,
+  "library_search",
+  "web_search",
+  "web_fetch",
+  "calculator",
+  "read_attachment",
+  "list_files",
+  "read_file",
+  "search_files",
+]);
 
 export class RoundLoop {
   private readonly writer: CanvasWriter;
@@ -146,7 +156,12 @@ export class RoundLoop {
     const override = providers.override(rm.ref);
     // Anthropic requires max_tokens; others use their own default unless overridden
     const maxOutputTokens = override?.maxOutputTokens ?? (turn.providerType === "anthropic" ? providers.config.maxOutputTokens : undefined);
-    this.request = { model: rm.modelId, effort: turn.effort, keepAlive: override?.keepAlive, options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens } };
+    this.request = {
+      model: rm.modelId,
+      effort: turn.effort,
+      keepAlive: override?.keepAlive,
+      options: { numCtx: override?.numCtx, temperature: override?.temperature, maxOutputTokens },
+    };
     this.writer = new CanvasWriter({
       documents: ctx.documents,
       conversationId: conversation.id,
@@ -156,7 +171,8 @@ export class RoundLoop {
       send,
       onCreate: (id) => {
         const cur = store.getConversation(conversation.id);
-        if (cur && !cur.openDocuments?.includes(id)) store.updateConversation(conversation.id, { openDocuments: [...(cur.openDocuments ?? []), id] }, { touch: false });
+        if (cur && !cur.openDocuments?.includes(id))
+          store.updateConversation(conversation.id, { openDocuments: [...(cur.openDocuments ?? []), id] }, { touch: false });
       },
       onChange: (id, versionId, content) => documentChanged(ctx, id, versionId, content),
       // canvas.auto: ask (M33): new documents are offered in the answer
@@ -196,9 +212,17 @@ export class RoundLoop {
     this.hostTools = agentProvider && t.toolDefs.length ? { defs: t.toolDefs, run: (call: ToolCall) => runToolCall(this.tools, call) } : undefined;
     this.agentRows = new AgentRows(this.tools);
     // with our workspace tools offered, the agent's own file tools are off: what it reads is masked (M30)
-    this.agent = agentProvider && conversation.agent ? { ...this.agentRows.request(conversation.agent), ...(turn.workspace ? { ownTools: false } : {}) } : undefined;
+    this.agent =
+      agentProvider && conversation.agent ? { ...this.agentRows.request(conversation.agent), ...(turn.workspace ? { ownTools: false } : {}) } : undefined;
     this.modelChat = this.ruledChat();
-    this.usageBase = { conversationId: conversation.id, nodeId: assistantNode.id, provider: rm.providerId, modelRef: rm.ref, billing: providers.billingOf(rm.providerId), contextWindow: rm.model.contextWindow };
+    this.usageBase = {
+      conversationId: conversation.id,
+      nodeId: assistantNode.id,
+      provider: rm.providerId,
+      modelRef: rm.ref,
+      billing: providers.billingOf(rm.providerId),
+      contextWindow: rm.model.contextWindow,
+    };
     this.tools.delegate = (task, sig) => this.delegate(task, sig);
     // models without tools ask for a skill by replying LOAD_SKILL: name (DESIGN.md §3.4)
     this.skillByText = !turn.skillsByTool && ctx.skills.enabled(conversation.projectId).length > 0;
@@ -271,7 +295,9 @@ export class RoundLoop {
     // documents this answer already wrote: change them rather than writing them again
     const docs = new Map(this.writer.parts.flatMap((p) => (p.type === "document" ? [[p.ref.documentId, p.ref] as const] : [])));
     const docNote = [...docs.values()].map((r) => `"${r.title}" (<edit document="${r.documentId}" base="${r.version}">)`).join(", ");
-    const note = steerNote(texts) + (docNote ? `\n\nYou already wrote these documents in this answer; change them with an edit instead of writing them again: ${docNote}.` : "");
+    const note =
+      steerNote(texts) +
+      (docNote ? `\n\nYou already wrote these documents in this answer; change them with an edit instead of writing them again: ${docNote}.` : "");
     return this.turn.pseudo ? this.turn.pseudo.pseudonymize(note) : note;
   }
 
@@ -318,7 +344,15 @@ export class RoundLoop {
     await this.relay(await this.writer.finish()).catch(() => undefined); // stopped mid-document: keep what was written
     // a call still marked running was interrupted
     for (const p of this.writer.parts) if (p.type === "tool_call" && p.call.status === "running") p.call.status = "error";
-    return { parts: this.writer.parts, sources: this.sources, thinking: this.thinking, usage: this.usage, stopReason: this.stopReason, error: this.error, providerState: this.providerState };
+    return {
+      parts: this.writer.parts,
+      sources: this.sources,
+      thinking: this.thinking,
+      usage: this.usage,
+      stopReason: this.stopReason,
+      error: this.error,
+      providerState: this.providerState,
+    };
   }
 
   /**
@@ -326,7 +360,17 @@ export class RoundLoop {
    * A reply that keeps repeating itself or runs past the length cap is cut off here, with a note.
    */
   private async callModel(round: number): Promise<Round> {
-    const r: Round = { calls: [], raw: undefined, text: "", held: this.skillByText && !this.finalRound, tags: new ThinkTagFilter(), echo: this.saidBefore.length ? "" : null, usage: undefined, stop: "error", error: undefined };
+    const r: Round = {
+      calls: [],
+      raw: undefined,
+      text: "",
+      held: this.skillByText && !this.finalRound,
+      tags: new ThinkTagFilter(),
+      echo: this.saidBefore.length ? "" : null,
+      usage: undefined,
+      stop: "error",
+      error: undefined,
+    };
     const req: ChatRequest = {
       ...this.request,
       messages: this.messages,
@@ -355,7 +399,15 @@ export class RoundLoop {
 
   /** The round ends where it was cut off: no tool calls, a note on the answer. */
   private cutOff(r: Round): Round {
-    const firing = { rule: "Runaway reply", source: "myllama", event: "after_answer", action: "block", detail: cutNote(this.cut!, this.turn.ctx.providers.config.maxReplyChars), conversationId: this.turn.conversation.id, at: new Date().toISOString() } as const;
+    const firing = {
+      rule: "Runaway reply",
+      source: "myllama",
+      event: "after_answer",
+      action: "block",
+      detail: cutNote(this.cut!, this.turn.ctx.providers.config.maxReplyChars),
+      conversationId: this.turn.conversation.id,
+      at: new Date().toISOString(),
+    } as const;
     this.writer.parts.push({ type: "rule", firing });
     return { ...r, calls: [], stop: this.cut === "length" ? "max_tokens" : "end", error: undefined };
   }
@@ -397,7 +449,13 @@ export class RoundLoop {
     const sources = (this.sources ??= { type: "sources", query: "", provider: label, results: this.toolSources });
     if (ev.query) sources.query = sources.query ? `${sources.query}; ${ev.query}` : ev.query;
     for (const x of ev.results ?? []) if (!sources.results.some((y) => y.url === x.url)) sources.results.push(x);
-    await this.turn.send({ type: "search", status: ev.status, query: ev.query ?? sources.query, provider: label, ...(ev.status === "done" ? { results: sources.results } : {}) });
+    await this.turn.send({
+      type: "search",
+      status: ev.status,
+      query: ev.query ?? sources.query,
+      provider: label,
+      ...(ev.status === "done" ? { results: sources.results } : {}),
+    });
   }
 
   private onText(text: string, r: Round): Promise<void> {
@@ -452,7 +510,11 @@ export class RoundLoop {
   private async recordUsage(round: number, u: Usage | undefined): Promise<void> {
     if (!u) return;
     const { store } = this.turn.ctx;
-    store.insertUsage(usageEvent({ ...this.usageBase, kind: round === 0 ? "chat" : "tool_loop", segments: round === 0 ? this.t.sent.segments : undefined }, u, { contextUsedAtSend: u.inputTokens }));
+    store.insertUsage(
+      usageEvent({ ...this.usageBase, kind: round === 0 ? "chat" : "tool_loop", segments: round === 0 ? this.t.sent.segments : undefined }, u, {
+        contextUsedAtSend: u.inputTokens,
+      }),
+    );
     // calibrate on the context of the first model call (an agent's usage sums all its calls)
     const reported = u.contextTokens === null ? 0 : (u.contextTokens ?? u.inputTokens);
     if (round === 0 && !u.estimated && reported > 0)
@@ -505,7 +567,9 @@ export class RoundLoop {
     const base = lib && web ? "Library + web search" : lib ? "Library" : sources.provider || "web search (tool)";
     // keep saying the knowledge graph part (M42) gave sources too
     sources.provider = /knowledge graph/i.test(sources.provider ?? "") && !/knowledge graph/i.test(base) ? `${base} + knowledge graph` : base;
-    const queries = calls.filter((c) => c.name === "web_search" || c.name === "library_search" || c.name === "graph_search").map((c) => String(c.arguments.query ?? ""));
+    const queries = calls
+      .filter((c) => c.name === "web_search" || c.name === "library_search" || c.name === "graph_search")
+      .map((c) => String(c.arguments.query ?? ""));
     if (queries.length) sources.query = [sources.query, ...queries].filter(Boolean).join("; ");
     await this.turn.send({ type: "search", status: "done", query: sources.query, provider: sources.provider, results: this.toolSources });
   }
@@ -515,17 +579,41 @@ export class RoundLoop {
     const { providers } = this.turn.ctx;
     const pricing = providers.pricing(this.turn.rm.ref);
     const u = this.usage;
-    const over = !this.finalRound && u ? overBudget(this.guard, { tokens: u.inputTokens + u.outputTokens, ms: Date.now() - this.started, usd: pricing ? costOf(pricing, u) : 0 }) : null;
+    const over =
+      !this.finalRound && u
+        ? overBudget(this.guard, { tokens: u.inputTokens + u.outputTokens, ms: Date.now() - this.started, usd: pricing ? costOf(pricing, u) : 0 })
+        : null;
     if (over) {
       this.finalRound = true;
       this.writer.parts.push({
         type: "rule",
-        firing: { rule: "Budget", source: "config.yaml guardrails", event: "before_tool", action: "block", detail: `Stopped working: ${over}`, conversationId: this.turn.conversation.id, at: new Date().toISOString() },
+        firing: {
+          rule: "Budget",
+          source: "config.yaml guardrails",
+          event: "before_tool",
+          action: "block",
+          detail: `Stopped working: ${over}`,
+          conversationId: this.turn.conversation.id,
+          at: new Date().toISOString(),
+        },
       });
-      this.messages = [...this.messages, { role: "user", content: `Stop here: the budget for this answer is used up (${over}). Answer now from what you have, without calling tools, and say what's left to do.` }];
+      this.messages = [
+        ...this.messages,
+        {
+          role: "user",
+          content: `Stop here: the budget for this answer is used up (${over}). Answer now from what you have, without calling tools, and say what's left to do.`,
+        },
+      ];
     } else if (round + 1 >= this.maxRounds) {
       this.finalRound = true;
-      this.messages = [...this.messages, { role: "user", content: "You have used all the tool calls available for this answer. Answer now from the results above, without calling tools; say what you couldn't find." }];
+      this.messages = [
+        ...this.messages,
+        {
+          role: "user",
+          content:
+            "You have used all the tool calls available for this answer. Answer now from the results above, without calling tools; say what you couldn't find.",
+        },
+      ];
     }
   }
 }

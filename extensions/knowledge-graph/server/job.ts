@@ -288,13 +288,18 @@ export class ExtractionRuns {
           }
           const piece = t.pieces[p]!;
           try {
-            const reply = await askText(this.ctx, m, extractionPrompt(
+            const reply = await askText(
+              this.ctx,
+              m,
+              extractionPrompt(
                 piece.text,
                 schema,
                 f.title ?? f.rel,
                 // an imported vocabulary's terms this piece names (M16): their names and types steer the model
                 namedIn(store, piece.text, 20).filter((e) => e.imported),
-              ), signal);
+              ),
+              signal,
+            );
             const added = ingest(store, f.id, t.text, piece, reply, schemaOnly);
             this.state.added.entities += added.entities;
             this.state.added.relations += added.relations;

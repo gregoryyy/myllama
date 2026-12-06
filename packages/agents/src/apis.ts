@@ -130,13 +130,22 @@ export function operations(api: string, spec: Json): Operation[] {
     for (const method of METHODS) {
       const op = item[method] as Json | undefined;
       if (!op) continue;
-      const id = typeof op.operationId === "string" && op.operationId ? op.operationId : `${method}${path.replace(/\{([^}]+)\}/g, "by_$1").replace(/[^A-Za-z0-9]+/g, "_")}`;
+      const id =
+        typeof op.operationId === "string" && op.operationId
+          ? op.operationId
+          : `${method}${path.replace(/\{([^}]+)\}/g, "by_$1").replace(/[^A-Za-z0-9]+/g, "_")}`;
       let tool = toolName(api, id);
       for (let n = 2; used.has(tool); n++) tool = toolName(api, `${id}_${n}`);
       used.add(tool);
       const params = [...shared, ...((op.parameters as unknown[]) ?? []).map((p) => deref(spec, p) as Json)]
         .filter((p) => p.in === "path" || p.in === "query" || p.in === "header")
-        .map((p) => ({ name: String(p.name), in: p.in as "path" | "query" | "header", required: p.in === "path" || p.required === true, schema: p.schema ?? { type: "string" }, description: typeof p.description === "string" ? p.description : undefined }));
+        .map((p) => ({
+          name: String(p.name),
+          in: p.in as "path" | "query" | "header",
+          required: p.in === "path" || p.required === true,
+          schema: p.schema ?? { type: "string" },
+          description: typeof p.description === "string" ? p.description : undefined,
+        }));
       const rb = deref(spec, op.requestBody) as Json | undefined;
       const json = (rb?.content as Json | undefined)?.["application/json"] as Json | undefined;
       out.push({
@@ -144,7 +153,11 @@ export function operations(api: string, spec: Json): Operation[] {
         id,
         method,
         path,
-        summary: [op.summary, op.description].filter((x): x is string => typeof x === "string" && !!x.trim()).join(" — ").replace(/\s+/g, " ").slice(0, 600),
+        summary: [op.summary, op.description]
+          .filter((x): x is string => typeof x === "string" && !!x.trim())
+          .join(" — ")
+          .replace(/\s+/g, " ")
+          .slice(0, 600),
         params,
         body: json ? { schema: json.schema ?? { type: "object" }, required: rb?.required === true } : null,
       });
@@ -155,7 +168,15 @@ export function operations(api: string, spec: Json): Operation[] {
 
 /** A learned API's block as Settings → APIs shows it. */
 function learnedInfo(l: Learned): NonNullable<ApiInfo["learned"]> {
-  return { status: l.status, summary: l.summary ?? null, docs: l.docs, keyUrl: l.keyUrl ?? null, conversationId: l.conversationId ?? null, accepted: l.accepted ?? null, version: l.version };
+  return {
+    status: l.status,
+    summary: l.summary ?? null,
+    docs: l.docs,
+    keyUrl: l.keyUrl ?? null,
+    conversationId: l.conversationId ?? null,
+    accepted: l.accepted ?? null,
+    version: l.version,
+  };
 }
 
 /** The tool definition (JSON schema of its arguments) for an operation. */
@@ -178,7 +199,12 @@ export function operationDef(api: string, op: Operation): ToolDef {
 }
 
 /** The request for a call: URL with path and query parameters, headers, body. */
-export function buildRequest(base: string, op: Operation, args: Record<string, unknown>, auth: { type: string; name?: string; value: string | null }): { url: string; init: RequestInit } {
+export function buildRequest(
+  base: string,
+  op: Operation,
+  args: Record<string, unknown>,
+  auth: { type: string; name?: string; value: string | null },
+): { url: string; init: RequestInit } {
   let path = op.path;
   const url = new URL(`${base.replace(/\/+$/, "")}/`);
   const headers: Record<string, string> = { accept: "application/json, text/plain;q=0.9, */*;q=0.5" };
@@ -283,7 +309,10 @@ export class Apis {
       const cache = join(DATA_DIR, "apis", `${l.name}.spec`);
       if (/^https?:\/\//i.test(c.spec)) {
         try {
-          const res = await this.fetchFn(c.spec, { signal: AbortSignal.timeout(20_000), headers: { accept: "application/json, application/yaml, text/yaml, */*" } });
+          const res = await this.fetchFn(c.spec, {
+            signal: AbortSignal.timeout(20_000),
+            headers: { accept: "application/json, application/yaml, text/yaml, */*" },
+          });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           text = await res.text();
           mkdirSync(join(DATA_DIR, "apis"), { recursive: true });
@@ -475,7 +504,8 @@ export class Apis {
       if (v.baseUrl?.trim()) next.baseUrl = v.baseUrl.trim();
       else delete next.baseUrl;
       // the header or parameter name stays unless a new one is given (saving only a key sends none)
-      const keptName = v.auth?.name ?? ((cur.auth as Json | undefined)?.type === v.auth?.type ? ((cur.auth as Json | undefined)?.name as string | undefined) : undefined);
+      const keptName =
+        v.auth?.name ?? ((cur.auth as Json | undefined)?.type === v.auth?.type ? ((cur.auth as Json | undefined)?.name as string | undefined) : undefined);
       next.auth = v.auth && v.auth.type !== "none" ? { type: v.auth.type, ...(keptName ? { name: keptName } : {}), secret } : { type: "none" };
       doc.setIn(["apis", name], doc.createNode(next));
     });
@@ -499,10 +529,20 @@ export class Apis {
   // ---------- learned APIs (M46)
 
   /** A loaded API and its learned block (null: no such API, or added by hand). */
-  learnedApi(name: string): { title: string; base: string | null; status: Loaded["status"]; error?: string; learned: Learned; auth: ApiConfig["auth"]; ops: Operation[] } | null {
+  learnedApi(
+    name: string,
+  ): { title: string; base: string | null; status: Loaded["status"]; error?: string; learned: Learned; auth: ApiConfig["auth"]; ops: Operation[] } | null {
     const l = this.apis.get(name);
     if (!l?.config?.learned) return null;
-    return { title: l.title ?? name, base: l.base ?? null, status: l.status, error: l.error, learned: l.config.learned, auth: l.config.auth, ops: this.chosen(l) };
+    return {
+      title: l.title ?? name,
+      base: l.base ?? null,
+      status: l.status,
+      error: l.error,
+      learned: l.config.learned,
+      auth: l.config.auth,
+      ops: this.chosen(l),
+    };
   }
 
   /** The learned APIs. */
@@ -520,7 +560,13 @@ export class Apis {
   named(text: string): string[] {
     if (!text.trim()) return [];
     return [...this.apis.values()]
-      .filter((l) => l.status === "ready" && l.config?.learned?.accepted && l.config.learned.status !== "rejected" && names(text, { name: l.name, title: l.title ?? l.name }))
+      .filter(
+        (l) =>
+          l.status === "ready" &&
+          l.config?.learned?.accepted &&
+          l.config.learned.status !== "rejected" &&
+          names(text, { name: l.name, title: l.title ?? l.name }),
+      )
       .map((l) => l.name);
   }
 
@@ -545,8 +591,11 @@ export class Apis {
     const rel = `apis/${d.name}.yaml`;
     mkdirSync(join(home, "apis", "history"), { recursive: true });
     if (before && existsSync(join(home, rel))) copyFileSync(join(home, rel), join(home, "apis", "history", `${d.name}.v${before.version}.yaml`));
-    writeFileSync(join(home, rel), `# Learned by myllama from ${d.docs.join(", ") || "the service's documentation"} (version ${version}).
-${toYaml(draftToSpec(d, { version, learnedAt: at }))}`);
+    writeFileSync(
+      join(home, rel),
+      `# Learned by myllama from ${d.docs.join(", ") || "the service's documentation"} (version ${version}).
+${toYaml(draftToSpec(d, { version, learnedAt: at }))}`,
+    );
     const learned: Learned = {
       status: before?.accepted ? "pending" : "draft",
       ...(before?.summary ? { summary: before.summary } : {}),
@@ -558,7 +607,8 @@ ${toYaml(draftToSpec(d, { version, learnedAt: at }))}`);
       tested: {},
       stale: [],
     };
-    const auth = d.auth.type === "none" ? { type: "none" } : { type: d.auth.type, ...(d.auth.name ? { name: d.auth.name } : {}), secret: `\${keychain:api-${d.name}}` };
+    const auth =
+      d.auth.type === "none" ? { type: "none" } : { type: d.auth.type, ...(d.auth.name ? { name: d.auth.name } : {}), secret: `\${keychain:api-${d.name}}` };
     editYaml(this.file, `${HEADER}apis: {}\n`, (doc) => {
       doc.setIn(["apis", d.name], doc.createNode({ spec: rel, baseUrl: d.baseUrl, auth, enabled: true, learned }));
     });

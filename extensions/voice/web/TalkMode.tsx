@@ -32,7 +32,9 @@ export function TalkButton({ on, onStart, onEnd }: { on: boolean; onStart: () =>
       type="button"
       onClick={on ? onEnd : onStart}
       aria-pressed={on}
-      title={on ? "End the conversation (Escape)" : "Talk: a spoken conversation, hands-free. Speak, pause, and the answer is read aloud; talk over it to steer it."}
+      title={
+        on ? "End the conversation (Escape)" : "Talk: a spoken conversation, hands-free. Speak, pause, and the answer is read aloud; talk over it to steer it."
+      }
       aria-label={on ? "End conversation" : "Talk"}
       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm ${on ? "bg-emerald-600 text-white" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"}`}
     >
@@ -41,7 +43,19 @@ export function TalkButton({ on, onStart, onEnd }: { on: boolean; onStart: () =>
   );
 }
 
-export function TalkBar({ state, heard, level, error, onEnd }: { state: TalkState; heard: Heard | null; level: number; error: string | null; onEnd: () => void }) {
+export function TalkBar({
+  state,
+  heard,
+  level,
+  error,
+  onEnd,
+}: {
+  state: TalkState;
+  heard: Heard | null;
+  level: number;
+  error: string | null;
+  onEnd: () => void;
+}) {
   // Escape ends it, unless you're typing somewhere
   useEffect(() => {
     if (state === "off") return;
@@ -55,7 +69,11 @@ export function TalkBar({ state, heard, level, error, onEnd }: { state: TalkStat
   if (state === "off") return error ? <p className="mb-2 text-sm text-red-600">{error}</p> : null;
   const live = state === "listening" || state === "hearing";
   return (
-    <div role="status" aria-live="polite" className="mb-2 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-sm dark:border-emerald-900 dark:bg-emerald-950/30">
+    <div
+      role="status"
+      aria-live="polite"
+      className="mb-2 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-sm dark:border-emerald-900 dark:bg-emerald-950/30"
+    >
       <span className="relative flex size-8 shrink-0 items-center justify-center">
         <span
           className={`absolute inset-0 rounded-full ${state === "speaking" ? "bg-sky-400/40" : state === "thinking" || state === "transcribing" ? "animate-pulse bg-neutral-400/30" : "bg-emerald-500/30"}`}
@@ -80,7 +98,11 @@ export function TalkBar({ state, heard, level, error, onEnd }: { state: TalkStat
           )}
         </div>
       </div>
-      <button type="button" onClick={onEnd} className="rounded-full border border-emerald-300 px-3 py-1 text-xs text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:text-emerald-200 dark:hover:bg-emerald-900/40">
+      <button
+        type="button"
+        onClick={onEnd}
+        className="rounded-full border border-emerald-300 px-3 py-1 text-xs text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:text-emerald-200 dark:hover:bg-emerald-900/40"
+      >
         End
       </button>
     </div>

@@ -5,7 +5,18 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clampEffort } from "@myllama/core";
-import type { ClarifyAnswer, ContentPart, Conversation, GraphChoice, ResearchState, ResearchStep, ServerChatEvent, StopReason, Usage, WebSource } from "@myllama/core";
+import type {
+  ClarifyAnswer,
+  ContentPart,
+  Conversation,
+  GraphChoice,
+  ResearchState,
+  ResearchStep,
+  ServerChatEvent,
+  StopReason,
+  Usage,
+  WebSource,
+} from "@myllama/core";
 import { CanvasWriter } from "@myllama/documents/canvasWriter";
 import type { DatabaseSync } from "node:sqlite";
 import type { ChatStore, GraphBasis, ResearchJobInput, ResearchRunner, ResolvedModel, ServerEvent } from "@myllama/extension-api/server";
@@ -136,11 +147,22 @@ export class ResearchJobs implements ResearchRunner {
           `INSERT INTO research_jobs (node_id, conversation_id, model_ref, input, checkpoint, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(node_id) DO UPDATE SET input = excluded.input, checkpoint = excluded.checkpoint, status = excluded.status, updated_at = excluded.updated_at`,
         )
-        .run(row.nodeId, row.conversationId!, row.modelRef!, JSON.stringify(row.input), row.checkpoint ? JSON.stringify(row.checkpoint) : null, row.status ?? "running", t, t);
+        .run(
+          row.nodeId,
+          row.conversationId!,
+          row.modelRef!,
+          JSON.stringify(row.input),
+          row.checkpoint ? JSON.stringify(row.checkpoint) : null,
+          row.status ?? "running",
+          t,
+          t,
+        );
       return;
     }
     if (row.checkpoint !== undefined)
-      this.d.db.prepare("UPDATE research_jobs SET checkpoint = ?, updated_at = ? WHERE node_id = ?").run(row.checkpoint ? JSON.stringify(row.checkpoint) : null, t, row.nodeId);
+      this.d.db
+        .prepare("UPDATE research_jobs SET checkpoint = ?, updated_at = ? WHERE node_id = ?")
+        .run(row.checkpoint ? JSON.stringify(row.checkpoint) : null, t, row.nodeId);
     if (row.status) this.d.db.prepare("UPDATE research_jobs SET status = ?, updated_at = ? WHERE node_id = ?").run(row.status, t, row.nodeId);
   }
 
@@ -548,7 +570,15 @@ class ReportRun {
     const { conversation, nodeId, model: m } = this.r;
     this.r.d.store.insertUsage(
       usageEvent(
-        { conversationId: conversation.id, nodeId, provider: m.providerId, modelRef: m.ref, kind: "research", billing: this.billing, contextWindow: m.model.contextWindow },
+        {
+          conversationId: conversation.id,
+          nodeId,
+          provider: m.providerId,
+          modelRef: m.ref,
+          kind: "research",
+          billing: this.billing,
+          contextWindow: m.model.contextWindow,
+        },
         u,
         { contextUsedAtSend: u.inputTokens },
       ),
@@ -596,11 +626,20 @@ class ReportRun {
     if (this.state && doc) this.state = { ...this.state, documentId: doc.ref.documentId };
     const content: ContentPart[] = [...this.parts(), ...this.writer.parts.filter((p) => p.type === "document")];
     const answer = directAnswer(this.report);
-    if (answer) content.push({ type: "text", text: `${answer}\n\n*The full report${this.stopReason === "end" ? "" : " (unfinished)"} is in the canvas: “${this.heading}”.*` });
+    if (answer)
+      content.push({
+        type: "text",
+        text: `${answer}\n\n*The full report${this.stopReason === "end" ? "" : " (unfinished)"} is in the canvas: “${this.heading}”.*`,
+      });
     this.total.durationMs = Math.round(performance.now() - this.started);
     if (this.firstTextAt !== undefined) this.total.ttftMs = Math.round(this.firstTextAt - this.started);
     if (this.error) this.emit({ type: "done", stopReason: this.stopReason, error: this.error });
-    const finished = d.store.finishNode(nodeId, { content, usage: this.total.outputTokens ? this.total : undefined, stopReason: this.paused ? "end" : this.stopReason, error: this.error });
+    const finished = d.store.finishNode(nodeId, {
+      content,
+      usage: this.total.outputTokens ? this.total : undefined,
+      stopReason: this.paused ? "end" : this.stopReason,
+      error: this.error,
+    });
     this.r.jobs.saveRow({ nodeId, status: this.paused || this.state?.status !== "done" || this.state.limited ? "paused" : "finished" });
     const conversation = d.store.getConversation(this.r.conversation.id) ?? this.r.conversation;
     this.emit({ type: "final", node: finished, conversation });

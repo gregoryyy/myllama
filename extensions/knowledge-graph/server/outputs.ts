@@ -44,7 +44,10 @@ export function glossary(store: GraphStore, fileName: FileName, title = "Glossar
     }
     const aka = e.aliases.filter((a) => a !== e.label);
     const src = places(store, e.id).map((m) => sourceLink(m, fileName));
-    out.push(`**${e.label}** *(${e.type.replace(/_/g, " ")})*${aka.length ? `, also ${aka.join(", ")}` : ""}: ${e.description}${src.length ? ` — ${src.join("; ")}` : ""}`, "");
+    out.push(
+      `**${e.label}** *(${e.type.replace(/_/g, " ")})*${aka.length ? `, also ${aka.join(", ")}` : ""}: ${e.description}${src.length ? ` — ${src.join("; ")}` : ""}`,
+      "",
+    );
   }
   return out.join("\n");
 }
@@ -81,8 +84,11 @@ export function taxonomy(store: GraphStore, fileName: FileName, title = "Taxonom
     const e = byId.get(id);
     if (!e || depth > 12) return;
     const src = places(store, id, 1).map((m) => sourceLink(m, fileName));
-    out.push(`${"  ".repeat(depth)}- ${partitive ? "part: " : ""}**${e.label}**${e.description ? ` — ${e.description}` : ""}${src.length ? ` (${src[0]})` : ""}`);
-    for (const c of (children.get(id) ?? []).sort((a, b) => (byId.get(a.id)?.label ?? "").localeCompare(byId.get(b.id)?.label ?? ""))) line(c.id, depth + 1, c.partitive);
+    out.push(
+      `${"  ".repeat(depth)}- ${partitive ? "part: " : ""}**${e.label}**${e.description ? ` — ${e.description}` : ""}${src.length ? ` (${src[0]})` : ""}`,
+    );
+    for (const c of (children.get(id) ?? []).sort((a, b) => (byId.get(a.id)?.label ?? "").localeCompare(byId.get(b.id)?.label ?? "")))
+      line(c.id, depth + 1, c.partitive);
   };
   const roots = [...children.keys()].filter((id) => !parent.has(id));
   // grouped by type of the root
@@ -105,7 +111,13 @@ export function taxonomy(store: GraphStore, fileName: FileName, title = "Taxonom
 function typeTree(store: GraphStore): string[] {
   const classes = new Map(store.schema().flatMap((t) => (t.kind === "class" ? [[t.name, t] as const] : [])));
   if (![...classes.values()].some((c) => c.parent)) return [];
-  const out = ["", "## Types", "", "The types of the schema, the narrower ones under the broader ones, with how many entities each has (the narrower ones counted in).", ""];
+  const out = [
+    "",
+    "## Types",
+    "",
+    "The types of the schema, the narrower ones under the broader ones, with how many entities each has (the narrower ones counted in).",
+    "",
+  ];
   for (const t of store.typeTree()) {
     const c = classes.get(t.type);
     out.push(`${"  ".repeat(t.depth)}- **${c?.label ?? t.type.replace(/_/g, " ")}**${c?.description ? ` — ${c.description}` : ""} (${t.all})`);

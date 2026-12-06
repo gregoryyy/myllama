@@ -41,11 +41,7 @@ export function CodeBlock({ code, lang, complete }: { code: string; lang: string
     };
   }, [code, lang, complete]);
 
-  const cls = [
-    "mdl-code-body",
-    wrap ? "mdl-wrap" : "",
-    lines > LINE_NUMBERS_AFTER ? "mdl-linenos" : "",
-  ].join(" ");
+  const cls = ["mdl-code-body", wrap ? "mdl-wrap" : "", lines > LINE_NUMBERS_AFTER ? "mdl-linenos" : ""].join(" ");
 
   return (
     <div className="mdl-code not-prose">

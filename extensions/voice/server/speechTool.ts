@@ -3,8 +3,28 @@
 import type { BuiltIn, ExtensionContext } from "@myllama/extension-api/server";
 
 /** The first letter of a Kokoro voice is its language; the second whether it's female or male. */
-const LANGS: Record<string, string> = { a: "US English", b: "British English", e: "Spanish", f: "French", h: "Hindi", i: "Italian", j: "Japanese", p: "Brazilian Portuguese", z: "Mandarin" };
-const DEFAULT_VOICE: Record<string, string> = { a: "af_heart", b: "bf_emma", e: "ef_dora", f: "ff_siwis", h: "hf_alpha", i: "if_sara", j: "jf_alpha", p: "pf_dora", z: "zf_xiaobei" };
+const LANGS: Record<string, string> = {
+  a: "US English",
+  b: "British English",
+  e: "Spanish",
+  f: "French",
+  h: "Hindi",
+  i: "Italian",
+  j: "Japanese",
+  p: "Brazilian Portuguese",
+  z: "Mandarin",
+};
+const DEFAULT_VOICE: Record<string, string> = {
+  a: "af_heart",
+  b: "bf_emma",
+  e: "ef_dora",
+  f: "ff_siwis",
+  h: "hf_alpha",
+  i: "if_sara",
+  j: "jf_alpha",
+  p: "pf_dora",
+  z: "zf_xiaobei",
+};
 const MAX_CHARS = 4000;
 
 /** A file name from the first words of the text ("speech-welcome-to-the-tour.wav"). */
@@ -24,7 +44,8 @@ export function speechFileName(text: string): string {
 /** The voice to use: the one asked for when it exists, else the default for the language asked for, else US English. */
 export function pickVoice(asked: unknown, language: unknown, voices: string[]): string {
   if (typeof asked === "string" && voices.includes(asked)) return asked;
-  const lang = typeof language === "string" ? Object.entries(LANGS).find(([, name]) => name.toLowerCase().includes(language.toLowerCase().trim()))?.[0] : undefined;
+  const lang =
+    typeof language === "string" ? Object.entries(LANGS).find(([, name]) => name.toLowerCase().includes(language.toLowerCase().trim()))?.[0] : undefined;
   const want = DEFAULT_VOICE[lang ?? "a"]!;
   return voices.includes(want) ? want : (voices.find((v) => v.startsWith(lang ?? "a")) ?? voices[0] ?? "af_heart");
 }
@@ -32,7 +53,11 @@ export function pickVoice(asked: unknown, language: unknown, voices: string[]): 
 export function speechTool(ctx: Pick<ExtensionContext, "worker" | "uploads">, problem: () => string | null): BuiltIn {
   return {
     local: true,
-    info: { name: "text_to_speech", title: "Speech", description: "The model makes a spoken audio file from text with Kokoro on this computer (Settings → Voice)." },
+    info: {
+      name: "text_to_speech",
+      title: "Speech",
+      description: "The model makes a spoken audio file from text with Kokoro on this computer (Settings → Voice).",
+    },
     unavailable: () => problem() ?? undefined,
     def: {
       name: "text_to_speech",
@@ -54,7 +79,12 @@ export function speechTool(ctx: Pick<ExtensionContext, "worker" | "uploads">, pr
     async run(args) {
       const text = typeof args.text === "string" ? args.text.trim() : "";
       if (!text) return { content: "Missing text.", summary: "Nothing to say", isError: true };
-      if (text.length > MAX_CHARS) return { content: `The text is too long (${text.length} characters, at most ${MAX_CHARS}); split it into parts.`, summary: "Text too long for speech", isError: true };
+      if (text.length > MAX_CHARS)
+        return {
+          content: `The text is too long (${text.length} characters, at most ${MAX_CHARS}); split it into parts.`,
+          summary: "Text too long for speech",
+          isError: true,
+        };
       const why = problem();
       if (why) return { content: `Speech isn't available: ${why}`, summary: "Speech isn't available", isError: true };
       const voices = (await ctx.worker.voices()).voices.map((v) => v.id);

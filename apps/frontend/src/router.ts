@@ -6,7 +6,7 @@ import { extensions } from "./extensions.ts";
 export { navigate };
 
 export type Route =
-  | { page: "chat"; conversationId: string | null; /** new chat in this project */ projectId?: string }
+  | { page: "chat"; conversationId: string | null /** new chat in this project */; projectId?: string }
   | { page: "settings"; tab: string | null }
   /** view: "chats", "settings" or a view an extension adds */
   | { page: "project"; projectId: string; view: string }
@@ -17,7 +17,7 @@ export type Route =
   | { page: "ext"; path: string; search: URLSearchParams }
   | { page: "search" }
   | { page: "skills"; name: string | null }
-  | { page: "library"; fileId: number | null; page_: number | null; /** a quote to find and highlight (?q=) */ quote: string | null };
+  | { page: "library"; fileId: number | null; page_: number | null /** a quote to find and highlight (?q=) */; quote: string | null };
 
 export function useRoute(): Route {
   // the query matters too (/library/f/3?page=2)
@@ -28,7 +28,8 @@ export function useRoute(): Route {
   if (/^\/stats\/?$/.test(path)) return { page: "stats" };
   if (/^\/search\/?$/.test(path)) return { page: "search" };
   const ext = /^\/([\w-]+)\/?$/.exec(path)?.[1];
-  if (ext && extensions().some((x) => x.web.pages?.some((p) => p.path === ext))) return { page: "ext", path: ext, search: new URLSearchParams(location.search) };
+  if (ext && extensions().some((x) => x.web.pages?.some((p) => p.path === ext)))
+    return { page: "ext", path: ext, search: new URLSearchParams(location.search) };
   const skills = /^\/skills(?:\/([^/]+))?\/?$/.exec(path);
   if (skills) return { page: "skills", name: skills[1] ? decodeURIComponent(skills[1]) : null };
   const lib = /^\/library(?:\/f\/(\d+))?\/?$/.exec(path);

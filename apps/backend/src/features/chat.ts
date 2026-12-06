@@ -110,7 +110,12 @@ export function chatFeature(): Feature {
           const originConv = node ? store.getConversation(node.conversationId) : undefined;
           origin = node ? { conversationId: node.conversationId, title: originConv?.title ?? null, nodeId: node.id } : null;
         }
-        const detail: ConversationDetail = { conversation, nodes: store.visibleNodes(conversation), origin, running: runningIn(conversation.id)?.nodeId ?? null };
+        const detail: ConversationDetail = {
+          conversation,
+          nodes: store.visibleNodes(conversation),
+          origin,
+          running: runningIn(conversation.id)?.nodeId ?? null,
+        };
         return c.json(detail);
       });
       app.patch("/api/conversations/:id", (c) => handlePatchConversation(c, ctx));

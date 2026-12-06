@@ -18,7 +18,9 @@ export function DocumentOffer({ offer, onOpen }: { offer: Offer; onOpen?: () => 
   return (
     <div className="my-2 rounded-xl border border-neutral-200 dark:border-neutral-700">
       <div className="flex items-center gap-2 border-b border-neutral-100 px-3 py-1.5 text-sm dark:border-neutral-800">
-        <span className="rounded bg-sky-50 px-1.5 text-xs font-semibold uppercase text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">{offer.docType === "markdown" ? "md" : offer.docType.slice(0, 4)}</span>
+        <span className="rounded bg-sky-50 px-1.5 text-xs font-semibold uppercase text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+          {offer.docType === "markdown" ? "md" : offer.docType.slice(0, 4)}
+        </span>
         <span className="min-w-0 flex-1 truncate font-medium">{offer.title}</span>
         {offer.streaming ? (
           <span className="animate-pulse text-xs text-neutral-500">writing…</span>
@@ -43,11 +45,19 @@ export function DocumentOffer({ offer, onOpen }: { offer: Offer; onOpen?: () => 
         )}
       </div>
       <div className={`relative overflow-hidden px-3 py-2 ${long && !open ? "max-h-64" : ""}`}>
-        {offer.docType === "markdown" ? <Markdown text={offer.content} className="answer" /> : <pre className="whitespace-pre-wrap break-words font-mono text-xs">{offer.content}</pre>}
+        {offer.docType === "markdown" ? (
+          <Markdown text={offer.content} className="answer" />
+        ) : (
+          <pre className="whitespace-pre-wrap break-words font-mono text-xs">{offer.content}</pre>
+        )}
         {long && !open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-white dark:from-neutral-900" />}
       </div>
       {long && (
-        <button type="button" onClick={() => setOpen((o) => !o)} className="w-full border-t border-neutral-100 py-1 text-xs text-neutral-500 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/60">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="w-full border-t border-neutral-100 py-1 text-xs text-neutral-500 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/60"
+        >
           {open ? "Show less" : "Show all"}
         </button>
       )}

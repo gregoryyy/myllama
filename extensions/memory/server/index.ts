@@ -10,7 +10,12 @@ export default defineExtension({
   init(ctx) {
     memory = new Memory(ctx.home, () => ctx.broadcast({ type: "memory_changed" }));
     // memory suggestions (agent-memory) check these lines too, and an accepted update rewrites one
-    ctx.provide("memoryFile", { items: (pid) => memory.items(pid), replace: (pid, line, text) => memory.replace(pid, line, text), remove: (pid, line) => memory.remove(pid, line), add: (pid, line) => memory.add(line, pid) });
+    ctx.provide("memoryFile", {
+      items: (pid) => memory.items(pid),
+      replace: (pid, line, text) => memory.replace(pid, line, text),
+      remove: (pid, line) => memory.remove(pid, line),
+      add: (pid, line) => memory.add(line, pid),
+    });
   },
   hooks: (ctx) => ({
     context: (s) => {

@@ -47,7 +47,9 @@ const StepSchema = z
 const FileSchema = z.object({
   name: z.string().optional(),
   description: z.string().optional(),
-  inputs: z.record(z.string(), z.union([z.object({ description: z.string().optional(), default: z.union([z.string(), z.number()]).optional() }), z.null()])).default({}),
+  inputs: z
+    .record(z.string(), z.union([z.object({ description: z.string().optional(), default: z.union([z.string(), z.number()]).optional() }), z.null()]))
+    .default({}),
   model: z.string().optional(),
   steps: z.array(StepSchema).min(1),
 });
@@ -75,7 +77,11 @@ export function parseWorkflow(text: string, name: string, source: string): Workf
     name,
     title: data.name ?? name,
     description: data.description,
-    inputs: Object.entries(data.inputs).map(([k, v]) => ({ name: k, description: v?.description, default: v?.default === undefined ? undefined : String(v.default) })),
+    inputs: Object.entries(data.inputs).map(([k, v]) => ({
+      name: k,
+      description: v?.description,
+      default: v?.default === undefined ? undefined : String(v.default),
+    })),
     model: data.model,
     steps: data.steps,
     source,
@@ -128,7 +134,10 @@ export function parseInvocation(text: string): { name: string; inputs: Record<st
 
 export class Workflows {
   constructor(
-    private readonly dirs: { global: string; project: (id: string) => string } = { global: WORKFLOWS_DIR, project: (id) => join(HOME, "projects", id, "workflows") },
+    private readonly dirs: { global: string; project: (id: string) => string } = {
+      global: WORKFLOWS_DIR,
+      project: (id) => join(HOME, "projects", id, "workflows"),
+    },
   ) {}
 
   private files(projectId: string | null): Array<{ name: string; path: string; source: string }> {

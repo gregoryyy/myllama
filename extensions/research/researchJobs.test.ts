@@ -39,10 +39,16 @@ function fakeProvider(opts: { slowSteps?: boolean; calls?: string[]; prompts?: s
         kind === "clarify"
           ? JSON.stringify({ specific: false, questions: [{ question: "Which country?", suggestion: "Germany" }] })
           : kind === "plan"
-          ? JSON.stringify({ subquestions: [{ question: "A", query: "a" }, { question: "B", query: "b" }, { question: "C", query: "c" }] })
-          : kind === "report"
-            ? "The answer is 42 [1].\n\n## Details\n\nMore [2]."
-            : "- fact [1]";
+            ? JSON.stringify({
+                subquestions: [
+                  { question: "A", query: "a" },
+                  { question: "B", query: "b" },
+                  { question: "C", query: "c" },
+                ],
+              })
+            : kind === "report"
+              ? "The answer is 42 [1].\n\n## Details\n\nMore [2]."
+              : "- fact [1]";
       yield { type: "text_delta", text };
       yield { type: "usage", usage: { inputTokens: 100, outputTokens: 10 } };
       yield { type: "done", stopReason: "end" };
@@ -55,7 +61,14 @@ const model = (provider: Provider): JobModel => ({
   providerId: "fake",
   modelId: "m",
   ref: "fake:m",
-  model: { ref: "fake:m", provider: "fake", model: "m", displayName: "m", contextWindow: 100_000, capabilities: { chat: true, vision: false, tools: false, nativeWebSearch: false, thinking: false, embedding: false, effortLevels: [] } } as ModelInfo,
+  model: {
+    ref: "fake:m",
+    provider: "fake",
+    model: "m",
+    displayName: "m",
+    contextWindow: 100_000,
+    capabilities: { chat: true, vision: false, tools: false, nativeWebSearch: false, thinking: false, embedding: false, effortLevels: [] },
+  } as ModelInfo,
 });
 
 function setup(provider: Provider, budgetBlock: () => string | null = () => null) {
@@ -79,11 +92,20 @@ function setup(provider: Provider, budgetBlock: () => string | null = () => null
   const conversation = store.createConversation("q");
   const user = store.insertNode({ conversationId: conversation.id, parentId: null, role: "user", content: [{ type: "text", text: "What is it?" }] });
   const node = store.insertNode({ conversationId: conversation.id, parentId: user.id, role: "assistant", content: [] });
-  const input: JobInput = { question: "What is it?", context: [], system: null, mode: "myllama", budget: { ...DEFAULT_BUDGET, concurrency: 1 }, reviewPlan: false, sourcesLabel: "research via x" };
+  const input: JobInput = {
+    question: "What is it?",
+    context: [],
+    system: null,
+    mode: "myllama",
+    budget: { ...DEFAULT_BUDGET, concurrency: 1 },
+    reviewPlan: false,
+    sourcesLabel: "research via x",
+  };
   return { store, documents, jobs, conversation, node, input, dir };
 }
 
-const researchOf = (content: ContentPart[]) => content.find((p): p is Extract<ContentPart, { type: "research" }> => p.type === "research")?.state as ResearchState;
+const researchOf = (content: ContentPart[]) =>
+  content.find((p): p is Extract<ContentPart, { type: "research" }> => p.type === "research")?.state as ResearchState;
 
 async function finish(jobs: ResearchJobs, nodeId: string, events: ServerChatEvent[] = []) {
   const sub = jobs.subscribe(nodeId, (e) => events.push(e));
@@ -209,7 +231,10 @@ describe("ResearchJobs", () => {
     await finish(t.jobs, t.node.id);
     const planned = researchOf(t.store.getNode(t.node.id)!.content);
     expect(planned.status).toBe("awaiting_plan");
-    expect(planned.clarify).toEqual({ questions: [{ question: "Which country?", suggestion: "Germany" }], answers: [{ question: "Which country?", answer: "Portugal" }] });
+    expect(planned.clarify).toEqual({
+      questions: [{ question: "Which country?", suggestion: "Germany" }],
+      answers: [{ question: "Which country?", answer: "Portugal" }],
+    });
     expect(prompts.at(-1)).toContain("the user clarified:\n- Which country? Portugal");
     // after plan review the answers still reach the report, and nothing is asked again
     calls.length = 0;
@@ -241,7 +266,9 @@ describe("ResearchJobs", () => {
     const t = setup(p);
     // a job left "running" with a checkpoint after step A (as after a crash)
     t.store.db
-      .prepare("INSERT INTO research_jobs (node_id, conversation_id, model_ref, input, checkpoint, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'running', ?, ?)")
+      .prepare(
+        "INSERT INTO research_jobs (node_id, conversation_id, model_ref, input, checkpoint, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'running', ?, ?)",
+      )
       .run(
         t.node.id,
         t.conversation.id,
@@ -284,7 +311,7 @@ describe("ResearchJobs", () => {
 
   it("drops canvas tags a model wraps the report in, even split across chunks", () => {
     const f = new TagFilter();
-    const out = ['<docu', 'ment title="X" type="markdown">\nAnswer [1] is <b>', "ok</b>.", "\n</docum", "ent>"].map((c) => f.feed(c)).join("") + f.end();
+    const out = ["<docu", 'ment title="X" type="markdown">\nAnswer [1] is <b>', "ok</b>.", "\n</docum", "ent>"].map((c) => f.feed(c)).join("") + f.end();
     expect(out).toBe("Answer [1] is <b>ok</b>.\n");
     expect(reportTitle("a ".repeat(60))).toMatch(/^a( a)*…$/);
     expect(reportTitle("Short?")).toBe("Short?");

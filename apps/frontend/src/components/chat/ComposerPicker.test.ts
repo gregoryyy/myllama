@@ -13,7 +13,11 @@ describe("the composer's @ and / (M32)", () => {
 
   it("offers skills, documents and resources for @, prompts for /", () => {
     const did: string[] = [];
-    const act = { replaceMention: (t: string) => did.push(`text ${t}`), attachResource: (s: string, u: string) => did.push(`attach ${s} ${u}`), choosePrompt: (p: { name: string }) => did.push(`prompt ${p.name}`) };
+    const act = {
+      replaceMention: (t: string) => did.push(`text ${t}`),
+      attachResource: (s: string, u: string) => did.push(`attach ${s} ${u}`),
+      choosePrompt: (p: { name: string }) => did.push(`prompt ${p.name}`),
+    };
     const src = {
       skills: [{ name: "pdf-forms", description: "Fill PDF forms" }],
       docs: [{ stem: "brief", title: "Project brief" }],

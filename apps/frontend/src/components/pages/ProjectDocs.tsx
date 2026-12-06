@@ -87,9 +87,18 @@ export function ProjectDocs({ projectId, model }: { projectId: string; model?: M
               const src = d.source ? conversations.find((c) => c.id === d.source) : undefined;
               const editable = /\.(md|txt)$/i.test(d.file);
               return (
-                <tr key={d.file} className={`border-t border-neutral-100 dark:border-neutral-800 ${selected === d.file ? "bg-neutral-50 dark:bg-neutral-900" : ""}`}>
+                <tr
+                  key={d.file}
+                  className={`border-t border-neutral-100 dark:border-neutral-800 ${selected === d.file ? "bg-neutral-50 dark:bg-neutral-900" : ""}`}
+                >
                   <td className="max-w-[16rem] px-3 py-1.5">
-                    <button type="button" disabled={!editable} onClick={() => setSelected(selected === d.file ? null : d.file)} className="block max-w-full truncate text-left hover:underline disabled:no-underline" title={editable ? `Edit ${d.file}` : d.file}>
+                    <button
+                      type="button"
+                      disabled={!editable}
+                      onClick={() => setSelected(selected === d.file ? null : d.file)}
+                      className="block max-w-full truncate text-left hover:underline disabled:no-underline"
+                      title={editable ? `Edit ${d.file}` : d.file}
+                    >
                       {d.title}
                     </button>
                     <span className="block truncate font-mono text-[11px] text-neutral-400">@{d.file.replace(/\.[^.]+$/, "")}</span>
@@ -177,7 +186,11 @@ export function ProjectDocs({ projectId, model }: { projectId: string; model?: M
             placeholder="New document title"
             className="w-52 rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700"
           />
-          <button type="submit" disabled={!newTitle.trim()} className="flex items-center gap-1 rounded-lg px-2 py-1 text-neutral-600 hover:bg-neutral-100 disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-800">
+          <button
+            type="submit"
+            disabled={!newTitle.trim()}
+            className="flex items-center gap-1 rounded-lg px-2 py-1 text-neutral-600 hover:bg-neutral-100 disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          >
             <IconPlus size={14} /> New
           </button>
         </form>

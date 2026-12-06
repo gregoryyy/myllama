@@ -15,7 +15,19 @@ export interface Piece {
 export const STARTER_TYPES = ["person", "organization", "place", "concept", "method", "technology", "product", "standard", "document", "event", "metric"];
 
 /** Predicates offered when no schema is given. is_a and part_of build the taxonomy. */
-export const STARTER_PREDICATES = ["is_a", "part_of", "uses", "depends_on", "produces", "measures", "extends", "alternative_to", "created_by", "located_in", "related_to"];
+export const STARTER_PREDICATES = [
+  "is_a",
+  "part_of",
+  "uses",
+  "depends_on",
+  "produces",
+  "measures",
+  "extends",
+  "alternative_to",
+  "created_by",
+  "located_in",
+  "related_to",
+];
 
 /** The predicates that make the taxonomy (SKOS broader: generic and partitive). */
 export const BROADER = new Set(["is_a", "subclass_of", "instance_of", "type_of", "kind_of", "part_of", "broader"]);
@@ -71,7 +83,12 @@ export interface Extracted {
  * The instructions for one piece. With a schema, only its classes and predicates are allowed; `known`
  * are terms of an imported vocabulary (M16) the piece names, whose names and types the model keeps.
  */
-export function extractionPrompt(piece: string, schema: SchemaTerm[], title: string | null, known: Array<{ label: string; type: string; aliases: string[] }> = []): string {
+export function extractionPrompt(
+  piece: string,
+  schema: SchemaTerm[],
+  title: string | null,
+  known: Array<{ label: string; type: string; aliases: string[] }> = [],
+): string {
   const classes = schema.filter((t) => t.kind === "class");
   const predicates = schema.filter((t) => t.kind === "predicate");
   const list = (ts: SchemaTerm[]) =>

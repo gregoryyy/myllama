@@ -47,7 +47,10 @@ export function useCanvas(o: { conversationId: string | null; conversation: Conv
     }
     try {
       const v = await api.createDocument({ ...input, conversationId, nodeId: input.nodeId ?? conversation?.activeLeafId ?? null });
-      patchDetail(conversationId, (d) => ({ ...d, conversation: { ...d.conversation, openDocuments: [...openDocs.filter((x) => x !== v.document.id), v.document.id] } }));
+      patchDetail(conversationId, (d) => ({
+        ...d,
+        conversation: { ...d.conversation, openDocuments: [...openDocs.filter((x) => x !== v.document.id), v.document.id] },
+      }));
       qc.setQueryData(["document", v.document.id, conversation?.activeLeafId ?? null], v);
       setActiveDoc(v.document.id);
       setCanvasHidden(false);
@@ -65,7 +68,18 @@ export function useCanvas(o: { conversationId: string | null; conversation: Conv
     () => ({
       openInCanvas: (code: string, lang: string) => {
         const l = lang.toLowerCase();
-        const type: DocType = l === "mermaid" ? "mermaid" : l === "svg" ? "svg" : l === "html" ? "html" : l === "csv" ? "csv" : l === "markdown" || l === "md" ? "markdown" : "code";
+        const type: DocType =
+          l === "mermaid"
+            ? "mermaid"
+            : l === "svg"
+              ? "svg"
+              : l === "html"
+                ? "html"
+                : l === "csv"
+                  ? "csv"
+                  : l === "markdown" || l === "md"
+                    ? "markdown"
+                    : "code";
         void newDocument({ title: titleFromText(code), type, language: type === "code" ? l || undefined : undefined, content: code });
       },
     }),
@@ -99,7 +113,11 @@ export function useCanvas(o: { conversationId: string | null; conversation: Conv
 }
 
 function titleFromText(text: string): string {
-  const line = text.trim().split("\n").find((l) => l.trim()) ?? "Untitled";
+  const line =
+    text
+      .trim()
+      .split("\n")
+      .find((l) => l.trim()) ?? "Untitled";
   const clean = line.replace(/^[#>*\-\s`]+/, "").trim();
   return clean.length > 60 ? `${clean.slice(0, 57).trimEnd()}…` : clean || "Untitled";
 }

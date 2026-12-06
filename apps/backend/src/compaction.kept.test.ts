@@ -8,10 +8,16 @@ const node = (id: string, role: "user" | "assistant", text: string, kept?: boole
 describe("kept through compaction", () => {
   it("keeps rule: lines and kept messages word for word, across several compactions", () => {
     // first compaction: one rule
-    const first = keptFrom([node("1", "user", "Plan the trip.\nRule: amounts always in EUR, never USD."), node("2", "assistant", "Sure. rule: not from the assistant")]);
+    const first = keptFrom([
+      node("1", "user", "Plan the trip.\nRule: amounts always in EUR, never USD."),
+      node("2", "assistant", "Sure. rule: not from the assistant"),
+    ]);
     expect(first).toEqual([{ text: "amounts always in EUR, never USD.", nodeId: "1", kind: "rule" }]);
     // second: a kept message, and the same rule again (not twice)
-    const second = keptFrom([node("3", "user", "The budget is 2,000 EUR for two people.", true), node("4", "user", "rule: Amounts always in EUR, never USD.")], first);
+    const second = keptFrom(
+      [node("3", "user", "The budget is 2,000 EUR for two people.", true), node("4", "user", "rule: Amounts always in EUR, never USD.")],
+      first,
+    );
     expect(second.map((k) => k.kind)).toEqual(["rule", "message"]);
     // third: another rule (German), nothing lost
     const third = keptFrom([node("5", "user", "Regel: keine Nachtzüge"), node("6", "assistant", "ok")], second);

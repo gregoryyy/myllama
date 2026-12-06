@@ -10,11 +10,14 @@ import { api, chatFileNames, chatFiles } from "./api.ts";
 import { cellsOf, outputFor, type Cell, type CellOutput } from "./cells.ts";
 import { hasKernel, kernelFor, PYODIDE_VERSION, restartKernel } from "./runtime.ts";
 
-const btn = "rounded-md border border-neutral-200 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
+const btn =
+  "rounded-md border border-neutral-200 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
 
 function Output({ o, fromOther, live }: { o: Partial<CellOutput>; fromOther?: boolean; live?: boolean }) {
   return (
-    <div className={`space-y-1.5 border-l-2 pl-3 text-sm ${fromOther ? "border-neutral-200 opacity-60 dark:border-neutral-800" : "border-teal-300 dark:border-teal-800"}`}>
+    <div
+      className={`space-y-1.5 border-l-2 pl-3 text-sm ${fromOther ? "border-neutral-200 opacity-60 dark:border-neutral-800" : "border-teal-300 dark:border-teal-800"}`}
+    >
       {fromOther && <div className="text-xs text-neutral-500">From a run in another version (same code); run it to update.</div>}
       {o.stdout && <pre className="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-xs">{o.stdout}</pre>}
       {o.stderr && <pre className="max-h-60 overflow-auto whitespace-pre-wrap font-mono text-xs text-amber-700 dark:text-amber-400">{o.stderr}</pre>}
@@ -43,10 +46,16 @@ function Output({ o, fromOther, live }: { o: Partial<CellOutput>; fromOther?: bo
               ))}
             </tbody>
           </table>
-          {o.result.table.total > o.result.table.rows.length && <div className="text-xs text-neutral-500">{o.result.table.rows.length} of {o.result.table.total} rows</div>}
+          {o.result.table.total > o.result.table.rows.length && (
+            <div className="text-xs text-neutral-500">
+              {o.result.table.rows.length} of {o.result.table.total} rows
+            </div>
+          )}
         </div>
       )}
-      {o.images?.map((b64, i) => <img key={i} alt={`Chart ${i + 1}`} className="max-w-full rounded bg-white" src={`data:image/png;base64,${b64}`} />)}
+      {o.images?.map((b64, i) => (
+        <img key={i} alt={`Chart ${i + 1}`} className="max-w-full rounded bg-white" src={`data:image/png;base64,${b64}`} />
+      ))}
       {o.error && <pre className="max-h-60 overflow-auto whitespace-pre-wrap font-mono text-xs text-red-700 dark:text-red-400">{o.error}</pre>}
       {!live && o.ms !== undefined && <div className="text-[11px] text-neutral-400">{o.ms < 1000 ? `${o.ms} ms` : `${(o.ms / 1000).toFixed(1)} s`}</div>}
     </div>
@@ -58,7 +67,12 @@ export function NotebookView({ documentId, versionId, content, streaming, conver
   const cells = useMemo(() => cellsOf(content), [content]);
   const code = cells.filter((c) => c.kind === "code");
   const saved = useQuery({ queryKey: ["notebook", documentId], queryFn: () => api.outputs(documentId), enabled: !streaming });
-  const files = useQuery({ queryKey: ["notebookFiles", conversationId], queryFn: () => chatFileNames(conversationId!), enabled: !!conversationId, staleTime: 30_000 });
+  const files = useQuery({
+    queryKey: ["notebookFiles", conversationId],
+    queryFn: () => chatFileNames(conversationId!),
+    enabled: !!conversationId,
+    staleTime: 30_000,
+  });
   // this version's outputs as they are now (runs here replace saved ones)
   const [mine, setMine] = useState<CellOutput[] | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: predates the linter; not reviewed yet
@@ -150,7 +164,10 @@ export function NotebookView({ documentId, versionId, content, streaming, conver
               ? "Python is running in this page"
               : `Runs in this browser with Pyodide ${PYODIDE_VERSION}; the first run loads it from cdn.jsdelivr.net.`)}
         </span>
-        <span className="ml-auto text-neutral-500" title="The chat's attached files, readable in the cells at /data/<name>; nothing else on this computer or the network">
+        <span
+          className="ml-auto text-neutral-500"
+          title="The chat's attached files, readable in the cells at /data/<name>; nothing else on this computer or the network"
+        >
           {files.data?.length ? `Files: ${files.data.map((f) => `/data/${f}`).join(", ")}` : "No files (attach some to the chat)"}
         </span>
       </div>

@@ -99,12 +99,24 @@ export function SystemPromptDialog({ value, onSave, onClose }: { value: string; 
   };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label="Chat system prompt" className="flex h-[min(80vh,40rem)] w-full max-w-3xl flex-col gap-3 rounded-2xl bg-white p-4 shadow-2xl dark:bg-neutral-900">
+      <div
+        role="dialog"
+        aria-label="Chat system prompt"
+        className="flex h-[min(80vh,40rem)] w-full max-w-3xl flex-col gap-3 rounded-2xl bg-white p-4 shadow-2xl dark:bg-neutral-900"
+      >
         <div>
           <h2 className="font-semibold">System prompt for this chat</h2>
           <p className="text-sm text-neutral-500">Sent after the global and project instructions, in every turn of this chat (branches keep it).</p>
         </div>
-        <MarkdownEditor className="min-h-0 flex-1" value={text} onChange={setText} mode={mode} onModeChange={setMode} autoFocus placeholder="e.g. You are reviewing a German contract. Answer in German." />
+        <MarkdownEditor
+          className="min-h-0 flex-1"
+          value={text}
+          onChange={setText}
+          mode={mode}
+          onModeChange={setMode}
+          autoFocus
+          placeholder="e.g. You are reviewing a German contract. Answer in German."
+        />
         {error && <div className="text-sm text-red-600">{error}</div>}
         <div className="flex items-center gap-2">
           {value && (

@@ -7,7 +7,8 @@ import { api } from "../../api.ts";
 import { formatBytes } from "../../util.ts";
 import { input } from "../ui/ui.tsx";
 
-const btn = "rounded-md border border-neutral-200 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
+const btn =
+  "rounded-md border border-neutral-200 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
 
 export function HuggingFacePull({ onPull, busy }: { onPull: (name: string) => void; busy: boolean }) {
   const [repo, setRepo] = useState("");
@@ -30,8 +31,8 @@ export function HuggingFacePull({ onPull, busy }: { onPull: (name: string) => vo
     <div className="mt-4">
       <h3 className="mb-1 text-sm font-medium">From Hugging Face</h3>
       <p className="mb-2 text-xs text-neutral-500">
-        A repository with GGUF files, e.g. <code>ggml-org/gemma-3-4b-it-GGUF</code> or its huggingface.co address. Ollama downloads the quantization you pick and,
-        for a model that sees images, its vision projector.
+        A repository with GGUF files, e.g. <code>ggml-org/gemma-3-4b-it-GGUF</code> or its huggingface.co address. Ollama downloads the quantization you pick
+        and, for a model that sees images, its vision projector.
       </p>
       <form
         className="flex gap-2"
@@ -40,7 +41,13 @@ export function HuggingFacePull({ onPull, busy }: { onPull: (name: string) => vo
           if (repo.trim()) void look();
         }}
       >
-        <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="user/repo" className={`${input} w-72`} aria-label="Hugging Face repository" />
+        <input
+          value={repo}
+          onChange={(e) => setRepo(e.target.value)}
+          placeholder="user/repo"
+          className={`${input} w-72`}
+          aria-label="Hugging Face repository"
+        />
         <button type="submit" disabled={!repo.trim() || looking} className={btn}>
           {looking ? "Looking…" : "Look up"}
         </button>
@@ -62,11 +69,16 @@ export function HuggingFacePull({ onPull, busy }: { onPull: (name: string) => vo
               {found.repo}
             </a>
             {found.projector && (
-              <span className="rounded bg-teal-50 px-1.5 text-xs text-teal-700 dark:bg-teal-950/40 dark:text-teal-300" title={`${found.projector.file} · ${formatBytes(found.projector.size)}`}>
+              <span
+                className="rounded bg-teal-50 px-1.5 text-xs text-teal-700 dark:bg-teal-950/40 dark:text-teal-300"
+                title={`${found.projector.file} · ${formatBytes(found.projector.size)}`}
+              >
                 sees images (+{formatBytes(found.projector.size)} projector)
               </span>
             )}
-            {found.gated && <span className="text-xs text-amber-700 dark:text-amber-400">accept its terms on Hugging Face first; Ollama may still be refused</span>}
+            {found.gated && (
+              <span className="text-xs text-amber-700 dark:text-amber-400">accept its terms on Hugging Face first; Ollama may still be refused</span>
+            )}
           </div>
           <table className="w-full text-xs">
             <tbody>

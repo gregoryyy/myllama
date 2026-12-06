@@ -16,7 +16,13 @@ export function ChatHeaderActions(p: {
   extra?: ReactNode;
   busy: boolean;
   documents: { openIds: string[]; canvasShown: boolean; onOpen: (id: string) => void; onToggleCanvas: () => void; onNew: () => void };
-  privacy: { value: PrivacySwitches; projectDefault: { pseudonymize: boolean; mask: boolean }; onChange: (patch: Partial<PrivacySwitches>) => Promise<void>; localModel: boolean; ownFileTools?: boolean };
+  privacy: {
+    value: PrivacySwitches;
+    projectDefault: { pseudonymize: boolean; mask: boolean };
+    onChange: (patch: Partial<PrivacySwitches>) => Promise<void>;
+    localModel: boolean;
+    ownFileTools?: boolean;
+  };
   agent: { value: AgentSettings | null; onChange: (v: AgentSettings | null) => Promise<void>; supported: boolean };
   /** the workspace pane beside an agent chat (M22) */
   workspace?: { shown: boolean; onToggle: () => void };

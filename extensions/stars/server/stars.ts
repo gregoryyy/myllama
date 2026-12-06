@@ -8,7 +8,6 @@ import { parse, withErrors, HttpError } from "@myllama/extension-api/http";
 import type { ChatStore } from "@myllama/extension-api/server";
 import { plainText } from "@myllama/common/plainText";
 
-
 const StarBody = z.object({ starred: z.boolean() });
 
 /** The first characters of a text, cut at a word, for the list. */

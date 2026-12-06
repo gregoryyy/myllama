@@ -18,15 +18,65 @@ type Row = Record<string, unknown>;
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 const IMAGE = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 const TEXT = new Set([
-  ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".yaml", ".yml", ".xml", ".log", ".tex", ".rst", ".ini", ".toml", ".sql",
-  ".py", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".java", ".go", ".rs", ".rb", ".php", ".c", ".h", ".cpp", ".hpp", ".cs", ".swift", ".kt", ".sh", ".css", ".scss", ".r", ".m", ".lua", ".pl",
+  ".txt",
+  ".md",
+  ".markdown",
+  ".csv",
+  ".tsv",
+  ".json",
+  ".yaml",
+  ".yml",
+  ".xml",
+  ".log",
+  ".tex",
+  ".rst",
+  ".ini",
+  ".toml",
+  ".sql",
+  ".py",
+  ".js",
+  ".mjs",
+  ".ts",
+  ".tsx",
+  ".jsx",
+  ".java",
+  ".go",
+  ".rs",
+  ".rb",
+  ".php",
+  ".c",
+  ".h",
+  ".cpp",
+  ".hpp",
+  ".cs",
+  ".swift",
+  ".kt",
+  ".sh",
+  ".css",
+  ".scss",
+  ".r",
+  ".m",
+  ".lua",
+  ".pl",
 ]);
 const MIME: Record<string, string> = {
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
-  ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".flac": "audio/flac", ".opus": "audio/ogg",
-  ".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".ogg": "audio/ogg",
+  ".flac": "audio/flac",
+  ".opus": "audio/ogg",
+  ".pdf": "application/pdf",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".html": "text/html", ".htm": "text/html",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".html": "text/html",
+  ".htm": "text/html",
 };
 const WORKER_EXT = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".xls", ".epub", ".rtf", ".odt", ".html", ".htm"]);
 /** provider limits are around 5 MB per image; bigger ones are scaled down (macOS sips) */
@@ -67,7 +117,11 @@ export class Uploads {
   private readonly dir: string;
   private running = new Map<string, Promise<void>>();
   /** speech to text for sound files you attach (the voice extension, M31); null: they stay files */
-  transcriber: (() => { problem(): string | null; transcribe(path: string, o?: { timeoutMs?: number }): Promise<{ text: string; model: string; ms: number }> } | undefined) | null = null;
+  transcriber:
+    | (() =>
+        | { problem(): string | null; transcribe(path: string, o?: { timeoutMs?: number }): Promise<{ text: string; model: string; ms: number }> }
+        | undefined)
+    | null = null;
 
   constructor(
     private readonly db: DatabaseSync,
@@ -190,7 +244,9 @@ export class Uploads {
       const r = await t.transcribe(path, { timeoutMs: 30 * 60_000 });
       const text = r.text.trim();
       writeFileSync(join(this.dir, `${sha}.md`), text);
-      this.db.prepare("UPDATE uploads SET status = 'ready', extractor = ?, tokens = ?, error = NULL WHERE sha = ?").run(`whisper.cpp (${r.model})`, estimateTokens(text), sha);
+      this.db
+        .prepare("UPDATE uploads SET status = 'ready', extractor = ?, tokens = ?, error = NULL WHERE sha = ?")
+        .run(`whisper.cpp (${r.model})`, estimateTokens(text), sha);
     } catch (err) {
       this.db.prepare("UPDATE uploads SET status = 'ready', error = ? WHERE sha = ?").run(`couldn't transcribe: ${(err as Error).message}`.slice(0, 500), sha);
     }
@@ -210,7 +266,8 @@ export class Uploads {
     let mime = info.mime;
     if (info.size > MAX_IMAGE_BYTES) {
       const small = join(this.dir, `${sha}.small.jpg`);
-      if (!existsSync(small)) spawnSync("sips", ["-Z", "2000", "-s", "format", "jpeg", "-s", "formatOptions", "80", path, "--out", small], { stdio: "ignore", timeout: 30_000 });
+      if (!existsSync(small))
+        spawnSync("sips", ["-Z", "2000", "-s", "format", "jpeg", "-s", "formatOptions", "80", path, "--out", small], { stdio: "ignore", timeout: 30_000 });
       if (existsSync(small)) {
         path = small;
         mime = "image/jpeg";
@@ -243,7 +300,9 @@ export function isTextFile(name: string): boolean {
 /** Kinds of file that can be read: with the worker, or with the built-in fallback. */
 export function canExtract(name: string, worker: Worker): boolean {
   const ext = extname(name).toLowerCase();
-  return TEXT.has(ext) || [".pdf", ".docx", ".html", ".htm"].includes(ext) || worker.handles(ext) || (WORKER_EXT.has(ext) && worker.status.state === "starting");
+  return (
+    TEXT.has(ext) || [".pdf", ".docx", ".html", ".htm"].includes(ext) || worker.handles(ext) || (WORKER_EXT.has(ext) && worker.status.state === "starting")
+  );
 }
 
 /**

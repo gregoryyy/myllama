@@ -11,7 +11,6 @@ function searxngConfigOf(s: SearchSettings): SearxngConfig | null {
 
 export type Cost = "free" | "free-self-hosted" | "free-tier";
 
-
 export interface SearchProviderInfo {
   id: SearchProviderId;
   name: string;
@@ -116,7 +115,10 @@ export function searchCandidates(settings: SearchSettings = {}): SearchProviderI
     return [chosen.info];
   }
   const order: SearchProviderId[] = ["searxng", "brave", "tavily", "duckduckgo", "wikipedia"];
-  return order.map((id) => list.find((a) => a.info.id === id)!).filter((a) => a.available).map((a) => a.info);
+  return order
+    .map((id) => list.find((a) => a.info.id === id)!)
+    .filter((a) => a.available)
+    .map((a) => a.info);
 }
 
 // ---------- implementations ----------
@@ -184,12 +186,7 @@ export async function webSearch(
   throw new Error(`web search failed. ${errors.join("; ")}`);
 }
 
-async function runProvider(
-  provider: SearchProviderInfo,
-  query: string,
-  settings: SearchSettings,
-  opts: SearchOptions,
-): Promise<SearchResult[]> {
+async function runProvider(provider: SearchProviderInfo, query: string, settings: SearchSettings, opts: SearchOptions): Promise<SearchResult[]> {
   const f = opts.fetch ?? fetch;
   const limit = opts.limit ?? 8;
   const signal = opts.signal ?? AbortSignal.timeout(15_000);

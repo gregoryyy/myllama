@@ -1,4 +1,16 @@
-import { activePath, nodeSources, siblingsOf, nodeText, type DocumentRef, type DocumentView, type Effort, type MessageNode, type ModelInfo, type ProviderStatus, type SendMessageBody } from "@myllama/core";
+import {
+  activePath,
+  nodeSources,
+  siblingsOf,
+  nodeText,
+  type DocumentRef,
+  type DocumentView,
+  type Effort,
+  type MessageNode,
+  type ModelInfo,
+  type ProviderStatus,
+  type SendMessageBody,
+} from "@myllama/core";
 import { CodeActionsContext } from "@myllama/markdown";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -81,10 +93,7 @@ export function ChatView({
   const tc = useToolChoices(chatModels, searchProvider);
 
   const nodes = detail.data?.nodes;
-  const path = useMemo(
-    () => (detail.data ? activePath(detail.data.nodes, detail.data.conversation.activeLeafId) : []),
-    [detail.data],
-  );
+  const path = useMemo(() => (detail.data ? activePath(detail.data.nodes, detail.data.conversation.activeLeafId) : []), [detail.data]);
 
   const { modelRef, think, effort, chooseModel, chooseThink, chooseEffort, effortFor, newProject } = useModelChoice({
     conversationId,
@@ -117,7 +126,23 @@ export function ChatView({
   // ----- canvas (DESIGN.md §12.2): open documents are stored with the chat and go into its context
   const [composerFocus, setComposerFocus] = useState(0);
   const canvas = useCanvas({ conversationId, conversation, setActionError });
-  const { openDocs, canvasHidden, setCanvasHidden, activeDoc, setActiveDoc, layout, setLayout, liveDocs, setLiveDocs, docFocus, openDoc, closeDoc, newDocument, openAnswerInCanvas, codeActions } = canvas;
+  const {
+    openDocs,
+    canvasHidden,
+    setCanvasHidden,
+    activeDoc,
+    setActiveDoc,
+    layout,
+    setLayout,
+    liveDocs,
+    setLiveDocs,
+    docFocus,
+    openDoc,
+    closeDoc,
+    newDocument,
+    openAnswerInCanvas,
+    codeActions,
+  } = canvas;
   const steeredRef = useRef<(text: string) => void>(undefined);
   const { run, stop, live, setLive, liveHere, busy, pendingUser, lastOutcome } = useChatStream({
     conversationId,
@@ -220,10 +245,25 @@ export function ChatView({
 
   // messages written while an answer runs: queued for after it, or steering it
   const cmp = useCompare();
-  const mq = useMessageQueue({ conversationId, busy: busy || cmp.busy, liveNodeId: liveHere?.nodeId ?? null, lastOutcome, send: (t) => send(t), setActionError });
+  const mq = useMessageQueue({
+    conversationId,
+    busy: busy || cmp.busy,
+    liveNodeId: liveHere?.nodeId ?? null,
+    lastOutcome,
+    send: (t) => send(t),
+    setActionError,
+  });
   steeredRef.current = mq.delivered;
 
-  const { scrollRef, onScroll, highlightId } = useChatScroll({ conversationId, detail: detail.data, loaded: detail.isSuccess, path, streaming: !!live, patchDetail, setActionError });
+  const { scrollRef, onScroll, highlightId } = useChatScroll({
+    conversationId,
+    detail: detail.data,
+    loaded: detail.isSuccess,
+    path,
+    streaming: !!live,
+    patchDetail,
+    setActionError,
+  });
   // what the extensions add to this chat (M34): voice, highlights, stars, research, /remember…
   const ext = useExtensionChat({
     conversationId,
@@ -246,10 +286,26 @@ export function ChatView({
   });
 
   // ----- side-by-side comparison: the composer's model answers, the others answer the same message
-  const compare = useCompareFlow({ cmp, tc, conversationId, nodes, liveHere, modelRef, chatModels, agentOn: !!agent, researchOn: !!extras().research, effortFor: (m) => effortFor(m), patchDetail });
+  const compare = useCompareFlow({
+    cmp,
+    tc,
+    conversationId,
+    nodes,
+    liveHere,
+    modelRef,
+    chatModels,
+    agentOn: !!agent,
+    researchOn: !!extras().research,
+    effortFor: (m) => effortFor(m),
+    patchDetail,
+  });
   const anyBusy = busy || cmp.busy;
 
-  const quote = (t: string) => t.split("\n").map((l) => `> ${l}`).join("\n");
+  const quote = (t: string) =>
+    t
+      .split("\n")
+      .map((l) => `> ${l}`)
+      .join("\n");
   const selectionActions: SelectionActions = {
     ask: (_doc: DocumentView, text: string) => {
       setDraft((d) => `${d ? `${d}\n\n` : ""}${quote(text)}\n\n`);
@@ -260,7 +316,15 @@ export function ChatView({
     explain: (doc: DocumentView, text: string) => send(`Explain this part of "${doc.document.title}":\n\n${quote(text)}`),
     // ⌘K in the canvas editor (M33): the chat's model, masked like the chat
     rewrite: async (text: string, instruction: string) =>
-      (await api.rewrite({ text, instruction, modelRef: modelRef ?? "", conversationId, ...(conversationId ? {} : { projectId, pseudonymize: pendingPrivacy.pseudonymize, mask: pendingPrivacy.mask }) })).text,
+      (
+        await api.rewrite({
+          text,
+          instruction,
+          modelRef: modelRef ?? "",
+          conversationId,
+          ...(conversationId ? {} : { projectId, pseudonymize: pendingPrivacy.pseudonymize, mask: pendingPrivacy.mask }),
+        })
+      ).text,
   };
 
   const { edit, retry, checkingId, checkCitations, branch, siblingNav, switchTo } = useMessageActions({
@@ -276,68 +340,70 @@ export function ChatView({
     setActionError,
   });
 
-
   const answerView = (n: MessageNode, l: Live | null, inGrid = false) => (
     <AssistantMessage
-                key={n.id}
-                anchorId={`node-${n.id}`}
-                highlight={highlightId === n.id}
-                research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
-                ext={(() => {
-                  // what extensions add to this answer: buttons (read aloud, star), something above it (research)
-                  const parts = ext.map((e) => ({ id: e.id, s: e.c.message?.({ node: n, live: l, text: l ? l.text : nodeText(n), modelRef: n.modelRef ?? null }) ?? null }));
-                  return {
-                    actions: parts.map((p) => p.s?.actions && <Fragment key={p.id}>{p.s.actions}</Fragment>),
-                    top: parts.map((p) => p.s?.top && <Fragment key={p.id}>{p.s.top}</Fragment>),
-                    // names marked in the answer (the knowledge graph's): one extension's, kept as it gave them so the text isn't drawn again
-                    marks: parts.find((p) => p.s?.marks?.length)?.s?.marks,
-                  };
-                })()}
-                sources={l ? l.sources : nodeSources(n)}
-                searching={l?.searching}
-                text={l ? l.text : nodeText(n)}
-                thinking={l ? l.thinking : nodeText(n, "thinking")}
-                streaming={!!l && l.stopReason === undefined}
-                thinkingMs={l?.firstTextAt && l.thinking ? Math.round(l.firstTextAt - l.startedAt) : undefined}
-                modelRef={n.modelRef}
-                params={n.params}
-                usage={l ? l.usage : n.usage}
-                stopReason={l ? l.stopReason : n.stopReason}
-                error={l ? l.error : n.error}
-                siblings={inGrid ? undefined : siblingNav(n)}
-                onCompare={!inGrid && n.parentId && (siblingNav(n)?.total ?? 0) > 1 ? () => compare.toggle(n.parentId!) : undefined}
-                models={chatModels}
-                onRetry={(ref) => retry(n, ref)}
-                onBranch={() => void branch(n)}
-                busy={busy}
-                citationCheck={n.content.find((p): p is Extract<typeof p, { type: "citation_check" }> => p.type === "citation_check")?.result}
-                onCheckCitations={() => void checkCitations(n)}
-                checkingCitations={checkingId === n.id}
-                documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
-                offers={l ? l.offers : n.content.flatMap((p) => (p.type === "document_offer" ? [p] : []))}
-                onOpenOffer={async (i) => {
-                  const r = await api.openOffer(n.id, i).catch((err: Error) => (setActionError(err.message), null));
-                  if (!r || !conversationId) return;
-                  void qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
-                  openDoc(r.documentId);
-                }}
-                calls={convStats.data?.perNode[n.id]}
-                toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
-                rules={n.content.flatMap((p) => (p.type === "rule" ? [p.firing] : []))}
-                report={n.content.find((p) => p.type === "assistant_report")?.report}
-                question={(() => {
-                  const parent = detail.data?.nodes.find((x) => x.id === n.parentId);
-                  return parent && parent.role === "user" ? nodeText(parent).slice(0, 300) : undefined;
-                })()}
-                steers={l ? l.steers : steerMarks(n.content)}
-                approval={l?.approval}
-                onApprove={(id, ok, remember, value) => {
-                  setLive((x) => (x ? { ...x, approval: null } : x));
-                  void api.approveTool(id, ok, remember, value).catch((err: Error) => setActionError(err.message));
-                }}
-                onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
-                onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
-              />
+      key={n.id}
+      anchorId={`node-${n.id}`}
+      highlight={highlightId === n.id}
+      research={l ? l.research : n.content.find((p): p is Extract<typeof p, { type: "research" }> => p.type === "research")?.state}
+      ext={(() => {
+        // what extensions add to this answer: buttons (read aloud, star), something above it (research)
+        const parts = ext.map((e) => ({
+          id: e.id,
+          s: e.c.message?.({ node: n, live: l, text: l ? l.text : nodeText(n), modelRef: n.modelRef ?? null }) ?? null,
+        }));
+        return {
+          actions: parts.map((p) => p.s?.actions && <Fragment key={p.id}>{p.s.actions}</Fragment>),
+          top: parts.map((p) => p.s?.top && <Fragment key={p.id}>{p.s.top}</Fragment>),
+          // names marked in the answer (the knowledge graph's): one extension's, kept as it gave them so the text isn't drawn again
+          marks: parts.find((p) => p.s?.marks?.length)?.s?.marks,
+        };
+      })()}
+      sources={l ? l.sources : nodeSources(n)}
+      searching={l?.searching}
+      text={l ? l.text : nodeText(n)}
+      thinking={l ? l.thinking : nodeText(n, "thinking")}
+      streaming={!!l && l.stopReason === undefined}
+      thinkingMs={l?.firstTextAt && l.thinking ? Math.round(l.firstTextAt - l.startedAt) : undefined}
+      modelRef={n.modelRef}
+      params={n.params}
+      usage={l ? l.usage : n.usage}
+      stopReason={l ? l.stopReason : n.stopReason}
+      error={l ? l.error : n.error}
+      siblings={inGrid ? undefined : siblingNav(n)}
+      onCompare={!inGrid && n.parentId && (siblingNav(n)?.total ?? 0) > 1 ? () => compare.toggle(n.parentId!) : undefined}
+      models={chatModels}
+      onRetry={(ref) => retry(n, ref)}
+      onBranch={() => void branch(n)}
+      busy={busy}
+      citationCheck={n.content.find((p): p is Extract<typeof p, { type: "citation_check" }> => p.type === "citation_check")?.result}
+      onCheckCitations={() => void checkCitations(n)}
+      checkingCitations={checkingId === n.id}
+      documents={n.content.flatMap((p) => (p.type === "document" ? [p.ref] : []))}
+      offers={l ? l.offers : n.content.flatMap((p) => (p.type === "document_offer" ? [p] : []))}
+      onOpenOffer={async (i) => {
+        const r = await api.openOffer(n.id, i).catch((err: Error) => (setActionError(err.message), null));
+        if (!r || !conversationId) return;
+        void qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
+        openDoc(r.documentId);
+      }}
+      calls={convStats.data?.perNode[n.id]}
+      toolCalls={l ? l.tools : n.content.flatMap((p) => (p.type === "tool_call" ? [p.call] : []))}
+      rules={n.content.flatMap((p) => (p.type === "rule" ? [p.firing] : []))}
+      report={n.content.find((p) => p.type === "assistant_report")?.report}
+      question={(() => {
+        const parent = detail.data?.nodes.find((x) => x.id === n.parentId);
+        return parent && parent.role === "user" ? nodeText(parent).slice(0, 300) : undefined;
+      })()}
+      steers={l ? l.steers : steerMarks(n.content)}
+      approval={l?.approval}
+      onApprove={(id, ok, remember, value) => {
+        setLive((x) => (x ? { ...x, approval: null } : x));
+        void api.approveTool(id, ok, remember, value).catch((err: Error) => setActionError(err.message));
+      }}
+      onOpenDocument={(ref: DocumentRef) => openDoc(ref.documentId, { versionId: ref.versionId, diff: ref.action !== "created" })}
+      onOpenInCanvas={conversationId ? () => openAnswerInCanvas(n) : undefined}
+    />
   );
 
   const pendingHere = pendingUser && pendingUser.conversationId === conversationId ? pendingUser : null;
@@ -353,104 +419,104 @@ export function ChatView({
 
   const composer = (
     <>
-    {ext.map((e) => e.c.aboveComposer && <Fragment key={e.id}>{e.c.aboveComposer}</Fragment>)}
-    <Composer
-      slots={(p) => ext.map((e) => ({ id: e.id, ...(e.c.composer?.(p) ?? {}) }))}
-      value={draft}
-      onChange={setDraft}
-      onSend={() => send()}
-      ghost={nextPrompt}
-      onSendGhost={(text) => send(text)}
-      onStop={() => {
-        if (!ext.some((e) => e.c.stop?.())) stop();
-        cmp.stop();
-      }}
-      onQueue={() => {
-        mq.enqueue(draft.trim());
-        setDraft("");
-      }}
-      onSteer={() => {
-        void mq.steer(draft.trim());
-        setDraft("");
-      }}
-      queued={
-        <QueuedMessages
-          queue={mq.queue}
-          steering={mq.steering}
-          busy={busy && !!liveHere}
-          onSteer={(m) => void mq.steer(m.text, m.id)}
-          onEdit={(m) => {
-            mq.remove(m.id);
-            setDraft((d) => (d.trim() ? `${d}\n\n${m.text}` : m.text));
-            setComposerFocus((n) => n + 1);
-          }}
-          onRemove={mq.remove}
-          onSendNext={mq.sendNext}
-        />
-      }
-      streaming={(busy && !!liveHere) || cmp.busy}
-      canSend={!!modelRef && !anyBusy}
-      models={models}
-      modelRef={modelRef}
-      onModelChange={chooseModel}
-      onRefreshModels={onRefreshModels}
-      modelsLoading={modelsLoading}
-      effort={effort}
-      onEffortChange={chooseEffort}
-      think={think}
-      onThinkChange={chooseThink}
-      searchProvider={searchProvider}
-      compare={<CompareMenu models={chatModels} current={modelRef} value={cmp.models} onChange={cmp.setModels} disabledReason={compare.reason} />}
-      unavailable={unavailable}
-      autoFocusKey={`${conversationId ?? newChatProject ?? "new"}-${composerFocus}`}
-      notice={notice}
-      placeholder={
-        agent && tc.agentCapable(modelRef)
-          ? `Message — working in ${folderName(agent.cwd)}`
-          : newProject.data && !conversationId
-            ? `Message in ${newProject.data.name}`
-            : undefined
-      }
-      onAttach={(list) => void files.add(list)}
-      hasAttachments={files.ready.length > 0}
-      skills={skillsQ.data?.filter((s) => s.enabled)}
-      workflows={workflowsQ.data?.filter((w) => !w.error)}
-      pick={pick}
-      onAttachResource={async (server, uri) => files.addUpload(await api.mcpAttachResource(server, uri))}
-      onPrompt={async (server, name, args) => (await api.mcpPrompt(server, name, args)).text}
-      tools={
-        <ChatToolsMenu
-          tc={tc}
-          cs={cs}
-          modelRef={modelRef}
-          conversationId={conversationId}
-          searchProvider={searchProvider}
-          hasAttachments={files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment"))}
-        />
-      }
-      attachments={
-        files.files.length ? (
-          <div className="flex flex-wrap gap-1.5 px-1 pb-1">
-            {files.files.map((f) => (
-              <PendingChip key={f.id} f={f} onRemove={() => files.remove(f.id)} onOpen={() => f.info && setViewing({ sha: f.info.sha, name: f.name })} />
-            ))}
-          </div>
-        ) : null
-      }
-      meter={<ContextRing view={meter.view} open={meter.open} onClick={() => meter.setOpen((o) => !o)} />}
-      overlay={
-        meter.open && meter.view ? (
-          <ContextPanel
-            view={meter.view}
-            onClose={() => meter.setOpen(false)}
-            onCompact={conversationId ? (focus) => void meter.compactNow(focus) : null}
-            compacting={meter.compacting}
-            loadMessages={async () => (meter.request ? (await api.context({ ...meter.request, includeMessages: true })).messages : [])}
-            stats={convStats.data}
+      {ext.map((e) => e.c.aboveComposer && <Fragment key={e.id}>{e.c.aboveComposer}</Fragment>)}
+      <Composer
+        slots={(p) => ext.map((e) => ({ id: e.id, ...(e.c.composer?.(p) ?? {}) }))}
+        value={draft}
+        onChange={setDraft}
+        onSend={() => send()}
+        ghost={nextPrompt}
+        onSendGhost={(text) => send(text)}
+        onStop={() => {
+          if (!ext.some((e) => e.c.stop?.())) stop();
+          cmp.stop();
+        }}
+        onQueue={() => {
+          mq.enqueue(draft.trim());
+          setDraft("");
+        }}
+        onSteer={() => {
+          void mq.steer(draft.trim());
+          setDraft("");
+        }}
+        queued={
+          <QueuedMessages
+            queue={mq.queue}
+            steering={mq.steering}
+            busy={busy && !!liveHere}
+            onSteer={(m) => void mq.steer(m.text, m.id)}
+            onEdit={(m) => {
+              mq.remove(m.id);
+              setDraft((d) => (d.trim() ? `${d}\n\n${m.text}` : m.text));
+              setComposerFocus((n) => n + 1);
+            }}
+            onRemove={mq.remove}
+            onSendNext={mq.sendNext}
           />
-        ) : null
-      }
-    />
+        }
+        streaming={(busy && !!liveHere) || cmp.busy}
+        canSend={!!modelRef && !anyBusy}
+        models={models}
+        modelRef={modelRef}
+        onModelChange={chooseModel}
+        onRefreshModels={onRefreshModels}
+        modelsLoading={modelsLoading}
+        effort={effort}
+        onEffortChange={chooseEffort}
+        think={think}
+        onThinkChange={chooseThink}
+        searchProvider={searchProvider}
+        compare={<CompareMenu models={chatModels} current={modelRef} value={cmp.models} onChange={cmp.setModels} disabledReason={compare.reason} />}
+        unavailable={unavailable}
+        autoFocusKey={`${conversationId ?? newChatProject ?? "new"}-${composerFocus}`}
+        notice={notice}
+        placeholder={
+          agent && tc.agentCapable(modelRef)
+            ? `Message — working in ${folderName(agent.cwd)}`
+            : newProject.data && !conversationId
+              ? `Message in ${newProject.data.name}`
+              : undefined
+        }
+        onAttach={(list) => void files.add(list)}
+        hasAttachments={files.ready.length > 0}
+        skills={skillsQ.data?.filter((s) => s.enabled)}
+        workflows={workflowsQ.data?.filter((w) => !w.error)}
+        pick={pick}
+        onAttachResource={async (server, uri) => files.addUpload(await api.mcpAttachResource(server, uri))}
+        onPrompt={async (server, name, args) => (await api.mcpPrompt(server, name, args)).text}
+        tools={
+          <ChatToolsMenu
+            tc={tc}
+            cs={cs}
+            modelRef={modelRef}
+            conversationId={conversationId}
+            searchProvider={searchProvider}
+            hasAttachments={files.files.length > 0 || path.some((n) => n.content.some((p) => p.type === "attachment"))}
+          />
+        }
+        attachments={
+          files.files.length ? (
+            <div className="flex flex-wrap gap-1.5 px-1 pb-1">
+              {files.files.map((f) => (
+                <PendingChip key={f.id} f={f} onRemove={() => files.remove(f.id)} onOpen={() => f.info && setViewing({ sha: f.info.sha, name: f.name })} />
+              ))}
+            </div>
+          ) : null
+        }
+        meter={<ContextRing view={meter.view} open={meter.open} onClick={() => meter.setOpen((o) => !o)} />}
+        overlay={
+          meter.open && meter.view ? (
+            <ContextPanel
+              view={meter.view}
+              onClose={() => meter.setOpen(false)}
+              onCompact={conversationId ? (focus) => void meter.compactNow(focus) : null}
+              compacting={meter.compacting}
+              loadMessages={async () => (meter.request ? (await api.context({ ...meter.request, includeMessages: true })).messages : [])}
+              stats={convStats.data}
+            />
+          ) : null
+        }
+      />
     </>
   );
 
@@ -466,7 +532,13 @@ export function ChatView({
         onToggleCanvas: () => setCanvasHidden((h) => !h),
         onNew: () => void newDocument({ title: "Untitled", type: "markdown", content: "" }),
       }}
-      privacy={{ value: cs.privacyValue, projectDefault: cs.projectPrivacy, onChange: cs.savePrivacy, localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama", ownFileTools: chatModels.find((m) => m.ref === modelRef)?.provider === "codex" }}
+      privacy={{
+        value: cs.privacyValue,
+        projectDefault: cs.projectPrivacy,
+        onChange: cs.savePrivacy,
+        localModel: chatModels.find((m) => m.ref === modelRef)?.provider === "ollama",
+        ownFileTools: chatModels.find((m) => m.ref === modelRef)?.provider === "codex",
+      }}
       agent={{ value: agent, onChange: cs.saveAgent, supported: tc.agentCapable(modelRef) }}
       workspace={{ shown: workspaceShown, onToggle: () => setWorkspaceShown((v) => !v) }}
       systemPrompt={{ value: systemPrompt, onClick: () => setSystemOpen(true) }}
@@ -545,89 +617,91 @@ export function ChatView({
 
   return (
     <CodeActionsContext.Provider value={conversationId ? codeActions : null}>
-    <div className="flex h-full">
-    <div className="flex h-full min-w-0 flex-1 flex-col">
-      {header}
-      {systemDialog}
-      <div ref={scrollRef} onScroll={onScroll} className="relative flex-1 overflow-y-auto">
-        {ext.map((e) => e.c.overlay && <Fragment key={e.id}>{e.c.overlay}</Fragment>)}
-        <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
-          {path.map((n) => {
-            const divider = origin && n.id === origin.nodeId ? <BranchDivider key={`${n.id}-divider`} origin={origin} /> : null;
+      <div className="flex h-full">
+        <div className="flex h-full min-w-0 flex-1 flex-col">
+          {header}
+          {systemDialog}
+          <div ref={scrollRef} onScroll={onScroll} className="relative flex-1 overflow-y-auto">
+            {ext.map((e) => e.c.overlay && <Fragment key={e.id}>{e.c.overlay}</Fragment>)}
+            <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
+              {path.map((n) => {
+                const divider = origin && n.id === origin.nodeId ? <BranchDivider key={`${n.id}-divider`} origin={origin} /> : null;
 
-            const compacted = summariesAfter.get(n.id)?.map((s) => <CompactionDivider key={s.id} node={s} />) ?? null;
-            if (n.role === "user") {
-              return [
-                <UserMessage
-                  key={n.id}
-                  anchorId={`node-${n.id}`}
-                  text={nodeText(n)}
-                  siblings={siblingNav(n)}
-                  onEdit={(t) => edit(n, t)}
-                  busy={busy}
-                  attachments={n.content.flatMap((p) => (p.type === "attachment" ? [p.file] : []))}
-                  onOpenAttachment={(a) => setViewing({ sha: a.sha, name: a.name })}
-                  kept={n.kept}
-                  onKeep={conversationId ? () => void marks.toggleKeep(n) : undefined}
-                />,
-                divider,
-                compacted,
-              ];
-            }
-            if (n.role !== "assistant") return null;
-            const l = liveHere?.nodeId === n.id ? liveHere : null;
-            const versions = n.parentId && compare.comparing.has(n.parentId) ? siblingsOf(detail.data?.nodes ?? [], n) : [];
-            if (versions.length > 1) {
-              return [
-                <CompareGrid
-                  key={`compare-${n.parentId}`}
-                  answers={versions}
-                  activeId={n.id}
-                  models={chatModels}
-                  wide={!canvasPane}
-                  busy={busy}
-                  render={(v) => answerView(v, compare.liveFor(v), true)}
-                  onChoose={(v) => {
-                    compare.choose();
-                    switchTo(v);
-                  }}
-                  onClose={() => compare.toggle(n.parentId!)}
-                />,
-                divider,
-                compacted,
-              ];
-            }
-            return [
-              l?.compacting ? (
-                <div key={`${n.id}-compacting`} className="flex items-center gap-2 text-sm text-neutral-500">
-                  <IconLayers size={14} />
-                  <span className="animate-pulse">Compacting earlier messages to fit the context…</span>
-                </div>
-              ) : null,
-              answerView(n, l),
-              divider,
-              compacted,
-            ];
-          })}
-          {pendingHere && <UserMessage text={pendingHere.text} pending />}
+                const compacted = summariesAfter.get(n.id)?.map((s) => <CompactionDivider key={s.id} node={s} />) ?? null;
+                if (n.role === "user") {
+                  return [
+                    <UserMessage
+                      key={n.id}
+                      anchorId={`node-${n.id}`}
+                      text={nodeText(n)}
+                      siblings={siblingNav(n)}
+                      onEdit={(t) => edit(n, t)}
+                      busy={busy}
+                      attachments={n.content.flatMap((p) => (p.type === "attachment" ? [p.file] : []))}
+                      onOpenAttachment={(a) => setViewing({ sha: a.sha, name: a.name })}
+                      kept={n.kept}
+                      onKeep={conversationId ? () => void marks.toggleKeep(n) : undefined}
+                    />,
+                    divider,
+                    compacted,
+                  ];
+                }
+                if (n.role !== "assistant") return null;
+                const l = liveHere?.nodeId === n.id ? liveHere : null;
+                const versions = n.parentId && compare.comparing.has(n.parentId) ? siblingsOf(detail.data?.nodes ?? [], n) : [];
+                if (versions.length > 1) {
+                  return [
+                    <CompareGrid
+                      key={`compare-${n.parentId}`}
+                      answers={versions}
+                      activeId={n.id}
+                      models={chatModels}
+                      wide={!canvasPane}
+                      busy={busy}
+                      render={(v) => answerView(v, compare.liveFor(v), true)}
+                      onChoose={(v) => {
+                        compare.choose();
+                        switchTo(v);
+                      }}
+                      onClose={() => compare.toggle(n.parentId!)}
+                    />,
+                    divider,
+                    compacted,
+                  ];
+                }
+                return [
+                  l?.compacting ? (
+                    <div key={`${n.id}-compacting`} className="flex items-center gap-2 text-sm text-neutral-500">
+                      <IconLayers size={14} />
+                      <span className="animate-pulse">Compacting earlier messages to fit the context…</span>
+                    </div>
+                  ) : null,
+                  answerView(n, l),
+                  divider,
+                  compacted,
+                ];
+              })}
+              {pendingHere && <UserMessage text={pendingHere.text} pending />}
+            </div>
+          </div>
+          <div className="mx-auto w-full max-w-3xl px-4 pb-4">{composer}</div>
         </div>
+        {workspaceShown && conversationId && agent && (
+          <div className="hidden h-full w-[min(30rem,40%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">
+            <WorkspacePane conversationId={conversationId} nodes={path} onClose={() => setWorkspaceShown(false)} />
+          </div>
+        )}
+        {canvasPane &&
+          (layout === "overlay" ? (
+            <div className="fixed inset-0 z-40 flex bg-black/30 p-4">
+              <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl shadow-2xl">{canvasPane}</div>
+            </div>
+          ) : (
+            <div className="hidden h-full w-[min(52rem,50%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">
+              {canvasPane}
+            </div>
+          ))}
       </div>
-      <div className="mx-auto w-full max-w-3xl px-4 pb-4">{composer}</div>
-    </div>
-    {workspaceShown && conversationId && agent && (
-      <div className="hidden h-full w-[min(30rem,40%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">
-        <WorkspacePane conversationId={conversationId} nodes={path} onClose={() => setWorkspaceShown(false)} />
-      </div>
-    )}
-    {canvasPane &&
-      (layout === "overlay" ? (
-        <div className="fixed inset-0 z-40 flex bg-black/30 p-4">
-          <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl shadow-2xl">{canvasPane}</div>
-        </div>
-      ) : (
-        <div className="hidden h-full w-[min(52rem,50%)] shrink-0 border-l border-neutral-200 md:flex md:flex-col dark:border-neutral-800">{canvasPane}</div>
-      ))}
-    </div>
     </CodeActionsContext.Provider>
   );
 }

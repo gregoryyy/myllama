@@ -17,7 +17,20 @@ import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { Clients, type ApiClient } from "./clients.ts";
-import { chunk, collect, completion, modelList, OpenAiError, splitModel, toEffort, toMessages, toTools, usageBody, type Collected, type OpenAiRequest } from "./openai.ts";
+import {
+  chunk,
+  collect,
+  completion,
+  modelList,
+  OpenAiError,
+  splitModel,
+  toEffort,
+  toMessages,
+  toTools,
+  usageBody,
+  type Collected,
+  type OpenAiRequest,
+} from "./openai.ts";
 
 let clients: Clients;
 
@@ -26,12 +39,18 @@ function clientOf(c: Context): ApiClient {
   const auth = c.req.header("authorization") ?? "";
   const key = /^Bearer\s+(\S+)$/i.exec(auth)?.[1] ?? c.req.header("x-api-key");
   const client = clients.byKey(key);
-  if (!client) throw new OpenAiError(401, "Invalid API key: add this app in myllama (Settings → Other apps) and use its key.", "invalid_request_error", "invalid_api_key");
+  if (!client)
+    throw new OpenAiError(401, "Invalid API key: add this app in myllama (Settings → Other apps) and use its key.", "invalid_request_error", "invalid_api_key");
   return client;
 }
 
 const answer = (c: Context, err: unknown) => {
-  const e = err instanceof OpenAiError ? err : err instanceof HttpError ? new OpenAiError(err.status === 404 ? 404 : 400, err.message) : new OpenAiError(500, (err as Error).message);
+  const e =
+    err instanceof OpenAiError
+      ? err
+      : err instanceof HttpError
+        ? new OpenAiError(err.status === 404 ? 404 : 400, err.message)
+        : new OpenAiError(500, (err as Error).message);
   return c.json(e.body(), e.status);
 };
 
@@ -55,7 +74,11 @@ async function chat(c: Context, ctx: ExtensionContext) {
     toolChoice: body.tool_choice === "none" ? ("none" as const) : undefined,
     effort: toEffort(body.reasoning_effort, rm.model),
     keepAlive: opts.keepAlive,
-    options: { numCtx: opts.numCtx, temperature: num(body.temperature) ?? opts.temperature, maxOutputTokens: num(body.max_completion_tokens) ?? num(body.max_tokens) ?? opts.maxOutputTokens },
+    options: {
+      numCtx: opts.numCtx,
+      temperature: num(body.temperature) ?? opts.temperature,
+      maxOutputTokens: num(body.max_completion_tokens) ?? num(body.max_tokens) ?? opts.maxOutputTokens,
+    },
   };
   // masking: the project's switches (or the defaults); local models get the real text
   const run = privacyChat(ctx.privacy.forRequest(projectId, rm.providerId), (r, signal) => rm.provider.chat(r, signal));
@@ -96,7 +119,15 @@ async function chat(c: Context, ctx: ExtensionContext) {
   const includeUsage = body.stream_options?.include_usage === true;
   return streamSSE(c, async (s) => {
     let tools = 0;
-    await s.writeSSE({ data: JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }] }) });
+    await s.writeSSE({
+      data: JSON.stringify({
+        id,
+        object: "chat.completion.chunk",
+        created,
+        model,
+        choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }],
+      }),
+    });
     try {
       for await (const ev of run(req, signal) as AsyncIterable<ChatEvent>) {
         collect(got, ev);
@@ -108,7 +139,8 @@ async function chat(c: Context, ctx: ExtensionContext) {
     }
     record(got);
     if (got.error) await s.writeSSE({ data: JSON.stringify(new OpenAiError(502, `The model failed: ${got.error}`).body()) });
-    if (includeUsage) await s.writeSSE({ data: JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [], usage: usageBody(got.usage) ?? null }) });
+    if (includeUsage)
+      await s.writeSSE({ data: JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [], usage: usageBody(got.usage) ?? null }) });
     await s.writeSSE({ data: "[DONE]" });
   });
 }

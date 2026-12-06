@@ -62,7 +62,17 @@ function useGraphs(): Array<{ id: string; name: string }> | null {
 }
 
 /** Which part of a knowledge graph a run starts from: the project's default, none, or another graph. */
-function GraphPick({ choice, setChoice, inProject, graphs }: { choice: string; setChoice: (v: string) => void; inProject: boolean; graphs: Array<{ id: string; name: string }> }) {
+function GraphPick({
+  choice,
+  setChoice,
+  inProject,
+  graphs,
+}: {
+  choice: string;
+  setChoice: (v: string) => void;
+  inProject: boolean;
+  graphs: Array<{ id: string; name: string }>;
+}) {
   return (
     <select
       value={choice}
@@ -103,7 +113,8 @@ function useResearchChat(p: ChatSlotProps) {
     p.follow(`${base}/${last.id}/watch`, {});
   });
   const liveRun = p.live?.research && RUNNING.includes(p.live.research.status) ? p.live : null;
-  const stop = (nodeId: string) => void request(`${base}/${nodeId}/stop`, { method: "POST" }).catch((err: Error) => p.notify(`Couldn't stop: ${err.message}`, "error"));
+  const stop = (nodeId: string) =>
+    void request(`${base}/${nodeId}/stop`, { method: "POST" }).catch((err: Error) => p.notify(`Couldn't stop: ${err.message}`, "error"));
   return {
     composer: (c: ComposerSlotProps) => ({
       tools: (

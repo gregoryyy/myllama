@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkSearxng, parseSearxngConfig, searxngSearch, searxngUrl } from "./searxng.ts";
 import { selectSearchProvider } from "./index.ts";
 
-const fetchJson = (body: unknown, status = 200) =>
-  (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+const fetchJson = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
 
 describe("SearXNG module", () => {
   it("applies defaults and validates", () => {
@@ -16,7 +15,12 @@ describe("SearXNG module", () => {
     const c = parseSearxngConfig({ url: "http://s/", engines: ["wikipedia", "brave"], language: "de", timeRange: "year", categories: ["science"] });
     const u = new URL(searxngUrl(c, "q"));
     expect(Object.fromEntries(u.searchParams)).toMatchObject({
-      q: "q", format: "json", engines: "wikipedia,brave", language: "de", time_range: "year", categories: "science",
+      q: "q",
+      format: "json",
+      engines: "wikipedia,brave",
+      language: "de",
+      time_range: "year",
+      categories: "science",
     });
   });
 

@@ -79,13 +79,15 @@ export function mountNotesRoutes(app: Hono, ctx: { store: ChatStore; broadcast: 
   const { store } = ctx;
   {
     const changed = (conversationId: string) => ctx.broadcast({ type: "annotations_changed", conversationId });
-    app.get("/annotations", (c) => c.json(store.annotations({ conversationId: c.req.query("conversationId") || undefined, tag: c.req.query("tag") || undefined })));
+    app.get("/annotations", (c) =>
+      c.json(store.annotations({ conversationId: c.req.query("conversationId") || undefined, tag: c.req.query("tag") || undefined })),
+    );
     const create = withErrors<null>(async (c) => {
       const b = await parse(c, NewAnnotation);
       const conv = store.getConversation(b.conversationId);
       if (!conv) throw new HttpError(404, "chat not found");
       const node = store.getNode(b.nodeId);
-      if (!node || node.conversationId !== conv.id && !store.isVisible(conv, node.id)) throw new HttpError(404, "message not found in this chat");
+      if (!node || (node.conversationId !== conv.id && !store.isVisible(conv, node.id))) throw new HttpError(404, "message not found in this chat");
       const a = store.addAnnotation({ ...b, color: b.color as Annotation["color"], tags: cleanTags(b.tags) });
       changed(conv.id);
       return c.json(a, 201);
@@ -93,7 +95,11 @@ export function mountNotesRoutes(app: Hono, ctx: { store: ChatStore; broadcast: 
     app.post("/annotations", (c) => create(c, null));
     const patch = withErrors<null>(async (c) => {
       const b = await parse(c, PatchAnnotation);
-      const a = store.updateAnnotation(c.req.param("id")!, { ...b, color: b.color as Annotation["color"] | undefined, tags: b.tags ? cleanTags(b.tags) : undefined });
+      const a = store.updateAnnotation(c.req.param("id")!, {
+        ...b,
+        color: b.color as Annotation["color"] | undefined,
+        tags: b.tags ? cleanTags(b.tags) : undefined,
+      });
       if (!a) throw new HttpError(404, "highlight not found");
       changed(a.conversationId);
       return c.json(a);

@@ -30,8 +30,8 @@ export function MemoryTab() {
           <p className="text-neutral-500">
             Every chat gets the lines below as its own part of the context (shown as Memory in the meter). Models that call tools can add to it with
             <code className="mx-1">remember</code>
-            when you ask them to remember something; you see a “Remembered” row in the answer. In the composer, <code>/remember text</code> adds a line
-            yourself (in a project's chat, to the project's memory). Turned off, nothing is sent and nothing is added.
+            when you ask them to remember something; you see a “Remembered” row in the answer. In the composer, <code>/remember text</code> adds a line yourself
+            (in a project's chat, to the project's memory). Turned off, nothing is sent and nothing is added.
           </p>
         </div>
       </div>

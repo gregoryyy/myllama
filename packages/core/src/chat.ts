@@ -280,7 +280,17 @@ export interface ApiInfo {
   local?: boolean;
   status: "ready" | "error" | "off" | "loading";
   error?: string;
-  operations: Array<{ id: string; tool: string; method: string; path: string; summary: string; chosen: boolean; policy: ToolPolicy; tested?: string | null; stale?: boolean }>;
+  operations: Array<{
+    id: string;
+    tool: string;
+    method: string;
+    path: string;
+    summary: string;
+    chosen: boolean;
+    policy: ToolPolicy;
+    tested?: string | null;
+    stale?: boolean;
+  }>;
   /** an API the model learned in a chat (M46), not added by hand */
   learned?: ApiLearned;
 }
@@ -818,7 +828,10 @@ export type ServerChatEvent =
   | { type: "offer"; status: "streaming" | "done"; title: string; docType: string; content?: string }
   | { type: "offer_delta"; text: string }
   /** a tool call started, finished, or waits for your approval */
-  | { type: "tool"; call: ToolCallRecord; approval?: {
+  | {
+      type: "tool";
+      call: ToolCallRecord;
+      approval?: {
         id: string;
         /** a second yes is offered: "Allow for this chat" (MCP sampling, M32), or rememberLabel ("Always for this API", M28) */
         remember?: boolean;
@@ -899,9 +912,7 @@ export interface AppInfo {
 
 /** Nodes sharing this node's parent (including itself), oldest first. */
 export function siblingsOf(nodes: MessageNode[], node: MessageNode): MessageNode[] {
-  return nodes
-    .filter((n) => n.parentId === node.parentId && n.role === node.role)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return nodes.filter((n) => n.parentId === node.parentId && n.role === node.role).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 /**

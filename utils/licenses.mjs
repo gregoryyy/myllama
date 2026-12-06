@@ -5,7 +5,8 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const store = join(import.meta.dirname, "..", "node_modules", ".pnpm");
-const PERMISSIVE = /^(MIT|ISC|Apache-2\.0|BSD-[23]-Clause|0BSD|Unlicense|BlueOak-1\.0\.0|CC0-1\.0|Python-2\.0|\(MIT OR Apache-2\.0\)|MIT OR Apache-2\.0|\(MIT AND Zlib\))$/;
+const PERMISSIVE =
+  /^(MIT|ISC|Apache-2\.0|BSD-[23]-Clause|0BSD|Unlicense|BlueOak-1\.0\.0|CC0-1\.0|Python-2\.0|\(MIT OR Apache-2\.0\)|MIT OR Apache-2\.0|\(MIT AND Zlib\))$/;
 
 function licenseOf(pkg) {
   const l = pkg.license ?? (Array.isArray(pkg.licenses) ? pkg.licenses.map((x) => x.type).join(" OR ") : undefined);
@@ -23,7 +24,8 @@ for (const entry of existsSync(store) ? readdirSync(store) : []) {
       if (!existsSync(file)) continue;
       try {
         const pkg = JSON.parse(readFileSync(file, "utf8"));
-        if (pkg.name && !packages.has(`${pkg.name}@${pkg.version}`)) packages.set(`${pkg.name}@${pkg.version}`, { name: pkg.name, version: pkg.version, license: licenseOf(pkg) });
+        if (pkg.name && !packages.has(`${pkg.name}@${pkg.version}`))
+          packages.set(`${pkg.name}@${pkg.version}`, { name: pkg.name, version: pkg.version, license: licenseOf(pkg) });
       } catch {
         /* a broken package.json: skip */
       }

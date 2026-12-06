@@ -17,11 +17,26 @@ export interface MemoryBackend {
   readonly name: string;
   /** write: an item (fact, preference, decision…), linked to the entities it is about */
   memorize(
-    a: { text: string; kind?: unknown; about?: string[]; scope?: unknown; importance?: unknown; source?: Source; validFrom?: unknown; replaces?: string | null; quote?: string | null; nodeId?: string | null },
+    a: {
+      text: string;
+      kind?: unknown;
+      about?: string[];
+      scope?: unknown;
+      importance?: unknown;
+      source?: Source;
+      validFrom?: unknown;
+      replaces?: string | null;
+      quote?: string | null;
+      nodeId?: string | null;
+    },
     w: Where,
   ): { item: Item; added: boolean; about: Entity[] };
   /** read: text search over what a chat can see */
-  recall(query: string, w: Where, opts?: { kind?: unknown; limit?: number; asOf?: string | null }): { items: Array<Item & { score: number }>; entities: Entity[] };
+  recall(
+    query: string,
+    w: Where,
+    opts?: { kind?: unknown; limit?: number; asOf?: string | null },
+  ): { items: Array<Item & { score: number }>; entities: Entity[] };
   /** read: what goes into a turn's context, within a token budget (null: nothing fits or matches) */
   card(query: string | null | undefined, w: Where, budget?: number, opts?: { preview?: boolean }): CardOut | null;
   /** manage: archive a record; returns its name, or null when there was nothing to forget */
@@ -29,12 +44,33 @@ export interface MemoryBackend {
 
   /** graph (optional): connect two things, one value at a time when `single` */
   relate?(
-    a: { src: string; rel: string; dst: string; single?: boolean; validFrom?: unknown; scope?: unknown; srcType?: string; dstType?: string; source?: Source; quote?: string | null },
+    a: {
+      src: string;
+      rel: string;
+      dst: string;
+      single?: boolean;
+      validFrom?: unknown;
+      scope?: unknown;
+      srcType?: string;
+      dstType?: string;
+      source?: Source;
+      quote?: string | null;
+    },
     w: Where,
   ): { edge: Edge; added: boolean; closed: number };
   /** graph (optional): a typed attribute on an entity, versioned */
   setAttr?(
-    a: { entity: string; key: string; value: string; type?: Attr["type"]; entityType?: string; validFrom?: unknown; scope?: unknown; source?: Source; quote?: string | null },
+    a: {
+      entity: string;
+      key: string;
+      value: string;
+      type?: Attr["type"];
+      entityType?: string;
+      validFrom?: unknown;
+      scope?: unknown;
+      source?: Source;
+      quote?: string | null;
+    },
     w: Where,
   ): { attr: Attr; previous: string | null };
   /** graph (optional): a structured question — by entity, type, relation or attribute, as of a time */

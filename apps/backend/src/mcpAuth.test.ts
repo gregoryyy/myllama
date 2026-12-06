@@ -20,9 +20,18 @@ afterAll(async () => {
 });
 
 async function startServer(): Promise<void> {
-  server = spawn(process.execPath, [EXAMPLE, "--oauth"], { env: { ...process.env, MCP_PORT: String(MCP_PORT), MCP_AUTH_PORT: String(AUTH_PORT) }, stdio: "ignore" });
+  server = spawn(process.execPath, [EXAMPLE, "--oauth"], {
+    env: { ...process.env, MCP_PORT: String(MCP_PORT), MCP_AUTH_PORT: String(AUTH_PORT) },
+    stdio: "ignore",
+  });
   for (let i = 0; i < 100; i++) {
-    if (await fetch(`http://localhost:${AUTH_PORT}/.well-known/oauth-authorization-server`).then((r) => r.ok, () => false)) return;
+    if (
+      await fetch(`http://localhost:${AUTH_PORT}/.well-known/oauth-authorization-server`).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return;
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error("the example server didn't start");
@@ -54,7 +63,10 @@ describe("OAuth for HTTP MCP servers (M32)", () => {
     expect(after.tools.map((t) => t.name)).toContain("greet");
     expect(after.prompts?.map((p) => p.name)).toContain("greeting-template");
     expect(after.resources?.length).toBeGreaterThan(0);
-    expect(JSON.parse(kept.get(secretName("demo"))!)).toMatchObject({ client: { client_id: expect.any(String) }, tokens: { access_token: expect.any(String) } });
+    expect(JSON.parse(kept.get(secretName("demo"))!)).toMatchObject({
+      client: { client_id: expect.any(String) },
+      tokens: { access_token: expect.any(String) },
+    });
 
     // a state is good once
     expect(takeState(to.searchParams.get("state")!)).toBeNull();

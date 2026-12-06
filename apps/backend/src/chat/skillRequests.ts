@@ -26,8 +26,17 @@ export function answerSkillRequest(text: string, skills: Skills, projectId: stri
   if (want.kind === "load") {
     const r = skills.loadText(want.name, projectId, false);
     return {
-      record: { id, name: "load_skill", arguments: { name: want.name }, status: r.ok ? "done" : "error", summary: r.ok ? `Loaded the skill “${want.name}”` : `No skill “${want.name}”`, result: r.text.slice(0, 4000) },
-      reply: r.ok ? `${r.text}\n\n---\nThat is the skill you asked for. Now answer my previous message, following it.` : `${r.text} Answer my previous message without it.`,
+      record: {
+        id,
+        name: "load_skill",
+        arguments: { name: want.name },
+        status: r.ok ? "done" : "error",
+        summary: r.ok ? `Loaded the skill “${want.name}”` : `No skill “${want.name}”`,
+        result: r.text.slice(0, 4000),
+      },
+      reply: r.ok
+        ? `${r.text}\n\n---\nThat is the skill you asked for. Now answer my previous message, following it.`
+        : `${r.text} Answer my previous message without it.`,
       loaded: r.ok ? want.name : undefined,
     };
   }

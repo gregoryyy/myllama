@@ -25,7 +25,14 @@ describe("pattern masking", () => {
 
   it("masks IP addresses only when turned on, and your own patterns", () => {
     expect(mask("Server 192.168.1.20")).toBe("Server 192.168.1.20");
-    const p = { ...DEFAULT_PATTERNS, ip: true, custom: [{ label: "Customer number", regex: "KD-\\d{6}" }, { label: "broken", regex: "(" }] };
+    const p = {
+      ...DEFAULT_PATTERNS,
+      ip: true,
+      custom: [
+        { label: "Customer number", regex: "KD-\\d{6}" },
+        { label: "broken", regex: "(" },
+      ],
+    };
     expect(mask("Server 192.168.1.20 for KD-123456, not 999.1.1.1", p)).toBe("Server [IP_1] for [CUSTOMER_NUMBER_1], not 999.1.1.1");
   });
 
@@ -36,7 +43,9 @@ describe("pattern masking", () => {
     });
     const sent = m.pseudonymize("Anna (anna@acme.de, +49 761 1234567) wrote.");
     expect(sent).toBe("[PERSON_1] ([EMAIL_1], [PHONE_1]) wrote.");
-    expect(m.restore("Reply to [EMAIL_1] or PHONE_1, says [PERSON_1]; EMAIL_9 is unknown.")).toBe("Reply to anna@acme.de or +49 761 1234567, says Anna Schmidt; EMAIL_9 is unknown.");
+    expect(m.restore("Reply to [EMAIL_1] or PHONE_1, says [PERSON_1]; EMAIL_9 is unknown.")).toBe(
+      "Reply to anna@acme.de or +49 761 1234567, says Anna Schmidt; EMAIL_9 is unknown.",
+    );
     const r = m.restorer();
     expect(["Mail [EMA", "IL_", "1] now"].map((c) => r.feed(c)).join("") + r.end()).toBe("Mail anna@acme.de now");
     // masking with only patterns on still counts

@@ -1,7 +1,17 @@
 // OpenAI's chat format and myllama's (M26): requests to /v1/chat/completions become a ChatRequest for
 // the chosen provider; its events become an OpenAI response, or SSE chunks when streaming. Pure
 // functions, so they can be tested without a model.
-import { clampEffort, type ChatEvent, type ChatMessage, type Effort, type ModelInfo, type StopReason, type ToolCall, type ToolDef, type Usage } from "@myllama/core";
+import {
+  clampEffort,
+  type ChatEvent,
+  type ChatMessage,
+  type Effort,
+  type ModelInfo,
+  type StopReason,
+  type ToolCall,
+  type ToolDef,
+  type Usage,
+} from "@myllama/core";
 
 /** An error in OpenAI's shape, with its HTTP status. */
 export class OpenAiError extends Error {
@@ -46,7 +56,11 @@ export function splitModel(model: string, clientProject: string | null): { proje
 }
 
 const textOf = (content: OpenAiMessage["content"]): string =>
-  typeof content === "string" ? content : Array.isArray(content) ? content.map((p) => (p?.type === "text" || typeof p?.text === "string" ? (p.text ?? "") : "")).join("") : "";
+  typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content.map((p) => (p?.type === "text" || typeof p?.text === "string" ? (p.text ?? "") : "")).join("")
+      : "";
 
 /** Images given as data URLs (other URLs aren't fetched: the model gets a note instead). */
 function imagesOf(content: OpenAiMessage["content"]): { images: NonNullable<ChatMessage["images"]>; skipped: number } {
@@ -87,7 +101,11 @@ export function toMessages(raw: unknown, system: string | null): ChatMessage[] {
       const text = textOf(m.content) + (skipped ? `\n\n[${skipped} image${skipped === 1 ? "" : "s"} given by address, not included]` : "");
       out.push({ role: "user", content: text, ...(images.length ? { images } : {}) });
     } else if (role === "assistant") {
-      const calls: ToolCall[] = (m.tool_calls ?? []).map((t, i) => ({ id: t.id ?? `call_${i}`, name: t.function?.name ?? "", arguments: parseArgs(t.function?.arguments) }));
+      const calls: ToolCall[] = (m.tool_calls ?? []).map((t, i) => ({
+        id: t.id ?? `call_${i}`,
+        name: t.function?.name ?? "",
+        arguments: parseArgs(t.function?.arguments),
+      }));
       out.push({ role: "assistant", content: textOf(m.content), ...(calls.length ? { toolCalls: calls } : {}) });
     } else if (role === "tool") {
       out.push({ role: "tool", content: textOf(m.content), toolCallId: m.tool_call_id ?? "", toolName: m.name });
@@ -101,7 +119,13 @@ export function toTools(raw: unknown): ToolDef[] | undefined {
   if (!Array.isArray(raw) || !raw.length) return undefined;
   return raw.flatMap((t: { type?: string; function?: { name?: unknown; description?: unknown; parameters?: unknown } }) =>
     t?.type === "function" && typeof t.function?.name === "string"
-      ? [{ name: t.function.name, description: typeof t.function.description === "string" ? t.function.description : "", parameters: (t.function.parameters as Record<string, unknown>) ?? { type: "object", properties: {} } }]
+      ? [
+          {
+            name: t.function.name,
+            description: typeof t.function.description === "string" ? t.function.description : "",
+            parameters: (t.function.parameters as Record<string, unknown>) ?? { type: "object", properties: {} },
+          },
+        ]
       : [],
   );
 }
@@ -140,7 +164,8 @@ export function collect(c: Collected, ev: ChatEvent): void {
   }
 }
 
-const toolCallsBody = (calls: ToolCall[]) => calls.map((t, index) => ({ index, id: t.id, type: "function" as const, function: { name: t.name, arguments: JSON.stringify(t.arguments) } }));
+const toolCallsBody = (calls: ToolCall[]) =>
+  calls.map((t, index) => ({ index, id: t.id, type: "function" as const, function: { name: t.name, arguments: JSON.stringify(t.arguments) } }));
 
 export function completion(id: string, model: string, created: number, c: Collected) {
   return {

@@ -199,7 +199,11 @@ export function Composer(p: Props) {
           className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
         >
           <div className="px-2 py-1 text-xs text-neutral-500">
-            {mq !== null ? "Mention a skill or document, or attach a resource" : wq !== null && sq === null ? "Run a workflow" : "Use a skill, a prompt or a workflow"}
+            {mq !== null
+              ? "Mention a skill or document, or attach a resource"
+              : wq !== null && sq === null
+                ? "Run a workflow"
+                : "Use a skill, a prompt or a workflow"}
           </div>
           {items.map((s, i) => (
             <button

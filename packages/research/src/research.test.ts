@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { ChatEvent, ChatMessage, WebSource } from "@myllama/core";
 import { checkUrl, htmlToText, isPrivateAddress, fetchPageText } from "./pages.ts";
-import { answersNote, DEFAULT_BUDGET, graphLinesFor, parseClarify, parsePlan, renumber, researchBudgetFrom, runResearch, type ResearchDeps, type ResearchOut } from "./research.ts";
+import {
+  answersNote,
+  DEFAULT_BUDGET,
+  graphLinesFor,
+  parseClarify,
+  parsePlan,
+  renumber,
+  researchBudgetFrom,
+  runResearch,
+  type ResearchDeps,
+  type ResearchOut,
+} from "./research.ts";
 
 async function* reply(text: string, extra: ChatEvent[] = []): AsyncGenerator<ChatEvent> {
   for (const e of extra) yield e;
@@ -45,7 +56,12 @@ describe("clarifying questions (M14)", () => {
   });
 
   it("lists only the questions that got an answer", () => {
-    expect(answersNote([{ question: "Region?", answer: "Portugal" }, { question: "Depth?", answer: "  " }])).toBe("Before the research, the user clarified:\n- Region? Portugal\n\n");
+    expect(
+      answersNote([
+        { question: "Region?", answer: "Portugal" },
+        { question: "Depth?", answer: "  " },
+      ]),
+    ).toBe("Before the research, the user clarified:\n- Region? Portugal\n\n");
     expect(answersNote([])).toBe("");
     expect(answersNote(undefined)).toBe("");
   });
@@ -124,7 +140,12 @@ describe("runResearch (myllama mode)", () => {
     // page text reached the note writer
     expect(calls.some((m) => m[0]!.content.includes("body of https://q1.test/a"))).toBe(true);
 
-    expect(outs.filter((o) => o.type === "text").map((o) => (o as { text: string }).text).join("")).toBe("Answer [1][3].");
+    expect(
+      outs
+        .filter((o) => o.type === "text")
+        .map((o) => (o as { text: string }).text)
+        .join(""),
+    ).toBe("Answer [1][3].");
     expect(outs.filter((o) => o.type === "usage")).toHaveLength(4); // plan + 2 steps + report
     expect(outs.at(-1)).toMatchObject({ type: "done", ok: true });
   });
@@ -157,7 +178,12 @@ describe("runResearch (myllama mode)", () => {
     searched.length = 0;
     calls.length = 0;
     const outs: ResearchOut[] = [];
-    for await (const o of runResearch({ question: "Q?", context: [], system: null, mode: "myllama", web: false, budget: DEFAULT_BUDGET }, deps, new AbortController().signal)) outs.push(o);
+    for await (const o of runResearch(
+      { question: "Q?", context: [], system: null, mode: "myllama", web: false, budget: DEFAULT_BUDGET },
+      deps,
+      new AbortController().signal,
+    ))
+      outs.push(o);
     expect(searched).toEqual([]);
     expect(calls.find(isPlan)!.at(-1)!.content).toContain("in the user's own document library.");
     expect(outs.at(-1)).toMatchObject({ type: "done", ok: true });
@@ -244,7 +270,19 @@ describe("runResearch (native mode)", () => {
 
 describe("page fetching safety", () => {
   it("knows private addresses", () => {
-    for (const ip of ["127.0.0.1", "10.1.2.3", "192.168.1.5", "172.20.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "0.0.0.0"])
+    for (const ip of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "192.168.1.5",
+      "172.20.0.1",
+      "169.254.169.254",
+      "100.64.0.1",
+      "::1",
+      "fd00::1",
+      "fe80::1",
+      "::ffff:127.0.0.1",
+      "0.0.0.0",
+    ])
       expect(isPrivateAddress(ip), ip).toBe(true);
     for (const ip of ["93.184.216.34", "1.1.1.1", "2606:4700::1111"]) expect(isPrivateAddress(ip), ip).toBe(false);
   });
@@ -281,11 +319,17 @@ describe("runResearch jobs: checkpoints, resume, budgets", () => {
   const fetchFake: ResearchDeps["fetchPage"] = async (url) => ({ url, title: "t", text: "body" });
   async function go(deps: ResearchDeps, extra: Partial<Parameters<typeof runResearch>[0]> = {}, budget = DEFAULT_BUDGET) {
     const outs: ResearchOut[] = [];
-    for await (const o of runResearch({ question: "Q?", context: [], system: null, mode: "myllama", budget: { ...budget, concurrency: 1 }, ...extra }, deps, new AbortController().signal)) outs.push(o);
+    for await (const o of runResearch(
+      { question: "Q?", context: [], system: null, mode: "myllama", budget: { ...budget, concurrency: 1 }, ...extra },
+      deps,
+      new AbortController().signal,
+    ))
+      outs.push(o);
     return outs;
   }
   const lastState = (outs: ResearchOut[]) => (outs.filter((o) => o.type === "state").at(-1) as Extract<ResearchOut, { type: "state" }>).state;
-  const lastCheckpoint = (outs: ResearchOut[]) => (outs.filter((o) => o.type === "checkpoint").at(-1) as Extract<ResearchOut, { type: "checkpoint" }>).checkpoint;
+  const lastCheckpoint = (outs: ResearchOut[]) =>
+    (outs.filter((o) => o.type === "checkpoint").at(-1) as Extract<ResearchOut, { type: "checkpoint" }>).checkpoint;
 
   it("asks clarifying questions about a vague question and pauses; the answers shape the plan and the report (M14)", async () => {
     const isClarify = (m: ChatMessage[]) => m.at(-1)!.content.includes("decide whether it needs clarifying");
@@ -295,7 +339,9 @@ describe("runResearch jobs: checkpoints, resume, budgets", () => {
         const last = req.messages.at(-1)!.content;
         if (isClarify(req.messages)) {
           prompts.clarify.push(last);
-          return reply('Sure: {"specific":false,"questions":[{"question":"Which region?","suggestion":"Europe"},{"question":"Since when?","suggestion":"the last five years"}]}');
+          return reply(
+            'Sure: {"specific":false,"questions":[{"question":"Which region?","suggestion":"Europe"},{"question":"Since when?","suggestion":"the last five years"}]}',
+          );
         }
         if (isPlan(req.messages)) prompts.plan.push(last);
         if (isReport(req.messages)) prompts.report.push(last);
@@ -332,7 +378,7 @@ describe("runResearch jobs: checkpoints, resume, budgets", () => {
       const deps: ResearchDeps = {
         llm: (req) => {
           const last = req.messages.at(-1)!.content;
-          if (last.includes("decide whether it needs clarifying")) return calls.push("clarify"), reply(answer);
+          if (last.includes("decide whether it needs clarifying")) return (calls.push("clarify"), reply(answer));
           calls.push(isPlan(req.messages) ? "plan" : isReport(req.messages) ? "report" : "step");
           return isPlan(req.messages) ? reply(planOf(1)) : isReport(req.messages) ? reply("Done [1].") : reply("- n [1]");
         },
@@ -362,7 +408,11 @@ describe("runResearch jobs: checkpoints, resume, budgets", () => {
     const cp = lastCheckpoint(first);
     expect(cp.steps.map((s) => s.question)).toEqual(["Q1", "Q2"]);
     // the user edits the plan: one question changed, one added
-    cp.steps = [{ question: "Q1 edited", query: "q1e", status: "pending", sources: 0 }, ...cp.steps.slice(1), { question: "Q3", query: "q3", status: "pending", sources: 0 }];
+    cp.steps = [
+      { question: "Q1 edited", query: "q1e", status: "pending", sources: 0 },
+      ...cp.steps.slice(1),
+      { question: "Q3", query: "q3", status: "pending", sources: 0 },
+    ];
     cp.results = [null, null, null];
     asked.length = 0;
     const second = await go(deps, { checkpoint: cp });
@@ -481,7 +531,9 @@ describe("a knowledge graph as the basis (M17)", () => {
   };
 
   it("picks the lines a sub-question names, by name or other name, whole words only", () => {
-    expect(graphLinesFor(graph.text, "What does acme owe?")).toEqual(["- **Acme Corp** (party), also Acme: A supplier. Relations: party to Supply Agreement. Found in deal.md."]);
+    expect(graphLinesFor(graph.text, "What does acme owe?")).toEqual([
+      "- **Acme Corp** (party), also Acme: A supplier. Relations: party to Supply Agreement. Found in deal.md.",
+    ]);
     expect(graphLinesFor(graph.text, "Acmexyz news")).toEqual([]);
   });
 
@@ -498,7 +550,11 @@ describe("a knowledge graph as the basis (M17)", () => {
       fetchPage: async (url) => ({ url, title: "news", text: "Acme delivers monthly." }),
     };
     const outs: ResearchOut[] = [];
-    for await (const o of runResearch({ question: "What are Acme's obligations?", context: [], system: null, mode: "myllama", budget: DEFAULT_BUDGET, graph }, deps, new AbortController().signal))
+    for await (const o of runResearch(
+      { question: "What are Acme's obligations?", context: [], system: null, mode: "myllama", budget: DEFAULT_BUDGET, graph },
+      deps,
+      new AbortController().signal,
+    ))
       outs.push(o);
     const plan = seen.find(isPlan)!.at(-1)!.content;
     expect(plan).toContain("already says about it:\n- **Acme Corp** (party)");
@@ -509,7 +565,9 @@ describe("a knowledge graph as the basis (M17)", () => {
     expect(worker[0]!.content).not.toContain("Supply Agreement** (contract)");
     const report = seen.find(isReport)!.at(-1)!.content;
     // the graph's places are [1] and [2]; the web page found by the step comes after them
-    expect(report).toContain("## From the knowledge graph (knowledge graph “Deals”)\n- **Acme Corp** (party), also Acme: A supplier. Relations: party to Supply Agreement [2]. Found in deal.md [1].");
+    expect(report).toContain(
+      "## From the knowledge graph (knowledge graph “Deals”)\n- **Acme Corp** (party), also Acme: A supplier. Relations: party to Supply Agreement [2]. Found in deal.md [1].",
+    );
     expect(report).toContain("[1] deal.md — /library/f/1?q=acme\n[2] contract.pdf, p. 3 — /library/f/2?p=3\n[3] news — https://news");
     expect(report).toContain("Deliveries are due monthly [3]");
     const last = outs.filter((o): o is Extract<ResearchOut, { type: "state" }> => o.type === "state").at(-1)!.state;

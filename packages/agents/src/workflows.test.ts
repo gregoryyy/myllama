@@ -26,7 +26,10 @@ describe("workflows", () => {
   it("reads a workflow and checks its steps", () => {
     const w = parseWorkflow(YAML, "summarize", "workflows/summarize.yaml");
     expect(w.title).toBe("Summarize a folder");
-    expect(w.inputs).toEqual([{ name: "folder", description: "the folder", default: "contracts" }, { name: "style", description: undefined, default: undefined }]);
+    expect(w.inputs).toEqual([
+      { name: "folder", description: "the folder", default: "contracts" },
+      { name: "style", description: undefined, default: undefined },
+    ]);
     expect(w.steps.map((s) => s.id)).toEqual(["files", "summaries", "report"]);
     expect(() => parseWorkflow("steps:\n  - id: a\n    tool: x\n    prompt: y\n", "x", "x")).toThrow(/either tool or prompt/);
     expect(() => parseWorkflow("steps:\n  - id: a\n    tool: x\n  - id: a\n    tool: y\n", "x", "x")).toThrow(/used twice/);
@@ -43,7 +46,10 @@ describe("workflows", () => {
   });
 
   it("parses /workflow invocations", () => {
-    expect(parseInvocation('/workflow summarize folder=hr style="short and plain"')).toEqual({ name: "summarize", inputs: { folder: "hr", style: "short and plain" } });
+    expect(parseInvocation('/workflow summarize folder=hr style="short and plain"')).toEqual({
+      name: "summarize",
+      inputs: { folder: "hr", style: "short and plain" },
+    });
     expect(parseInvocation("/workflow summarize")).toEqual({ name: "summarize", inputs: {} });
     expect(parseInvocation("please /workflow x")).toBeNull();
   });

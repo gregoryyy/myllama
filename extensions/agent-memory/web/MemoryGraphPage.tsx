@@ -23,7 +23,13 @@ export function MemoryGraphPage() {
     void qc.invalidateQueries({ queryKey: ["agent-memory"] });
   };
   const forgetButton = (id: string) => (
-    <button type="button" title="Forget" aria-label="Forget" onClick={() => void forget(id)} className="opacity-0 group-hover:opacity-100 text-neutral-400 hover:text-red-600">
+    <button
+      type="button"
+      title="Forget"
+      aria-label="Forget"
+      onClick={() => void forget(id)}
+      className="opacity-0 group-hover:opacity-100 text-neutral-400 hover:text-red-600"
+    >
       <IconX size={14} />
     </button>
   );
@@ -43,7 +49,13 @@ export function MemoryGraphPage() {
         </header>
         <label className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm dark:border-neutral-700">
           <IconSearch size={14} className="text-neutral-400" />
-          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" aria-label="Filter memory" className="flex-1 bg-transparent outline-none" />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter"
+            aria-label="Filter memory"
+            className="flex-1 bg-transparent outline-none"
+          />
         </label>
         {data?.backend === "sqlite" && <Inbox />}
         {isLoading && <p className="text-sm text-neutral-500">Loading…</p>}
@@ -104,7 +116,12 @@ export function MemoryGraphPage() {
                 <div key={i.id} className="group flex items-center gap-2 px-4 py-1.5">
                   <span className="w-20 shrink-0 text-xs text-neutral-500">{i.kind}</span>
                   <span className="flex-1">{i.text}</span>
-                  <span className="text-xs text-neutral-400" title={`${i.source === "user_said" ? "you said" : i.source.replace("_", " ")}; saved ${day(i.createdAt)}`}>{day(i.validFrom ?? i.createdAt)}</span>
+                  <span
+                    className="text-xs text-neutral-400"
+                    title={`${i.source === "user_said" ? "you said" : i.source.replace("_", " ")}; saved ${day(i.createdAt)}`}
+                  >
+                    {day(i.validFrom ?? i.createdAt)}
+                  </span>
                   {forgetButton(i.id)}
                 </div>
               ))}

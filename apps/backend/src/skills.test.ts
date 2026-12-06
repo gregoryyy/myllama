@@ -20,7 +20,11 @@ function setup(disabled: string[] = []) {
   const mine = join(root, "mine");
   const claude = join(root, "claude");
   const projects = join(root, "projects");
-  skill(mine, "gist", "---\nname: gist\ndescription: Distill a spec\n  through a lens.\n---\n\nRead lenses.md first.\n", { "lenses.md": "# Lenses\nvcoo", "scripts/run.py": "print(1)", "img.png": "x" });
+  skill(mine, "gist", "---\nname: gist\ndescription: Distill a spec\n  through a lens.\n---\n\nRead lenses.md first.\n", {
+    "lenses.md": "# Lenses\nvcoo",
+    "scripts/run.py": "print(1)",
+    "img.png": "x",
+  });
   skill(claude, "gist", "---\nname: gist\ndescription: Claude's copy\n---\nshadowed");
   skill(claude, "design", "---\nname: design\ndescription: Improve a design\n---\nCompare.");
   skill(claude, "synced/abc/pdf", "---\nname: pdf\ndescription: PDFs\n---\nnested");
@@ -32,7 +36,18 @@ function setup(disabled: string[] = []) {
     { dir: mine, kind: "myllama" as const, depth: 1 },
     { dir: claude, kind: "claude" as const, depth },
   ];
-  return { root, top: new Skills(() => sources(1), () => disabled, (id) => join(projects, id, "skills")), all: new Skills(() => sources(3), () => disabled) };
+  return {
+    root,
+    top: new Skills(
+      () => sources(1),
+      () => disabled,
+      (id) => join(projects, id, "skills"),
+    ),
+    all: new Skills(
+      () => sources(3),
+      () => disabled,
+    ),
+  };
 }
 
 describe("Skills", () => {

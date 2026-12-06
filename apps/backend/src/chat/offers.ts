@@ -27,6 +27,7 @@ export const handleOpenOffer = withErrors<ChatCtx>(async (c, { store, documents 
   });
   offer.documentId = view.document.id;
   store.setNodeContent(node.id, node.content);
-  if (!conv.openDocuments?.includes(view.document.id)) store.updateConversation(conv.id, { openDocuments: [...(conv.openDocuments ?? []), view.document.id] }, { touch: false });
+  if (!conv.openDocuments?.includes(view.document.id))
+    store.updateConversation(conv.id, { openDocuments: [...(conv.openDocuments ?? []), view.document.id] }, { touch: false });
   return c.json({ documentId: view.document.id });
 });

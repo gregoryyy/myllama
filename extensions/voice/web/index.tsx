@@ -14,7 +14,12 @@ import { VoiceTab } from "./VoiceTab.tsx";
 
 /** Kokoro's voices, for reading aloud (M24); the worker may still be starting, so look again later. */
 function Voices() {
-  const voice = useQuery({ queryKey: ["voice"], queryFn: api.voice, staleTime: 60_000, refetchInterval: (q) => (q.state.data?.speech?.kokoro.problem?.includes("starting") ? 10_000 : false) });
+  const voice = useQuery({
+    queryKey: ["voice"],
+    queryFn: api.voice,
+    staleTime: 60_000,
+    refetchInterval: (q) => (q.state.data?.speech?.kokoro.problem?.includes("starting") ? 10_000 : false),
+  });
   useEffect(() => setKokoroVoices(voice.data?.speech?.kokoro.voices ?? []), [voice.data]);
   return null;
 }
@@ -45,7 +50,14 @@ function useVoiceChat(p: ChatSlotProps) {
   }, [p.conversationId]);
   useEffect(() => () => stopSpeaking(), []);
   // conversation mode (M24): spoken turns in, answers read aloud while they're written
-  const talk = useConversation({ conversationId: p.conversationId, live: p.live, busy: p.busy, send: (t) => p.send(t, { spoken: true }), steer: p.steer, answerText: p.answerText });
+  const talk = useConversation({
+    conversationId: p.conversationId,
+    live: p.live,
+    busy: p.busy,
+    send: (t) => p.send(t, { spoken: true }),
+    steer: p.steer,
+    answerText: p.answerText,
+  });
   return {
     aboveComposer: <TalkBar state={talk.state} heard={talk.heard} level={talk.level} error={talk.error} onEnd={talk.end} />,
     composer: (c: ComposerSlotProps) => ({

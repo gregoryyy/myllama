@@ -57,5 +57,15 @@ export function readManifest(pkg: unknown): ExtensionManifest | { error: string 
   if (m.web !== undefined && typeof m.web !== "string") return { error: "web must be a path" };
   const risk = readRisk(m.risk);
   if (risk && "error" in risk) return risk;
-  return { id: m.id, title: m.title.trim(), description: m.description, api: m.api, optional: m.optional !== false, order: typeof m.order === "number" ? m.order : 100, server: m.server, web: m.web, risk };
+  return {
+    id: m.id,
+    title: m.title.trim(),
+    description: m.description,
+    api: m.api,
+    optional: m.optional !== false,
+    order: typeof m.order === "number" ? m.order : 100,
+    server: m.server,
+    web: m.web,
+    risk,
+  };
 }

@@ -90,7 +90,9 @@ export class Clients {
   /** Count a request against the app. */
   used(id: string, inputTokens: number, outputTokens: number): void {
     this.db
-      .prepare("UPDATE api_clients SET requests = requests + 1, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, last_used_at = ? WHERE id = ?")
+      .prepare(
+        "UPDATE api_clients SET requests = requests + 1, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, last_used_at = ? WHERE id = ?",
+      )
       .run(inputTokens, outputTokens, new Date().toISOString(), id);
   }
 }

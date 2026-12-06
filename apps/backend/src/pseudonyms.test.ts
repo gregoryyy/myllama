@@ -19,7 +19,9 @@ describe("NameMap", () => {
   });
 
   it("translates placeholders back to the real names, with or without brackets", () => {
-    expect(map.restore("[PERSON_1] works at ORG_1 with [PERSON_2]; PERSON_12 is unknown.")).toBe("Anna Schmidt works at Acme GmbH with Jörg Müller; PERSON_12 is unknown.");
+    expect(map.restore("[PERSON_1] works at ORG_1 with [PERSON_2]; PERSON_12 is unknown.")).toBe(
+      "Anna Schmidt works at Acme GmbH with Jörg Müller; PERSON_12 is unknown.",
+    );
   });
 
   it("restores across streamed chunks, holding back a tail that may become a placeholder", () => {
@@ -29,7 +31,9 @@ describe("NameMap", () => {
   });
 
   it("pseudonymizes messages and tool arguments", () => {
-    const m = map.messages([{ role: "assistant", content: "Anna?", toolCalls: [{ id: "1", name: "library_search", arguments: { query: "Anna Schmidt contract", n: 3 } }] }]);
+    const m = map.messages([
+      { role: "assistant", content: "Anna?", toolCalls: [{ id: "1", name: "library_search", arguments: { query: "Anna Schmidt contract", n: 3 } }] },
+    ]);
     // a note for the model comes first when placeholders were used
     expect(m[0]!.role).toBe("system");
     expect(m[1]!.content).toBe("[PERSON_1]?");
@@ -45,7 +49,11 @@ describe("Pseudonyms file", () => {
     const p = new Pseudonyms(file);
     expect(p.list()).toEqual([{ name: "Anna Schmidt", aliases: [], kind: "person", placeholder: "PERSON_1" }]);
     p.add([{ name: "Bob Brown" }, { name: "Acme", kind: "org" }, { name: "anna schmidt", aliases: ["Anna", "anna schmidt"] }]);
-    expect(p.list().map((e) => `${e.name}:${e.placeholder}:${(e.aliases ?? []).join("|")}`)).toEqual(["Anna Schmidt:PERSON_1:Anna", "Bob Brown:PERSON_2:", "Acme:ORG_1:"]);
+    expect(p.list().map((e) => `${e.name}:${e.placeholder}:${(e.aliases ?? []).join("|")}`)).toEqual([
+      "Anna Schmidt:PERSON_1:Anna",
+      "Bob Brown:PERSON_2:",
+      "Acme:ORG_1:",
+    ]);
     expect(readFileSync(file, "utf8")).toMatch(/^# my names/);
     // removing one keeps the others' placeholders
     p.remove("Bob Brown");
@@ -73,7 +81,7 @@ describe("Pseudonyms file", () => {
   });
 
   it("reads a pasted list", () => {
-    expect(parseNameList("# team\nAnna Schmidt; Anna, Frau Schmidt\nBob Brown\n\"Acme GmbH\"\tAcme\nx")).toEqual([
+    expect(parseNameList('# team\nAnna Schmidt; Anna, Frau Schmidt\nBob Brown\n"Acme GmbH"\tAcme\nx')).toEqual([
       { name: "Anna Schmidt", aliases: ["Anna", "Frau Schmidt"] },
       { name: "Bob Brown", aliases: [] },
       { name: "Acme GmbH", aliases: ["Acme"] },
@@ -96,7 +104,16 @@ describe("pseudonymized model calls", () => {
     const out: string[] = [];
     let thinking = "";
     let args: unknown;
-    for await (const ev of chat({ model: "m", messages: [{ role: "system", content: "You help Anna." }, { role: "user", content: "Where does Anna Schmidt work?" }] }, new AbortController().signal)) {
+    for await (const ev of chat(
+      {
+        model: "m",
+        messages: [
+          { role: "system", content: "You help Anna." },
+          { role: "user", content: "Where does Anna Schmidt work?" },
+        ],
+      },
+      new AbortController().signal,
+    )) {
       if (ev.type === "text_delta") out.push(ev.text);
       if (ev.type === "thinking_delta") thinking += ev.text;
       if (ev.type === "tool_call") args = ev.call.arguments;
@@ -113,7 +130,9 @@ describe("pseudonymized model calls", () => {
   it("reads names a model found, keeping only usable entries", async () => {
     const { parseFoundNames } = await import("./routes/pseudonymRoutes.ts");
     expect(
-      parseFoundNames('Here:\n```json\n{"names":[{"name":"Anna  Schmidt","kind":"person","aliases":["Anna","Anna  Schmidt"]},{"name":"Acme","kind":"organization"},{"name":"x"}]}\n```'),
+      parseFoundNames(
+        'Here:\n```json\n{"names":[{"name":"Anna  Schmidt","kind":"person","aliases":["Anna","Anna  Schmidt"]},{"name":"Acme","kind":"organization"},{"name":"x"}]}\n```',
+      ),
     ).toEqual([
       { name: "Anna Schmidt", kind: "person", aliases: ["Anna", "Anna  Schmidt"] },
       { name: "Acme", kind: "org", aliases: [] },

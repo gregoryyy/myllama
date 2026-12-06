@@ -57,7 +57,7 @@ const RuleSchema = z.object({
   enabled: z.boolean().default(true),
 });
 type RawRule = z.infer<typeof RuleSchema>;
-export type Rule = RawRule & { source: string; /** a skill's folder, for its rules */ skillDir?: string };
+export type Rule = RawRule & { source: string /** a skill's folder, for its rules */; skillDir?: string };
 
 const FileSchema = z.object({ rules: z.array(z.unknown()).default([]) }).nullable();
 /** rules.yaml's shape, for the editor's problems (M33) */
@@ -74,7 +74,8 @@ export function parseRules(data: unknown, source: string): { rules: Rule[]; erro
     const label = `${source}, rule ${(raw as { name?: string } | null)?.name ?? i + 1}`;
     if (!r.success) return void errors.push(`${label}: ${r.error.issues.map((x) => `${x.path.join(".") || "rule"}: ${x.message}`).join("; ")}`);
     const rule = r.data;
-    if (!ACTIONS[rule.on].includes(rule.action)) return void errors.push(`${label}: "${rule.action}" doesn't work on ${rule.on} (use ${ACTIONS[rule.on].join(", ")})`);
+    if (!ACTIONS[rule.on].includes(rule.action))
+      return void errors.push(`${label}: "${rule.action}" doesn't work on ${rule.on} (use ${ACTIONS[rule.on].join(", ")})`);
     if (rule.action === "rewrite" && (!rule.match || rule.replace === undefined)) return void errors.push(`${label}: rewrite needs match and replace`);
     if (rule.action === "command" && !rule.command) return void errors.push(`${label}: command needs a command`);
     if (rule.match) {
@@ -197,12 +198,16 @@ export class Rules {
   /** The rules that can apply in a chat: global, its project's, its loaded skills'. */
   forChat(projectId: string | null, skills: string[]): Rule[] {
     const out = [...this.load(this.file, "rules.yaml").rules];
-    if (projectId) out.push(...this.load(this.opts.projectFile(projectId), `projects/${projectId}/rules.yaml`).rules.map((r) => ({ ...r, project: r.project ?? projectId })));
+    if (projectId)
+      out.push(
+        ...this.load(this.opts.projectFile(projectId), `projects/${projectId}/rules.yaml`).rules.map((r) => ({ ...r, project: r.project ?? projectId })),
+      );
     for (const s of skills) {
       const f = this.opts.skillFile(s, projectId);
       // skill files aren't watched: read them each time (they're small)
       // a skill's commands come from whoever wrote the skill: always in the sandbox, without network (M28)
-      if (f) out.push(...this.load(f, `skill ${s}`, false).rules.map((r) => ({ ...r, skill: r.skill ?? s, sandbox: { network: false }, skillDir: dirname(f) })));
+      if (f)
+        out.push(...this.load(f, `skill ${s}`, false).rules.map((r) => ({ ...r, skill: r.skill ?? s, sandbox: { network: false }, skillDir: dirname(f) })));
     }
     return out.filter((r) => r.enabled);
   }
@@ -226,7 +231,20 @@ export class Rules {
       if (existsSync(f)) files.push({ file: `projects/${id}/rules.yaml`, ...this.load(f, `projects/${id}/rules.yaml`) });
     }
     return {
-      rules: files.flatMap((f) => f.rules.map((r) => ({ name: r.name, on: r.on, action: r.action, tool: r.tool, match: r.match, project: r.project, skill: r.skill, message: r.message, enabled: r.enabled, source: r.source }))),
+      rules: files.flatMap((f) =>
+        f.rules.map((r) => ({
+          name: r.name,
+          on: r.on,
+          action: r.action,
+          tool: r.tool,
+          match: r.match,
+          project: r.project,
+          skill: r.skill,
+          message: r.message,
+          enabled: r.enabled,
+          source: r.source,
+        })),
+      ),
       errors: files.flatMap((f) => f.errors),
       log: this.log.slice(0, 50),
     };

@@ -119,10 +119,34 @@ export function StatsPage() {
               </option>
             ))}
           </select>
-          <FilterSelect label="All providers" value={filter.provider} options={o?.options.providers ?? []} render={providerLabel} onChange={(v) => setFilter((x) => ({ ...x, provider: v }))} />
-          <FilterSelect label="All models" value={filter.model} options={o?.options.models ?? []} render={modelName} onChange={(v) => setFilter((x) => ({ ...x, model: v }))} />
-          <FilterSelect label="All projects" value={filter.project} options={o?.options.projects ?? []} render={projectName} onChange={(v) => setFilter((x) => ({ ...x, project: v }))} />
-          <FilterSelect label="All kinds" value={filter.kind} options={o?.options.kinds ?? []} render={(k) => KIND_LABEL[k] ?? k} onChange={(v) => setFilter((x) => ({ ...x, kind: v }))} />
+          <FilterSelect
+            label="All providers"
+            value={filter.provider}
+            options={o?.options.providers ?? []}
+            render={providerLabel}
+            onChange={(v) => setFilter((x) => ({ ...x, provider: v }))}
+          />
+          <FilterSelect
+            label="All models"
+            value={filter.model}
+            options={o?.options.models ?? []}
+            render={modelName}
+            onChange={(v) => setFilter((x) => ({ ...x, model: v }))}
+          />
+          <FilterSelect
+            label="All projects"
+            value={filter.project}
+            options={o?.options.projects ?? []}
+            render={projectName}
+            onChange={(v) => setFilter((x) => ({ ...x, project: v }))}
+          />
+          <FilterSelect
+            label="All kinds"
+            value={filter.kind}
+            options={o?.options.kinds ?? []}
+            render={(k) => KIND_LABEL[k] ?? k}
+            onChange={(v) => setFilter((x) => ({ ...x, kind: v }))}
+          />
           <div className="flex-1" />
           <a className="text-sm text-neutral-500 hover:underline" href={api.statsExportUrl(f, "csv")}>
             Export CSV
@@ -136,15 +160,28 @@ export function StatsPage() {
         {o && <Overview o={o} f={f} metric={metric} setMetric={setMetric} stackBy={stackBy} setStackBy={setStackBy} projectName={projectName} />}
         <Budgets projects={projects} providers={o?.options.providers ?? []} />
         <p className="text-xs text-neutral-500">
-          Token counts are what each provider reported (≈ marks estimates). Costs use list prices per million tokens at the time of each call: built in for Claude API models,
-          or set per model in Settings → Models. Subscription (Claude Code) and local models have no per-token cost. Statistics stay in the local database.
+          Token counts are what each provider reported (≈ marks estimates). Costs use list prices per million tokens at the time of each call: built in for
+          Claude API models, or set per model in Settings → Models. Subscription (Claude Code) and local models have no per-token cost. Statistics stay in the
+          local database.
         </p>
       </div>
     </div>
   );
 }
 
-function FilterSelect({ label, value, options, render, onChange }: { label: string; value?: string; options: string[]; render: (v: string) => string; onChange: (v?: string) => void }) {
+function FilterSelect({
+  label,
+  value,
+  options,
+  render,
+  onChange,
+}: {
+  label: string;
+  value?: string;
+  options: string[];
+  render: (v: string) => string;
+  onChange: (v?: string) => void;
+}) {
   if (!options.length) return null;
   return (
     <select className={`${sel} max-w-[12rem]`} value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)} aria-label={label}>
@@ -216,16 +253,42 @@ function Overview({
   return (
     <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile label="Tokens" value={formatTokens(t.inputTokens + t.outputTokens)} note={`${formatTokens(t.inputTokens)} in · ${formatTokens(t.outputTokens)} out`} />
-        <StatTile label="API cost" value={formatUsd(t.costUsd)} note={t.unpricedCalls ? `${t.unpricedCalls} call${t.unpricedCalls === 1 ? "" : "s"} without a price` : "at list prices"} />
+        <StatTile
+          label="Tokens"
+          value={formatTokens(t.inputTokens + t.outputTokens)}
+          note={`${formatTokens(t.inputTokens)} in · ${formatTokens(t.outputTokens)} out`}
+        />
+        <StatTile
+          label="API cost"
+          value={formatUsd(t.costUsd)}
+          note={t.unpricedCalls ? `${t.unpricedCalls} call${t.unpricedCalls === 1 ? "" : "s"} without a price` : "at list prices"}
+        />
         <StatTile label="Calls" value={t.calls.toLocaleString()} note={t.estimatedCalls ? `${t.estimatedCalls} with estimated counts` : undefined} />
-        <StatTile label="API cache hit rate" value={apiInput ? `${Math.round((apiCached / apiInput) * 100)}%` : "–"} note={apiInput ? `${formatTokens(apiCached)} of ${formatTokens(apiInput)} input read from cache` : "no API calls"} />
+        <StatTile
+          label="API cache hit rate"
+          value={apiInput ? `${Math.round((apiCached / apiInput) * 100)}%` : "–"}
+          note={apiInput ? `${formatTokens(apiCached)} of ${formatTokens(apiInput)} input read from cache` : "no API calls"}
+        />
       </div>
 
       <section className="rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
         <div className="mb-3 flex flex-wrap gap-2 text-xs">
-          <Toggle value={metric} options={[["tokens", "Tokens"], ["cost", "Cost"]]} onChange={setMetric} />
-          <Toggle value={stackBy} options={[["provider", "By provider"], ["model", "By model"]]} onChange={setStackBy} />
+          <Toggle
+            value={metric}
+            options={[
+              ["tokens", "Tokens"],
+              ["cost", "Cost"],
+            ]}
+            onChange={setMetric}
+          />
+          <Toggle
+            value={stackBy}
+            options={[
+              ["provider", "By provider"],
+              ["model", "By model"],
+            ]}
+            onChange={setStackBy}
+          />
         </div>
         <StackedBars
           title={metric === "cost" ? "API cost per day" : "Tokens per day (in + out)"}
@@ -256,7 +319,15 @@ function Overview({
         <Table
           title="By model"
           head={["Model", "Calls", "In", "Out", "Cost"]}
-          rows={o.byModel.slice(0, 12).map((m) => [modelName(m.modelRef), m.calls.toLocaleString(), formatTokens(m.inputTokens), formatTokens(m.outputTokens), m.billing === "api" ? cost(m) : "–"])}
+          rows={o.byModel
+            .slice(0, 12)
+            .map((m) => [
+              modelName(m.modelRef),
+              m.calls.toLocaleString(),
+              formatTokens(m.inputTokens),
+              formatTokens(m.outputTokens),
+              m.billing === "api" ? cost(m) : "–",
+            ])}
         />
         <Table
           title="Top chats"
@@ -301,7 +372,9 @@ function Overview({
           l.calls.toLocaleString(),
           l.medianTps ? l.medianTps.toFixed(1) : "–",
           l.medianTtftMs !== null ? formatMs(l.medianTtftMs) : "–",
-          ...l.buckets.map((b) => (b.calls ? `${b.medianTps ? b.medianTps.toFixed(0) : "–"} tok/s · ${b.medianTtftMs !== null ? formatMs(b.medianTtftMs) : "–"}` : "")),
+          ...l.buckets.map((b) =>
+            b.calls ? `${b.medianTps ? b.medianTps.toFixed(0) : "–"} tok/s · ${b.medianTtftMs !== null ? formatMs(b.medianTtftMs) : "–"}` : "",
+          ),
         ])}
         empty="No local model answers in this range"
       />
@@ -311,7 +384,12 @@ function Overview({
           title="Background work"
           subtitle="Calls you don't see as answers"
           head={["Kind", "Calls", "Tokens", "Cost"]}
-          rows={background.map((k) => [KIND_LABEL[k.kind] ?? k.kind, k.calls.toLocaleString(), formatTokens(k.inputTokens + k.outputTokens), k.costUsd ? formatUsd(k.costUsd) : "–"])}
+          rows={background.map((k) => [
+            KIND_LABEL[k.kind] ?? k.kind,
+            k.calls.toLocaleString(),
+            formatTokens(k.inputTokens + k.outputTokens),
+            k.costUsd ? formatUsd(k.costUsd) : "–",
+          ])}
           empty="None in this range"
         />
         <Table
@@ -348,7 +426,21 @@ function Toggle<T extends string>({ value, options, onChange }: { value: T; opti
   );
 }
 
-function Table({ title, subtitle, head, rows, empty, note }: { title: string; subtitle?: string; head: string[]; rows: ReactNode[][]; empty?: string; note?: string }) {
+function Table({
+  title,
+  subtitle,
+  head,
+  rows,
+  empty,
+  note,
+}: {
+  title: string;
+  subtitle?: string;
+  head: string[];
+  rows: ReactNode[][];
+  empty?: string;
+  note?: string;
+}) {
   return (
     <section>
       <h2 className="text-sm font-semibold">{title}</h2>
@@ -405,7 +497,8 @@ function Budgets({ projects, providers }: { projects: ProjectSummary[]; provider
     }
   };
   const plain = (b: BudgetStatus): BudgetConfig => ({ scope: b.scope, id: b.id, period: b.period, limitUsd: b.limitUsd });
-  const scopeName = (b: BudgetConfig) => (b.scope === "total" ? "All API use" : b.scope === "provider" ? providerLabel(b.id ?? "") : (projects.find((p) => p.id === b.id)?.name ?? b.id));
+  const scopeName = (b: BudgetConfig) =>
+    b.scope === "total" ? "All API use" : b.scope === "provider" ? providerLabel(b.id ?? "") : (projects.find((p) => p.id === b.id)?.name ?? b.id);
 
   return (
     <section className="rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
@@ -420,14 +513,27 @@ function Budgets({ projects, providers }: { projects: ProjectSummary[]; provider
               <span className="w-56 truncate">
                 {scopeName(b)} · {b.period === "day" ? "today" : "this month"}
               </span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800" role="meter" aria-valuenow={b.spentUsd} aria-valuemax={b.limitUsd} aria-label={`${scopeName(b)} budget`}>
-                <div className={`h-full rounded-full ${b.exceeded ? "bg-red-500" : pct > 0.8 ? "bg-amber-500" : "bg-[var(--series-1)]"}`} style={{ width: `${pct * 100}%` }} />
+              <div
+                className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800"
+                role="meter"
+                aria-valuenow={b.spentUsd}
+                aria-valuemax={b.limitUsd}
+                aria-label={`${scopeName(b)} budget`}
+              >
+                <div
+                  className={`h-full rounded-full ${b.exceeded ? "bg-red-500" : pct > 0.8 ? "bg-amber-500" : "bg-[var(--series-1)]"}`}
+                  style={{ width: `${pct * 100}%` }}
+                />
               </div>
               <span className="w-36 text-right tabular-nums">
                 {formatUsd(b.spentUsd)} of {formatUsd(b.limitUsd)}
                 {b.exceeded ? " · over" : ""}
               </span>
-              <button type="button" className="text-xs text-neutral-500 hover:text-red-600" onClick={() => void save(list.filter((_, j) => j !== i).map(plain))}>
+              <button
+                type="button"
+                className="text-xs text-neutral-500 hover:text-red-600"
+                onClick={() => void save(list.filter((_, j) => j !== i).map(plain))}
+              >
                 Remove
               </button>
             </div>
@@ -441,7 +547,12 @@ function Budgets({ projects, providers }: { projects: ProjectSummary[]; provider
           void save([...list.map(plain), draft]);
         }}
       >
-        <select className={sel} value={draft.scope} onChange={(e) => setDraft({ ...draft, scope: e.target.value as BudgetConfig["scope"], id: undefined })} aria-label="Budget scope">
+        <select
+          className={sel}
+          value={draft.scope}
+          onChange={(e) => setDraft({ ...draft, scope: e.target.value as BudgetConfig["scope"], id: undefined })}
+          aria-label="Budget scope"
+        >
           <option value="total">All API use</option>
           <option value="provider">One provider</option>
           <option value="project">One project</option>
@@ -482,7 +593,11 @@ function Budgets({ projects, providers }: { projects: ProjectSummary[]; provider
             aria-label="Limit in dollars"
           />
         </label>
-        <button type="submit" disabled={draft.scope !== "total" && !draft.id} className="rounded-lg bg-neutral-900 px-3 py-1 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
+        <button
+          type="submit"
+          disabled={draft.scope !== "total" && !draft.id}
+          className="rounded-lg bg-neutral-900 px-3 py-1 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
+        >
           Add budget
         </button>
         {error && <span className="text-red-600">{error}</span>}

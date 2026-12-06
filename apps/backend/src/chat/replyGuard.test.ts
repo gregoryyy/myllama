@@ -70,7 +70,15 @@ function loop(chat: (req: ChatRequest, sig: AbortSignal) => AsyncGenerator<ChatE
     send: async (e: ServerChatEvent) => void sent.push(e),
     signal: new AbortController().signal,
   };
-  const input = { messages: [{ role: "user" as const, content: turn.userText }], toolDefs: [], attachments: [], native: false, sources: null, sent: { heuristic: 0, segments: {}, prev: null }, resume: undefined };
+  const input = {
+    messages: [{ role: "user" as const, content: turn.userText }],
+    toolDefs: [],
+    attachments: [],
+    native: false,
+    sources: null,
+    sent: { heuristic: 0, segments: {}, prev: null },
+    resume: undefined,
+  };
   return { run: () => new RoundLoop(turn as never, input as never).run(), sent };
 }
 
@@ -170,7 +178,8 @@ describe("the round loop's reply guard", () => {
   });
   it("cuts a reply that writes a paragraph again, as in a short answer loop", async () => {
     const chat = async function* (): AsyncGenerator<ChatEvent> {
-      for (const t of ["6 women out of 10.\n\nConf", "idence: 90\n\n6 women out of 10.\n\n", "Confidence: 90\n\n6 women.\n\n", "Confidence: 95"]) yield { type: "text_delta", text: t };
+      for (const t of ["6 women out of 10.\n\nConf", "idence: 90\n\n6 women out of 10.\n\n", "Confidence: 90\n\n6 women.\n\n", "Confidence: 95"])
+        yield { type: "text_delta", text: t };
       yield { type: "done", stopReason: "end" };
     };
     const r = await loop(chat).run();

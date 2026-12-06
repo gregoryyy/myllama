@@ -126,13 +126,20 @@ export class OpenAIProvider implements Provider {
               return {
                 role: "assistant",
                 content: m.content || null,
-                tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: JSON.stringify(c.arguments) } })),
+                tool_calls: m.toolCalls.map((c) => ({
+                  id: c.id,
+                  type: "function" as const,
+                  function: { name: c.name, arguments: JSON.stringify(c.arguments) },
+                })),
               };
             }
             return m.images?.length && m.role === "user"
               ? {
                   role: "user",
-                  content: [{ type: "text", text: m.content }, ...m.images.map((i) => ({ type: "image_url" as const, image_url: { url: `data:${i.mime};base64,${i.data}` } }))],
+                  content: [
+                    { type: "text", text: m.content },
+                    ...m.images.map((i) => ({ type: "image_url" as const, image_url: { url: `data:${i.mime};base64,${i.data}` } })),
+                  ],
                 }
               : ({ role: m.role, content: m.content } as OpenAI.Chat.ChatCompletionMessageParam);
           }),
@@ -357,7 +364,11 @@ class ResponsesState {
           ...this.clock.stats(u.output_tokens),
         },
       };
-    yield { type: "done", stopReason: this.calledTools && this.stopReason === "end" ? "tool_use" : this.stopReason, ...(this.error ? { error: this.error } : {}) };
+    yield {
+      type: "done",
+      stopReason: this.calledTools && this.stopReason === "end" ? "tool_use" : this.stopReason,
+      ...(this.error ? { error: this.error } : {}),
+    };
   }
 }
 

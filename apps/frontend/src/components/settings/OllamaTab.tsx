@@ -10,7 +10,8 @@ import { formatBytes } from "../../util.ts";
 import { input } from "../ui/ui.tsx";
 import { HuggingFacePull } from "./HuggingFacePull.tsx";
 
-const btn = "rounded-md border border-neutral-200 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
+const btn =
+  "rounded-md border border-neutral-200 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800";
 
 function until(iso?: string): string {
   if (!iso) return "";
@@ -70,7 +71,9 @@ export function OllamaTab() {
   return (
     <div className="flex flex-col gap-6">
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {error}
+        </div>
       )}
 
       <section>
@@ -79,14 +82,22 @@ export function OllamaTab() {
         {(running.data ?? []).length === 0 && <p className="text-sm text-neutral-500">Nothing loaded.</p>}
         <div className="flex flex-col gap-1">
           {(running.data ?? []).map((r) => (
-            <div key={r.name} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800">
+            <div
+              key={r.name}
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800"
+            >
               <span className="font-medium">{r.name}</span>
               <span className="text-xs text-neutral-500">
                 {formatBytes(r.size)} in memory{r.sizeVram && r.sizeVram < r.size ? ` (${formatBytes(r.sizeVram)} on the GPU)` : ""}
                 {r.contextLength ? ` · context ${formatTokens(r.contextLength)}` : ""} · {until(r.expiresAt)}
               </span>
               <div className="flex-1" />
-              <button type="button" className={btn} disabled={busy === `unload:${r.name}`} onClick={() => void act(`unload:${r.name}`, () => api.ollamaUnload(r.name))}>
+              <button
+                type="button"
+                className={btn}
+                disabled={busy === `unload:${r.name}`}
+                onClick={() => void act(`unload:${r.name}`, () => api.ollamaUnload(r.name))}
+              >
                 {busy === `unload:${r.name}` ? "Unloading…" : "Unload"}
               </button>
             </div>
@@ -110,8 +121,18 @@ export function OllamaTab() {
             if (pullName.trim()) pull(pullName.trim(), () => setPullName(""));
           }}
         >
-          <input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="model:tag" className={`${input} w-72`} aria-label="Model to pull" />
-          <button type="submit" disabled={!pullName.trim() || busy === "pull"} className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
+          <input
+            value={pullName}
+            onChange={(e) => setPullName(e.target.value)}
+            placeholder="model:tag"
+            className={`${input} w-72`}
+            aria-label="Model to pull"
+          />
+          <button
+            type="submit"
+            disabled={!pullName.trim() || busy === "pull"}
+            className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
+          >
             Pull
           </button>
           <a
@@ -135,9 +156,7 @@ export function OllamaTab() {
       <section>
         <div className="mb-2 flex flex-wrap items-baseline gap-3">
           <h2 className="font-medium">Installed</h2>
-          <span className="text-xs text-neutral-500">
-            {models.data ? `${models.data.length} models · ${formatBytes(totalSize)}` : "Loading…"}
-          </span>
+          <span className="text-xs text-neutral-500">{models.data ? `${models.data.length} models · ${formatBytes(totalSize)}` : "Loading…"}</span>
           <div className="flex-1" />
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" className={`${input} w-48 py-1`} aria-label="Filter models" />
         </div>
@@ -164,7 +183,8 @@ export function OllamaTab() {
                   onUnload={() => void act(`unload:${m.name}`, () => api.ollamaUnload(m.name))}
                   onDialog={setDialog}
                   onDelete={() => {
-                    if (confirm(`Delete ${m.name} (${formatBytes(m.size)})? Chats that used it keep their answers.`)) void act(`delete:${m.name}`, () => api.ollamaDelete(m.name));
+                    if (confirm(`Delete ${m.name} (${formatBytes(m.size)})? Chats that used it keep their answers.`))
+                      void act(`delete:${m.name}`, () => api.ollamaDelete(m.name));
                   }}
                 />
               ))}
@@ -173,11 +193,17 @@ export function OllamaTab() {
         </div>
       </section>
 
-      {dialog && (dialog.kind === "variant" ? (
-        <VariantDialog model={dialog.model} onClose={() => setDialog(null)} onDone={() => void qc.invalidateQueries({ queryKey: ["ollama"] })} />
-      ) : (
-        <CopyDialog kind={dialog.kind} model={dialog.model} onClose={() => setDialog(null)} onSubmit={(dest) => act(`copy:${dialog.model}`, () => api.ollamaCopy(dialog.model, dest, dialog.kind === "rename")).then(() => setDialog(null))} />
-      ))}
+      {dialog &&
+        (dialog.kind === "variant" ? (
+          <VariantDialog model={dialog.model} onClose={() => setDialog(null)} onDone={() => void qc.invalidateQueries({ queryKey: ["ollama"] })} />
+        ) : (
+          <CopyDialog
+            kind={dialog.kind}
+            model={dialog.model}
+            onClose={() => setDialog(null)}
+            onSubmit={(dest) => act(`copy:${dialog.model}`, () => api.ollamaCopy(dialog.model, dest, dialog.kind === "rename")).then(() => setDialog(null))}
+          />
+        ))}
     </div>
   );
 }
@@ -213,8 +239,16 @@ function PullRow({ job, onCancel }: { job: OllamaPullJob; onCancel: () => void }
         </button>
       </div>
       {job.status === "running" && (
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800" role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-label={`Pulling ${job.name}`}>
-          <div className={`h-full rounded-full bg-[var(--series-1)] ${job.total ? "" : "animate-pulse"}`} style={{ width: job.total ? `${pct * 100}%` : "30%" }} />
+        <div
+          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800"
+          role="progressbar"
+          aria-valuenow={Math.round(pct * 100)}
+          aria-label={`Pulling ${job.name}`}
+        >
+          <div
+            className={`h-full rounded-full bg-[var(--series-1)] ${job.total ? "" : "animate-pulse"}`}
+            style={{ width: job.total ? `${pct * 100}%` : "30%" }}
+          />
         </div>
       )}
     </div>
@@ -243,11 +277,18 @@ function InstalledRow({
       <td className="min-w-[10rem] py-1.5 pr-3">
         <span className="break-all font-medium">{m.name}</span>
         {loaded && <span className="ml-2 rounded bg-green-50 px-1.5 text-[11px] text-green-700 dark:bg-green-950/50 dark:text-green-400">loaded</span>}
-        {m.family && <span className="block text-xs text-neutral-500">{m.family}{m.format && m.format !== "gguf" ? ` · ${m.format}` : ""}</span>}
+        {m.family && (
+          <span className="block text-xs text-neutral-500">
+            {m.family}
+            {m.format && m.format !== "gguf" ? ` · ${m.format}` : ""}
+          </span>
+        )}
       </td>
       <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">{formatBytes(m.size)}</td>
       <td className="whitespace-nowrap py-1.5 pr-3 text-xs text-neutral-500">{[m.parameterSize, m.quantization].filter(Boolean).join(" · ") || "–"}</td>
-      <td className="py-1.5 pr-3 text-xs text-neutral-500">{m.capabilities.filter((c) => c !== "completion").join(", ") || (m.capabilities.includes("completion") ? "chat" : "–")}</td>
+      <td className="py-1.5 pr-3 text-xs text-neutral-500">
+        {m.capabilities.filter((c) => c !== "completion").join(", ") || (m.capabilities.includes("completion") ? "chat" : "–")}
+      </td>
       <td className="hidden whitespace-nowrap py-1.5 pr-3 text-xs text-neutral-500 lg:table-cell">{new Date(m.modifiedAt).toLocaleDateString()}</td>
       <td className="py-1.5">
         <div className="flex flex-wrap justify-end gap-1">
@@ -266,7 +307,13 @@ function InstalledRow({
           <button type="button" className={btn} onClick={() => onDialog({ kind: "rename", model: m.name })} disabled={!!busy}>
             Rename
           </button>
-          <button type="button" className={btn} onClick={() => onDialog({ kind: "variant", model: m.name })} disabled={!!busy} title="New model from this one with other parameters or a system prompt">
+          <button
+            type="button"
+            className={btn}
+            onClick={() => onDialog({ kind: "variant", model: m.name })}
+            disabled={!!busy}
+            title="New model from this one with other parameters or a system prompt"
+          >
             Variant…
           </button>
           <button type="button" className={`${btn} hover:text-red-600`} onClick={onDelete} disabled={!!busy}>
@@ -286,7 +333,11 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label={title} className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-neutral-900">
+      <div
+        role="dialog"
+        aria-label={title}
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-neutral-900"
+      >
         <h2 className="font-semibold">{title}</h2>
         {children}
       </div>
@@ -294,13 +345,25 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
   );
 }
 
-function CopyDialog({ kind, model, onClose, onSubmit }: { kind: "copy" | "rename"; model: string; onClose: () => void; onSubmit: (dest: string) => Promise<void> }) {
+function CopyDialog({
+  kind,
+  model,
+  onClose,
+  onSubmit,
+}: {
+  kind: "copy" | "rename";
+  model: string;
+  onClose: () => void;
+  onSubmit: (dest: string) => Promise<void>;
+}) {
   const [name, setName] = useState(kind === "copy" ? `${model.split(":")[0]}-copy` : model);
   const [saving, setSaving] = useState(false);
   return (
     <Modal title={kind === "copy" ? `Duplicate ${model}` : `Rename ${model}`} onClose={onClose}>
       <p className="text-sm text-neutral-500">
-        {kind === "copy" ? "A copy shares the downloaded weights, so it takes almost no extra disk space." : "Renaming copies the model and deletes the old name. Chats that used the old name keep their answers."}
+        {kind === "copy"
+          ? "A copy shares the downloaded weights, so it takes almost no extra disk space."
+          : "Renaming copies the model and deletes the old name. Chats that used the old name keep their answers."}
       </p>
       <form
         className="flex gap-2"
@@ -315,7 +378,11 @@ function CopyDialog({ kind, model, onClose, onSubmit }: { kind: "copy" | "rename
         <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
           Cancel
         </button>
-        <button type="submit" disabled={saving || !name.trim() || name.trim() === model} className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
+        <button
+          type="submit"
+          disabled={saving || !name.trim() || name.trim() === model}
+          className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900"
+        >
           {saving ? "Working…" : kind === "copy" ? "Duplicate" : "Rename"}
         </button>
       </form>
@@ -335,7 +402,8 @@ function VariantDialog({ model, onClose, onDone }: { model: string; onClose: () 
   return (
     <Modal title={`New variant of ${model}`} onClose={onClose}>
       <p className="text-sm text-neutral-500">
-        A Modelfile: <code>PARAMETER</code> lines (e.g. <code>num_ctx</code> for a larger context, <code>temperature</code>) and a <code>SYSTEM</code> prompt override the base model.
+        A Modelfile: <code>PARAMETER</code> lines (e.g. <code>num_ctx</code> for a larger context, <code>temperature</code>) and a <code>SYSTEM</code> prompt
+        override the base model.
         {d?.contextLength ? ` ${model} was trained for ${formatTokens(d.contextLength)} tokens of context.` : ""} The variant shares the base model's weights.
       </p>
       {show.isLoading && <p className="text-sm text-neutral-500">Loading…</p>}

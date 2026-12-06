@@ -6,7 +6,12 @@ import { pageExcerpt } from "./pageExcerpt.ts";
 
 /** What the skill tools need from the skills store (the backend's Skills). */
 export interface SkillSource {
-  loadText(name: string, projectId?: string | null, byTool?: boolean, scripts?: boolean): { ok: true; text: string; skill: { name: string } } | { ok: false; text: string };
+  loadText(
+    name: string,
+    projectId?: string | null,
+    byTool?: boolean,
+    scripts?: boolean,
+  ): { ok: true; text: string; skill: { name: string } } | { ok: false; text: string };
   readFile(name: string, path: string, projectId?: string | null): { ok: boolean; text: string };
   /** a file inside a skill's folder, to run (skill scripts, M32) */
   scriptPath?(name: string, path: string, projectId?: string | null): { ok: true; path: string; dir: string } | { ok: false; text: string };
@@ -41,7 +46,14 @@ export interface ToolContext {
   /** a skill was loaded (usage tracking) */
   onSkill?: (name: string) => void;
   /** an MCP server asks this chat's model for an answer while its tool runs (sampling, M32): asks you first */
-  sample?: (req: { server: string; messages: Array<{ role: "user" | "assistant"; text: string }>; systemPrompt?: string; maxTokens: number; temperature?: number; signal: AbortSignal }) => Promise<{
+  sample?: (req: {
+    server: string;
+    messages: Array<{ role: "user" | "assistant"; text: string }>;
+    systemPrompt?: string;
+    maxTokens: number;
+    temperature?: number;
+    signal: AbortSignal;
+  }) => Promise<{
     text: string;
     model: string;
     stopReason: "endTurn" | "maxTokens" | "stopSequence";
@@ -97,13 +109,29 @@ export function selectPages(text: string, spec: string): { text: string; pages: 
 // ---------- calculator: a small recursive-descent parser (no eval)
 
 const FUNCS: Record<string, (...a: number[]) => number> = {
-  sqrt: Math.sqrt, abs: Math.abs, round: (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d, floor: Math.floor, ceil: Math.ceil,
-  min: Math.min, max: Math.max, log: Math.log10, ln: Math.log, exp: Math.exp, sin: Math.sin, cos: Math.cos, tan: Math.tan, pow: Math.pow,
+  sqrt: Math.sqrt,
+  abs: Math.abs,
+  round: (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d,
+  floor: Math.floor,
+  ceil: Math.ceil,
+  min: Math.min,
+  max: Math.max,
+  log: Math.log10,
+  ln: Math.log,
+  exp: Math.exp,
+  sin: Math.sin,
+  cos: Math.cos,
+  tan: Math.tan,
+  pow: Math.pow,
 };
 const CONSTS: Record<string, number> = { pi: Math.PI, e: Math.E };
 
 export function calculate(expr: string): number {
-  const src = expr.replace(/,(?=\d{3}\b)/g, "").replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-");
+  const src = expr
+    .replace(/,(?=\d{3}\b)/g, "")
+    .replace(/×/g, "*")
+    .replace(/÷/g, "/")
+    .replace(/−/g, "-");
   let i = 0;
   const peek = () => src[i];
   const skip = () => {
@@ -186,7 +214,7 @@ export function calculate(expr: string): number {
       } else if (c === "/") {
         i++;
         v /= power();
-      } else if (c === "%" ) {
+      } else if (c === "%") {
         i++;
         v %= power();
       } else return v;
@@ -275,7 +303,7 @@ export const BUILT_IN: BuiltIn[] = [
     def: {
       name: "read_attachment",
       description:
-        "Read an attached file's extracted text. Use it when an attachment was truncated. `pages` like \"3\", \"5-8\" or \"1,4\" selects pages of a PDF; without it you get the text from `offset` (characters).",
+        'Read an attached file\'s extracted text. Use it when an attachment was truncated. `pages` like "3", "5-8" or "1,4" selects pages of a PDF; without it you get the text from `offset` (characters).',
       parameters: {
         type: "object",
         properties: {
@@ -289,13 +317,19 @@ export const BUILT_IN: BuiltIn[] = [
     async run(args, ctx) {
       const name = str(args.name);
       const a = ctx.attachments.find((x) => x.name === name) ?? ctx.attachments.find((x) => x.name.toLowerCase().includes(name.toLowerCase()));
-      if (!a) return { content: `No attachment named "${name}". Attached: ${ctx.attachments.map((x) => x.name).join(", ") || "none"}.`, summary: `No attachment “${name}”`, isError: true };
+      if (!a)
+        return {
+          content: `No attachment named "${name}". Attached: ${ctx.attachments.map((x) => x.name).join(", ") || "none"}.`,
+          summary: `No attachment “${name}”`,
+          isError: true,
+        };
       const text = ctx.readAttachment(a.sha);
       if (text === null) return { content: `${a.name} has no readable text.`, summary: `Couldn't read ${a.name}`, isError: true };
       const LIMIT = 40_000;
       if (str(args.pages)) {
         const sel = selectPages(text, str(args.pages));
-        if (!sel.text) return { content: `No such pages in ${a.name} (it has ${a.pages ?? "?"} pages).`, summary: `${a.name}: no pages ${str(args.pages)}`, isError: true };
+        if (!sel.text)
+          return { content: `No such pages in ${a.name} (it has ${a.pages ?? "?"} pages).`, summary: `${a.name}: no pages ${str(args.pages)}`, isError: true };
         return { content: sel.text.slice(0, LIMIT), summary: `Read ${a.name}, page${sel.pages.length === 1 ? "" : "s"} ${str(args.pages)}` };
       }
       const offset = Math.max(0, Math.floor(Number(args.offset) || 0));
@@ -341,7 +375,9 @@ export const BUILT_IN: BuiltIn[] = [
       const path = str(args.path);
       if (!ctx.skills) return { content: "Skills aren't available.", summary: "Skills unavailable", isError: true };
       const r = ctx.skills.readFile(skill, path, ctx.projectId);
-      return r.ok ? { content: r.text, summary: `Read ${path} from the skill “${skill}”` } : { content: r.text, summary: `Couldn't read ${path} from “${skill}”`, isError: true };
+      return r.ok
+        ? { content: r.text, summary: `Read ${path} from the skill “${skill}”` }
+        : { content: r.text, summary: `Couldn't read ${path} from “${skill}”`, isError: true };
     },
   },
   {
@@ -349,7 +385,8 @@ export const BUILT_IN: BuiltIn[] = [
     info: { name: "calculator", title: "Calculator", description: "Exact arithmetic instead of mental math." },
     def: {
       name: "calculator",
-      description: "Evaluate an arithmetic expression exactly: + - * / ^ %, parentheses, sqrt, abs, round(x, digits), min, max, log, ln, exp, sin, cos, tan, pi, e.",
+      description:
+        "Evaluate an arithmetic expression exactly: + - * / ^ %, parentheses, sqrt, abs, round(x, digits), min, max, log, ln, exp, sin, cos, tan, pi, e.",
       parameters: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
     },
     async run(args) {
@@ -390,11 +427,13 @@ const ORDER = ["web_search", "web_fetch", "read_attachment", "library_search", "
 const rank = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
 
 export function toolInfos(policies: Record<string, ToolPolicy>, available: { search: boolean }): ToolInfo[] {
-  return [...builtIns()].sort((a, b) => rank(a.def.name) - rank(b.def.name)).map((t) => ({
-    ...t.info,
-    policy: policies[t.info.name] ?? "auto",
-    unavailable: t.info.name === "web_search" && !available.search ? "no search provider is set up (Settings → Search)" : t.unavailable?.(),
-  }));
+  return [...builtIns()]
+    .sort((a, b) => rank(a.def.name) - rank(b.def.name))
+    .map((t) => ({
+      ...t.info,
+      policy: policies[t.info.name] ?? "auto",
+      unavailable: t.info.name === "web_search" && !available.search ? "no search provider is set up (Settings → Search)" : t.unavailable?.(),
+    }));
 }
 
 export function findTool(name: string): BuiltIn | undefined {

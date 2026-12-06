@@ -32,7 +32,11 @@ export class Scratch {
   }
 
   list(conversationId: string): ScratchItem[] {
-    return (this.db.prepare("SELECT id, kind, title, source, tokens, created_at FROM scratch WHERE conversation_id = ? ORDER BY id").all(conversationId) as Array<Record<string, unknown>>).map((r) => ({
+    return (
+      this.db.prepare("SELECT id, kind, title, source, tokens, created_at FROM scratch WHERE conversation_id = ? ORDER BY id").all(conversationId) as Array<
+        Record<string, unknown>
+      >
+    ).map((r) => ({
       id: r.id as number,
       kind: r.kind as ScratchItem["kind"],
       title: r.title as string,
@@ -62,7 +66,12 @@ export class Scratch {
 
   /** The chat's scratch items as documents (handles). */
   docs(conversationId: string): DocRef[] {
-    return this.list(conversationId).map((i) => ({ id: `scratch:${i.id}`, title: i.title, where: `scratch · ${i.kind === "page" ? "fetched page" : i.kind}`, tokens: i.tokens }));
+    return this.list(conversationId).map((i) => ({
+      id: `scratch:${i.id}`,
+      title: i.title,
+      where: `scratch · ${i.kind === "page" ? "fetched page" : i.kind}`,
+      tokens: i.tokens,
+    }));
   }
 }
 
@@ -73,7 +82,11 @@ export function scratchTools(scratch: Scratch): BuiltIn[] {
   return [
     {
       local: true,
-      info: { name: "save_note", title: "Save a note", description: "The model keeps an intermediate result in the chat's scratch store, outside the context." },
+      info: {
+        name: "save_note",
+        title: "Save a note",
+        description: "The model keeps an intermediate result in the chat's scratch store, outside the context.",
+      },
       def: {
         name: "save_note",
         description:
@@ -94,7 +107,8 @@ export function scratchTools(scratch: Scratch): BuiltIn[] {
       info: { name: "search_scratch", title: "Search the scratch store", description: "The model searches the pages and notes it kept in this chat." },
       def: {
         name: "search_scratch",
-        description: "Search this chat's scratch store (pages you fetched, notes you saved) by keywords. Returns the matching items with a snippet; read one with read_section.",
+        description:
+          "Search this chat's scratch store (pages you fetched, notes you saved) by keywords. Returns the matching items with a snippet; read one with read_section.",
         parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
       },
       async run(args, ctx) {

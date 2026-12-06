@@ -35,8 +35,13 @@ export function classifyPrompt(t: Template, title: string, text: string): string
 export function parseClass(reply: string, t: Template): { type: string; summary: string | null } {
   const v = firstJson(reply, (x) => (x && typeof x === "object" && "type" in x ? (x as Record<string, unknown>) : undefined));
   const ids = t.documentTypes.map((d) => d.id);
-  const type = String(v?.type ?? "").toLowerCase().trim();
-  return { type: ids.includes(type) ? type : (ids.includes("other") ? "other" : ids.at(-1)!), summary: v?.summary ? String(v.summary).trim().slice(0, 500) : null };
+  const type = String(v?.type ?? "")
+    .toLowerCase()
+    .trim();
+  return {
+    type: ids.includes(type) ? type : ids.includes("other") ? "other" : ids.at(-1)!,
+    summary: v?.summary ? String(v.summary).trim().slice(0, 500) : null,
+  };
 }
 
 export class Pipelines {
@@ -79,10 +84,18 @@ export class Pipelines {
         this.changed(projectId);
         try {
           const note = await this.run(projectId, s, abort.signal, o.items);
-          this.store.step(projectId, s, { status: note === "skipped" ? "skipped" : "done", note: note === "skipped" ? null : note, finishedAt: new Date().toISOString() });
+          this.store.step(projectId, s, {
+            status: note === "skipped" ? "skipped" : "done",
+            note: note === "skipped" ? null : note,
+            finishedAt: new Date().toISOString(),
+          });
         } catch (err) {
           const stopped = abort.signal.aborted;
-          this.store.step(projectId, s, { status: stopped ? "stopped" : "error", note: stopped ? null : (err as Error).message, finishedAt: new Date().toISOString() });
+          this.store.step(projectId, s, {
+            status: stopped ? "stopped" : "error",
+            note: stopped ? null : (err as Error).message,
+            finishedAt: new Date().toISOString(),
+          });
           this.changed(projectId);
           // a later step needs what this one makes
           for (const later of steps.slice(steps.indexOf(s) + 1)) this.store.step(projectId, later, { status: "stopped" });
@@ -137,8 +150,17 @@ export class Pipelines {
         const ids = files()
           .filter((f) => f.status === "indexed")
           .map((f) => f.id);
-        const ontology = template.ontology ? { name: `${setup.templateId} (${projectId})`, file: template.ontology, content: readFileSync(join(dir, template.ontology), "utf8") } : null;
-        const { graphId } = await kg.setup({ projectId, graph: `Deal room: ${setup.target || projectId}`, ontology, basis: template.basis, fileIds: ids, model: setup.modelRef });
+        const ontology = template.ontology
+          ? { name: `${setup.templateId} (${projectId})`, file: template.ontology, content: readFileSync(join(dir, template.ontology), "utf8") }
+          : null;
+        const { graphId } = await kg.setup({
+          projectId,
+          graph: `Deal room: ${setup.target || projectId}`,
+          ontology,
+          basis: template.basis,
+          fileIds: ids,
+          model: setup.modelRef,
+        });
         for (;;) {
           await sleep(3000, signal);
           const r = kg.extraction();
@@ -212,11 +234,26 @@ export class Pipelines {
       for (let tries = 0; tries < 2; tries++) {
         const verdict = sources.length
           ? parseVerdict(
-              await ask(this.ctx, projectId, setup.modelRef, [{ role: "user", content: itemPrompt(item, { target: setup.target, level, sources, background, feedback }) }], signal),
+              await ask(
+                this.ctx,
+                projectId,
+                setup.modelRef,
+                [{ role: "user", content: itemPrompt(item, { target: setup.target, level, sources, background, feedback }) }],
+                signal,
+              ),
             )
           : null;
         const j = sources.length ? judge(verdict, sources, criteria) : { good: false, why: ["nothing found"] };
-        attempts.push({ level, verdict, good: j.good, why: j.why, sources: sources.map(({ n, title, url }) => ({ n, title, url })), ...(nodeId ? { nodeId } : {}), at, ...(feedback ? { retry: true } : {}) });
+        attempts.push({
+          level,
+          verdict,
+          good: j.good,
+          why: j.why,
+          sources: sources.map(({ n, title, url }) => ({ n, title, url })),
+          ...(nodeId ? { nodeId } : {}),
+          at,
+          ...(feedback ? { retry: true } : {}),
+        });
         this.store.setItem(projectId, item.id, attempts, settle(attempts));
         this.changed(projectId);
         if (j.good || !fixable(j.why)) break;
@@ -271,7 +308,15 @@ export class Pipelines {
         if (r.status !== "done" || !r.report) throw new Error(`the research run ended ${r.status}`);
         const claims = claimsOf(r.report, r.sources);
         const sources = r.sources
-          .map((src, i) => ({ n: i + 1, title: src.title, url: src.url, text: claims.filter((c) => c.sources.some((x) => x.url === src.url)).map((c) => c.text).join(" ") }))
+          .map((src, i) => ({
+            n: i + 1,
+            title: src.title,
+            url: src.url,
+            text: claims
+              .filter((c) => c.sources.some((x) => x.url === src.url))
+              .map((c) => c.text)
+              .join(" "),
+          }))
           .filter((x) => x.text);
         return { sources, nodeId };
       }

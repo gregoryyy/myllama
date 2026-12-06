@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { navigate } from "../router.ts";
 
-
 const NO_PRIVACY: PrivacySwitches = { pseudonymize: null, mask: null };
 export function useChatSettings(o: {
   conversationId: string | null;
@@ -65,7 +64,9 @@ export function useChatSettings(o: {
     setPendingFolders(null);
   }, [conversationId]);
   const projectQ = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId!), enabled: !!projectId });
-  const privacyValue: PrivacySwitches = conversationId ? { pseudonymize: conversation?.pseudonymize ?? null, mask: conversation?.mask ?? null } : pendingPrivacy;
+  const privacyValue: PrivacySwitches = conversationId
+    ? { pseudonymize: conversation?.pseudonymize ?? null, mask: conversation?.mask ?? null }
+    : pendingPrivacy;
   const savePrivacy = async (patch: Partial<PrivacySwitches>) => {
     if (!conversationId) {
       setPendingPrivacy((p) => ({ ...p, ...patch }));

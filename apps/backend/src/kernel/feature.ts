@@ -102,7 +102,18 @@ export async function loadFeatures(k: Kernel, app: Hono, features: Feature[], di
   const isOff = (f: Feature) => !!f.optional && disabled.includes(f.id);
   for (const f of features) {
     const enabled = !isOff(f);
-    const info: FeatureInfo = { id: f.id, title: f.title, optional: !!f.optional, enabled, active: false, hooks: [], tools: [], services: [], extension: f.extension, error: f.error };
+    const info: FeatureInfo = {
+      id: f.id,
+      title: f.title,
+      optional: !!f.optional,
+      enabled,
+      active: false,
+      hooks: [],
+      tools: [],
+      services: [],
+      extension: f.extension,
+      error: f.error,
+    };
     infos.push(info);
     if (!enabled || f.error) continue;
     try {

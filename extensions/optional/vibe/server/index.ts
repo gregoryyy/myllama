@@ -12,12 +12,14 @@ export default defineExtension({
       type: "vibe",
       create: (entry) =>
         new VibeProvider({
-        id: entry.id,
-        cwd: join(ctx.home, "vibe"),
-        executable: str(entry.options.binary),
-        models: Array.isArray(entry.options.models) ? entry.options.models.filter((m): m is string => typeof m === "string" && !!m.trim()).map((m) => m.trim()) : undefined,
-        contextWindow: typeof entry.options.contextWindow === "number" ? entry.options.contextWindow : undefined,
-      }),
+          id: entry.id,
+          cwd: join(ctx.home, "vibe"),
+          executable: str(entry.options.binary),
+          models: Array.isArray(entry.options.models)
+            ? entry.options.models.filter((m): m is string => typeof m === "string" && !!m.trim()).map((m) => m.trim())
+            : undefined,
+          contextWindow: typeof entry.options.contextWindow === "number" ? entry.options.contextWindow : undefined,
+        }),
     },
   ],
 });

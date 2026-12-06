@@ -45,7 +45,10 @@ export default defineExtension({
         throw new HttpError(400, (err as Error).message);
       }
     };
-    app.get("/", route(async () => cals.list()));
+    app.get(
+      "/",
+      route(async () => cals.list()),
+    );
     app.post(
       "/",
       route(async (c) => {
@@ -76,7 +79,9 @@ export default defineExtension({
       route(async (c) => {
         const now = new Date();
         const list = cals.occurrences(c.req.param("name")!, now, new Date(now.getTime() + 60 * 86_400_000), 10);
-        return { events: list.map((e) => ({ summary: e.summary, start: e.start.toISOString(), end: e.end.toISOString(), allDay: e.allDay, location: e.location })) };
+        return {
+          events: list.map((e) => ({ summary: e.summary, start: e.start.toISOString(), end: e.end.toISOString(), allDay: e.allDay, location: e.location })),
+        };
       }),
     );
   },

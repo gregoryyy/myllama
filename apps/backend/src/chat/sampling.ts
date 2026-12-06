@@ -32,7 +32,12 @@ export function sampler(t: SamplingTurn): NonNullable<ToolContext["sample"]> {
     const rec: ToolCallRecord = {
       id: `sampling-${randomUUID()}`,
       name: "mcp_sampling",
-      arguments: { server: req.server, prompt: clip(last, 2000), ...(req.systemPrompt ? { system: clip(req.systemPrompt, 500) } : {}), maxTokens: req.maxTokens },
+      arguments: {
+        server: req.server,
+        prompt: clip(last, 2000),
+        ...(req.systemPrompt ? { system: clip(req.systemPrompt, 500) } : {}),
+        maxTokens: req.maxTokens,
+      },
       status: "running",
       summary: `${req.server} asks ${t.rm.model.displayName ?? t.rm.ref} for an answer`,
     };
@@ -51,7 +56,10 @@ export function sampler(t: SamplingTurn): NonNullable<ToolContext["sample"]> {
     }
     await t.send({ type: "tool", call: { ...rec } });
     const t0 = performance.now();
-    const messages: ChatMessage[] = [...(req.systemPrompt ? [{ role: "system" as const, content: req.systemPrompt }] : []), ...req.messages.map((m) => ({ role: m.role, content: m.text }))];
+    const messages: ChatMessage[] = [
+      ...(req.systemPrompt ? [{ role: "system" as const, content: req.systemPrompt }] : []),
+      ...req.messages.map((m) => ({ role: m.role, content: m.text })),
+    ];
     let text = "";
     let stop = "end";
     // the chat's masking; part of the chat's answer, so a budget only warns (in the composer), as for the answer itself

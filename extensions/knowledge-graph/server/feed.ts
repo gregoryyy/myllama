@@ -80,7 +80,12 @@ export class ChatFeed {
     const g = this.graphOf(o.projectId);
     if (!g) return;
     const conv = this.ctx.chats.getConversation(o.conversationId);
-    const src = this.sources.get(`chat:${o.conversationId}`, "chat", `chat “${conv?.title ?? "untitled"}”`, `/c/${o.conversationId}${o.nodeId ? `?node=${o.nodeId}` : ""}`);
+    const src = this.sources.get(
+      `chat:${o.conversationId}`,
+      "chat",
+      `chat “${conv?.title ?? "untitled"}”`,
+      `/c/${o.conversationId}${o.nodeId ? `?node=${o.nodeId}` : ""}`,
+    );
     const added = addFacts(g.store, src.id, o);
     if (added.entities || added.relations) this.ctx.broadcast({ type: "graph_changed" });
   }

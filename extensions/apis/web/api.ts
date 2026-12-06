@@ -8,7 +8,8 @@ const named = (name: string) => `${base}/${encodeURIComponent(name)}`;
 
 export const api = {
   apis: () => request<View>(base),
-  saveApi: (body: { name: string; spec: string; baseUrl?: string | null; auth?: { type: ApiInfo["auth"]; name?: string }; key?: string }) => request<View>(base, json("POST", body)),
+  saveApi: (body: { name: string; spec: string; baseUrl?: string | null; auth?: { type: ApiInfo["auth"]; name?: string }; key?: string }) =>
+    request<View>(base, json("POST", body)),
   chooseApiOperations: (name: string, operations: string[]) => request<View>(`${named(name)}/operations`, json("PUT", { operations })),
   setApiEnabled: (name: string, enabled: boolean) => request<View>(`${named(name)}/enabled`, json("PUT", { enabled })),
   setApiLocal: (name: string, local: boolean) => request<View>(`${named(name)}/local`, json("PUT", { local })),

@@ -138,7 +138,27 @@ const systemSpeech = () => typeof window !== "undefined" && "speechSynthesis" in
 export const canSpeak = () => systemSpeech() || kokoroList.length > 0;
 
 // macOS novelty voices (sound effects, not for reading) and the older Eloquence voices
-const NOVELTY = new Set(["Albert", "Bad News", "Bahh", "Bells", "Boing", "Bubbles", "Cellos", "Good News", "Jester", "Organ", "Superstar", "Trinoids", "Whisper", "Wobble", "Zarvox", "Fred", "Junior", "Ralph", "Kathy"]);
+const NOVELTY = new Set([
+  "Albert",
+  "Bad News",
+  "Bahh",
+  "Bells",
+  "Boing",
+  "Bubbles",
+  "Cellos",
+  "Good News",
+  "Jester",
+  "Organ",
+  "Superstar",
+  "Trinoids",
+  "Whisper",
+  "Wobble",
+  "Zarvox",
+  "Fred",
+  "Junior",
+  "Ralph",
+  "Kathy",
+]);
 const ELOQUENCE = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/;
 const quality = (v: SpeechSynthesisVoice) => (/premium/i.test(v.name) ? 0 : /enhanced|neural|natural/i.test(v.name) ? 1 : ELOQUENCE.test(v.name) ? 3 : 2);
 export const isNovelty = (v: SpeechSynthesisVoice) => NOVELTY.has(v.name.replace(/\s*\(.*\)$/, ""));
@@ -147,7 +167,11 @@ export const isNovelty = (v: SpeechSynthesisVoice) => NOVELTY.has(v.name.replace
 export function voices(): SpeechSynthesisVoice[] {
   if (!systemSpeech()) return [];
   return [...speechSynthesis.getVoices()].sort(
-    (a, b) => Number(!a.localService) - Number(!b.localService) || Number(isNovelty(a)) - Number(isNovelty(b)) || quality(a) - quality(b) || a.name.localeCompare(b.name),
+    (a, b) =>
+      Number(!a.localService) - Number(!b.localService) ||
+      Number(isNovelty(a)) - Number(isNovelty(b)) ||
+      quality(a) - quality(b) ||
+      a.name.localeCompare(b.name),
   );
 }
 
@@ -185,7 +209,15 @@ export function setKokoroVoices(list: KokoroVoice[]): void {
 export const kokoroVoices = () => kokoroList;
 
 /** Kokoro's voice for a language, when it has one: American English unless you use British English. */
-const KOKORO_DEFAULT: Record<string, string> = { fr: "ff_siwis", es: "ef_dora", it: "if_sara", pt: "pf_dora", ja: "jf_alpha", zh: "zf_xiaobei", hi: "hf_alpha" };
+const KOKORO_DEFAULT: Record<string, string> = {
+  fr: "ff_siwis",
+  es: "ef_dora",
+  it: "if_sara",
+  pt: "pf_dora",
+  ja: "jf_alpha",
+  zh: "zf_xiaobei",
+  hi: "hf_alpha",
+};
 
 type Engine = { kind: "system"; voice: SpeechSynthesisVoice | null } | { kind: "kokoro"; id: string };
 
@@ -309,7 +341,11 @@ export class Reader {
     if (e?.kind !== "kokoro" || i >= this.list.length) return Promise.resolve(null);
     let p = this.prepared.get(i);
     if (!p) {
-      p = fetch("/api/ext/voice/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: this.list[i], voice: e.id, speed: this.s.rate }) })
+      p = fetch("/api/ext/voice/speak", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: this.list[i], voice: e.id, speed: this.s.rate }),
+      })
         .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : null))
         .catch(() => null);
       this.prepared.set(i, p);

@@ -211,7 +211,9 @@ export class Worker {
   }
 
   /** The words in an image (base64), with their boxes in pixels. */
-  ocrWords(data: string): Promise<{ width: number; height: number; unit: "word" | "line"; words: Array<{ text: string; box: [number, number, number, number]; line: number }> }> {
+  ocrWords(
+    data: string,
+  ): Promise<{ width: number; height: number; unit: "word" | "line"; words: Array<{ text: string; box: [number, number, number, number]; line: number }> }> {
     return socketRequest(this.socket, "POST", "/ocr-words", { data }, 2 * 60_000);
   }
 

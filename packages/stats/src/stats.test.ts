@@ -16,10 +16,9 @@ describe("pricing", () => {
     expect(costOf(haiku, { inputTokens: 50_000, outputTokens: 1000 })).toBeCloseTo(0.005 + 0.0005, 6);
     expect(costOf(haiku, { inputTokens: 200_000, outputTokens: 1000 })).toBeCloseTo(0.1 + 0.0025, 6); // above 100K
     // defaults: reads 10%, writes 125% of input
-    expect(costOf({ inputPerMTok: 10, outputPerMTok: 0, source: "models.yaml" }, { inputTokens: 300, cacheReadTokens: 100, cacheWriteTokens: 100, outputTokens: 0 })).toBeCloseTo(
-      (100 * 10 + 100 * 1 + 100 * 12.5) / 1e6,
-      9,
-    );
+    expect(
+      costOf({ inputPerMTok: 10, outputPerMTok: 0, source: "models.yaml" }, { inputTokens: 300, cacheReadTokens: 100, cacheWriteTokens: 100, outputTokens: 0 }),
+    ).toBeCloseTo((100 * 10 + 100 * 1 + 100 * 12.5) / 1e6, 9);
     expect(builtInPricing("openai", "gpt-x")).toBeNull();
     expect(builtInPricing("anthropic", "claude-unknown")).toBeNull();
   });
@@ -31,7 +30,17 @@ describe("Stats", () => {
     store.pricer = (e) => (e.modelRef === "anthropic:claude-opus-5-5" ? costOf(builtInPricing("anthropic", "claude-opus-5-5")!, e) : null);
     const conv = store.createConversation("c", { projectId: "trip" });
     const ev = (o: Partial<Omit<UsageEvent, "id" | "ts">>) =>
-      store.insertUsage({ provider: "anthropic", modelRef: "anthropic:claude-opus-5-5", kind: "chat", billing: "api", inputTokens: 1000, outputTokens: 100, estimated: false, conversationId: conv.id, ...o });
+      store.insertUsage({
+        provider: "anthropic",
+        modelRef: "anthropic:claude-opus-5-5",
+        kind: "chat",
+        billing: "api",
+        inputTokens: 1000,
+        outputTokens: 100,
+        estimated: false,
+        conversationId: conv.id,
+        ...o,
+      });
     return { store, stats: new Stats(store.db), conv, ev };
   };
 

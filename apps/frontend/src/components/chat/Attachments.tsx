@@ -24,9 +24,11 @@ export function useAttachments() {
     () =>
       onServerEvent((e) => {
         if (e.type !== "upload_ready") return;
-        void api.upload(e.sha).then((info) =>
-          setFiles((list) => list.map((f) => (f.info?.sha === e.sha ? { ...f, info, status: info.status, error: info.error ?? undefined } : f))),
-        );
+        void api
+          .upload(e.sha)
+          .then((info) =>
+            setFiles((list) => list.map((f) => (f.info?.sha === e.sha ? { ...f, info, status: info.status, error: info.error ?? undefined } : f))),
+          );
       }),
     [],
   );
@@ -80,24 +82,36 @@ export function PendingChip({ f, onRemove, onOpen }: { f: PendingFile; onRemove:
           ? (f.error ?? "failed")
           : i?.kind === "image"
             ? formatBytes(i.size)
-            : [i?.pages ? `${i.pages} page${i.pages === 1 ? "" : "s"}` : null, i?.tokens ? `≈${formatTokens(i.tokens)} tokens` : null, i?.tables ? `${i.tables} table${i.tables === 1 ? "" : "s"}` : null]
+            : [
+                i?.pages ? `${i.pages} page${i.pages === 1 ? "" : "s"}` : null,
+                i?.tokens ? `≈${formatTokens(i.tokens)} tokens` : null,
+                i?.tables ? `${i.tables} table${i.tables === 1 ? "" : "s"}` : null,
+              ]
                 .filter(Boolean)
                 .join(" · ");
   return (
     <div
       className={`group flex max-w-[16rem] items-center gap-2 rounded-xl border px-2 py-1.5 text-xs ${
-        f.status === "error" ? "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40" : "border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800"
+        f.status === "error"
+          ? "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40"
+          : "border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800"
       }`}
       title={f.status === "error" ? f.error : i?.quality === "ocr" ? "Read with text recognition (scanned)" : undefined}
     >
       {i?.kind === "image" ? (
         <img src={api.uploadRawUrl(i.sha)} alt="" className="h-8 w-8 shrink-0 rounded object-cover" />
       ) : (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-white text-[10px] font-semibold text-neutral-500 dark:bg-neutral-900">{icon(f.name, i?.kind)}</span>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-white text-[10px] font-semibold text-neutral-500 dark:bg-neutral-900">
+          {icon(f.name, i?.kind)}
+        </span>
       )}
       <button type="button" onClick={onOpen} disabled={!i || f.status !== "ready"} className="min-w-0 flex-1 text-left">
         <span className="block truncate font-medium">{f.name}</span>
-        <span className={`block truncate ${f.status === "error" ? "text-red-700 dark:text-red-300" : "text-neutral-500"} ${f.status === "pending" || f.status === "uploading" ? "animate-pulse" : ""}`}>{detail}</span>
+        <span
+          className={`block truncate ${f.status === "error" ? "text-red-700 dark:text-red-300" : "text-neutral-500"} ${f.status === "pending" || f.status === "uploading" ? "animate-pulse" : ""}`}
+        >
+          {detail}
+        </span>
       </button>
       <button type="button" onClick={onRemove} aria-label={`Remove ${f.name}`} className="text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200">
         ×
@@ -121,11 +135,15 @@ export function AttachmentChip({ a, onOpen }: { a: AttachmentRef; onOpen: () => 
       onClick={onOpen}
       className="flex max-w-[16rem] items-center gap-2 rounded-xl border border-neutral-200 bg-white px-2 py-1.5 text-left text-xs hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800"
     >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-neutral-100 text-[10px] font-semibold text-neutral-500 dark:bg-neutral-800">{icon(a.name)}</span>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-neutral-100 text-[10px] font-semibold text-neutral-500 dark:bg-neutral-800">
+        {icon(a.name)}
+      </span>
       <span className="min-w-0">
         <span className="block truncate font-medium">{a.name}</span>
         <span className="block truncate text-neutral-500">
-          {[a.pages ? `${a.pages} page${a.pages === 1 ? "" : "s"}` : null, a.tokens ? `≈${formatTokens(a.tokens)} tokens` : formatBytes(a.size)].filter(Boolean).join(" · ")}
+          {[a.pages ? `${a.pages} page${a.pages === 1 ? "" : "s"}` : null, a.tokens ? `≈${formatTokens(a.tokens)} tokens` : formatBytes(a.size)]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </span>
     </button>
@@ -135,7 +153,11 @@ export function AttachmentChip({ a, onOpen }: { a: AttachmentRef; onOpen: () => 
 /** What the model reads from a file: the extracted markdown (or the image). */
 export function AttachmentViewer({ sha, name, onClose }: { sha: string; name: string; onClose: () => void }) {
   const info = useQuery({ queryKey: ["upload", sha], queryFn: () => api.upload(sha) });
-  const text = useQuery({ queryKey: ["uploadText", sha], queryFn: () => api.uploadText(sha), enabled: info.data?.kind === "document" && info.data.status === "ready" });
+  const text = useQuery({
+    queryKey: ["uploadText", sha],
+    queryFn: () => api.uploadText(sha),
+    enabled: info.data?.kind === "document" && info.data.status === "ready",
+  });
   const [raw, setRaw] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
