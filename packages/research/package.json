@@ -6,7 +6,10 @@
   "description": "Deep research: planning sub-questions, searching and reading pages, writing a cited report, and checking citations against their sources.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./citationCheck": "./src/citationCheck.ts",
+    "./pages": "./src/pages.ts",
+    "./research": "./src/research.ts",
+    "./workspace": "./src/workspace.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

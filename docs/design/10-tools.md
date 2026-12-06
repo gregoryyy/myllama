@@ -58,7 +58,7 @@ Part of the [design](../DESIGN.md).
   the home folder or reach even a local server.
 
 - **API tools (M18) and learned APIs (M46):** the `apis` extension turns OpenAPI 3 specs in
-  `apis.yaml` into `api__<api>__<operation>` tools (`packages/agents/src/apis.ts`). With web search on,
+  `apis.yaml` into `api__<api>__<operation>` tools (`extensions/apis/server/apis.ts`). With web search on,
   its `offer_tools` hook adds `define_api`, `api_call`, `save_api` and `web_fetch`
   (`extensions/apis/server/learn.ts`): the model's draft is checked (`learnApi.ts`: names, paths and
   their parameters) and written as a small OpenAPI spec, so learned and hand-added APIs run the same

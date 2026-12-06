@@ -6,7 +6,8 @@
 //   GET  /api/ext/voice              can dictation run here, with which model; Kokoro and its voices
 //   POST /api/ext/voice/transcribe   multipart "audio" → { text, model, ms }
 //   POST /api/ext/voice/speak        {text, voice, speed} → audio/wav (Kokoro)
-import type { KokoroVoice, Transcript, VoiceStatus } from "@myllama/core";
+import type { Transcript } from "@myllama/core";
+import type { KokoroVoice, VoiceStatus } from "../types.ts";
 import type { Hono } from "hono";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";

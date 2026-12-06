@@ -23,6 +23,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm exec biome ci
+      - run: pnpm exec biome ci --error-on-warnings
       - run: pnpm test
       - run: node utils/unslop.mjs

@@ -1,6 +1,6 @@
 // Starred answers (sidebar → Starred): every answer you starred, newest star first, with the question it
 // answers and the chat it's in. Opening one jumps to it in its chat, switching to its branch if needed.
-import type { StarredAnswer } from "@myllama/core";
+import type { StarredAnswer } from "../types.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { IconSearch, IconStar } from "@myllama/ui/icons";

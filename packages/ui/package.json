@@ -6,11 +6,15 @@
   "description": "The browser pieces the app and extensions share (M34): icons, the settings kit, API requests, live server events, navigation, formatting.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts",
     "./icons": "./src/icons.tsx",
     "./settingsKit": "./src/settingsKit.tsx",
     "./ui": "./src/ui.tsx",
-    "./host": "./src/host.tsx"
+    "./host": "./src/host.tsx",
+    "./events": "./src/events.ts",
+    "./request": "./src/request.ts",
+    "./router": "./src/router.ts",
+    "./useDismiss": "./src/useDismiss.ts",
+    "./util": "./src/util.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

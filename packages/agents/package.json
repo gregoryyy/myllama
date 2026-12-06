@@ -6,7 +6,11 @@
   "description": "Agents and their limits: workspace tools in a folder, guardrails (folders, commands, hosts, budgets), rules around chat turns, and workflows.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./guardrails": "./src/guardrails.ts",
+    "./rules": "./src/rules.ts",
+    "./sandbox": "./src/sandbox.ts",
+    "./workflows": "./src/workflows.ts",
+    "./workspace": "./src/workspace.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

@@ -6,7 +6,10 @@
   "description": "Masking for online models: names from a list or found on this machine, identifiers by pattern, stable placeholders and restoring answers.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./images": "./src/images.ts",
+    "./masking": "./src/masking.ts",
+    "./nameFinder": "./src/nameFinder.ts",
+    "./pseudonyms": "./src/pseudonyms.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

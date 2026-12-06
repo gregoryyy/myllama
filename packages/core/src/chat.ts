@@ -1,7 +1,6 @@
 // Models and providers, the conversation tree and its content parts, chat events, and the HTTP API's request and response shapes (DESIGN.md §1.1, §2.5, §11).
 import type { CitationCheckResult } from "./citations.ts";
 import type { CanvasDocument, DocType, DocumentVersionMeta } from "./documents.ts";
-import type { ToolPolicy } from "./tools.ts";
 
 // ---------- models & providers ----------
 
@@ -263,55 +262,6 @@ export interface RuleFiring {
   tool?: string;
   conversationId?: string | null;
   at: string;
-}
-
-/** An API whose operations become tools (GET /api/apis). */
-export interface ApiInfo {
-  name: string;
-  /** the spec's title */
-  title: string;
-  spec: string;
-  baseUrl: string | null;
-  auth: "none" | "bearer" | "header" | "query";
-  /** the key is stored (or none is needed) */
-  keySet: boolean;
-  enabled: boolean;
-  /** calls to this Mac or the local network run without asking (M28) */
-  local?: boolean;
-  status: "ready" | "error" | "off" | "loading";
-  error?: string;
-  operations: Array<{
-    id: string;
-    tool: string;
-    method: string;
-    path: string;
-    summary: string;
-    chosen: boolean;
-    policy: ToolPolicy;
-    tested?: string | null;
-    stale?: boolean;
-  }>;
-  /** an API the model learned in a chat (M46), not added by hand */
-  learned?: ApiLearned;
-}
-
-/** How a learned API stands (M46): drafted in a chat, waiting in the memory inbox, kept, out of date, or turned down. */
-export type ApiLearnedStatus = "draft" | "pending" | "accepted" | "stale" | "rejected";
-
-export interface ApiLearned {
-  status: ApiLearnedStatus;
-  /** what it is for, in a line */
-  summary: string | null;
-  /** the documentation it was learned from */
-  docs: string[];
-  /** where a key is made (when it needs one) */
-  keyUrl: string | null;
-  /** the chat that learned it */
-  conversationId: string | null;
-  /** when it was first accepted (its tools are offered in other chats from then on) */
-  accepted: string | null;
-  /** the spec's version: 1, then one more each time the model learns it again */
-  version: number;
 }
 
 /** A workflow file (GET /api/workflows). */
@@ -623,52 +573,11 @@ export interface FeatureInfo {
   error?: string;
 }
 
-/** Voice (GET /api/voice): dictation runs whisper.cpp on this machine. */
-export interface VoiceStatus {
-  dictation: {
-    available: boolean;
-    /** the whisper.cpp model in use (file name) */
-    model: string | null;
-    /** auto, or a language code */
-    language: string;
-    /** why dictation can't run, and how to fix it */
-    problem: string | null;
-    /** the Silero VAD model whisper uses to skip silence and noise (file name), if there is one (M24) */
-    vad?: string | null;
-  };
-  /** neural voices on this computer (M24) */
-  speech?: {
-    kokoro: { available: boolean; detail: string | null; problem: string | null; voices: KokoroVoice[] };
-  };
-}
-
-export interface KokoroVoice {
-  /** e.g. af_heart: the first letter is the language, the second f/m */
-  id: string;
-  /** en-us, en-gb, es, fr-fr, hi, it, ja, pt-br, cmn */
-  lang: string;
-  gender: "female" | "male";
-}
-
 /** POST /api/voice/transcribe */
 export interface Transcript {
   text: string;
   model: string;
   ms: number;
-}
-
-/** A starred answer on the Starred page (GET /api/starred). */
-export interface StarredAnswer {
-  nodeId: string;
-  starredAt: string;
-  createdAt: string;
-  modelRef?: string;
-  /** the question it answers, shortened */
-  question: string;
-  /** the answer, shortened */
-  answer: string;
-  /** a chat it can be opened in */
-  conversation: { id: string; title: string; projectId: string | null };
 }
 
 /** How an assistant answer was made (stored with it; shown in its details). */

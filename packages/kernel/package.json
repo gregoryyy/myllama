@@ -6,7 +6,9 @@
   "description": "The extension points every feature plugs into: the hook bus (before send, around tool calls, after answers, before compaction) and supervised local services.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./events": "./src/events.ts",
+    "./hooks": "./src/hooks.ts",
+    "./services": "./src/services.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

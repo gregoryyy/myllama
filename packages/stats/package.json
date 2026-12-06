@@ -6,7 +6,9 @@
   "description": "Usage and cost: usage events per model call, prices and costs, statistics and budgets.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./pricing": "./src/pricing.ts",
+    "./stats": "./src/stats.ts",
+    "./usage": "./src/usage.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

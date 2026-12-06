@@ -6,7 +6,9 @@
   "description": "Built-in tools for models (web search, fetch, calculator, attachments, skills) and their registry and approvals.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./pageExcerpt": "./src/pageExcerpt.ts",
+    "./retrieval": "./src/retrieval.ts",
+    "./tools": "./src/tools.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

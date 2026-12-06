@@ -13,7 +13,8 @@
 //       local: true        # calls to this Mac or the local network run without asking (M28)
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, type FSWatcher } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import type { ApiInfo, ToolDef, ToolPolicy } from "@myllama/core";
+import type { ToolDef, ToolPolicy } from "@myllama/core";
+import type { ApiInfo } from "../types.ts";
 import { draftToSpec, looksChanged, names, type ApiDraft } from "./learnApi.ts";
 import { parse as parseYaml, stringify as toYaml } from "yaml";
 import { z } from "zod";

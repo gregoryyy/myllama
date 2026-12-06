@@ -6,7 +6,10 @@
   "description": "What an extension may use (M34): its manifest, the server context (hooks, tools, services, routes, settings, storage, events) and the places in the UI it can add to. Extensions import this, never the apps.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./http": "./src/http.ts",
+    "./manifest": "./src/manifest.ts",
+    "./server": "./src/server.ts",
+    "./web": "./src/web.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

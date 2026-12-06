@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Apis, buildRequest, operationDef, operations } from "./apis.ts";
+import { Apis, buildRequest, operationDef, operations } from "./server/apis.ts";
 
 const SPEC = {
   openapi: "3.0.3",

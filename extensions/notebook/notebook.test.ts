@@ -77,7 +77,7 @@ describe("notebook extension (server)", () => {
     expect(await (await t.app.request(`/outputs/${doc.document.id}`)).json()).toEqual({ [v1]: cells, [v2]: [{ ...cells[0], stdout: "v2" }] });
     // a second run replaces the version's outputs
     await put(v1, []);
-    expect((await (await t.app.request(`/outputs/${doc.document.id}`)).json())[v1]).toEqual([]);
+    expect(((await (await t.app.request(`/outputs/${doc.document.id}`)).json()) as Record<string, CellOutput[]>)[v1]).toEqual([]);
     // wrong version, wrong type, bad body
     const other = t.documents.create({ title: "Notes", type: "markdown", content: "x", author: "user" });
     expect((await put(other.version.id, cells)).status).toBe(404);

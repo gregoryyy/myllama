@@ -3,7 +3,8 @@
 //   GET /api/ext/stars             starred answers, newest star first, each with its question and a chat it's in
 import type { Hono } from "hono";
 import { z } from "zod";
-import { nodeText, type StarredAnswer } from "@myllama/core";
+import { nodeText } from "@myllama/core";
+import type { StarredAnswer } from "../types.ts";
 import { parse, withErrors, HttpError } from "@myllama/extension-api/http";
 import type { ChatStore } from "@myllama/extension-api/server";
 import { plainText } from "@myllama/common/plainText";

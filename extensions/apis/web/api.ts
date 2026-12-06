@@ -1,5 +1,6 @@
 // The APIs extension's endpoints (/api/ext/apis) and the tool policy it sets.
-import type { ApiInfo, ToolInfo, ToolPolicy } from "@myllama/core";
+import type { ToolInfo, ToolPolicy } from "@myllama/core";
+import type { ApiInfo } from "../types.ts";
 import { json, request } from "@myllama/ui/request";
 
 type View = { file: string; error: string | null; apis: ApiInfo[] };

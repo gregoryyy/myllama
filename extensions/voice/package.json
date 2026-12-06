@@ -15,7 +15,7 @@
     "web": "./web/index.tsx"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p . && tsc -p web"
   },
   "dependencies": {
     "@myllama/core": "workspace:*",

@@ -9,7 +9,7 @@
 //   DELETE /:name
 import type { Context } from "hono";
 import { z } from "zod";
-import { Apis } from "@myllama/agents/apis";
+import { Apis } from "./apis.ts";
 import { HttpError, parse, withErrors } from "@myllama/extension-api/http";
 import { defineExtension } from "@myllama/extension-api/server";
 import { gateApiCall, LEARN_TOOLS, learnTools } from "./learn.ts";

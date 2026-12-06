@@ -6,7 +6,11 @@
   "description": "Retrieval support: chunking documents by page and heading for the library index, and the per-chat scratch store of fetched pages and notes.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./chunk": "./src/chunk.ts",
+    "./library": "./src/library.ts",
+    "./scratch": "./src/scratch.ts",
+    "./uploads": "./src/uploads.ts",
+    "./worker": "./src/worker.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

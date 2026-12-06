@@ -1,5 +1,6 @@
 // The stars extension's endpoints (/api/ext/stars), and the projects the Starred page names.
-import type { MessageNode, ProjectSummary, StarredAnswer } from "@myllama/core";
+import type { MessageNode, ProjectSummary } from "@myllama/core";
+import type { StarredAnswer } from "../types.ts";
 import { json, request } from "@myllama/ui/request";
 
 export const api = {

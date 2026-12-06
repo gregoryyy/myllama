@@ -13,7 +13,7 @@
     "build": "pnpm --filter @myllama/frontend run build",
     "start": "pnpm run build && pnpm --filter @myllama/backend run start",
     "typecheck": "pnpm -r run typecheck",
-    "lint": "biome check",
+    "lint": "biome check --error-on-warnings",
     "format": "biome format --write",
     "test": "vitest run",
     "metrics": "node utils/sca/metrics.mjs"

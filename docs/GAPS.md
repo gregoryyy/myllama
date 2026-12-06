@@ -39,6 +39,7 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 | G27 | Code-metric limits | answered |
 | G28 | Measuring development time | open |
 | G30 | Security findings left open (M28) | open |
+| G31 | Message parts that belong to extensions | open |
 
 ---
 
@@ -229,6 +230,19 @@ or *answered* (decided, with the date). IDs are stable; new questions get the ne
 - **Answer:** no: dictation with whisper.cpp, reading aloud with system voices or Kokoro, all local.
 - **Assumptions:** speech-to-speech APIs would bypass myllama's pipeline (tools, library, masking,
   memory, history).
+
+### G31 Message parts that belong to extensions
+- **Question:** A research run's progress (`ResearchState`, `ResearchLimits`) and the assistant's
+  report (`AssistantReport`) are kinds of message part and stream event in `@myllama/core`, though
+  the research and assistant extensions produce them. Should extensions declare their own parts?
+- **Status:** open
+- **Options:** (a) keep them in core, as now; (b) a generic part `{ type: "ext"; ext: string; data:
+  unknown }` that the core stores and streams as it is, and the extension's web part draws; (c) types
+  added to core by declaration merging from each extension.
+- **Assumptions:** voice, stars and API types left core in v0.9 (docs/assure/design-issues.md D1);
+  these two stayed because the frontend's message view and the extension API's web types name them.
+- **Comments:** (b) also lets the frontend stop knowing the research and assistant cards; it needs a
+  slot in `ChatContribution.message` for drawing a part.
 
 ## Process
 

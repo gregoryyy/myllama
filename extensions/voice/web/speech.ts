@@ -3,7 +3,7 @@
 // Code, tables and links are left out; the rest is spoken a sentence at a time, so Stop is immediate,
 // long answers don't get cut off, and an answer can be read while it is still being written. Online
 // voices (Chrome's "Google …" voices send the text to Google) are only used when you pick one.
-import type { KokoroVoice } from "@myllama/core";
+import type { KokoroVoice } from "../types.ts";
 import { useSyncExternalStore } from "react";
 import { storage } from "@myllama/ui/util";
 import { fetchApi } from "@myllama/ui/request";

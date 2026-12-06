@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Apis } from "@myllama/agents/apis";
+import { Apis } from "./server/apis.ts";
 import type { ApiProfile, BuiltIn, ExtensionContext } from "@myllama/extension-api/server";
 import { gateApiCall, learnTools } from "./server/learn.ts";
 

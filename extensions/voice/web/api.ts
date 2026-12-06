@@ -1,5 +1,6 @@
 // The voice extension's endpoints (/api/ext/voice) and the settings it changes (config.yaml voice:).
-import type { SettingsOp, SettingsView, Transcript, VoiceStatus } from "@myllama/core";
+import type { SettingsOp, SettingsView, Transcript } from "@myllama/core";
+import type { VoiceStatus } from "../types.ts";
 import { json, request } from "@myllama/ui/request";
 
 export const api = {

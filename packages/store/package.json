@@ -6,7 +6,7 @@
   "description": "myllama's SQLite database: chats and their message trees, documents, usage, the library index, research jobs, search and migrations.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./db": "./src/db.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

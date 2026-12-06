@@ -6,8 +6,8 @@
 // profile then waits in the memory inbox; once you accept it, a chat whose message names the service
 // gets its operations as tools, without reading the docs again.
 import { hostKind } from "@myllama/common/net";
-import type { Apis } from "@myllama/agents/apis";
-import { readDraft } from "@myllama/agents/learnApi";
+import type { Apis } from "./apis.ts";
+import { readDraft } from "./learnApi.ts";
 import type { BuiltIn, ExtensionContext, ToolVerdict } from "@myllama/extension-api/server";
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");

@@ -1,7 +1,18 @@
 // Tools (DESIGN.md §2.3, §10): one menu in the composer for everything the model can draw on while
 // answering — web search, the library, the calculator — and how each tool call is approved. The
 // tool-call rows shown in an answer live here too.
-import type { ApiInfo, McpStatus, RetrievalMode, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
+import type { McpStatus, RetrievalMode, ToolCallRecord, ToolInfo, ToolPolicy } from "@myllama/core";
+
+/** What the menu needs of an API from the apis extension (its own types stay in the extension). */
+interface ApiEntry {
+  name: string;
+  title: string;
+  enabled: boolean;
+  keySet: boolean;
+  status: "ready" | "error" | "off" | "loading";
+  error?: string;
+  operations: Array<{ id: string; chosen: boolean }>;
+}
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 import { api } from "../../api.ts";
@@ -104,7 +115,7 @@ export function ToolsMenu({ web, library, calculator, mcp, apis, attachments, do
   // API tools come from their extension (M34): asked only while it's on
   const apiList = useQuery({
     queryKey: ["apis"],
-    queryFn: () => request<{ apis: ApiInfo[] }>("/api/ext/apis"),
+    queryFn: () => request<{ apis: ApiEntry[] }>("/api/ext/apis"),
     staleTime: 30_000,
     enabled: extensionOn("apis"),
   });

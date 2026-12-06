@@ -2,8 +2,8 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Apis, operations } from "./apis.ts";
-import { draftToSpec, names, readDraft, type ApiDraft } from "./learnApi.ts";
+import { Apis, operations } from "./server/apis.ts";
+import { draftToSpec, names, readDraft, type ApiDraft } from "./server/learnApi.ts";
 
 const DRAFT = {
   name: "weather",

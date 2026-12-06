@@ -6,7 +6,14 @@
   "description": "Small server-side helpers shared by the backend packages: paths, YAML files, atomic writes, JSON in model replies, glob matching, plain text, process groups.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./atomicWrite": "./src/atomicWrite.ts",
+    "./glob": "./src/glob.ts",
+    "./jsonReply": "./src/jsonReply.ts",
+    "./net": "./src/net.ts",
+    "./paths": "./src/paths.ts",
+    "./plainText": "./src/plainText.ts",
+    "./processGroup": "./src/processGroup.ts",
+    "./yamlFile": "./src/yamlFile.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

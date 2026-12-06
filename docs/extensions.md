@@ -21,9 +21,11 @@ accepts it in Settings → Providers.
 ```
 extensions/<name>/
   package.json        manifest in its "myllama" field, dependencies
-  tsconfig.json
+  tsconfig.json       Node types, no DOM: server/ and the files at the top
+  types.ts            types the server and web parts share             (optional)
   server/index.ts     export default defineExtension({...})      (optional)
   web/index.tsx       export default defineWebExtension({...})   (optional)
+  web/tsconfig.json   DOM types, no Node: web/ and types.ts
   *.test.ts           tests, run by `just test` with the rest
 ```
 

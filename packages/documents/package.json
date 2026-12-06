@@ -6,7 +6,9 @@
   "description": "Canvas documents: versions tied to the chat tree, and the <document>/<edit> stream parser and writer.",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./canvasWriter": "./src/canvasWriter.ts",
+    "./docstream": "./src/docstream.ts",
+    "./documents": "./src/documents.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

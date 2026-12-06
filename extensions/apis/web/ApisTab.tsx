@@ -1,7 +1,8 @@
 // Settings → APIs (ROAD.md §2 M18): an OpenAPI 3 spec (URL or file) becomes tools, one per
 // operation you tick. Keys go to the secret store; apis.yaml only holds a reference. Calls that only
 // read run by themselves, the others ask first (change it per operation).
-import type { ApiInfo, ToolPolicy } from "@myllama/core";
+import type { ToolPolicy } from "@myllama/core";
+import type { ApiInfo } from "../types.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { FileEditor } from "@myllama/ui/host";
