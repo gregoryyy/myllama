@@ -105,6 +105,7 @@ The [justfile](../justfile) runs everything (`just` lists it); each Node task is
 | [extensions.md](extensions.md) | the extension mechanism and the extensions available | an extension or the extension API changes |
 | [research/](research) | research notes for decisions not yet taken (PDF libraries, open-source licensing) | a question needs outside facts |
 | [static-analysis.md](static-analysis.md) | the code's measured state, compared between versions | the structure changes |
+| [assure/](assure) | reviews of the code and the app: design issues found, what was fixed, what is open | a review is done or an issue is fixed |
 
 Documents follow the writing rules of the `unslop` skill (`.claude/skills/unslop/SKILL.md`,
 checked by `just unslop`). Documents that keep changing during development are upper case; documents with a fixed role are
