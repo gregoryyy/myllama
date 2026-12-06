@@ -2,11 +2,26 @@
 // with sources), a graph snapshot for the `graph` canvas type, and exports (Turtle, JSON-LD, CSV,
 // GraphML).
 import { BROADER } from "./extract.ts";
-import { sourceUrl } from "./sources.ts";
+import type { ExtensionContext } from "@myllama/extension-api/server";
+import { sourceTitle, sourceUrl } from "./sources.ts";
 import type { Entity, GraphStore, Mention, Relation } from "./store.ts";
 
 /** A library file's name for citations. */
 export type FileName = (fileId: number) => string;
+
+/** "report.pdf" for a library file id; a chat's or document's title for another source. */
+export function fileNamer(ctx: Pick<ExtensionContext, "library">): FileName {
+  const cache = new Map<number, string>();
+  return (id) => {
+    let n = cache.get(id);
+    if (n === undefined) {
+      const f = id >= 0 ? ctx.library.file(id) : null;
+      n = sourceTitle(id) ?? (f ? (f.rel.split("/").pop() ?? f.rel) : `file ${id}`);
+      cache.set(id, n);
+    }
+    return n;
+  };
+}
 
 /** "[name, p. 3](/library/f/12?page=3&q=…)" for a mention: the link opens the file at the quote. */
 export function sourceLink(m: Pick<Mention, "fileId" | "page" | "quote">, fileName: FileName): string {

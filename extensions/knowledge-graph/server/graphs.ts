@@ -314,3 +314,11 @@ export class Graphs {
     return { id, version, name: r?.name ?? id };
   }
 }
+
+/** "Library", "Deal room, snapshot 2026-12-01 10:30, ontology FIBO v2": where a document or export came from. */
+export function sourceLine(g: GraphInfo, snap: SnapshotInfo | null): string {
+  const onto = snap ? snap.ontology : g.ontology;
+  return [`knowledge graph “${g.name}”`, snap ? `snapshot ${snap.label}` : null, onto ? `ontology ${onto.name} v${onto.version}` : null]
+    .filter(Boolean)
+    .join(", ");
+}

@@ -3,7 +3,7 @@
 // snapshot has no wiki of its own, so the graph's is used.
 import { HttpError, withErrors } from "@myllama/extension-api/http";
 import type { Context, Hono } from "hono";
-import type { Wiki } from "./wiki.ts";
+import type { Wiki } from "../wiki.ts";
 
 export function mountWikiRoutes(app: Hono, of: () => Wiki | null, graphOf: (c: Context) => string | null): void {
   const route = (fn: (c: Context, graph: string, wiki: Wiki) => Promise<unknown>) => (c: Context) =>

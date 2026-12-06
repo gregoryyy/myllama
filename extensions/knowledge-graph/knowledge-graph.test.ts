@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { findQuote, occurrences, pageAt, parseExtraction, pieces } from "./server/extract.ts";
-import { graphTools } from "./server/index.ts";
+import { graphTools } from "./server/tools.ts";
 import { graphPart, namedIn, otherNames } from "./server/context.ts";
 import { ingest, pendingUpdates } from "./server/job.ts";
 import { glossary, graphDoc, taxonomy, toCsv, toGraphMl, toJsonLd, toTurtle } from "./server/outputs.ts";
