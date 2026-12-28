@@ -37,7 +37,8 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
    `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`. The scope is
    optional, lower case, the area the change is mostly in. A breaking change to a format, an API or
    a command line gets `!` before the colon and a `BREAKING CHANGE:` footer. git's merge commits
-   keep their subjects; the body says what and why.
+   keep their subjects; the body says what and why. `just check` checks it
+   (`just commits`).
 7. **Release** when a milestone or a coherent step is done (below), from main after the merge.
 8. **Report.** What changed, what was verified, what wasn't, and what is left. Findings from testing
    (bugs, wrong assumptions) are fixed in the same cycle and named in the report.
