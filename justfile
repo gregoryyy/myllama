@@ -101,8 +101,13 @@ typecheck:
 metrics *ARGS:
     pnpm -s metrics {{ARGS}}
 
-# Everything to run before a commit: types, tests (including the metrics limits), the docs' wording, audits
-check: typecheck test unslop audit
+# Everything to run before a commit: types, tests (including the metrics limits), the docs' wording, audits,
+# the branch's commit subjects
+check: typecheck test unslop audit commits
+
+# The branch's commit subjects against Conventional Commits (since 2026-12-27; docs/SDLC.md)
+commits base="origin/main":
+    @python3 utils/commit_subjects.py --base "{{base}}"
 
 # Known vulnerabilities in the npm packages and the Python worker's (OSV); skipped without a network
 audit:

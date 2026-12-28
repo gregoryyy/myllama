@@ -31,7 +31,14 @@ comparing it with a structured approach, and producing a codebase that OrgFab Gi
    changes only when setup or the goals do.
 6. **Commit and push**: a new feature on its own branch and a pull request into main, which is merged
    when it passes its checks; small fixes and documents straight to main. Messages say what changed
-   and why.
+   and why. **Commit subjects follow [Conventional Commits
+   1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)** from 2026-12-27 on; earlier commits keep
+   their subjects. Form `type(scope): description`, imperative, at most 72 characters. Types:
+   `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`. The scope is
+   optional, lower case, the area the change is mostly in. A breaking change to a format, an API or
+   a command line gets `!` before the colon and a `BREAKING CHANGE:` footer. git's merge commits
+   keep their subjects; the body says what and why. `just check` checks it
+   (`just commits`).
 7. **Release** when a milestone or a coherent step is done (below), from main after the merge.
 8. **Report.** What changed, what was verified, what wasn't, and what is left. Findings from testing
    (bugs, wrong assumptions) are fixed in the same cycle and named in the report.
